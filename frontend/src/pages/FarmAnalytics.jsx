@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { 
   BarChart as RechartsBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, 
   LineChart, Line, Legend, AreaChart, Area, PieChart, Pie, Cell
 } from 'recharts';
 import { 
-  TrendingUp, TrendingDown, Calendar, Download, Droplets, Zap, Activity, Sprout, ChevronDown
+  TrendingUp, TrendingDown, Calendar, Download, Droplets, Zap, Activity, Sprout, ChevronDown, Loader2
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import api from '../lib/api';
 
-// Mock Data
+// Mock Data (Fallback)
 const waterConsumptionData = [
   { name: 'Mon', zone1: 120, zone2: 80, zone3: 50 },
   { name: 'Tue', zone1: 132, zone2: 90, zone3: 45 },
@@ -37,7 +38,41 @@ const energyUsageData = [
 ];
 
 export default function FarmAnalytics() {
+  const farmId = localStorage.getItem('farmId');
   const [dateRange, setDateRange] = useState('Last 7 Days');
+  const [loading, setLoading] = useState(true);
+  
+  // State for analytics data
+  const [waterData, setWaterData] = useState(waterConsumptionData);
+  const [cropData, setCropData] = useState(cropYieldData);
+  const [energyData, setEnergyData] = useState(energyUsageData);
+
+  useEffect(() => {
+    async function fetchAnalytics() {
+      if (!farmId) {
+        setLoading(false);
+        return;
+      }
+      try {
+        setLoading(true);
+        // TODO: Backend should implement a dedicated analytics aggregation endpoint.
+        // e.g. GET /api/v1/farm/{farmId}/analytics?range=7d
+        // For now, we attempt to fetch, but fallback to mock data since it doesn't exist yet.
+        const res = await api.get(`/farm/${farmId}/analytics`).catch(() => null);
+        
+        if (res && res.data) {
+          setWaterData(res.data.water || waterConsumptionData);
+          setCropData(res.data.crop || cropYieldData);
+          setEnergyData(res.data.energy || energyUsageData);
+        }
+      } catch (err) {
+        console.error("Failed to load analytics", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchAnalytics();
+  }, [farmId, dateRange]);
 
   return (
     <div className="space-y-6 pb-8">
@@ -62,6 +97,10 @@ export default function FarmAnalytics() {
         </div>
       </div>
 
+      {loading ? (
+        <div className="flex justify-center items-center py-20"><Loader2 className="animate-spin text-primary" size={32} /></div>
+      ) : (
+      <>
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
@@ -105,7 +144,7 @@ export default function FarmAnalytics() {
           </div>
           <div className="h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <RechartsBarChart data={waterConsumptionData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
+              <RechartsBarChart data={waterData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                 <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} axisLine={false} tickLine={false} />
                 <YAxis stroke="hsl(var(--muted-foreground))" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} axisLine={false} tickLine={false} />
@@ -135,7 +174,7 @@ export default function FarmAnalytics() {
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={energyUsageData}
+                  data={energyData}
                   cx="50%"
                   cy="50%"
                   innerRadius={60}
@@ -144,7 +183,7 @@ export default function FarmAnalytics() {
                   dataKey="value"
                   stroke="none"
                 >
-                  {energyUsageData.map((entry, index) => (
+                  {energyData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
@@ -163,7 +202,7 @@ export default function FarmAnalytics() {
           
           {/* Custom Legend */}
           <div className="grid grid-cols-2 gap-3 mt-4">
-            {energyUsageData.map((item, i) => (
+            {energyData.map((item, i) => (
               <div key={i} className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
                 <div className="flex-1 flex justify-between items-center text-sm">
@@ -188,7 +227,7 @@ export default function FarmAnalytics() {
           </div>
           <div className="h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={cropYieldData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
+              <AreaChart data={cropData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorActual" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10B981" stopOpacity={0.3}/>
@@ -211,6 +250,8 @@ export default function FarmAnalytics() {
         </motion.div>
 
       </div>
+      </>
+      )}
     </div>
   );
 }

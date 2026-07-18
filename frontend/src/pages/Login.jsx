@@ -4,6 +4,7 @@ import { User, Lock, Mail, Loader2, ArrowRight, Github, Sun, Moon, Monitor, Acti
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '../lib/utils';
 import { useTheme } from '../context/ThemeContext';
+import api from '../lib/api';
 
 // Background Floating Widgets
 const FloatingWidgets = () => {
@@ -151,58 +152,39 @@ export default function Login() {
 
     try {
       if (isLogin) {
-        const response = await fetch('/api/v1/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: formData.email, password: formData.password }),
+        const data = await api.post('/auth/login', {
+          username: formData.email,
+          password: formData.password
         });
-
-        if (!response.ok) throw new Error('Email hoặc mật khẩu không chính xác');
-
-        const data = await response.json();
+        
+        // Save token
         localStorage.setItem('accessToken', data.data.access_token);
+        
+        // Fetch user profile to get farm_id and username
+        const userProfile = await api.get('/auth/me');
+        if (userProfile.data) {
+          localStorage.setItem('username', userProfile.data.username);
+          if (userProfile.data.farm_id) {
+            localStorage.setItem('farmId', userProfile.data.farm_id);
+          }
+        }
+
         navigate('/dashboard');
       } else {
-        const response = await fetch('/api/v1/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: formData.email,
-            username: formData.username || formData.email.split('@')[0],
-            password: formData.password,
-            full_name: formData.full_name || 'New User',
-            is_active: true,
-            is_superuser: false,
-          }),
+        await api.post('/auth/register', {
+          email: formData.email,
+          username: formData.username || formData.email.split('@')[0],
+          password: formData.password,
+          full_name: formData.full_name || 'New User',
+          is_active: true,
+          is_superuser: false,
         });
-
-        if (!response.ok) {
-          const text = await response.text();
-          let errData;
-          try { errData = JSON.parse(text); } catch (e) { throw new Error(`Lỗi máy chủ: ${text.substring(0, 50)}...`); }
-          let errorMessage = errData.message || 'Lỗi khi đăng ký tài khoản';
-          
-          if (Array.isArray(errData.detail)) {
-            const errorMessages = errData.detail.map(err => {
-              const field = err.loc[err.loc.length - 1];
-              if (field === 'password' && err.msg.includes('at least')) return 'Mật khẩu phải dài ít nhất 8 ký tự.';
-              if (field === 'username' && err.msg.includes('at least')) return 'Tên đăng nhập phải có ít nhất 3 ký tự.';
-              if (field === 'email') return 'Địa chỉ email không hợp lệ.';
-              return `Dữ liệu ${field} không hợp lệ.`;
-            });
-            errorMessage = [...new Set(errorMessages)].join(' ');
-          } else if (errData.detail) {
-            errorMessage = errData.detail;
-            if (errorMessage.includes('already exists')) errorMessage = 'Email hoặc Tên đăng nhập này đã được sử dụng.';
-          }
-          throw new Error(errorMessage);
-        }
 
         setIsLogin(true);
         setError('Đăng ký thành công! Hãy đăng nhập lại.');
       }
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Lỗi không xác định');
     } finally {
       setLoading(false);
     }

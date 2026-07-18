@@ -1,46 +1,66 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  Search, Plus, Filter, Cpu, Zap, Wind, Droplets, Sun, 
-  MoreVertical, Activity, Battery, Wifi, Server, Play, Square, Settings
+  Cpu, Search, Filter, Plus, Zap, Wind, Sun, Droplets, 
+  MoreVertical, Activity, Server, Power, Settings2, Loader2, RefreshCw, Thermometer
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-
-const mockDevices = [
-  { id: 1, name: 'Irrigation Pump A', type: 'pump', zone: 'Zone 1', status: 'online', active: true, battery: 85, latency: 12, signal: 95 },
-  { id: 2, name: 'Cooling Fan Main', type: 'fan', zone: 'Greenhouse', status: 'online', active: false, battery: 92, latency: 8, signal: 88 },
-  { id: 3, name: 'Grow Light B', type: 'light', zone: 'Zone 2', status: 'offline', active: false, battery: 0, latency: 0, signal: 0 },
-  { id: 4, name: 'Main Water Valve', type: 'valve', zone: 'Central', status: 'online', active: true, battery: 100, latency: 15, signal: 92 },
-  { id: 5, name: 'Soil Sensor Node 1', type: 'sensor', zone: 'Zone 1', status: 'online', active: true, battery: 45, latency: 45, signal: 60 },
-  { id: 6, name: 'Temp/Humid Node 2', type: 'sensor', zone: 'Greenhouse', status: 'online', active: true, battery: 15, latency: 120, signal: 35 },
-];
+import api from '../lib/api';
 
 export default function DeviceManagement() {
+  const farmId = localStorage.getItem('farmId');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
+  const [devices, setDevices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(null);
 
-  const filteredDevices = mockDevices.filter(d => {
-    if (filter !== 'all' && d.status !== filter) return false;
-    if (search && !d.name.toLowerCase().includes(search.toLowerCase())) return false;
-    return true;
-  });
-
-  const getIcon = (type) => {
-    switch (type) {
-      case 'pump': return <Zap size={20} />;
-      case 'fan': return <Wind size={20} />;
-      case 'light': return <Sun size={20} />;
-      case 'valve': return <Droplets size={20} />;
-      case 'sensor': return <Activity size={20} />;
-      default: return <Cpu size={20} />;
+  const fetchDevices = async () => {
+    if (!farmId) {
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      const res = await api.get(`/devices/?farm_id=${farmId}`);
+      setDevices(res.data || []);
+    } catch (err) {
+      console.error("Failed to fetch devices", err);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const getSignalColor = (signal) => {
-    if (signal > 70) return 'text-success';
-    if (signal > 30) return 'text-warning';
-    return 'text-danger';
+  useEffect(() => {
+    fetchDevices();
+  }, [farmId]);
+
+  const toggleDevice = async (id, currentStatus) => {
+    try {
+      setActionLoading(id);
+      const newStatus = !currentStatus;
+      await api.put(`/devices/${id}`, { is_active: newStatus });
+      setDevices(prev => prev.map(d => d.id === id ? { ...d, is_active: newStatus } : d));
+    } catch (err) {
+      console.error("Failed to toggle device", err);
+    } finally {
+      setActionLoading(null);
+    }
   };
+
+  const filteredDevices = devices.filter(d => {
+    if (filter === 'online') return d.status === 'online';
+    if (filter === 'offline') return d.status !== 'online';
+    if (filter === 'active') return d.is_active;
+    return true;
+  }).filter(d => d.name.toLowerCase().includes(search.toLowerCase()));
+
+  const stats = [
+    { label: 'Total Devices', value: devices.length, color: 'text-blue-500' },
+    { label: 'Online', value: devices.filter(d => d.status === 'online').length, color: 'text-emerald-500' },
+    { label: 'Active', value: devices.filter(d => d.is_active).length, color: 'text-primary' },
+    { label: 'Offline', value: devices.filter(d => d.status !== 'online').length, color: 'text-danger' }
+  ];
 
   return (
     <div className="space-y-6 pb-8">
@@ -62,25 +82,16 @@ export default function DeviceManagement() {
 
       {/* KPI Overview */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: 'Total Devices', value: '24', icon: Cpu, color: 'text-blue-500', bg: 'bg-blue-500/10' },
-          { label: 'Online', value: '21', icon: Wifi, color: 'text-success', bg: 'bg-success/10' },
-          { label: 'Offline', value: '3', icon: Server, color: 'text-danger', bg: 'bg-danger/10' },
-          { label: 'Low Battery', value: '2', icon: Battery, color: 'text-warning', bg: 'bg-warning/10' },
-        ].map((stat, i) => (
-          <motion.div 
-            key={i} 
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}
-            className="glass-card p-5 flex items-center gap-4"
-          >
-            <div className={cn("w-12 h-12 rounded-full flex items-center justify-center", stat.bg, stat.color)}>
-              <stat.icon size={24} />
+        {stats.map((stat, i) => (
+          <div key={i} className="glass-card p-5 flex items-center gap-4">
+            <div className={cn("w-12 h-12 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800", stat.color)}>
+              <Cpu size={24} />
             </div>
             <div>
               <div className="text-2xl font-bold">{stat.value}</div>
               <div className="text-xs text-muted-foreground font-medium">{stat.label}</div>
             </div>
-          </motion.div>
+          </div>
         ))}
       </div>
 
@@ -90,7 +101,7 @@ export default function DeviceManagement() {
           <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input 
             type="text" 
-            placeholder="Search devices by name or zone..." 
+            placeholder="Search devices by name..." 
             className="w-full h-10 pl-10 pr-4 bg-transparent border-none focus:outline-none focus:ring-0 text-sm"
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -98,7 +109,7 @@ export default function DeviceManagement() {
         </div>
         <div className="w-px bg-border/50 hidden md:block mx-2" />
         <div className="flex gap-2">
-          {['all', 'online', 'offline'].map(f => (
+          {['all', 'online', 'offline', 'active'].map(f => (
             <button 
               key={f}
               onClick={() => setFilter(f)}
@@ -110,26 +121,39 @@ export default function DeviceManagement() {
               {f}
             </button>
           ))}
+          <button onClick={fetchDevices} className="p-2 border border-border/50 rounded-xl bg-white dark:bg-slate-900 text-muted-foreground hover:text-foreground hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <RefreshCw size={20} className={cn(loading && "animate-spin")} />
+          </button>
         </div>
       </div>
 
       {/* Device Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+      {loading ? (
+        <div className="flex justify-center items-center py-20"><Loader2 className="animate-spin text-primary" size={32} /></div>
+      ) : (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <AnimatePresence>
           {filteredDevices.map((device, i) => (
             <motion.div 
               key={device.id}
-              initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: i * 0.05 }}
-              className="glass-card p-6 flex flex-col group relative overflow-hidden"
+              initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: i * 0.05 }}
+              className="glass-card p-0 overflow-hidden group border-border/50 hover:border-primary/30 transition-colors"
             >
-              {/* Background Glow based on status */}
               <div className={cn(
-                "absolute -top-10 -right-10 w-32 h-32 rounded-full blur-[60px] opacity-20 pointer-events-none transition-colors",
-                device.status === 'online' ? "bg-success" : "bg-danger"
-              )} />
+                "px-5 py-3 border-b flex justify-between items-center bg-opacity-50",
+                device.status === 'online' ? "bg-emerald-500/5 border-emerald-500/10" : "bg-slate-500/5 border-slate-500/10"
+              )}>
+                <div className="flex items-center gap-2">
+                  <span className={cn("w-2 h-2 rounded-full", device.status === 'online' ? "bg-emerald-500" : "bg-slate-500")} />
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    {device.status}
+                  </span>
+                </div>
+                <button className="text-muted-foreground hover:text-foreground"><MoreVertical size={16} /></button>
+              </div>
 
-              <div className="flex justify-between items-start mb-4 relative z-10">
-                <div className="flex items-center gap-3">
+              <div className="p-5">
+                <div className="flex items-start gap-4 mb-6">
                   <div className={cn(
                     "p-3 rounded-xl",
                     device.status === 'online' ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
@@ -189,7 +213,7 @@ export default function DeviceManagement() {
           ))}
         </AnimatePresence>
       </div>
-
+      )}
     </div>
   );
 }
