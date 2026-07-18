@@ -1,0 +1,32 @@
+"""
+MCP Tool implementations - registration module.
+"""
+
+from app.mcp.core.tool_registry import tool_registry
+from app.mcp.core.types import MCPToolResult, ToolInputSchema
+
+
+def register_all_tools() -> None:
+    """Register all available MCP tools."""
+    from app.mcp.tools.database_tool import register_database_tools
+    from app.mcp.tools.rag_tool import register_rag_tools
+    from app.mcp.tools.weather_tool import register_weather_tools
+    from app.mcp.tools.thingsboard_tool import register_thingsboard_tools
+    from app.mcp.tools.notification_tool import register_notification_tools
+    from app.mcp.tools.filesystem_tool import register_filesystem_tools
+    from app.mcp.tools.web_search import register_web_search_tools
+    from app.mcp.tools.system_tool import register_system_tools
+
+    from app.mcp.core.tool_registry import load_dynamic_tools
+
+    register_database_tools()
+    register_rag_tools()
+    register_weather_tools()
+    register_thingsboard_tools()
+    register_notification_tools()
+    register_filesystem_tools()
+    register_web_search_tools()
+    register_system_tools()
+    
+    # Load dynamically generated tools
+    load_dynamic_tools()

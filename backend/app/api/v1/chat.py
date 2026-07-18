@@ -1,0 +1,258 @@
+"""
+Chat API routes for AI conversations.
+"""
+
+from typing import List, Optional
+from uuid import UUID
+import json
+import uuid as uuid_mod
+
+from fastapi import APIRouter, Depends, Request, HTTPException
+from sse_starlette.sse import EventSourceResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel
+
+from app.core.dependencies import get_current_user, get_db
+from app.models.user import User
+from app.schemas.common import ApiResponse
+from app.schemas.chat import (
+    ChatMessageRequest,
+    ChatSessionCreate,
+    ChatSessionResponse,
+    ChatSessionDetailResponse,
+)
+from app.repositories.chat_history_repository import ChatHistoryRepository
+from app.agents.farm_agent import FarmAgent
+
+router = APIRouter(prefix="/chat", tags=["Chat"])
+agent = FarmAgent()
+
+
+# ---------- Streaming Chat ----------
+@router.post("/stream")
+async def send_message_stream(
+    req: Request,
+    request: ChatMessageRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Send a message to the AI farm assistant and stream the response."""
+    async def event_generator():
+        try:
+            async for chunk in agent.chat(
+                user_message=request.content or request.message or "",
+                session_id=str(request.session_id) if request.session_id else str(uuid_mod.uuid4()),
+                user_id=str(current_user.id),
+                farm_id=str(current_user.farm_id) if current_user.farm_id else "default_farm"
+            ):
+                if await req.is_disconnected():
+                    # Handle graceful disconnect
+                    agent.request_stop(str(request.session_id))
+                    break
+                yield {
+                    "event": "message",
+                    "data": json.dumps({'content': chunk})
+                }
+            yield {
+                "event": "message",
+                "data": "[DONE]"
+            }
+        except Exception as e:
+            yield {
+                "event": "error",
+                "data": json.dumps({'error': str(e)})
+            }
+
+    return EventSourceResponse(event_generator())
+
+
+# ---------- Stop Generation ----------
+class StopRequest(BaseModel):
+    session_id: str
+
+
+@router.post("/stop")
+async def stop_generation(
+    request: StopRequest,
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Stop the AI from generating further response for a session."""
+    agent.request_stop(request.session_id)
+    return {"status": "stopped", "session_id": request.session_id}
+
+
+# ---------- Session CRUD ----------
+@router.post("/sessions", response_model=ApiResponse[ChatSessionResponse])
+async def create_session(
+    body: Optional[ChatSessionCreate] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[ChatSessionResponse]:
+    """Create a new chat session (persisted in DB)."""
+    from app.models.chat_history import ChatSession
+
+    title = body.title if body and body.title else "New Conversation"
+    new_session = ChatSession(
+        user_id=current_user.id,
+        title=title,
+    )
+    db.add(new_session)
+    await db.commit()
+    await db.refresh(new_session)
+
+    return ApiResponse(data=ChatSessionResponse(
+        id=new_session.id,
+        user_id=new_session.user_id,
+        title=new_session.title,
+        is_active=new_session.is_active,
+        created_at=new_session.created_at,
+        updated_at=new_session.updated_at,
+    ))
+
+
+@router.get("/sessions", response_model=ApiResponse[List[ChatSessionResponse]])
+async def list_sessions(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[List[ChatSessionResponse]]:
+    """List user's chat sessions."""
+    repo = ChatHistoryRepository(db)
+    sessions = await repo.get_user_sessions(current_user.id)
+    return ApiResponse(data=[ChatSessionResponse(**s) for s in sessions])
+
+
+@router.get("/sessions/{session_id}", response_model=ApiResponse[ChatSessionDetailResponse])
+async def get_session(
+    session_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[ChatSessionDetailResponse]:
+    """Get a specific chat session with messages."""
+    repo = ChatHistoryRepository(db)
+    session = await repo.session_repo.get_by_id(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    messages = await repo.get_session_history(str(session_id))
+
+    return ApiResponse(data=ChatSessionDetailResponse(
+        id=session.id,
+        user_id=session.user_id,
+        title=session.title,
+        is_active=session.is_active,
+        created_at=session.created_at,
+        updated_at=session.updated_at,
+        messages=messages,
+    ))
+
+
+class UpdateSessionRequest(BaseModel):
+    title: str
+
+
+@router.patch("/sessions/{session_id}", response_model=ApiResponse[ChatSessionResponse])
+async def update_session(
+    session_id: UUID,
+    body: UpdateSessionRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[ChatSessionResponse]:
+    """Update a chat session (e.g., rename title)."""
+    repo = ChatHistoryRepository(db)
+    session = await repo.session_repo.get_by_id(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    session.title = body.title
+    await db.commit()
+    await db.refresh(session)
+
+    return ApiResponse(data=ChatSessionResponse(
+        id=session.id,
+        user_id=session.user_id,
+        title=session.title,
+        is_active=session.is_active,
+        created_at=session.created_at,
+        updated_at=session.updated_at,
+    ))
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def delete_session(
+    session_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """Delete a chat session."""
+    repo = ChatHistoryRepository(db)
+    await repo.delete_session(str(session_id))
+    await db.commit()
+
+
+# ---------- Tool Generation API ----------
+class ToolGenerateRequest(BaseModel):
+    task: str
+
+@router.post("/tools/generate")
+async def generate_tool(
+    request: ToolGenerateRequest,
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Trigger the tool builder agent to generate tool code."""
+    from app.agents.tool_builder import generate_tool_code
+    try:
+        tool_name, code = await generate_tool_code(request.task)
+        return {"tool_name": tool_name, "code": code}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class ToolApproveRequest(BaseModel):
+    tool_name: str
+    code: str
+
+@router.post("/tools/approve")
+async def approve_tool(
+    request: ToolApproveRequest,
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Approve and dynamically load the generated tool."""
+    import os
+    import importlib.util
+    from app.mcp.core.tool_registry import tool_registry
+
+    # Save to dynamic_tools directory
+    base_dir = os.path.dirname(os.path.dirname(__file__))
+    dynamic_dir = os.path.join(base_dir, "mcp", "tools", "dynamic_tools")
+    os.makedirs(dynamic_dir, exist_ok=True)
+    
+    # Init file for the directory
+    init_file = os.path.join(dynamic_dir, "__init__.py")
+    if not os.path.exists(init_file):
+        with open(init_file, "w") as f:
+            f.write("# Dynamic tools\n")
+            
+    # Clean tool name for filename
+    safe_name = request.tool_name.replace(".", "_")
+    file_path = os.path.join(dynamic_dir, f"{safe_name}.py")
+    
+    with open(file_path, "w", encoding="utf-8") as f:
+        f.write(request.code)
+        
+    try:
+        # Dynamically load the module
+        spec = importlib.util.spec_from_file_location(safe_name, file_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        
+        # Call register function
+        if hasattr(module, "register_dynamic_tool"):
+            module.register_dynamic_tool()
+            return {"status": "success", "message": f"Tool '{request.tool_name}' registered successfully"}
+        else:
+            raise ValueError("Module is missing 'register_dynamic_tool' function")
+    except Exception as e:
+        # Remove file on failure to prevent corrupted loads
+        if os.path.exists(file_path):
+            os.remove(file_path)
+        raise HTTPException(status_code=400, detail=f"Failed to load tool: {e}")

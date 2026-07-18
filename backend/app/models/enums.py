@@ -1,0 +1,128 @@
+"""
+Shared enumerations for all database models.
+
+Centralised in one module to prevent circular imports
+and guarantee consistent values across the codebase.
+"""
+
+import enum
+
+
+class UserRole(str, enum.Enum):
+    """Roles that govern access-control throughout the platform."""
+
+    ADMIN = "admin"
+    MANAGER = "manager"
+    OPERATOR = "operator"
+    VIEWER = "viewer"
+
+
+class DeviceType(str, enum.Enum):
+    """Physical device categories managed by the system."""
+
+    SENSOR_NODE = "sensor_node"
+    ACTUATOR = "actuator"
+    CAMERA = "camera"
+    GATEWAY = "gateway"
+
+
+class DeviceStatus(str, enum.Enum):
+    """Operational state of a device."""
+
+    ONLINE = "online"
+    OFFLINE = "offline"
+    MAINTENANCE = "maintenance"
+    ERROR = "error"
+
+
+class AlarmSeverity(str, enum.Enum):
+    """Severity levels for alarms raised by the Rule Engine."""
+
+    INFO = "info"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class AlarmStatus(str, enum.Enum):
+    """Lifecycle state of an alarm."""
+
+    ACTIVE = "active"
+    ACKNOWLEDGED = "acknowledged"
+    RESOLVED = "resolved"
+
+
+class RecommendationCategory(str, enum.Enum):
+    """Domain categories for AI-generated recommendations."""
+
+    IRRIGATION = "irrigation"
+    FERTILIZER = "fertilizer"
+    PEST_CONTROL = "pest_control"
+    HARVEST = "harvest"
+    ENVIRONMENT = "environment"
+    GENERAL = "general"
+
+
+class RecommendationSource(str, enum.Enum):
+    """Origin of a recommendation."""
+
+    AI_AGENT = "ai_agent"
+    RULE_ENGINE = "rule_engine"
+    MANUAL = "manual"
+
+
+class RecommendationStatus(str, enum.Enum):
+    """Action state of a recommendation."""
+
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    COMPLETED = "completed"
+
+
+class RecommendationPriority(str, enum.Enum):
+    """Urgency level of a recommendation."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    URGENT = "urgent"
+
+
+class FarmActivityType(str, enum.Enum):
+    """Types of on-field activities logged by operators."""
+
+    PLANTING = "planting"
+    WATERING = "watering"
+    FERTILIZING = "fertilizing"
+    HARVESTING = "harvesting"
+    PEST_TREATMENT = "pest_treatment"
+    OBSERVATION = "observation"
+    MAINTENANCE = "maintenance"
+
+
+class ChatRole(str, enum.Enum):
+    """Roles in an AI chat conversation."""
+
+    USER = "user"
+    ASSISTANT = "assistant"
+    SYSTEM = "system"
+    TOOL = "tool"
+
+
+class KnowledgeSourceType(str, enum.Enum):
+    """Types of knowledge documents ingested for RAG."""
+
+    PDF = "pdf"
+    MARKDOWN = "markdown"
+    RESEARCH_PAPER = "research_paper"
+    MANUAL = "manual"
+    WEB_PAGE = "web_page"
+
+
+class EmbeddingStatus(str, enum.Enum):
+    """Processing state for RAG document embedding."""
+
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"

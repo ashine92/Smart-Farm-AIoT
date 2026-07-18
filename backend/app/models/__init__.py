@@ -1,0 +1,36 @@
+"""
+Database models package.
+
+All models are imported here so that ``Base.metadata`` knows about every
+table when Alembic generates migrations.
+"""
+
+from app.models.base import BaseModel  # noqa: F401
+from app.models.enums import (  # noqa: F401
+    AlarmSeverity,
+    AlarmStatus,
+    ChatRole,
+    DeviceStatus,
+    DeviceType,
+    EmbeddingStatus,
+    FarmActivityType,
+    KnowledgeSourceType,
+    RecommendationCategory,
+    RecommendationPriority,
+    RecommendationSource,
+    RecommendationStatus,
+    UserRole,
+)
+
+# ── Entity models (import order respects FK dependencies) ────────────
+from app.models.farm import Farm  # noqa: F401
+from app.models.user import User  # noqa: F401
+from app.models.device import Device  # noqa: F401
+from app.models.telemetry import Telemetry  # noqa: F401
+from app.models.disease import DiseaseDetection  # noqa: F401
+from app.models.alarm import Alarm  # noqa: F401
+from app.models.recommendation import Recommendation  # noqa: F401
+from app.models.farm_log import FarmLog  # noqa: F401
+from app.models.weather_cache import WeatherCache  # noqa: F401
+from app.models.chat_history import ChatSession, ChatMessage  # noqa: F401
+from app.models.knowledge import KnowledgeDocument  # noqa: F401

@@ -1,0 +1,90 @@
+"""
+FastAPI application factory and entry point.
+"""
+
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.v1.router import api_router
+from app.core.config import get_settings
+from app.core.database import close_db, init_db
+from app.core.exceptions import (
+    AppException,
+    app_exception_handler,
+    generic_exception_handler,
+    http_exception_handler,
+)
+from app.core.logging import setup_logging
+from app.schemas.common import HealthResponse
+from app.websocket.handlers import ws_router
+
+settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application lifespan: startup and shutdown events."""
+    setup_logging()
+    
+    # Register all MCP tools for the agent
+    from app.mcp.tools import register_all_tools
+    register_all_tools()
+    
+    await init_db()
+    yield
+    await close_db()
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application."""
+    app = FastAPI(
+        title=settings.project_name,
+        description=(
+            "Smart Farm AIoT Multi-Agent System API - "
+            "Decision support for lettuce cultivation management"
+        ),
+        version="1.0.0",
+        docs_url="/docs" if settings.debug else None,
+        redoc_url="/redoc" if settings.debug else None,
+        lifespan=lifespan,
+    )
+
+    # CORS middleware
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    # Exception handlers
+    app.add_exception_handler(AppException, app_exception_handler)
+    app.add_exception_handler(HTTPException, http_exception_handler)
+    app.add_exception_handler(Exception, generic_exception_handler)
+
+    # Include routers
+    app.include_router(api_router, prefix="/api/v1")
+    app.include_router(ws_router)
+
+    # Health check
+    @app.get("/health", response_model=HealthResponse, tags=["System"])
+    async def health_check() -> HealthResponse:
+        """System health check endpoint."""
+        return HealthResponse(
+            status="healthy",
+            version="1.0.0",
+            timestamp=datetime.now(timezone.utc),
+            services={
+                "api": "running",
+                "database": "connected",
+            },
+        )
+
+    return app
+
+
+app = create_app()

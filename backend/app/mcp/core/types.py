@@ -1,0 +1,63 @@
+"""
+MCP protocol types and data structures.
+"""
+
+from datetime import datetime
+from enum import Enum
+from typing import Any, Dict, List, Optional
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+
+
+class ToolInputSchema(BaseModel):
+    """JSON Schema for tool input parameters."""
+
+    type: str = "object"
+    properties: Dict[str, Any] = Field(default_factory=dict)
+    required: List[str] = Field(default_factory=list)
+
+
+class MCPTool(BaseModel):
+    """MCP Tool definition."""
+
+    name: str
+    description: str
+    inputSchema: ToolInputSchema = Field(default_factory=ToolInputSchema)
+
+
+class MCPToolResult(BaseModel):
+    """Result from a tool execution."""
+
+    content: List[Dict[str, Any]] = Field(default_factory=list)
+    isError: bool = False
+
+    @classmethod
+    def text(cls, text: str) -> "MCPToolResult":
+        return cls(content=[{"type": "text", "text": text}])
+
+    @classmethod
+    def json_result(cls, data: Any) -> "MCPToolResult":
+        import json
+        return cls(content=[{"type": "text", "text": json.dumps(data, default=str)}])
+
+    @classmethod
+    def error(cls, message: str) -> "MCPToolResult":
+        return cls(content=[{"type": "text", "text": message}], isError=True)
+
+
+class MCPResource(BaseModel):
+    """MCP Resource definition."""
+
+    uri: str
+    name: str
+    description: Optional[str] = None
+    mimeType: Optional[str] = None
+
+
+class MCPPrompt(BaseModel):
+    """MCP Prompt definition."""
+
+    name: str
+    description: Optional[str] = None
+    arguments: List[Dict[str, Any]] = Field(default_factory=list)

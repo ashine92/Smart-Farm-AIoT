@@ -1,0 +1,154 @@
+services:
+  # ============================================================
+  # PostgreSQL Database
+  # ============================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: smartfarm-postgres
+    environment:
+      POSTGRES_DB: smartfarm
+      POSTGRES_USER: smartfarm
+      POSTGRES_PASSWORD: smartfarm_secret_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartfarm"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartfarm
+
+  # ============================================================
+  # ChromaDB (Vector Database for RAG)
+  # ============================================================
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: smartfarm-chromadb
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      - ANONYMIZED_TELEMETRY=FALSE
+    networks:
+      - smartfarm
+
+  # ============================================================
+  # Ollama (LLM Inference)
+  # ============================================================
+  ollama:
+    image: ollama/ollama:latest
+    container_name: smartfarm-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+#    deploy:
+#      resources:
+#        reservations:
+#          devices:
+#            - driver: nvidia
+#              count: all
+#              capabilities: [gpu]
+    networks:
+      - smartfarm
+
+  # ============================================================
+  # ThingsBoard IoT Platform (Community Edition)
+  # ============================================================
+  thingsboard:
+    image: thingsboard/tb-postgres:3.6.4
+    container_name: smartfarm-thingsboard
+    ports:
+      - "9090:9090"
+      - "1883:1883"
+      - "5683:5683/udp"
+    environment:
+      TB_QUEUE_TYPE: in-memory
+    volumes:
+      - tb_data:/data
+      - tb_logs:/var/log/thingsboard
+    networks:
+      - smartfarm
+
+  # ============================================================
+  # Backend API (FastAPI)
+  # ============================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: smartfarm-backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://smartfarm:smartfarm_secret_password@postgres:5432/smartfarm
+      - OLLAMA_HOST=http://ollama:11434
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - THINGSBOARD_HOST=thingsboard
+      - THINGSBOARD_PORT=9090
+      - JWT_SECRET_KEY=your-super-secret-jwt-key-change-in-production
+      - DEBUG=true
+      - GEMINI_API_KEY=AQ.Ab8RN6Kxz7JmDp8ElNo3Eh1i6GPbqKqx3mnIY_EiTD986pmddw
+      - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT}
+      - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY}
+      - AZURE_OPENAI_MODEL=${AZURE_OPENAI_MODEL:-gpt-5}
+      - AZURE_OPENAI_API_VERSION=${AZURE_OPENAI_API_VERSION:-2024-12-01-preview}
+      - DEFAULT_LLM_PROVIDER=${DEFAULT_LLM_PROVIDER:-azure}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    networks:
+      - smartfarm
+
+  # ============================================================
+  # Frontend (Vite + React)
+  # ============================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: smartfarm-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - smartfarm
+
+  # ============================================================
+  # Nginx Reverse Proxy
+  # ============================================================
+  nginx:
+    image: nginx:alpine
+    container_name: smartfarm-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - smartfarm
+
+volumes:
+  postgres_data:
+  chroma_data:
+  ollama_data:
+  tb_data:
+  tb_logs:
+
+networks:
+  smartfarm:
+    driver: bridge
