@@ -3,9 +3,10 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import Chat from './pages/Chat.jsx';
 import Login from './pages/Login.jsx';
-import { ThemeProvider } from './context/ThemeContext.jsx';
-
 import Dashboard from './pages/Dashboard.jsx';
+import DeviceManagement from './pages/DeviceManagement.jsx';
+import FarmAnalytics from './pages/FarmAnalytics.jsx';
+import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
 const PrivateRoute = ({ children }) => {
@@ -28,9 +29,11 @@ export default function App() {
               <Layout />
             </PrivateRoute>
           }>
-            <Route index element={<Navigate to="/chat" replace />} />
+            <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="chat" element={<Chat />} />
             <Route path="dashboard" element={<Dashboard />} />
+            <Route path="devices" element={<DeviceManagement />} />
+            <Route path="analytics" element={<FarmAnalytics />} />
           </Route>
         </Routes>
       </BrowserRouter>

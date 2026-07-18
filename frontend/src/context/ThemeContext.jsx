@@ -12,12 +12,13 @@ export function ThemeProvider({ children }) {
     const root = document.documentElement;
 
     const applyTheme = (currentTheme) => {
-      if (currentTheme === 'system') {
-        // If system, remove the data-theme attribute and let the @media query handle it
-        root.removeAttribute('data-theme');
+      const isSystemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (currentTheme === 'dark' || (currentTheme === 'system' && isSystemDark)) {
+        root.classList.add('dark');
+        root.setAttribute('data-theme', 'dark'); // Optional for custom CSS vars
       } else {
-        // Explicitly set the data-theme attribute
-        root.setAttribute('data-theme', currentTheme);
+        root.classList.remove('dark');
+        root.setAttribute('data-theme', 'light');
       }
     };
 

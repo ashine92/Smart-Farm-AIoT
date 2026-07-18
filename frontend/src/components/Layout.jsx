@@ -2,14 +2,17 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, User, LogOut, ChevronDown, Sun, Moon, Monitor
+  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { cn } from '../lib/utils';
 
 const translations = {
   vi: {
     aiAssistant: 'Trợ lý AI',
-    tbDashboard: 'Bảng điều khiển TB',
+    tbDashboard: 'Bảng điều khiển',
+    deviceManagement: 'Quản lý thiết bị',
+    farmAnalytics: 'Phân tích trang trại',
     aiotSystem: 'Hệ thống AIoT',
     settings: 'Cài đặt',
     logout: 'Đăng xuất',
@@ -19,7 +22,7 @@ const translations = {
     vietnamese: 'Tiếng Việt',
     english: 'English',
     darkMode: 'Chế độ tối',
-    appTitle: 'SmartFarm',
+    appTitle: 'SmartFarm AIoT',
     noNotifications: 'Không có thông báo mới',
     settingsTitle: 'Cài đặt hệ thống',
     profileTitle: 'Hồ sơ người dùng',
@@ -41,7 +44,9 @@ const translations = {
   },
   en: {
     aiAssistant: 'AI Assistant',
-    tbDashboard: 'TB Dashboard',
+    tbDashboard: 'Dashboard',
+    deviceManagement: 'Device Management',
+    farmAnalytics: 'Farm Analytics',
     aiotSystem: 'AIoT System',
     settings: 'Settings',
     logout: 'Logout',
@@ -51,7 +56,7 @@ const translations = {
     vietnamese: 'Tiếng Việt',
     english: 'English',
     darkMode: 'Dark Mode',
-    appTitle: 'SmartFarm',
+    appTitle: 'SmartFarm AIoT',
     noNotifications: 'No new notifications',
     settingsTitle: 'System Settings',
     profileTitle: 'User Profile',
@@ -65,6 +70,7 @@ const translations = {
     notif2: '💧 Soil moisture in Zone B is low (45%)',
     notif2time: '15 mins ago',
     notif3: '✅ Auto irrigation system activated',
+    notif3time: '1 hour ago',
     theme: 'Theme',
     light: 'Light',
     dark: 'Dark',
@@ -72,118 +78,93 @@ const translations = {
   },
 };
 
-function LLMSwitcher() {
-  const [status, setStatus] = React.useState(null);
-  const [switching, setSwitching] = React.useState(false);
-  const [message, setMessage] = React.useState('');
-
-  const token = localStorage.getItem('accessToken');
-  const headers = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' };
-
-  React.useEffect(() => {
-    fetch('/api/v1/llm/status', { headers })
-      .then(r => r.json())
-      .then(data => setStatus(data))
-      .catch(() => {});
-  }, []);
-
-  const handleSwitch = async (provider) => {
-    if (!status || provider === status.provider) return;
-    setSwitching(true);
-    setMessage('');
-    try {
-      const res = await fetch('/api/v1/llm/switch', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ provider }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setStatus(prev => ({ ...prev, provider: data.provider, model: data.model }));
-        setMessage(`✅ ${data.message}`);
-        // Notify other components (like Chat.jsx)
-        window.dispatchEvent(new CustomEvent('llm_switched', { detail: data }));
-      } else {
-        setMessage(`❌ ${data.detail || 'Lỗi chuyển đổi'}`);
-      }
-    } catch {
-      setMessage('❌ Không thể kết nối server');
-    } finally {
-      setSwitching(false);
-    }
-  };
-
-  if (!status) return null;
-
-  return (
-    <div className="settings-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
-      <div>
-        <div className="settings-label">🤖 Mô hình AI</div>
-        <div className="settings-desc">
-          Đang dùng: <strong>{status.provider === 'azure' ? `☁️ Azure (${status.model})` : `🖥️ Ollama (${status.model})`}</strong>
-        </div>
-      </div>
-      <div className="settings-toggle-group">
-        <button
-          className={`settings-toggle-btn ${status.provider === 'azure' ? 'active' : ''}`}
-          onClick={() => handleSwitch('azure')}
-          disabled={switching || !status.available_providers?.includes('azure')}
-          style={{ opacity: status.available_providers?.includes('azure') ? 1 : 0.4 }}
-        >
-          ☁️ Azure OpenAI
-        </button>
-        <button
-          className={`settings-toggle-btn ${status.provider === 'ollama' ? 'active' : ''}`}
-          onClick={() => handleSwitch('ollama')}
-          disabled={switching || !status.available_providers?.includes('ollama')}
-          style={{ opacity: status.available_providers?.includes('ollama') ? 1 : 0.4 }}
-        >
-          🖥️ Ollama (Local)
-        </button>
-      </div>
-      {message && <div style={{ fontSize: 12, padding: '4px 0' }}>{message}</div>}
-      {switching && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Đang chuyển đổi...</div>}
-    </div>
-  );
-}
-
 export default function Layout() {
   const { theme, setTheme, isDark } = useTheme();
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
   const [sidebarOpen, setSidebarOpen] = useState(!isMobile);
   const [lang, setLang] = useState(() => localStorage.getItem('lang') || 'vi');
+  
+  // Dropdown States
   const [showNotif, setShowNotif] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
   const [showLangMenu, setShowLangMenu] = useState(false);
+  const [showThemeMenu, setShowThemeMenu] = useState(false);
+  const [showModelMenu, setShowModelMenu] = useState(false);
+  
+  // Modal State
+  const [showSettings, setShowSettings] = useState(false);
+  
+  // LLM State
+  const [llmStatus, setLlmStatus] = useState(null);
+  const [llmSwitching, setLlmSwitching] = useState(false);
+  const [llmMessage, setLlmMessage] = useState('');
+
   const location = useLocation();
   
+  // Refs for click outside
   const notifRef = useRef(null);
-  const profileRef = useRef(null);
-  const settingsRef = useRef(null);
   const langRef = useRef(null);
+  const themeRef = useRef(null);
+  const modelRef = useRef(null);
+  const settingsRef = useRef(null);
 
   const t = translations[lang];
 
   const navItems = [
     { path: '/chat', label: t.aiAssistant, icon: MessageSquare },
     { path: '/dashboard', label: t.tbDashboard, icon: LayoutDashboard },
+    { path: '/devices', label: t.deviceManagement, icon: Cpu },
+    { path: '/analytics', label: t.farmAnalytics, icon: Activity },
   ];
 
-  const pageTitle = navItems.find(i => i.path === location.pathname)?.label || 'Smart Farm AIoT';
+  const pageTitle = navItems.find(i => i.path === location.pathname)?.label || t.appTitle;
 
-  // Save lang to localStorage
   useEffect(() => {
     localStorage.setItem('lang', lang);
   }, [lang]);
 
-  // Click outside to close dropdowns
+  useEffect(() => {
+    const token = localStorage.getItem('accessToken');
+    fetch('/api/v1/llm/status', { headers: { 'Authorization': `Bearer ${token}` } })
+      .then(r => r.json())
+      .then(data => setLlmStatus(data))
+      .catch(() => {});
+  }, []);
+
+  const handleLlmSwitch = async (provider) => {
+    if (!llmStatus || provider === llmStatus.provider) return;
+    setLlmSwitching(true);
+    setLlmMessage('');
+    const token = localStorage.getItem('accessToken');
+    try {
+      const res = await fetch('/api/v1/llm/switch', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setLlmStatus(prev => ({ ...prev, provider: data.provider, model: data.model }));
+        setLlmMessage(`✅ ${data.message}`);
+        window.dispatchEvent(new CustomEvent('llm_switched', { detail: data }));
+        // Close menu on success
+        setTimeout(() => setShowModelMenu(false), 1000);
+      } else {
+        setLlmMessage(`❌ ${data.detail || 'Lỗi chuyển đổi'}`);
+      }
+    } catch {
+      setLlmMessage('❌ Không thể kết nối server');
+    } finally {
+      setLlmSwitching(false);
+    }
+  };
+
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotif(false);
-      if (profileRef.current && !profileRef.current.contains(e.target)) setShowProfile(false);
-      if (settingsRef.current && !settingsRef.current.contains(e.target)) setShowSettings(false);
       if (langRef.current && !langRef.current.contains(e.target)) setShowLangMenu(false);
+      if (themeRef.current && !themeRef.current.contains(e.target)) setShowThemeMenu(false);
+      if (modelRef.current && !modelRef.current.contains(e.target)) setShowModelMenu(false);
+      if (settingsRef.current && !settingsRef.current.contains(e.target)) setShowSettings(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
 
@@ -201,39 +182,55 @@ export default function Layout() {
     };
   }, []);
 
+  // Close all other menus when one opens
+  const toggleMenu = (menu) => {
+    if (menu !== 'notif') setShowNotif(false);
+    if (menu !== 'lang') setShowLangMenu(false);
+    if (menu !== 'theme') setShowThemeMenu(false);
+    if (menu !== 'model') setShowModelMenu(false);
+  };
+
   const username = localStorage.getItem('username') || 'Admin';
   const initials = username.slice(0, 2).toUpperCase();
+  const farmName = "Green Valley Farm";
 
   return (
-    <div className="app-layout">
+    <div className="flex h-screen bg-slate-50 dark:bg-[#0F172A] overflow-hidden">
+      {/* Sidebar Overlay for Mobile */}
+      <AnimatePresence>
+        {isMobile && sidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 z-40 backdrop-blur-sm"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Sidebar */}
       <motion.aside 
         initial={false}
-        animate={{ x: sidebarOpen ? 0 : -320 }}
+        animate={{ x: sidebarOpen ? 0 : -320, width: sidebarOpen ? 280 : 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className={`sidebar glass-panel`}
-        style={{
-          margin: '16px',
-          height: 'calc(100vh - 32px)',
-          borderRadius: 'var(--radius-xl)',
-          position: 'fixed',
-        }}
+        className={cn(
+          "fixed lg:static top-0 left-0 h-full z-50 flex flex-col glass-card m-0 lg:m-4 lg:h-[calc(100vh-32px)] border-r lg:border border-border",
+          "w-[280px]"
+        )}
       >
-        <div className="sidebar-header" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-          <div className="sidebar-logo">
-            <motion.div 
-              whileHover={{ rotate: 180 }}
-              transition={{ duration: 0.3 }}
-              className="sidebar-logo-icon"
-            >
-              🌱
-            </motion.div>
-            <span className="sidebar-logo-text">{t.appTitle}</span>
+        <div className="p-6 flex items-center gap-3 border-b border-border/50">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-soft">
+            <span className="text-xl">🌱</span>
+          </div>
+          <div className="flex flex-col">
+            <span className="font-bold text-lg leading-none bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">{t.appTitle}</span>
+            <span className="text-xs text-muted-foreground mt-1 font-medium">{farmName}</span>
           </div>
         </div>
 
-        <nav className="sidebar-nav">
-          <div className="nav-section-title">{t.aiotSystem}</div>
+        <nav className="flex-1 overflow-y-auto p-4 space-y-1">
+          <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-3 mb-2">{t.aiotSystem}</div>
           {navItems.map((item, i) => (
             <motion.div
               key={item.path}
@@ -243,7 +240,12 @@ export default function Layout() {
             >
               <NavLink
                 to={item.path}
-                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                className={({ isActive }) => cn(
+                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
+                  isActive 
+                    ? "bg-primary/10 text-primary" 
+                    : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800/50 hover:text-foreground"
+                )}
                 onClick={() => {
                   if (isMobile) setSidebarOpen(false);
                 }}
@@ -255,12 +257,9 @@ export default function Layout() {
           ))}
         </nav>
 
-        <div style={{ padding: '16px 12px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-          <motion.div 
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            className="nav-item" 
-            style={{ cursor: 'pointer' }}
+        <div className="p-4 border-t border-border/50 space-y-1">
+          <button 
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800/50 hover:text-foreground transition-all"
             onClick={() => { 
               setShowSettings(true); 
               if (isMobile) setSidebarOpen(false); 
@@ -268,182 +267,243 @@ export default function Layout() {
           >
             <Settings size={18} />
             {t.settings}
-          </motion.div>
-          <motion.div 
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            className="nav-item" 
-            style={{ color: 'var(--color-accent-rose)', cursor: 'pointer', marginTop: 8 }}
-            onClick={() => {
-              localStorage.removeItem('accessToken');
-              window.location.href = '/login';
-            }}
-          >
-            <LogOut size={18} />
-            {t.logout}
-          </motion.div>
+          </button>
+          
+          <div className="mt-4 pt-4 border-t border-border/50 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold">
+              {initials}
+            </div>
+            <div className="flex flex-col flex-1">
+              <span className="text-sm font-semibold">{username}</span>
+              <span className="text-xs text-muted-foreground">{t.admin}</span>
+            </div>
+            <button 
+              className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-md transition-all"
+              onClick={() => {
+                localStorage.removeItem('accessToken');
+                window.location.href = '/login';
+              }}
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
         </div>
       </motion.aside>
 
       {/* Main Content */}
-      <div 
-        className="main-content" 
-        style={{ 
-          marginLeft: isMobile ? 0 : (sidebarOpen ? 312 : 0), 
-          transition: 'margin-left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)',
-          width: isMobile ? '100%' : (sidebarOpen ? 'calc(100% - 312px)' : '100%')
-        }}
-      >
-        <header className="topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-[72px] flex items-center justify-between px-6 bg-transparent border-b border-border/50 backdrop-blur-xl sticky top-0 z-30">
+          <div className="flex items-center gap-4">
             <button
-              className="topbar-btn"
+              className="p-2 -ml-2 rounded-lg text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              id="menu-toggle"
             >
-              {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
+              <Menu size={20} />
             </button>
-            <h1 className="topbar-title">{pageTitle}</h1>
+            <h1 className="text-xl font-bold hidden sm:block">{pageTitle}</h1>
           </div>
-          <div className="topbar-actions">
-            {/* Quick Theme Toggle */}
-            <button
-              className="topbar-btn"
-              onClick={() => setTheme(isDark ? 'light' : 'dark')}
-              title={t.theme}
-            >
-              {isDark ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
+          
+          <div className="flex items-center gap-3">
+            
+            {/* AI Model Switcher */}
+            {llmStatus && (
+              <div ref={modelRef} className="relative hidden sm:block">
+                <button
+                  onClick={() => { toggleMenu('model'); setShowModelMenu(!showModelMenu); }}
+                  className={cn(
+                    "flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all text-sm font-medium",
+                    llmStatus.provider === 'azure' 
+                      ? "bg-primary/10 border-primary/20 text-primary hover:bg-primary/20" 
+                      : "bg-amber-500/10 border-amber-500/20 text-amber-500 hover:bg-amber-500/20"
+                  )}
+                >
+                  <Sparkles size={14} />
+                  <span>{llmStatus.provider === 'azure' ? 'Azure' : 'Ollama'}</span>
+                  <span className="text-[10px] opacity-70 ml-1">({llmStatus.model})</span>
+                  <ChevronDown size={14} className="ml-1 opacity-70" />
+                </button>
+                <AnimatePresence>
+                  {showModelMenu && (
+                    <motion.div 
+                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                      className="absolute right-0 mt-2 w-64 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
+                    >
+                      <div className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase mb-1">Mô hình AI</div>
+                      
+                      <button
+                        onClick={() => handleLlmSwitch('azure')}
+                        disabled={llmSwitching || !llmStatus.available_providers?.includes('azure')}
+                        className={cn(
+                          "w-full flex items-center justify-between px-4 py-2.5 text-sm transition-colors",
+                          llmStatus.provider === 'azure' ? "bg-primary/5 text-primary" : "hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground",
+                          !llmStatus.available_providers?.includes('azure') && "opacity-50 cursor-not-allowed"
+                        )}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="text-xl">☁️</span>
+                          <div className="flex flex-col items-start">
+                            <span className="font-semibold">Azure OpenAI</span>
+                            <span className="text-[10px] text-muted-foreground">GPT-4 Turbo</span>
+                          </div>
+                        </div>
+                        {llmStatus.provider === 'azure' && <Check size={16} />}
+                      </button>
 
-            {/* Language Toggle */}
-            <div ref={langRef} style={{ position: 'relative' }}>
+                      <button
+                        onClick={() => handleLlmSwitch('ollama')}
+                        disabled={llmSwitching || !llmStatus.available_providers?.includes('ollama')}
+                        className={cn(
+                          "w-full flex items-center justify-between px-4 py-2.5 text-sm transition-colors",
+                          llmStatus.provider === 'ollama' ? "bg-amber-500/5 text-amber-500" : "hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground",
+                          !llmStatus.available_providers?.includes('ollama') && "opacity-50 cursor-not-allowed"
+                        )}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="text-xl">🖥️</span>
+                          <div className="flex flex-col items-start">
+                            <span className="font-semibold">Ollama (Local)</span>
+                            <span className="text-[10px] text-muted-foreground">Qwen 2.5</span>
+                          </div>
+                        </div>
+                        {llmStatus.provider === 'ollama' && <Check size={16} />}
+                      </button>
+
+                      {llmMessage && (
+                        <div className="px-4 py-2 mt-1 mx-2 rounded bg-slate-100 dark:bg-slate-800 text-xs font-medium text-center">
+                          {llmMessage}
+                        </div>
+                      )}
+                      {llmSwitching && (
+                        <div className="px-4 py-2 mt-1 mx-2 rounded bg-slate-100 dark:bg-slate-800 text-xs font-medium text-center text-muted-foreground animate-pulse">
+                          Đang chuyển đổi...
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
+            {/* Theme Toggle Dropdown */}
+            <div ref={themeRef} className="relative">
+              <button
+                className="w-10 h-10 rounded-full flex items-center justify-center text-muted-foreground hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                onClick={() => { toggleMenu('theme'); setShowThemeMenu(!showThemeMenu); }}
+                title={t.theme}
+              >
+                {theme === 'light' ? <Sun size={18} /> : theme === 'dark' ? <Moon size={18} /> : <Monitor size={18} />}
+              </button>
+              <AnimatePresence>
+                {showThemeMenu && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                    className="absolute right-0 mt-2 w-40 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
+                  >
+                    <div className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase mb-1">{t.theme}</div>
+                    {[
+                      { id: 'light', icon: Sun, label: t.light },
+                      { id: 'dark', icon: Moon, label: t.dark },
+                      { id: 'system', icon: Monitor, label: t.system }
+                    ].map((item) => (
+                      <button 
+                        key={item.id}
+                        className={cn("w-full flex items-center justify-between px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors", theme === item.id && "text-primary font-medium")}
+                        onClick={() => { setTheme(item.id); setShowThemeMenu(false); }}
+                      >
+                        <div className="flex items-center gap-3">
+                          <item.icon size={16} className="text-muted-foreground" />
+                          <span>{item.label}</span>
+                        </div>
+                        {theme === item.id && <Check size={14} />}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Language Toggle Dropdown */}
+            <div ref={langRef} className="relative">
               <button 
-                className="topbar-btn" 
-                id="lang-toggle"
-                onClick={() => { setShowLangMenu(!showLangMenu); setShowNotif(false); setShowProfile(false); }}
+                className="w-10 h-10 rounded-full flex items-center justify-center text-muted-foreground hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                onClick={() => { toggleMenu('lang'); setShowLangMenu(!showLangMenu); }}
                 title={t.language}
               >
                 <Globe size={18} />
               </button>
-              {showLangMenu && (
-                <div className="dropdown-menu" style={{ right: 0, minWidth: 160 }}>
-                  <div className="dropdown-header">{t.language}</div>
-                  <div 
-                    className={`dropdown-item ${lang === 'vi' ? 'active' : ''}`}
-                    onClick={() => { setLang('vi'); setShowLangMenu(false); }}
+              <AnimatePresence>
+                {showLangMenu && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                    className="absolute right-0 mt-2 w-40 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
                   >
-                    🇻🇳 {t.vietnamese}
-                  </div>
-                  <div 
-                    className={`dropdown-item ${lang === 'en' ? 'active' : ''}`}
-                    onClick={() => { setLang('en'); setShowLangMenu(false); }}
-                  >
-                    🇬🇧 {t.english}
-                  </div>
-                </div>
-              )}
+                    <div className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase mb-1">{t.language}</div>
+                    <button 
+                      className={cn("w-full flex items-center justify-between px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors", lang === 'vi' && "text-primary font-medium")}
+                      onClick={() => { setLang('vi'); setShowLangMenu(false); }}
+                    >
+                      <div className="flex items-center gap-3"><span className="text-base leading-none">🇻🇳</span> <span>{t.vietnamese}</span></div>
+                      {lang === 'vi' && <Check size={14} />}
+                    </button>
+                    <button 
+                      className={cn("w-full flex items-center justify-between px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors", lang === 'en' && "text-primary font-medium")}
+                      onClick={() => { setLang('en'); setShowLangMenu(false); }}
+                    >
+                      <div className="flex items-center gap-3"><span className="text-base leading-none">🇬🇧</span> <span>{t.english}</span></div>
+                      {lang === 'en' && <Check size={14} />}
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
-            {/* Notifications */}
-            <div ref={notifRef} style={{ position: 'relative' }}>
+            {/* Notifications Dropdown */}
+            <div ref={notifRef} className="relative">
               <button 
-                className="topbar-btn" 
-                id="notifications-btn"
-                onClick={() => { setShowNotif(!showNotif); setShowProfile(false); setShowLangMenu(false); }}
+                className="relative w-10 h-10 rounded-full flex items-center justify-center text-muted-foreground hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                onClick={() => { toggleMenu('notif'); setShowNotif(!showNotif); }}
                 title={t.notifications}
               >
                 <Bell size={18} />
-                <span className="badge">3</span>
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-danger ring-2 ring-background"></span>
               </button>
-              {showNotif && (
-                <div className="dropdown-menu" style={{ right: 0, minWidth: 320 }}>
-                  <div className="dropdown-header">{t.notifTitle}</div>
-                  <div className="dropdown-item notif-item">
-                    <div className="notif-text">{t.notif1}</div>
-                    <div className="notif-time">{t.notif1time}</div>
-                  </div>
-                  <div className="dropdown-item notif-item">
-                    <div className="notif-text">{t.notif2}</div>
-                    <div className="notif-time">{t.notif2time}</div>
-                  </div>
-                  <div className="dropdown-item notif-item">
-                    <div className="notif-text">{t.notif3}</div>
-                    <div className="notif-time">{t.notif3time}</div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Profile */}
-            <div ref={profileRef} style={{ position: 'relative' }}>
-              <div 
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer',
-                  padding: '4px 8px 4px 4px', borderRadius: 'var(--radius-md)',
-                  border: '1px solid transparent',
-                  transition: 'all var(--transition-fast)',
-                }}
-                className="profile-trigger"
-                onClick={() => { setShowProfile(!showProfile); setShowNotif(false); setShowLangMenu(false); }}
-                id="profile-btn"
-              >
-                <div style={{
-                  width: 36, height: 36, borderRadius: 'var(--radius-md)',
-                  background: 'linear-gradient(135deg, var(--color-primary), var(--color-accent-cyan))',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontWeight: 700, fontSize: 14,
-                }}>
-                  {initials}
-                </div>
-                <ChevronDown size={14} style={{ color: 'var(--text-muted)', transition: 'transform 0.2s', transform: showProfile ? 'rotate(180deg)' : 'rotate(0)' }} />
-              </div>
-              {showProfile && (
-                <div className="dropdown-menu" style={{ right: 0, minWidth: 240 }}>
-                  <div className="dropdown-header">{t.profileTitle}</div>
-                  <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{
-                      width: 48, height: 48, borderRadius: 'var(--radius-lg)',
-                      background: 'linear-gradient(135deg, var(--color-primary), var(--color-accent-cyan))',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontWeight: 700, fontSize: 18, flexShrink: 0,
-                    }}>
-                      {initials}
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 15 }}>{username}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t.role}: {t.admin}</div>
-                    </div>
-                  </div>
-                  <div className="dropdown-divider" />
-                  <div className="dropdown-item" onClick={() => { setShowProfile(false); setShowSettings(true); }}>
-                    <Settings size={15} /> {t.settings}
-                  </div>
-                  <div className="dropdown-divider" />
-                  <div 
-                    className="dropdown-item" 
-                    style={{ color: 'var(--color-accent-rose)' }}
-                    onClick={() => {
-                      localStorage.removeItem('accessToken');
-                      window.location.href = '/login';
-                    }}
+              <AnimatePresence>
+                {showNotif && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                    className="absolute right-0 mt-2 w-80 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
                   >
-                    <LogOut size={15} /> {t.logout}
-                  </div>
-                </div>
-              )}
+                    <div className="px-4 py-3 border-b border-border/50 text-sm font-bold">{t.notifTitle}</div>
+                    <div className="max-h-[300px] overflow-y-auto custom-scrollbar">
+                      {[
+                        { text: t.notif1, time: t.notif1time },
+                        { text: t.notif2, time: t.notif2time },
+                        { text: t.notif3, time: t.notif3time }
+                      ].map((n, i) => (
+                        <div key={i} className="px-4 py-3 border-b border-border/50 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
+                          <div className="text-sm font-medium">{n.text}</div>
+                          <div className="text-xs text-muted-foreground mt-1">{n.time}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </header>
 
-        <main className={location.pathname === '/dashboard' || location.pathname === '/chat' ? '' : 'page-content'} style={{ height: 'calc(100vh - 64px)', overflowX: 'hidden' }}>
+        <main className="flex-1 overflow-y-auto p-4 lg:p-8 custom-scrollbar">
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
-              initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -10, filter: 'blur(4px)' }}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.2 }}
-              style={{ height: '100%' }}
+              className="h-full"
             >
               <Outlet context={{ lang, t }} />
             </motion.div>
@@ -451,75 +511,32 @@ export default function Layout() {
         </main>
       </div>
 
-      {/* Settings Modal */}
-      {showSettings && (
-        <div className="modal-overlay" onClick={() => setShowSettings(false)}>
-          <div className="modal-content" ref={settingsRef} onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{t.settingsTitle}</h2>
-              <button className="topbar-btn" onClick={() => setShowSettings(false)}><X size={18} /></button>
-            </div>
-            <div className="modal-body">
-              {/* Language Setting */}
-              <div className="settings-item">
-                <div>
-                  <div className="settings-label">{t.language}</div>
-                  <div className="settings-desc">{lang === 'vi' ? 'Chọn ngôn ngữ hiển thị giao diện' : 'Choose display language'}</div>
-                </div>
-                <div className="settings-toggle-group">
-                  <button 
-                    className={`settings-toggle-btn ${lang === 'vi' ? 'active' : ''}`}
-                    onClick={() => setLang('vi')}
-                  >
-                    🇻🇳 VI
-                  </button>
-                  <button 
-                    className={`settings-toggle-btn ${lang === 'en' ? 'active' : ''}`}
-                    onClick={() => setLang('en')}
-                  >
-                    🇬🇧 EN
-                  </button>
-                </div>
+      {/* Settings Modal (Simplified since theme and LLM moved out) */}
+      <AnimatePresence>
+        {showSettings && (
+          <motion.div 
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={() => setShowSettings(false)}
+          >
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+              className="glass-card w-full max-w-md p-0 overflow-hidden" 
+              ref={settingsRef} onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between p-4 border-b border-border/50 bg-slate-50 dark:bg-slate-800/50">
+                <h2 className="font-bold text-lg">{t.settingsTitle}</h2>
+                <button className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 text-muted-foreground transition-colors" onClick={() => setShowSettings(false)}>
+                  <X size={18} />
+                </button>
               </div>
-
-              {/* Theme Setting */}
-              <div className="settings-item">
-                <div>
-                  <div className="settings-label">{t.theme}</div>
-                  <div className="settings-desc">{lang === 'vi' ? 'Chọn chế độ hiển thị Sáng/Tối' : 'Choose Light/Dark display mode'}</div>
-                </div>
-                <div className="settings-toggle-group">
-                  <button 
-                    className={`settings-toggle-btn ${theme === 'light' ? 'active' : ''}`}
-                    onClick={() => setTheme('light')}
-                  >
-                    <Sun size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: 'text-bottom' }} /> {t.light}
-                  </button>
-                  <button 
-                    className={`settings-toggle-btn ${theme === 'dark' ? 'active' : ''}`}
-                    onClick={() => setTheme('dark')}
-                  >
-                    <Moon size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: 'text-bottom' }} /> {t.dark}
-                  </button>
-                  <button 
-                    className={`settings-toggle-btn ${theme === 'system' ? 'active' : ''}`}
-                    onClick={() => setTheme('system')}
-                  >
-                    <Monitor size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: 'text-bottom' }} /> {t.system}
-                  </button>
-                </div>
+              <div className="p-6">
+                <p className="text-muted-foreground text-sm">Cài đặt nâng cao sẽ được phát triển trong phiên bản tiếp theo.</p>
               </div>
-
-              {/* AI Model Setting */}
-              <LLMSwitcher />
-            </div>
-          </div>
-        </div>
-      )}
-
-      <style>{`
-        /* Removed display: none for #menu-toggle so it works on desktop */
-      `}</style>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
