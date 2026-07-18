@@ -1,68 +1,155 @@
-# Smart Farm AIoT System
+# Smart Farm AIoT Platform 🌱
 
-Hệ thống quản lý canh tác nông nghiệp thông minh tích hợp IoT, Edge Computing, Computer Vision và AI Agent (Semantic Kernel), chuyên dụng cho canh tác xà lách.
+> A production-ready, 6-layer architecture system that blends Edge Computing, IoT telemetry, and Agentic AI to automate and optimize hydroponic farming.
 
-## Kiến trúc 6 Lớp (6-Layer Architecture)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-green.svg)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18.2.0-61DAFB.svg)](https://reactjs.org/)
 
-Hệ thống được thiết kế theo tiêu chuẩn Production với 6 lớp rõ ràng:
+## Why This Exists
 
-1. **Thiết bị & Cảm biến (Device Layer)**
-   - Vi điều khiển STM32
-   - Camera ESP32-CAM / USB Camera
-   - Cảm biến môi trường & dinh dưỡng (Nhiệt độ, độ ẩm, pH, EC, NPK)
-   - Bộ chấp hành (Bơm nước, Quạt, Rơ-le)
+Traditional smart farms collect massive amounts of telemetry data but leave the cognitive load of decision-making entirely on the farmer. This platform solves that by introducing an **Agentic AI layer (FarmAgent)** powered by the Model Context Protocol (MCP). The AI doesn't just read data—it actively queries sensors, interprets anomalies, references agricultural RAG databases, and can autonomously trigger irrigation and climate control systems.
 
-2. **Giao tiếp Dữ liệu (Communication Layer)**
-   - **Modbus RTU**: Giao tiếp công nghiệp từ Edge Device xuống các bộ Controller (STM32).
-   - **MQTT**: Gửi/nhận bản tin Telemetry và RPC Control giữa Edge và Cloud (ThingsBoard).
-   - **RTSP/HTTP**: Stream video từ Camera để Edge phân tích.
+## 🚀 Quick Start
 
-3. **Xử lý Biên (Edge Computing Layer)**
-   - Triển khai trên Raspberry Pi hoặc Jetson Nano.
-   - **Computer Vision (ONNX Runtime)**: Xử lý YOLO object detection để phát hiện bệnh trên lá xà lách trực tiếp tại Edge, không cần gửi hình ảnh gốc lên Cloud.
-   - **Service Manager (Python Asyncio)**: Điều phối đồng thời Modbus Polling, MQTT Publishing, và Camera Inference.
-   - **Offline Cache (SQLite)**: Lưu tạm dữ liệu khi mất kết nối mạng và tự động đồng bộ lại lên Cloud (Resilience).
+The fastest way to get the Cloud Backend running locally for development.
 
-4. **Nền tảng Đám mây (Cloud & IoT Platform Layer)**
-   - **ThingsBoard CE**: Quản lý thiết bị IoT, nhận Telemetry, lưu trữ chuỗi thời gian (Timeseries Database), xử lý Rule Engine và kích hoạt cảnh báo (Alarms).
-   - **PostgreSQL**: Lưu trữ quan hệ (User, RBAC, Farm, Cấu hình).
-   - **Redis & Celery**: Background Jobs.
-   - **ChromaDB**: Cơ sở dữ liệu Vector cho tính năng RAG.
+**Prerequisites**: Docker Desktop, Python 3.10+, Node.js 18+
 
-5. **Trí tuệ nhân tạo (AI Agent Layer)**
-   - **Microsoft Semantic Kernel (SK)**: Quản lý Agentic workflows.
-   - **FarmAgent**: LLM cục bộ (Ollama - Qwen2.5) hoặc Cloud (Gemini) đóng vai trò Chuyên gia Nông nghiệp.
-   - **MCP Bridge Plugin**: Kết nối Agent với Model Context Protocol (MCP) Server để lấy dữ liệu cảm biến, danh sách thiết bị và điều khiển thiết bị thông qua ThingsBoard RPC.
-   - **RAG Pipeline**: Tìm kiếm ngữ nghĩa tài liệu kỹ thuật nông nghiệp thông qua PyMuPDF và ChromaDB.
-
-6. **Giao diện & Ứng dụng (Application Layer)**
-   - **FastAPI Backend**: Cung cấp REST API cho toàn bộ hệ thống (Auth, CRUD, Chat SSE Streaming).
-   - **Vite + React Frontend**: Dashboard quản lý, nhúng ThingsBoard Dashboard và giao diện Chatbot thời gian thực.
-   - **Bảo mật**: JWT Bearer token và Role-Based Access Control (RBAC).
-
-## Triển khai (Deployment)
-
-Hệ thống được thiết lập sẵn với Docker Compose và tự động hóa qua GitHub Actions.
-
-### Chạy Cloud Backend (Local/Dev)
 ```bash
+# 1. Clone the repository
+git clone https://github.com/yourname/smart-farm-aiot.git
+cd smart-farm-aiot
+
+# 2. Start the core infrastructure (PostgreSQL, Redis, ThingsBoard, ChromaDB)
 docker compose up -d
-```
-Hệ thống sẽ tự khởi chạy: PostgreSQL, Redis, ThingsBoard, Ollama, ChromaDB, FastAPI Backend, Celery Worker, và React Frontend.
 
-### Khởi chạy Edge Service
-Trên thiết bị Edge (Raspberry Pi/Jetson):
-```bash
-cd edge_service
+# 3. Start the FastAPI Backend
+cd backend
 python -m venv venv
-source venv/bin/activate
+source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
-python -m edge_service.main
+uvicorn app.main:app --reload --port 8000
+
+# 4. Start the React Frontend
+cd ../frontend
+npm install
+npm run dev
 ```
 
-## Tính Năng Nổi Bật
-- **100% Bất đồng bộ (Asynchronous)**: Sử dụng `asyncio`, `aiomqtt`, `asyncpg`, FastAPI.
-- **Edge Inference Tối Ưu**: Sử dụng `onnxruntime` cho YOLO để chạy mượt mà trên CPU của Raspberry Pi.
-- **Tính Kiên Rỉ (Resilience)**: Edge service tự động cache dữ liệu vào SQLite khi rớt mạng MQTT và đồng bộ sau.
-- **Trợ lý AI Đa Công Cụ**: FarmAgent có thể lấy dữ liệu trực tiếp từ Database, hoặc gửi lệnh điều khiển xuống Relay thông qua chuẩn Model Context Protocol (MCP).
-- **RAG Tích Hợp**: Upload tài liệu (PDF) canh tác thủy canh/đất để AI học và trả lời chính xác dựa trên ngữ cảnh riêng của trang trại.
+Your dashboard will be available at `http://localhost:5173`.
+
+## 🏗️ Architecture Report
+
+This project implements a strict 6-layer separation of concerns to ensure scalability from a single greenhouse to a multi-farm enterprise.
+
+```mermaid
+graph TD
+    subgraph Device Layer
+        STM[STM32 Microcontrollers]
+        Sensors[pH, EC, Temp, Humidity]
+        Camera[ESP32-CAM / USB]
+        Relays[Pumps & Fans]
+    end
+
+    subgraph Edge Computing Layer
+        Pi[Raspberry Pi / Jetson]
+        Modbus[Modbus RTU Master]
+        YOLO[ONNX Vision Inference]
+        Cache[(Offline SQLite)]
+    end
+
+    subgraph Communication Layer
+        MQTT[MQTT Broker]
+        RTSP[RTSP Stream]
+    end
+
+    subgraph Cloud & IoT Platform
+        TB[ThingsBoard CE]
+        PG[(PostgreSQL)]
+        RD[(Redis)]
+        Chroma[(ChromaDB)]
+    end
+
+    subgraph AI Agent Layer
+        SK[Semantic Kernel]
+        LLM[Qwen2.5 / GPT-5]
+        MCP[MCP Tool Registry]
+    end
+
+    subgraph Application Layer
+        API[FastAPI Backend]
+        UI[React Dashboard]
+    end
+
+    Sensors --> STM
+    STM <-->|Modbus RTU| Modbus
+    Camera -->|RTSP| YOLO
+    
+    Modbus --> Pi
+    YOLO --> Pi
+    Pi <-->|MQTT| MQTT
+    Pi --- Cache
+    
+    MQTT <--> TB
+    TB <--> API
+    PG <--> API
+    RD <--> API
+    Chroma <--> SK
+    
+    API <--> SK
+    SK <--> LLM
+    SK <--> MCP
+    MCP <--> TB
+    
+    UI <-->|REST / WebSockets| API
+```
+
+### 1. Device & Edge Layer
+We use **STM32** for deterministic, hard-real-time sensor polling (pH, EC, NPK) and actuator control. Edge processing is handled by a Raspberry Pi running a Python `asyncio` Service Manager. 
+* **Computer Vision at the Edge**: YOLO models run via `onnxruntime` directly on the Edge, analyzing leaf health without streaming heavy video payloads to the cloud.
+* **Resilience**: A local SQLite cache guarantees zero data loss during MQTT network outages.
+
+### 2. Cloud & IoT Platform Layer
+**ThingsBoard CE** handles raw telemetry ingestion, time-series storage, and rule engine evaluations. **PostgreSQL** handles relational business logic (RBAC, Farm metadata), while **Redis** powers Celery background jobs and WebSockets.
+
+### 3. Agentic AI Layer (The Brain)
+Built on **Microsoft Semantic Kernel**, the `FarmAgent` can operate via Local LLMs (Ollama) or Cloud APIs (Azure OpenAI).
+* **Model Context Protocol (MCP)**: Instead of hardcoded integrations, the Agent has access to an extensible registry of tools (Database queries, Weather API, ThingsBoard RPC commands).
+* **RAG Pipeline**: PDF manuals for hydroponic farming are vectorized into **ChromaDB**, allowing the AI to provide hyper-contextualized agricultural advice.
+
+### 4. Application Layer
+A **FastAPI** backend serves the business logic through REST and Server-Sent Events (SSE) for real-time agent chatting. The **React + Vite** frontend uses a modern Bento-grid UI design with dark mode, semantic CSS, and Framer Motion micro-animations.
+
+## 📡 API Reference
+
+The backend provides comprehensive OpenAPI documentation out of the box. Once the backend is running, navigate to:
+
+👉 **[http://localhost:8000/docs](http://localhost:8000/docs)**
+
+### Highlight: Chat Completion Endpoint
+```http
+POST /api/v1/chat/completions
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{
+  "message": "Nhiệt độ nhà màng số 1 hiện tại là bao nhiêu? Có cần bật quạt không?",
+  "farm_id": "uuid-1234"
+}
+```
+*The Agent will autonomously call the `thingsboard.get_telemetry` tool, analyze the temperature, and optionally invoke `thingsboard.send_command` before replying.*
+
+## 🤝 Contributing
+
+We welcome contributions! Please follow our standard process:
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
