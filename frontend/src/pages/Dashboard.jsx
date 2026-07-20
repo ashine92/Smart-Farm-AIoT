@@ -222,7 +222,7 @@ export default function Dashboard() {
                   </p>
                 </div>
               </div>
-              <button className="flex-shrink-0 bg-primary hover:bg-primary-hover text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-lg shadow-primary/30 transition-all flex items-center gap-2">
+              <button className="flex-shrink-0 bg-primary hover:bg-primary-hover text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-lg shadow-primary/30 transition-all flex items-center justify-center gap-2 w-full sm:w-auto mt-3 sm:mt-0">
                 <Play size={16} /> Run Automation
               </button>
             </div>
@@ -237,7 +237,7 @@ export default function Dashboard() {
           >
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
               <h3 className="text-lg font-bold">Environmental Overview</h3>
-              <div className="flex bg-slate-100 dark:bg-slate-800/50 p-1 rounded-lg border border-border/50">
+              <div className="flex bg-slate-100 dark:bg-slate-800/50 p-1 rounded-lg border border-border/50 overflow-x-auto whitespace-nowrap scrollbar-hide max-w-full">
                 {['Live', '1H', '24H', '7D', '30D'].map(tab => (
                   <button 
                     key={tab}

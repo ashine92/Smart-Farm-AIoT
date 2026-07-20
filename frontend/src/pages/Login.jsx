@@ -214,7 +214,7 @@ export default function Login() {
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.23, 1, 0.32, 1] }}
-        className="relative z-10 w-full max-w-[420px] p-8 md:p-10 mx-4 bg-slate-900/60 dark:bg-slate-950/60 backdrop-blur-3xl border border-white/10 rounded-[32px] shadow-[0_0_80px_rgba(0,0,0,0.5)]"
+        className="relative z-10 w-full max-w-[420px] p-6 md:p-10 mx-4 bg-slate-900/60 dark:bg-slate-950/60 backdrop-blur-3xl border border-white/10 rounded-[32px] shadow-[0_0_80px_rgba(0,0,0,0.5)]"
       >
         {/* Abstract Inner Glow */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[80%] h-1 bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent rounded-t-full opacity-50" />

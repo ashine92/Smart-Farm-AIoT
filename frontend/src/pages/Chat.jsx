@@ -570,7 +570,7 @@ export default function Chat() {
         </div>
 
         {/* Input Area Floating */}
-        <div className="absolute bottom-0 left-0 w-full bg-gradient-to-t from-background via-background to-transparent pt-10 pb-6 px-4">
+        <div className="absolute bottom-0 left-0 w-full bg-gradient-to-t from-background via-background to-transparent pt-10 pb-8 sm:pb-6 px-4">
           <div className="max-w-3xl mx-auto w-full relative">
             
             {/* Quick Prompts */}

@@ -306,7 +306,7 @@ export default function Layout() {
             >
               <Menu size={20} />
             </button>
-            <h1 className="text-xl font-bold hidden sm:block">{pageTitle}</h1>
+            <h1 className="text-lg font-bold sm:text-xl truncate max-w-[150px] sm:max-w-none">{pageTitle}</h1>
           </div>
           
           <div className="flex items-center gap-3">
