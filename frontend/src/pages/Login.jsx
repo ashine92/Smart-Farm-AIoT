@@ -227,7 +227,7 @@ export default function Login() {
             <span className="text-3xl filter drop-shadow-md">🌱</span>
           </motion.div>
           <h2 className="text-2xl font-bold tracking-tight text-white mb-2">
-            {isLogin ? 'Welcome to SmartFarm' : 'Join SmartFarm'}
+            {isLogin ? 'Welcome to SATY Smart Farm' : 'Join SATY Smart Farm'}
           </h2>
           <p className="text-slate-400 text-sm font-medium">
             {isLogin ? 'Sign in to access your intelligent dashboard' : 'Create an account to start automating your farm'}

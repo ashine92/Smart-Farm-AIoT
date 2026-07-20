@@ -16,7 +16,7 @@ export default function Documentation() {
           Tài liệu & Hướng dẫn sử dụng
         </h1>
         <p className="text-muted-foreground mt-2 text-lg">
-          Khám phá cách sử dụng hệ thống SmartFarm AIoT và sức mạnh của trợ lý AI.
+          Khám phá cách sử dụng hệ thống SATY Smart Farm và sức mạnh của trợ lý AI.
         </p>
       </motion.div>
 
