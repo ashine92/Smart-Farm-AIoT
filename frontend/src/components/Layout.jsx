@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database
+  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
@@ -15,6 +15,7 @@ const translations = {
     farmAnalytics: 'Phân tích trang trại',
     docs: 'Tài liệu',
     knowledgeBase: 'Quản lý Kiến thức',
+    traceability: 'Truy xuất Nguồn gốc',
     aiotSystem: 'Hệ thống AIoT',
     settings: 'Cài đặt',
     logout: 'Đăng xuất',
@@ -51,6 +52,7 @@ const translations = {
     farmAnalytics: 'Farm Analytics',
     docs: 'Documentation',
     knowledgeBase: 'Knowledge Base',
+    traceability: 'Traceability',
     aiotSystem: 'AIoT System',
     settings: 'Settings',
     logout: 'Logout',
@@ -118,6 +120,7 @@ export default function Layout() {
     { path: '/dashboard', label: t.tbDashboard, icon: LayoutDashboard },
     { path: '/devices', label: t.deviceManagement, icon: Cpu },
     { path: '/analytics', label: t.farmAnalytics, icon: Activity },
+    { path: '/traceability', label: t.traceability, icon: QrCode },
     { path: '/knowledge', label: t.knowledgeBase, icon: Database },
     { path: '/docs', label: t.docs, icon: BookOpen },
   ];

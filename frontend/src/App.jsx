@@ -9,6 +9,7 @@ import FarmAnalytics from './pages/FarmAnalytics.jsx';
 import Documentation from './pages/Documentation.jsx';
 import KnowledgeBase from './pages/KnowledgeBase.jsx';
 import ProjectDetail from './pages/ProjectDetail.jsx';
+import Traceability from './pages/Traceability.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="docs" element={<Documentation />} />
             <Route path="knowledge" element={<KnowledgeBase />} />
             <Route path="knowledge/:id" element={<ProjectDetail />} />
+            <Route path="traceability" element={<Traceability />} />
           </Route>
         </Routes>
       </BrowserRouter>
