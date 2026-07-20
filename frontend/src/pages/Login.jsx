@@ -12,17 +12,17 @@ const FloatingWidgets = () => {
     <div className="absolute inset-0 overflow-hidden pointer-events-none select-none z-0">
       {/* Animated Gradient Background */}
       <div className="absolute inset-0 bg-slate-950" />
-      <motion.div 
-        animate={{ 
+      <motion.div
+        animate={{
           backgroundPosition: ['0% 0%', '100% 100%', '0% 0%'],
         }}
         transition={{ duration: 20, ease: "linear", repeat: Infinity }}
         className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_50%_50%,_rgba(16,185,129,0.15),_rgba(59,130,246,0.1)_50%,_transparent_100%)]"
         style={{ backgroundSize: '200% 200%' }}
       />
-      
+
       {/* Widget 1: Temp & Humidity (Top Left) */}
-      <motion.div 
+      <motion.div
         animate={{ y: [0, -15, 0] }} transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
         className="absolute top-[15%] left-[10%] w-64 glass-card p-4 border border-white/10 bg-slate-900/40 backdrop-blur-md rounded-2xl shadow-2xl hidden lg:block"
       >
@@ -35,10 +35,10 @@ const FloatingWidgets = () => {
         </div>
         <div className="h-10 w-full flex items-end gap-1 opacity-50">
           {[40, 50, 45, 60, 55, 70, 65, 80].map((h, i) => (
-            <motion.div 
+            <motion.div
               key={i}
-              animate={{ height: [`${h}%`, `${h + (Math.random()*20 - 10)}%`, `${h}%`] }}
-              transition={{ duration: 3 + Math.random()*2, repeat: Infinity }}
+              animate={{ height: [`${h}%`, `${h + (Math.random() * 20 - 10)}%`, `${h}%`] }}
+              transition={{ duration: 3 + Math.random() * 2, repeat: Infinity }}
               className="flex-1 bg-emerald-500 rounded-t-sm"
             />
           ))}
@@ -46,7 +46,7 @@ const FloatingWidgets = () => {
       </motion.div>
 
       {/* Widget 2: AI Agent Log (Bottom Left) */}
-      <motion.div 
+      <motion.div
         animate={{ y: [0, 15, 0] }} transition={{ duration: 7, repeat: Infinity, ease: "easeInOut", delay: 1 }}
         className="absolute bottom-[20%] left-[15%] w-72 glass-card p-5 border border-white/10 bg-slate-900/40 backdrop-blur-md rounded-2xl shadow-2xl hidden lg:block"
       >
@@ -68,7 +68,7 @@ const FloatingWidgets = () => {
       </motion.div>
 
       {/* Widget 3: Soil Moisture (Top Right) */}
-      <motion.div 
+      <motion.div
         animate={{ y: [0, -20, 0] }} transition={{ duration: 5, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
         className="absolute top-[25%] right-[12%] w-56 glass-card p-5 border border-white/10 bg-slate-900/40 backdrop-blur-md rounded-2xl shadow-2xl hidden lg:block"
       >
@@ -84,7 +84,7 @@ const FloatingWidgets = () => {
       </motion.div>
 
       {/* Widget 4: AI Camera Feed (Bottom Right) */}
-      <motion.div 
+      <motion.div
         animate={{ y: [0, 10, 0] }} transition={{ duration: 8, repeat: Infinity, ease: "easeInOut", delay: 1.5 }}
         className="absolute bottom-[15%] right-[10%] w-80 glass-card p-3 border border-white/10 bg-slate-900/40 backdrop-blur-md rounded-2xl shadow-2xl hidden lg:block"
       >
@@ -95,14 +95,14 @@ const FloatingWidgets = () => {
         <div className="relative aspect-video rounded-xl bg-slate-800 overflow-hidden border border-white/5">
           {/* Mock Camera Image - slightly darkened/blurred */}
           <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1592982537447-6f296d9e18b8?q=80&w=600&auto=format&fit=crop')] bg-cover bg-center opacity-40 mix-blend-luminosity" />
-          
+
           {/* AI Scanning Line Animation */}
-          <motion.div 
+          <motion.div
             animate={{ top: ['0%', '100%', '0%'] }}
             transition={{ duration: 4, ease: "linear", repeat: Infinity }}
             className="absolute left-0 right-0 h-0.5 bg-amber-400 shadow-[0_0_15px_rgba(251,191,36,1)] z-10"
           />
-          
+
           {/* Fake Bounding Boxes */}
           <div className="absolute top-[20%] left-[30%] w-[25%] h-[40%] border border-emerald-500 bg-emerald-500/10 rounded-sm">
             <div className="absolute -top-4 left-0 bg-emerald-500 text-white text-[8px] font-bold px-1 py-0.5">Healthy 98%</div>
@@ -111,11 +111,11 @@ const FloatingWidgets = () => {
       </motion.div>
 
       {/* Abstract Glowing Orbs in the background */}
-      <motion.div 
+      <motion.div
         animate={{ scale: [1, 1.2, 1], opacity: [0.1, 0.2, 0.1] }} transition={{ duration: 10, repeat: Infinity }}
         className="absolute top-1/4 left-1/4 w-[40vw] h-[40vw] bg-emerald-500/20 rounded-full blur-[120px] mix-blend-screen"
       />
-      <motion.div 
+      <motion.div
         animate={{ scale: [1, 1.3, 1], opacity: [0.1, 0.3, 0.1] }} transition={{ duration: 12, repeat: Infinity, delay: 2 }}
         className="absolute bottom-1/4 right-1/4 w-[50vw] h-[50vw] bg-blue-500/20 rounded-full blur-[150px] mix-blend-screen"
       />
@@ -131,7 +131,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const { theme, setTheme } = useTheme();
-  
+
   const [formData, setFormData] = useState({
     email: '',
     username: '',
@@ -156,10 +156,10 @@ export default function Login() {
           username: formData.email,
           password: formData.password
         });
-        
+
         // Save token
         localStorage.setItem('accessToken', data.data.access_token);
-        
+
         // Fetch user profile to get farm_id and username
         const userProfile = await api.get('/auth/me');
         if (userProfile.data) {
@@ -192,7 +192,7 @@ export default function Login() {
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-slate-950 font-inter relative overflow-hidden text-slate-100">
-      
+
       {/* Background Layer */}
       <FloatingWidgets />
 
@@ -210,7 +210,7 @@ export default function Login() {
       </div>
 
       {/* Center Login Modal (Apple Vision / Arc Browser Style) */}
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.23, 1, 0.32, 1] }}
@@ -220,7 +220,7 @@ export default function Login() {
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[80%] h-1 bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent rounded-t-full opacity-50" />
 
         <div className="text-center mb-8">
-          <motion.div 
+          <motion.div
             initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.2, type: "spring" }}
             className="w-16 h-16 mx-auto bg-gradient-to-br from-emerald-400 to-blue-500 rounded-2xl flex items-center justify-center shadow-lg shadow-emerald-500/20 mb-6"
           >
@@ -236,14 +236,14 @@ export default function Login() {
 
         <AnimatePresence mode="wait">
           {error && (
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
               className={cn(
                 "px-4 py-3 rounded-xl text-sm mb-6 font-medium border backdrop-blur-md",
-                error.includes('thành công') 
-                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" 
+                error.includes('thành công')
+                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                   : "bg-red-500/10 text-red-400 border-red-500/20"
               )}
             >
@@ -307,7 +307,7 @@ export default function Login() {
             </div>
           )}
 
-          <button 
+          <button
             type="submit" disabled={loading}
             className="w-full h-12 mt-6 bg-white text-slate-900 font-bold rounded-xl shadow-lg hover:shadow-xl hover:bg-slate-100 transition-all flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98]"
           >
@@ -331,16 +331,16 @@ export default function Login() {
         <button className="mt-6 w-full h-12 bg-slate-900/50 hover:bg-slate-800 border border-white/10 rounded-xl font-medium text-white transition-all flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-[0.98]">
           <svg viewBox="0 0 24 24" width="20" height="20" xmlns="http://www.w3.org/2000/svg">
             <g transform="matrix(1, 0, 0, 1, 27.009001, -39.238998)">
-              <path fill="#4285F4" d="M -3.264 51.509 C -3.264 50.719 -3.334 49.969 -3.454 49.239 L -14.754 49.239 L -14.754 53.749 L -8.284 53.749 C -8.574 55.229 -9.424 56.479 -10.684 57.329 L -10.684 60.329 L -6.824 60.329 C -4.564 58.239 -3.264 55.159 -3.264 51.509 Z"/>
-              <path fill="#34A853" d="M -14.754 63.239 C -11.514 63.239 -8.804 62.159 -6.824 60.329 L -10.684 57.329 C -11.764 58.049 -13.134 58.489 -14.754 58.489 C -17.884 58.489 -20.534 56.379 -21.484 53.529 L -25.464 53.529 L -25.464 56.619 C -23.494 60.539 -19.444 63.239 -14.754 63.239 Z"/>
-              <path fill="#FBBC05" d="M -21.484 53.529 C -21.734 52.809 -21.864 52.039 -21.864 51.239 C -21.864 50.439 -21.724 49.669 -21.484 48.949 L -21.484 45.859 L -25.464 45.859 C -26.284 47.479 -26.754 49.299 -26.754 51.239 C -26.754 53.179 -26.284 54.999 -25.464 56.619 L -21.484 53.529 Z"/>
-              <path fill="#EA4335" d="M -14.754 43.989 C -12.984 43.989 -11.404 44.599 -10.154 45.789 L -6.734 42.369 C -8.804 40.429 -11.514 39.239 -14.754 39.239 C -19.444 39.239 -23.494 41.939 -25.464 45.859 L -21.484 48.949 C -20.534 46.099 -17.884 43.989 -14.754 43.989 Z"/>
+              <path fill="#4285F4" d="M -3.264 51.509 C -3.264 50.719 -3.334 49.969 -3.454 49.239 L -14.754 49.239 L -14.754 53.749 L -8.284 53.749 C -8.574 55.229 -9.424 56.479 -10.684 57.329 L -10.684 60.329 L -6.824 60.329 C -4.564 58.239 -3.264 55.159 -3.264 51.509 Z" />
+              <path fill="#34A853" d="M -14.754 63.239 C -11.514 63.239 -8.804 62.159 -6.824 60.329 L -10.684 57.329 C -11.764 58.049 -13.134 58.489 -14.754 58.489 C -17.884 58.489 -20.534 56.379 -21.484 53.529 L -25.464 53.529 L -25.464 56.619 C -23.494 60.539 -19.444 63.239 -14.754 63.239 Z" />
+              <path fill="#FBBC05" d="M -21.484 53.529 C -21.734 52.809 -21.864 52.039 -21.864 51.239 C -21.864 50.439 -21.724 49.669 -21.484 48.949 L -21.484 45.859 L -25.464 45.859 C -26.284 47.479 -26.754 49.299 -26.754 51.239 C -26.754 53.179 -26.284 54.999 -25.464 56.619 L -21.484 53.529 Z" />
+              <path fill="#EA4335" d="M -14.754 43.989 C -12.984 43.989 -11.404 44.599 -10.154 45.789 L -6.734 42.369 C -8.804 40.429 -11.514 39.239 -14.754 39.239 C -19.444 39.239 -23.494 41.939 -25.464 45.859 L -21.484 48.949 C -20.534 46.099 -17.884 43.989 -14.754 43.989 Z" />
             </g>
           </svg>
           Continue with Google
         </button>
 
-        <button 
+        <button
           type="button"
           onClick={() => {
             localStorage.setItem('accessToken', 'demo-token-12345');
@@ -349,7 +349,7 @@ export default function Login() {
           }}
           className="mt-4 w-full h-12 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 rounded-xl font-medium text-emerald-400 transition-all flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-[0.98]"
         >
-          🌱 Trải nghiệm Demo (Không cần Backend)
+          🌱 Trải nghiệm Demo
         </button>
 
         <div className="mt-8 text-center text-sm font-medium">
