@@ -170,13 +170,30 @@ class FarmAgent:
         # Database & Logs
         if any(kw in msg for kw in [
             "lịch sử", "nhật ký", "ghi chú", "khuyến nghị",
-            "lời khuyên", "cảnh báo", "bệnh", "alarm", "log",
+            "lời khuyên", "cảnh báo", "alarm", "log",
         ]):
             active.update([
                 "database.query_sensors", "database.get_devices",
                 "database.get_alarms", "filesystem.write_report",
                 "filesystem.read_file", "filesystem.list_reports",
             ])
+
+        # Vision (Disease Detection)
+        if any(kw in msg for kw in [
+            "bệnh", "hình ảnh", "ảnh", "lá", "đốm", "sâu", "nhận diện", "vision", "yolo",
+        ]):
+            active.update(["vision.detect_disease"])
+
+        # Forecast (Yield & Environment ML)
+        if any(kw in msg for kw in [
+            "dự báo", "sản lượng", "thu hoạch", "tương lai", "dự đoán", "ml", "lstm", "xgboost",
+        ]):
+            # Also keep weather forecast just in case
+            active.update(["forecast.predict_yield", "forecast.predict_environment", "weather.get_forecast"])
+
+        # QR Code
+        if any(kw in msg for kw in ["qr", "qrcode", "mã vạch", "sinh mã", "tạo mã"]):
+            active.update(["qr.generate"])
 
         # RAG / Knowledge
         if any(kw in msg for kw in [

@@ -3,6 +3,7 @@ import { Send, Bot, User, Sparkles, Plus, Trash2, Square, MessageSquare, Clock, 
 import ReactMarkdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '../lib/utils';
+import ChatToolInfoPopover from '../components/ChatToolInfoPopover';
 
 const WELCOME_MESSAGE = {
   role: 'assistant',
@@ -515,7 +516,9 @@ export default function Chat() {
                                 ) : (
                                   <div className="w-5 h-5 rounded-full bg-success/10 text-success flex items-center justify-center"><CheckCircle2 size={12} /></div>
                                 )}
-                                <span className="text-muted-foreground font-mono">{TOOL_DISPLAY_NAMES[t.tool] || t.tool}</span>
+                                <ChatToolInfoPopover toolId={t.tool}>
+                                  <span className="text-muted-foreground font-mono text-xs">{TOOL_DISPLAY_NAMES[t.tool] || t.tool}</span>
+                                </ChatToolInfoPopover>
                               </div>
                             ))}
                           </div>

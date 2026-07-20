@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check
+  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
@@ -13,6 +13,8 @@ const translations = {
     tbDashboard: 'Bảng điều khiển',
     deviceManagement: 'Quản lý thiết bị',
     farmAnalytics: 'Phân tích trang trại',
+    docs: 'Tài liệu',
+    knowledgeBase: 'Quản lý Kiến thức',
     aiotSystem: 'Hệ thống AIoT',
     settings: 'Cài đặt',
     logout: 'Đăng xuất',
@@ -47,6 +49,8 @@ const translations = {
     tbDashboard: 'Dashboard',
     deviceManagement: 'Device Management',
     farmAnalytics: 'Farm Analytics',
+    docs: 'Documentation',
+    knowledgeBase: 'Knowledge Base',
     aiotSystem: 'AIoT System',
     settings: 'Settings',
     logout: 'Logout',
@@ -114,6 +118,8 @@ export default function Layout() {
     { path: '/dashboard', label: t.tbDashboard, icon: LayoutDashboard },
     { path: '/devices', label: t.deviceManagement, icon: Cpu },
     { path: '/analytics', label: t.farmAnalytics, icon: Activity },
+    { path: '/knowledge', label: t.knowledgeBase, icon: Database },
+    { path: '/docs', label: t.docs, icon: BookOpen },
   ];
 
   const pageTitle = navItems.find(i => i.path === location.pathname)?.label || t.appTitle;

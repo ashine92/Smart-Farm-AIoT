@@ -16,6 +16,9 @@ def register_all_tools() -> None:
     from app.mcp.tools.filesystem_tool import register_filesystem_tools
     from app.mcp.tools.web_search import register_web_search_tools
     from app.mcp.tools.system_tool import register_system_tools
+    from app.mcp.tools.vision_tool import register_vision_tools
+    from app.mcp.tools.forecast_tool import register_forecast_tools
+    from app.mcp.tools.qr_tool import register_qr_tools
 
     from app.mcp.core.tool_registry import load_dynamic_tools
 
@@ -27,6 +30,11 @@ def register_all_tools() -> None:
     register_filesystem_tools()
     register_web_search_tools()
     register_system_tools()
+    
+    # New Tools
+    register_vision_tools()
+    register_forecast_tools()
+    register_qr_tools()
     
     # Load dynamically generated tools
     load_dynamic_tools()
