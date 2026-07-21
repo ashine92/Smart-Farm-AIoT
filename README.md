@@ -7,6 +7,8 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-green.svg)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-18.2.0-61DAFB.svg)](https://reactjs.org/)
 
+
+Link demo: https://smart-farm-aiot.vercel.app/login
 ## Why This Exists
 
 Traditional smart farms collect massive amounts of telemetry data but leave the cognitive load of decision-making entirely on the farmer. This platform solves that by introducing an **Agentic AI layer (FarmAgent)** powered by the Model Context Protocol (MCP). The AI doesn't just read data—it actively queries sensors, interprets anomalies, references agricultural RAG databases, and can autonomously trigger irrigation and climate control systems.
