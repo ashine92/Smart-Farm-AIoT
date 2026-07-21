@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Send, Bot, User, Sparkles, Plus, Trash2, Square, MessageSquare, Clock, X, Menu, Paperclip, Mic, Image as ImageIcon, CheckCircle2, ChevronRight, ChevronDown } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '../lib/utils';
 import ChatToolInfoPopover from '../components/ChatToolInfoPopover';
@@ -449,7 +450,7 @@ export default function Chat() {
       <div className="flex-1 flex flex-col min-w-0 relative bg-background">
         
         {/* Header inside chat */}
-        <div className="h-14 border-b border-border/50 flex items-center justify-between px-4 bg-background/80 backdrop-blur-md sticky top-0 z-10">
+        <div className="h-14 shrink-0 border-b border-border/50 flex items-center justify-between px-4 bg-background/80 backdrop-blur-md sticky top-0 z-10">
           <div className="flex items-center gap-3">
             {!sidebarOpen && (
               <button onClick={() => setSidebarOpen(true)} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-muted-foreground">
@@ -461,8 +462,8 @@ export default function Chat() {
         </div>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto w-full scroll-smooth custom-scrollbar">
-          <div className="max-w-3xl mx-auto w-full pt-8 pb-32">
+        <div className="flex-1 overflow-y-auto w-full scroll-smooth custom-scrollbar p-4">
+          <div className="max-w-3xl mx-auto w-full flex flex-col gap-6 pt-4">
             <AnimatePresence>
               {messages.map((msg, i) => {
                 if (!msg.content || msg.content.trim().length === 0) return null;
@@ -474,8 +475,8 @@ export default function Chat() {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     className={cn(
-                      "flex gap-4 px-4 py-6 w-full",
-                      isUser ? "" : "bg-slate-50 dark:bg-[#141E33] border-y border-border/50"
+                      "flex gap-4 p-4 w-full max-w-[85%] rounded-[24px] shadow-sm",
+                      isUser ? "ml-auto flex-row-reverse bg-primary/10 dark:bg-primary/20 text-foreground" : "mr-auto bg-white dark:bg-slate-800 border border-border/50"
                     )}
                   >
                     {/* Avatar */}
@@ -493,34 +494,41 @@ export default function Chat() {
 
                     {/* Content */}
                     <div className="flex-1 min-w-0 space-y-2">
-                      <div className="font-semibold text-sm">
+                      <div className={cn("font-semibold text-sm", isUser ? "text-right" : "")}>
                         {isUser ? 'You' : 'Farm AI'}
                       </div>
                       
                       <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
-                        <ReactMarkdown>{msg.content}</ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                       </div>
 
                       {/* Trace details if assistant */}
-                      {msg.trace && msg.trace.length > 0 && (
-                        <details className="mt-4 group border border-border/50 bg-white dark:bg-slate-900 rounded-xl overflow-hidden shadow-sm">
-                          <summary className="cursor-pointer text-sm font-medium text-muted-foreground p-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 flex items-center gap-2 outline-none">
+                      {!isUser && (
+                        <details className="mt-4 group border border-border/50 bg-white dark:bg-slate-900 rounded-xl shadow-sm relative z-10">
+                          <summary className="cursor-pointer text-sm font-medium text-muted-foreground p-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 flex items-center gap-2 outline-none rounded-xl">
                             <ChevronRight size={16} className="group-open:rotate-90 transition-transform" />
-                            <span className="flex items-center gap-2"><Sparkles size={14} className="text-primary" /> View AI Thought Process ({msg.trace.length} steps)</span>
+                            <span className="flex items-center gap-2">
+                              <Sparkles size={14} className="text-primary" /> 
+                              View AI Thought Process {(msg.trace && msg.trace.length > 0) ? `(${msg.trace.length} steps)` : ''}
+                            </span>
                           </summary>
-                          <div className="p-3 pt-0 border-t border-border/50 flex flex-col gap-2 bg-slate-50 dark:bg-slate-900/50">
-                            {msg.trace.map((t, idx) => (
-                              <div key={idx} className="flex items-center gap-3 text-xs">
-                                {t.status === 'error' ? (
-                                  <div className="w-5 h-5 rounded-full bg-danger/10 text-danger flex items-center justify-center"><X size={12} /></div>
-                                ) : (
-                                  <div className="w-5 h-5 rounded-full bg-success/10 text-success flex items-center justify-center"><CheckCircle2 size={12} /></div>
-                                )}
-                                <ChatToolInfoPopover toolId={t.tool}>
-                                  <span className="text-muted-foreground font-mono text-xs">{TOOL_DISPLAY_NAMES[t.tool] || t.tool}</span>
-                                </ChatToolInfoPopover>
-                              </div>
-                            ))}
+                          <div className="p-3 pt-0 border-t border-border/50 flex flex-col gap-2 bg-slate-50 dark:bg-slate-900/50 rounded-b-xl mt-1">
+                            {(!msg.trace || msg.trace.length === 0) ? (
+                              <div className="text-xs text-muted-foreground italic">No internal reasoning data exposed by this model.</div>
+                            ) : (
+                              msg.trace.map((t, idx) => (
+                                <div key={idx} className="flex items-center gap-3 text-xs">
+                                  {t.status === 'error' ? (
+                                    <div className="w-5 h-5 rounded-full bg-danger/10 text-danger flex items-center justify-center"><X size={12} /></div>
+                                  ) : (
+                                    <div className="w-5 h-5 rounded-full bg-success/10 text-success flex items-center justify-center"><CheckCircle2 size={12} /></div>
+                                  )}
+                                  <ChatToolInfoPopover toolId={t.tool}>
+                                    <span className="text-muted-foreground font-mono text-xs cursor-pointer">{TOOL_DISPLAY_NAMES[t.tool] || t.tool}</span>
+                                  </ChatToolInfoPopover>
+                                </div>
+                              ))
+                            )}
                           </div>
                         </details>
                       )}
@@ -533,7 +541,7 @@ export default function Chat() {
               {(isTyping || toolStatus) && (
                 <motion.div 
                   initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                  className="flex gap-4 px-4 py-6 w-full bg-slate-50 dark:bg-[#141E33] border-y border-border/50"
+                  className="flex gap-4 p-4 w-full max-w-[85%] mr-auto rounded-[24px] shadow-sm bg-white dark:bg-slate-800 border border-border/50"
                 >
                   <div className="flex-shrink-0 mt-1">
                     <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-sm animate-pulse">
@@ -565,21 +573,13 @@ export default function Chat() {
               </div>
             )}
             
-            <div ref={messagesEndRef} />
-          </div>
-        </div>
-
-        {/* Input Area Floating */}
-        <div className="absolute bottom-0 left-0 w-full bg-gradient-to-t from-background via-background to-transparent pt-10 pb-8 sm:pb-6 px-4">
-          <div className="max-w-3xl mx-auto w-full relative">
-            
-            {/* Quick Prompts */}
+            {/* Quick Actions (moved to inside message list) */}
             {messages.length <= 1 && !actionRequired && !toolApproval && (
-              <div className="flex flex-wrap gap-2 mb-4 justify-center">
+              <div className="flex flex-wrap gap-2 mt-2 justify-start">
                 {quickActions.map((action, i) => (
                   <button
                     key={i}
-                    className="px-4 py-2 bg-white dark:bg-slate-900 border border-border/80 rounded-full text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-primary/5 transition-all shadow-sm"
+                    className="px-4 py-2 bg-white dark:bg-slate-800 border border-border/80 rounded-full text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-primary/5 transition-all shadow-sm"
                     onClick={() => setInput(action.full)}
                   >
                     {action.text}
@@ -587,6 +587,14 @@ export default function Chat() {
                 ))}
               </div>
             )}
+            
+            <div ref={messagesEndRef} className="h-4 shrink-0" />
+          </div>
+        </div>
+
+        {/* Input Area (Fixed at bottom natively via flex) */}
+        <div className="shrink-0 w-full bg-background border-t border-border/50 p-4 pb-6 sm:pb-4">
+          <div className="max-w-3xl mx-auto w-full relative">
 
             {/* Main Input Box */}
             <div className="bg-white dark:bg-slate-900 border border-border/80 rounded-[24px] shadow-lg shadow-black/5 p-2 flex items-end gap-2 focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 transition-all">

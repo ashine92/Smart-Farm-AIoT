@@ -1,0 +1,159 @@
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { X, Save, Server, Cpu, Wifi, Radio } from 'lucide-react';
+
+export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }) {
+  const [formData, setFormData] = useState({
+    name: '',
+    device_type: 'sensor',
+    protocol: 'MQTT',
+    zone: 'Zone A',
+    thingsboard_id: '',
+    status: 'offline',
+    is_active: true
+  });
+
+  useEffect(() => {
+    if (initialData) {
+      setFormData(initialData);
+    } else {
+      setFormData({
+        name: '',
+        device_type: 'sensor',
+        protocol: 'MQTT',
+        zone: 'Zone A',
+        thingsboard_id: `tb-${Math.random().toString(36).substr(2, 6)}`,
+        status: 'offline',
+        is_active: true
+      });
+    }
+  }, [initialData, isOpen]);
+
+  if (!isOpen) return null;
+
+  return (
+    <AnimatePresence>
+      <motion.div 
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+        onClick={onClose}
+      >
+        <motion.div 
+          initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+          className="glass-card w-full max-w-lg bg-white dark:bg-slate-900 border border-border shadow-xl rounded-xl overflow-hidden flex flex-col max-h-[90vh]" 
+          onClick={e => e.stopPropagation()}
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between p-4 border-b border-border bg-slate-50 dark:bg-slate-800/50">
+            <h2 className="font-bold text-lg">{initialData ? 'Edit Device' : 'Add New Device'}</h2>
+            <button className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors" onClick={onClose}>
+              <X size={18} />
+            </button>
+          </div>
+          
+          {/* Body */}
+          <div className="p-6 overflow-y-auto space-y-6">
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold text-primary uppercase tracking-wider flex items-center gap-2">
+                <Server size={14} /> General Info
+              </h3>
+              <div className="grid grid-cols-1 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">Device Name</label>
+                  <input 
+                    type="text" 
+                    value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    placeholder="e.g. Pump 1"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-muted-foreground mb-1">Device Type</label>
+                    <select 
+                      value={formData.device_type} onChange={e => setFormData({...formData, device_type: e.target.value})}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      <option value="sensor">Sensor Node</option>
+                      <option value="pump">Water Pump</option>
+                      <option value="relay">Relay / Switch</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-muted-foreground mb-1">Zone</label>
+                    <select 
+                      value={formData.zone} onChange={e => setFormData({...formData, zone: e.target.value})}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      <option>Zone A</option>
+                      <option>Zone B</option>
+                      <option>Zone C</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-4 pt-4 border-t border-border/50">
+              <h3 className="text-sm font-semibold text-primary uppercase tracking-wider flex items-center gap-2">
+                <Radio size={14} /> Communication
+              </h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">Protocol</label>
+                  <select 
+                    value={formData.protocol} onChange={e => setFormData({...formData, protocol: e.target.value})}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option>MQTT</option>
+                    <option>HTTP</option>
+                    <option>LoRaWAN</option>
+                    <option>Modbus</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">ThingsBoard ID / Token</label>
+                  <input 
+                    type="text" 
+                    value={formData.thingsboard_id} disabled
+                    className="w-full bg-slate-100 dark:bg-slate-800/50 text-muted-foreground border border-border rounded-lg px-3 py-2 text-sm cursor-not-allowed"
+                  />
+                </div>
+              </div>
+            </div>
+            
+            <div className="pt-4 border-t border-border/50 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold">Active Status</h3>
+                <p className="text-xs text-muted-foreground">Is the device currently active in the system?</p>
+              </div>
+              <div 
+                className={`w-10 h-6 rounded-full p-1 cursor-pointer transition-colors relative shadow-inner ${formData.is_active ? 'bg-primary' : 'bg-slate-300 dark:bg-slate-700'}`}
+                onClick={() => setFormData({...formData, is_active: !formData.is_active})}
+              >
+                <div className={`w-4 h-4 rounded-full bg-white shadow-sm transition-transform absolute top-1 ${formData.is_active ? 'translate-x-4' : 'translate-x-0'}`} />
+              </div>
+            </div>
+          </div>
+          
+          {/* Footer */}
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-border flex justify-end gap-3 mt-auto">
+            <button onClick={onClose} className="px-4 py-2 text-sm font-medium hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">
+              Cancel
+            </button>
+            <button 
+              onClick={() => {
+                onSave(formData);
+                onClose();
+              }}
+              className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-2"
+              disabled={!formData.name}
+            >
+              <Save size={16} /> Save Device
+            </button>
+          </div>
+        </motion.div>
+      </motion.div>
+    </AnimatePresence>
+  );
+}

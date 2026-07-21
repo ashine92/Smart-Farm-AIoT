@@ -1,34 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Database, Plus, FolderOpen, FileText, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import CreateProjectModal from '../components/CreateProjectModal';
 import { format } from 'date-fns';
-
-// Mock Data
-const MOCK_PROJECTS = [
-  {
-    id: 'proj_12345',
-    name: 'Nông nghiệp Thuỷ canh',
-    description: 'Tài liệu kỹ thuật trồng xà lách và cà chua thuỷ canh, các chỉ số dinh dưỡng cần thiết.',
-    domain: 'hydroponics',
-    created_at: '2026-07-20T10:00:00Z',
-    document_count: 2,
-    documents: [
-      { id: 'doc_001', filename: 'huong-dan-trong-xa-lach.pdf', size: '2.4MB', uploaded_at: '2026-07-20T10:05:00Z', status: 'embedded' },
-      { id: 'doc_002', filename: 'dinh-duong-thuoc-thuy-canh.pdf', size: '1.2MB', uploaded_at: '2026-07-21T08:15:00Z', status: 'embedded' }
-    ]
-  },
-  {
-    id: 'proj_12346',
-    name: 'Xử lý Sâu bệnh',
-    description: 'Bách khoa toàn thư về các loại sâu bệnh thường gặp trên cây trồng nhà màng.',
-    domain: 'agriculture',
-    created_at: '2026-07-18T14:30:00Z',
-    document_count: 0,
-    documents: []
-  }
-];
+import api from '../lib/api';
 
 const DOMAIN_LABELS = {
   agriculture: 'Nông nghiệp',
@@ -38,9 +14,25 @@ const DOMAIN_LABELS = {
 };
 
 export default function KnowledgeBase() {
-  const [projects, setProjects] = useState(MOCK_PROJECTS);
+  const [projects, setProjects] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const navigate = useNavigate();
+
+  const fetchProjects = async () => {
+    try {
+      const data = await api.get('/knowledge/projects');
+      setProjects(data || []);
+    } catch (error) {
+      console.error('Lỗi tải danh sách dự án:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProjects();
+  }, []);
 
   const handleCreateProject = (newProject) => {
     setProjects([newProject, ...projects]);
@@ -70,7 +62,11 @@ export default function KnowledgeBase() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {projects.map((project, index) => (
+        {isLoading ? (
+          <div className="col-span-full py-12 text-center text-muted-foreground">
+            Đang tải dữ liệu...
+          </div>
+        ) : projects.map((project, index) => (
           <motion.div
             key={project.id}
             initial={{ opacity: 0, y: 20 }}
@@ -97,7 +93,7 @@ export default function KnowledgeBase() {
             <div className="px-5 py-3 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground bg-slate-50/50 dark:bg-slate-900/20 rounded-b-2xl">
               <div className="flex items-center gap-1.5 font-medium">
                 <FileText size={14} />
-                {project.document_count} tài liệu
+                {(project.documents || []).length} tài liệu
               </div>
               <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity text-primary font-medium">
                 Mở <ChevronRight size={14} />
@@ -107,7 +103,7 @@ export default function KnowledgeBase() {
         ))}
       </div>
 
-      {projects.length === 0 && (
+      {!isLoading && projects.length === 0 && (
         <div className="text-center py-20 bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-dashed border-border">
           <FolderOpen size={48} className="mx-auto text-muted-foreground/50 mb-4" />
           <h3 className="text-lg font-bold mb-1">Chưa có Project nào</h3>

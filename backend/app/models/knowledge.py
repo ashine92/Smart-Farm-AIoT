@@ -2,12 +2,30 @@
 Knowledge document model – metadata for RAG-ingested documents.
 """
 
-from sqlalchemy import Integer, String, Text
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Integer, String, Text, ForeignKey
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+import uuid
 
 from app.models.base import BaseModel
 from app.models.enums import EmbeddingStatus, KnowledgeSourceType
+
+
+class KnowledgeProject(BaseModel):
+    """A project containing multiple knowledge documents."""
+
+    __tablename__ = "knowledge_projects"
+
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=True)
+    tags: Mapped[dict] = mapped_column(JSONB, default=list, nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    documents: Mapped[list["KnowledgeDocument"]] = relationship(
+        "KnowledgeDocument",
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
 
 
 class KnowledgeDocument(BaseModel):
@@ -43,3 +61,8 @@ class KnowledgeDocument(BaseModel):
         "metadata", JSONB, default=dict, nullable=False,
         comment="Author, year, tags, language, etc.",
     )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("knowledge_projects.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+
+    project: Mapped["KnowledgeProject"] = relationship("KnowledgeProject", back_populates="documents")

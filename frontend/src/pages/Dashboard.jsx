@@ -9,19 +9,42 @@ import {
 import { cn } from '../lib/utils';
 import api from '../lib/api';
 import { useTelemetryWebSocket } from '../hooks/useTelemetry';
+import useStore from '../store/useStore';
 
 export default function Dashboard() {
   const farmId = localStorage.getItem('farmId');
   const username = localStorage.getItem('username') || 'Nguyen Anh';
   
-  const [data, setData] = useState([]);
-  const [devices, setDevices] = useState([]);
-  const [alerts, setAlerts] = useState([]);
+  const devices = useStore(state => state.devices).slice(0, 4);
   const [automations, setAutomations] = useState([]);
   
-  // Real-time telemetry via custom hook
-  const { liveData, isConnected, isPolling } = useTelemetryWebSocket(farmId);
-  const [current, setCurrent] = useState({ temp: 0, hum: 0, soil: 0, light: 0 });
+  // Real-time telemetry via Zustand
+  const { liveData, isConnected } = useTelemetryWebSocket(farmId);
+  
+  const current = {
+    temp: liveData?.temperature || 0,
+    hum: liveData?.humidity || 0,
+    soil: liveData?.soilMoisture || 0,
+    light: liveData?.light || 0,
+  };
+
+  const data = useStore(state => state.historicalData).map(item => {
+    const date = new Date(item.timestamp);
+    return {
+      time: `${date.getHours()}:${date.getMinutes().toString().padStart(2, '0')}`,
+      temp: item.temperature,
+      hum: item.humidity
+    };
+  });
+
+  const alerts = useStore(state => state.activities).map(act => ({
+    id: act.id,
+    message: act.message,
+    time: new Date(act.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    type: act.type,
+    resolved: false
+  }));
+
   const [loading, setLoading] = useState(true);
 
   const [activeTab, setActiveTab] = useState('Live');
@@ -38,38 +61,7 @@ export default function Dashboard() {
       }
       try {
         setLoading(true);
-        // Fetch devices
-        const deviceRes = await api.get(`/devices/?farm_id=${farmId}&limit=4`);
-        setDevices(deviceRes.data || []);
 
-        // Fetch telemetry history for chart
-        const telemetryRes = await api.get(`/telemetry/farm/${farmId}/latest?limit=24`);
-        if (telemetryRes.data && telemetryRes.data.length > 0) {
-          const chartData = telemetryRes.data.map(item => {
-            const date = new Date(item.timestamp);
-            return {
-              time: `${date.getHours()}:${date.getMinutes().toString().padStart(2, '0')}`,
-              temp: item.temperature,
-              hum: item.humidity
-            };
-          }).reverse();
-          setData(chartData);
-
-          // Set initial current from the latest historical data
-          const latest = telemetryRes.data[0];
-          setCurrent({
-            temp: latest.temperature,
-            hum: latest.humidity,
-            soil: latest.soil_moisture || 45.0,
-            light: latest.light_level || 850
-          });
-        }
-        
-        // Mock alerts/automations as backend might not have data for these yet
-        setAlerts([
-          { id: 1, message: 'Soil moisture critical in Zone B', time: '10m ago', type: 'danger', resolved: false },
-          { id: 2, message: 'Pump A power anomaly detected', time: '1h ago', type: 'warning', resolved: false },
-        ]);
         setAutomations([
           { id: 1, name: 'Morning Irrigation', status: 'active', trigger: '06:00 AM', lastRun: 'Today 06:00' },
         ]);
@@ -83,26 +75,7 @@ export default function Dashboard() {
     fetchDashboardData();
   }, [farmId]);
 
-  // Update current state when live WebSocket data arrives
-  useEffect(() => {
-    if (liveData) {
-      setCurrent({
-        temp: liveData.temperature || current.temp,
-        hum: liveData.humidity || current.hum,
-        soil: liveData.soil_moisture || liveData.soil || current.soil,
-        light: liveData.light_level || liveData.light || current.light
-      });
-      
-      // Optionally update chart dynamically (append to data array)
-      const date = new Date();
-      const timeStr = `${date.getHours()}:${date.getMinutes().toString().padStart(2, '0')}`;
-      setData(prev => {
-        const newData = [...prev, { time: timeStr, temp: liveData.temperature, hum: liveData.humidity }];
-        if (newData.length > 24) newData.shift();
-        return newData;
-      });
-    }
-  }, [liveData]);
+  // Removed WebSocket update effect because Zustand state naturally causes re-renders
 
   const statCards = [
     { title: 'Temperature', value: `${current.temp.toFixed(1)}°C`, icon: Thermometer, color: 'text-rose-500', bg: 'bg-rose-500/10', trend: '+0.5°C', trendType: 'up', data: [12, 14, 15, 18, 16, 20, 24] },

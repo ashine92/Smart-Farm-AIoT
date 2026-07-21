@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, FolderPlus } from 'lucide-react';
+import api from '../lib/api';
 
 export default function CreateProjectModal({ isOpen, onClose, onCreate }) {
   const [formData, setFormData] = useState({
@@ -9,18 +10,27 @@ export default function CreateProjectModal({ isOpen, onClose, onCreate }) {
     description: ''
   });
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    onCreate({
-      ...formData,
-      id: `proj_${Date.now()}`,
-      created_at: new Date().toISOString(),
-      document_count: 0,
-      documents: []
-    });
-    setFormData({ name: '', domain: 'agriculture', description: '' });
+    setIsSubmitting(true);
+    try {
+      // Dùng tag là mảng, backend yêu cầu mảng
+      const payload = {
+        ...formData,
+        tags: [formData.domain]
+      };
+      const newProject = await api.post('/knowledge/projects', payload);
+      onCreate(newProject);
+      setFormData({ name: '', domain: 'agriculture', description: '' });
+    } catch (error) {
+      alert(error.message || 'Lỗi tạo dự án');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -80,11 +90,11 @@ export default function CreateProjectModal({ isOpen, onClose, onCreate }) {
             </div>
             
             <div className="pt-4 flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">
+              <button type="button" onClick={onClose} disabled={isSubmitting} className="px-4 py-2 text-sm font-medium text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors disabled:opacity-50">
                 Huỷ
               </button>
-              <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors shadow-sm">
-                Tạo Project
+              <button type="submit" disabled={isSubmitting} className="px-4 py-2 text-sm font-medium text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors shadow-sm disabled:opacity-50">
+                {isSubmitting ? 'Đang tạo...' : 'Tạo Project'}
               </button>
             </div>
           </form>

@@ -1,51 +1,87 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  Cpu, Search, Filter, Plus, Zap, Wind, Sun, Droplets, 
-  MoreVertical, Activity, Server, Power, Settings2, Loader2, RefreshCw, Thermometer
+  Cpu, Search, Filter, Plus, Zap, Activity, Battery, Wifi,
+  MoreVertical, Settings, Play, Square, Thermometer, Trash2
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-import api from '../lib/api';
+import useStore from '../store/useStore';
+import DeviceFormModal from '../components/ui/DeviceFormModal';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import toast from 'react-hot-toast';
 
 export default function DeviceManagement() {
-  const farmId = localStorage.getItem('farmId');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
-  const [devices, setDevices] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(null);
+  
+  // Modals
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingDevice, setEditingDevice] = useState(null);
+  const [deleteId, setDeleteId] = useState(null);
 
-  const fetchDevices = async () => {
-    if (!farmId) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setLoading(true);
-      const res = await api.get(`/devices/?farm_id=${farmId}`);
-      setDevices(res.data || []);
-    } catch (err) {
-      console.error("Failed to fetch devices", err);
-    } finally {
-      setLoading(false);
+  // Zustand Store
+  const devices = useStore(state => state.devices);
+  const addDevice = useStore(state => state.addDevice);
+  const updateDevice = useStore(state => state.updateDevice);
+  const deleteDevice = useStore(state => state.deleteDevice);
+  const addActivity = useStore(state => state.addActivity);
+
+  const getIcon = (type) => {
+    switch(type) {
+      case 'sensor': return <Thermometer size={24} />;
+      case 'pump': return <Zap size={24} />;
+      case 'relay': return <Cpu size={24} />;
+      default: return <Cpu size={24} />;
     }
   };
 
-  useEffect(() => {
-    fetchDevices();
-  }, [farmId]);
+  const getSignalColor = (signal) => {
+    if (!signal) return 'text-muted-foreground';
+    if (signal > 70) return 'text-success';
+    if (signal > 30) return 'text-warning';
+    return 'text-danger';
+  };
 
-  const toggleDevice = async (id, currentStatus) => {
-    try {
-      setActionLoading(id);
-      const newStatus = !currentStatus;
-      await api.put(`/devices/${id}`, { is_active: newStatus });
-      setDevices(prev => prev.map(d => d.id === id ? { ...d, is_active: newStatus } : d));
-    } catch (err) {
-      console.error("Failed to toggle device", err);
-    } finally {
-      setActionLoading(null);
+  const toggleDevice = (device) => {
+    const newStatus = !device.is_active;
+    updateDevice(device.id, { is_active: newStatus });
+    toast.success(`${device.name} has been ${newStatus ? 'started' : 'stopped'}`);
+    addActivity({
+      message: `User ${newStatus ? 'started' : 'stopped'} device: ${device.name}`,
+      type: 'info'
+    });
+  };
+
+  const handleDelete = () => {
+    if (deleteId) {
+      deleteDevice(deleteId);
+      toast.success("Device deleted successfully");
+      addActivity({ message: `Device deleted`, type: 'warning' });
+      setDeleteId(null);
     }
+  };
+
+  const handleSaveDevice = (deviceData) => {
+    if (editingDevice) {
+      updateDevice(editingDevice.id, deviceData);
+      toast.success("Device updated successfully");
+      addActivity({ message: `Device updated: ${deviceData.name}`, type: 'info' });
+    } else {
+      addDevice(deviceData);
+      toast.success("Device added successfully");
+      addActivity({ message: `New device added: ${deviceData.name}`, type: 'success' });
+    }
+    setEditingDevice(null);
+  };
+
+  const openAdd = () => {
+    setEditingDevice(null);
+    setIsFormOpen(true);
+  };
+
+  const openEdit = (device) => {
+    setEditingDevice(device);
+    setIsFormOpen(true);
   };
 
   const filteredDevices = devices.filter(d => {
@@ -74,7 +110,7 @@ export default function DeviceManagement() {
           <button className="bg-white dark:bg-slate-900 border border-border/50 text-foreground px-4 py-2 rounded-xl shadow-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-2">
             <Filter size={16} /> Filter
           </button>
-          <button className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-xl shadow-md shadow-primary/20 transition-all flex items-center gap-2 font-medium">
+          <button onClick={openAdd} className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-xl shadow-md shadow-primary/20 transition-all flex items-center gap-2 font-medium">
             <Plus size={16} /> Add Device
           </button>
         </div>
@@ -108,36 +144,30 @@ export default function DeviceManagement() {
           />
         </div>
         <div className="w-px bg-border/50 hidden md:block mx-2" />
-        <div className="flex gap-2">
+        <div className="flex gap-2 overflow-x-auto pb-1 md:pb-0">
           {['all', 'online', 'offline', 'active'].map(f => (
             <button 
               key={f}
               onClick={() => setFilter(f)}
               className={cn(
-                "px-4 py-2 rounded-lg text-sm font-medium capitalize transition-all",
+                "px-4 py-2 rounded-lg text-sm font-medium capitalize transition-all whitespace-nowrap",
                 filter === f ? "bg-slate-100 dark:bg-slate-800 text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-slate-50 dark:hover:bg-slate-800/50"
               )}
             >
               {f}
             </button>
           ))}
-          <button onClick={fetchDevices} className="p-2 border border-border/50 rounded-xl bg-white dark:bg-slate-900 text-muted-foreground hover:text-foreground hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
-            <RefreshCw size={20} className={cn(loading && "animate-spin")} />
-          </button>
         </div>
       </div>
 
       {/* Device Grid */}
-      {loading ? (
-        <div className="flex justify-center items-center py-20"><Loader2 className="animate-spin text-primary" size={32} /></div>
-      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <AnimatePresence>
           {filteredDevices.map((device, i) => (
             <motion.div 
               key={device.id}
               initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: i * 0.05 }}
-              className="glass-card p-0 overflow-hidden group border-border/50 hover:border-primary/30 transition-colors"
+              className="glass-card p-0 overflow-hidden group border-border/50 hover:border-primary/30 transition-colors flex flex-col"
             >
               <div className={cn(
                 "px-5 py-3 border-b flex justify-between items-center bg-opacity-50",
@@ -149,63 +179,64 @@ export default function DeviceManagement() {
                     {device.status}
                   </span>
                 </div>
-                <button className="text-muted-foreground hover:text-foreground"><MoreVertical size={16} /></button>
+                <div className="flex items-center gap-1">
+                   <button onClick={() => setDeleteId(device.id)} className="p-1 text-muted-foreground hover:text-danger rounded transition-colors"><Trash2 size={16} /></button>
+                </div>
               </div>
 
-              <div className="p-5">
+              <div className="p-5 flex-1">
                 <div className="flex items-start gap-4 mb-6">
                   <div className={cn(
                     "p-3 rounded-xl",
                     device.status === 'online' ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
                   )}>
-                    {getIcon(device.type)}
+                    {getIcon(device.device_type)}
                   </div>
                   <div>
                     <h3 className="font-bold text-foreground">{device.name}</h3>
                     <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                      <span className={cn("w-2 h-2 rounded-full", device.status === 'online' ? "bg-success" : "bg-danger")} />
-                      {device.status === 'online' ? 'Online' : 'Offline'} • {device.zone}
+                      {device.zone || 'Zone A'} • {device.protocol || 'MQTT'}
                     </p>
                   </div>
                 </div>
-                <button className="p-2 text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">
-                  <MoreVertical size={18} />
-                </button>
-              </div>
-
-              {/* Metrics */}
-              <div className="grid grid-cols-3 gap-2 mb-6 relative z-10">
-                <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
-                  <Battery size={16} className={device.battery < 20 ? 'text-danger' : 'text-muted-foreground'} />
-                  <span className="text-xs font-semibold">{device.battery}%</span>
-                </div>
-                <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
-                  <Wifi size={16} className={getSignalColor(device.signal)} />
-                  <span className="text-xs font-semibold">{device.signal}%</span>
-                </div>
-                <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
-                  <Activity size={16} className="text-muted-foreground" />
-                  <span className="text-xs font-semibold">{device.latency}ms</span>
+                
+                {/* Metrics */}
+                <div className="grid grid-cols-3 gap-2 mb-2 relative z-10">
+                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
+                    <Battery size={16} className={device.battery < 20 ? 'text-danger' : 'text-muted-foreground'} />
+                    <span className="text-xs font-semibold">{device.battery || 98}%</span>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
+                    <Wifi size={16} className={getSignalColor(device.signal || 85)} />
+                    <span className="text-xs font-semibold">{device.signal || 85}%</span>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
+                    <Activity size={16} className="text-muted-foreground" />
+                    <span className="text-xs font-semibold">{device.latency || 24}ms</span>
+                  </div>
                 </div>
               </div>
 
               {/* Actions */}
-              <div className="mt-auto pt-4 border-t border-border/50 flex gap-2 relative z-10">
-                {device.type !== 'sensor' && (
+              <div className="px-5 py-4 border-t border-border/50 flex gap-2 relative z-10 bg-slate-50 dark:bg-slate-800/20">
+                {device.device_type !== 'sensor' ? (
                   <button 
+                    onClick={() => toggleDevice(device)}
                     className={cn(
                       "flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all shadow-sm",
-                      device.active 
+                      device.is_active 
                         ? "bg-danger/10 text-danger hover:bg-danger/20 border border-danger/20" 
                         : "bg-success/10 text-success hover:bg-success/20 border border-success/20"
                     )}
                     disabled={device.status === 'offline'}
                   >
-                    {device.active ? <Square size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-                    {device.active ? 'Stop' : 'Start'}
+                    {device.is_active ? <Square size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+                    {device.is_active ? 'Stop' : 'Start'}
                   </button>
+                ) : (
+                  <div className="flex-1"></div>
                 )}
-                <button className="flex-1 flex items-center justify-center gap-2 py-2 bg-white dark:bg-slate-900 border border-border/80 rounded-lg text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm">
+                <button onClick={() => openEdit(device)} className="flex-1 flex items-center justify-center gap-2 py-2 bg-white dark:bg-slate-900 border border-border/80 rounded-lg text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm">
                   <Settings size={16} /> Config
                 </button>
               </div>
@@ -213,7 +244,21 @@ export default function DeviceManagement() {
           ))}
         </AnimatePresence>
       </div>
-      )}
+
+      <DeviceFormModal 
+        isOpen={isFormOpen} 
+        onClose={() => setIsFormOpen(false)} 
+        onSave={handleSaveDevice}
+        initialData={editingDevice}
+      />
+
+      <ConfirmDialog
+        isOpen={!!deleteId}
+        onCancel={() => setDeleteId(null)}
+        onConfirm={handleDelete}
+        title="Delete Device"
+        message="Are you sure you want to delete this device? This action cannot be undone."
+      />
     </div>
   );
 }
