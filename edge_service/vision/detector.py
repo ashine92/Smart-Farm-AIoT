@@ -1,5 +1,5 @@
 """
-YOLOv8 disease detection for lettuce using ONNX Runtime.
+YOLOv8 disease detection for pineapple using ONNX Runtime.
 """
 
 import asyncio
@@ -13,23 +13,22 @@ logger = logging.getLogger(__name__)
 
 
 class DiseaseDetector:
-    """YOLOv8-based lettuce disease detection using ONNX Runtime."""
+    """YOLOv8-based pineapple disease detection using ONNX Runtime."""
 
-    # Disease class labels for lettuce
+    # Disease class labels for pineapple
     CLASS_NAMES = [
         "healthy",
-        "downy_mildew",
-        "powdery_mildew",
-        "bacterial_leaf_spot",
-        "tip_burn",
-        "aphid_damage",
-        "slug_damage",
+        "pineapple_heart_rot",
+        "mealybug_wilt",
+        "black_rot",
+        "sunburn_fruit",
+        "leaf_spot",
         "nutrient_deficiency",
     ]
 
     def __init__(
         self,
-        model_path: str = "models/yolov8n_lettuce.onnx",
+        model_path: str = "models/yolov8n_pineapple.onnx",
         confidence: float = 0.5,
         iou_threshold: float = 0.45,
     ) -> None:

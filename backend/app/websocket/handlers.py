@@ -1,14 +1,14 @@
 """
-WebSocket event handlers for real-time features.
+WebSocket event handlers for real-time features with FarmAgent streaming and Redis Pub/Sub.
 """
 
+import asyncio
 import json
+import uuid as uuid_mod
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from app.core.dependencies import get_db, get_ws_user
 from app.core.logging import get_logger
 from app.websocket.manager import ws_manager
 
@@ -28,10 +28,15 @@ async def telemetry_ws(
     try:
         while True:
             data = await websocket.receive_text()
-            message = json.loads(data)
-            # Echo telemetry updates to all subscribers
+            try:
+                message = json.loads(data)
+            except json.JSONDecodeError:
+                message = {"raw": data}
+
+            # Broadcast telemetry updates to all subscribers across Redis
             await ws_manager.broadcast(channel, {
                 "type": "telemetry",
+                "farm_id": farm_id,
                 "data": message,
             })
     except WebSocketDisconnect:
@@ -46,48 +51,106 @@ async def chat_ws(
     websocket: WebSocket,
     token: Optional[str] = None,
 ) -> None:
-    """WebSocket endpoint for real-time chat with AI assistant."""
+    """
+    WebSocket endpoint for real-time bidirectional chat with AI assistant.
+    Supports streaming response chunks, tool trace events, and stop signals.
+    """
+    from app.agents.farm_agent import FarmAgent
+
     user_id = None
     if token:
-        from app.core.security import verify_access_token
-        user_id = verify_access_token(token)
+        try:
+            from app.core.security import decode_token
+            payload = decode_token(token)
+            user_id = payload.get("sub")
+        except Exception:
+            logger.warning("Invalid token provided in WebSocket chat connection")
 
-    channel = f"chat:{user_id}" if user_id else "chat:anonymous"
-    await ws_manager.connect(websocket, channel, user_id=user_id)
+    effective_user_id = user_id or f"anon_{uuid_mod.uuid4().hex[:8]}"
+    channel = f"chat:{effective_user_id}"
+    await ws_manager.connect(websocket, channel, user_id=effective_user_id)
+
+    # Initialize agent for this session connection
+    agent = FarmAgent()
 
     try:
         while True:
-            data = await websocket.receive_text()
-            message = json.loads(data)
+            raw_data = await websocket.receive_text()
+            try:
+                msg_payload = json.loads(raw_data)
+            except json.JSONDecodeError:
+                msg_payload = {"content": raw_data}
 
-            # Send typing indicator
-            await ws_manager.send_personal(
-                user_id or "anonymous",
-                {"type": "typing", "status": True},
-            )
+            msg_type = msg_payload.get("type", "message")
+            session_id = msg_payload.get("session_id") or str(uuid_mod.uuid4())
+            farm_id = msg_payload.get("farm_id") or "default_farm"
 
-            # Process through chat service (simplified for WS)
-            response = {
-                "type": "chat_response",
-                "data": {
-                    "content": f"Received: {message.get('content', '')}",
-                    "agent": "farm_agent",
-                },
-            }
+            # Handle Stop Generation Signal
+            if msg_type == "stop":
+                target_session = msg_payload.get("session_id", session_id)
+                agent.request_stop(target_session)
+                await websocket.send_json({
+                    "type": "stopped",
+                    "session_id": target_session,
+                })
+                continue
 
-            await ws_manager.send_personal(
-                user_id or "anonymous",
-                {"type": "typing", "status": False},
-            )
-            await ws_manager.send_personal(
-                user_id or "anonymous",
-                response,
-            )
+            # Handle Ping/Heartbeat
+            if msg_type == "ping":
+                await websocket.send_json({"type": "pong"})
+                continue
+
+            # Handle Chat Message
+            user_message = msg_payload.get("content") or msg_payload.get("message") or ""
+            if not user_message.strip():
+                continue
+
+            # Send Typing Indicator ON
+            await websocket.send_json({
+                "type": "typing",
+                "status": True,
+                "session_id": session_id,
+            })
+
+            try:
+                # Stream responses from FarmAgent
+                async for chunk in agent.chat(
+                    user_message=user_message,
+                    session_id=session_id,
+                    user_id=effective_user_id,
+                    farm_id=farm_id,
+                ):
+                    await websocket.send_json({
+                        "type": "chunk",
+                        "session_id": session_id,
+                        "content": chunk,
+                    })
+
+                # Stream complete
+                await websocket.send_json({
+                    "type": "done",
+                    "session_id": session_id,
+                })
+            except Exception as chat_err:
+                logger.error("Error during agent chat streaming in WS", error=str(chat_err))
+                await websocket.send_json({
+                    "type": "error",
+                    "session_id": session_id,
+                    "error": str(chat_err),
+                })
+            finally:
+                # Send Typing Indicator OFF
+                await websocket.send_json({
+                    "type": "typing",
+                    "status": False,
+                    "session_id": session_id,
+                })
+
     except WebSocketDisconnect:
-        ws_manager.disconnect(websocket, channel, user_id=user_id)
+        ws_manager.disconnect(websocket, channel, user_id=effective_user_id)
     except Exception as e:
-        logger.error("Chat WS error", error=str(e))
-        ws_manager.disconnect(websocket, channel, user_id=user_id)
+        logger.error("Chat WS connection error", error=str(e))
+        ws_manager.disconnect(websocket, channel, user_id=effective_user_id)
 
 
 @ws_router.websocket("/ws/alerts")
@@ -96,6 +159,18 @@ async def alerts_ws(websocket: WebSocket) -> None:
     await ws_manager.connect(websocket, "alerts")
     try:
         while True:
-            await websocket.receive_text()
+            data = await websocket.receive_text()
+            try:
+                alert_data = json.loads(data)
+            except json.JSONDecodeError:
+                alert_data = {"raw": data}
+            await ws_manager.broadcast("alerts", {
+                "type": "alert",
+                "data": alert_data,
+            })
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket, "alerts")
+    except Exception as e:
+        logger.error("Alerts WS error", error=str(e))
+        ws_manager.disconnect(websocket, "alerts")
+

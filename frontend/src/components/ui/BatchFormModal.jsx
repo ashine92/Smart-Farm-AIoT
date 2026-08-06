@@ -88,7 +88,7 @@ export default function BatchFormModal({ isOpen, onClose, onSave, initialData })
                     type="text" 
                     value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                    placeholder="e.g. Tomato Cherry Spring"
+                    placeholder="e.g. Dứa MD2 Vụ Mùa 2026"
                   />
                 </div>
 
@@ -99,7 +99,7 @@ export default function BatchFormModal({ isOpen, onClose, onSave, initialData })
                       type="text" 
                       value={formData.crop} onChange={e => setFormData({...formData, crop: e.target.value})}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                      placeholder="e.g. Tomato"
+                      placeholder="e.g. Dứa MD2 (Pineapple)"
                     />
                   </div>
                   <div>

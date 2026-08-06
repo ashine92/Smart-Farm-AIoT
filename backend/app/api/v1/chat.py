@@ -43,7 +43,8 @@ async def send_message_stream(
                 user_message=request.content or request.message or "",
                 session_id=str(request.session_id) if request.session_id else str(uuid_mod.uuid4()),
                 user_id=str(current_user.id),
-                farm_id=str(current_user.farm_id) if current_user.farm_id else "default_farm"
+                farm_id=str(current_user.farm_id) if current_user.farm_id else "default_farm",
+                selected_doc_ids=request.selected_doc_ids,
             ):
                 if await req.is_disconnected():
                     # Handle graceful disconnect

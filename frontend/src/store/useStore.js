@@ -27,16 +27,16 @@ const useStore = create((set, get) => ({
     {
       id: '1',
       batch_code: 'L01',
-      name: 'Tomato Cherry Spring 2026',
-      crop: 'Tomato',
+      name: 'Dứa MD2 Vụ Mùa 2026',
+      crop: 'Dứa MD2 (Pineapple)',
       farm: 'Main Farm',
       created_date: '2026-01-15T00:00:00Z',
-      harvest_date: '2026-04-15T00:00:00Z',
+      harvest_date: '2026-07-20T00:00:00Z',
       status: 'Growing',
       timeline_events: [
-        { id: 1, step: 'Seeding', description: 'Planted 500 seeds', event_date: '2026-01-15T08:00:00Z', is_completed: true, icon_type: 'Sprout' },
-        { id: 2, step: 'Growing', description: 'Vegetative growth phase', event_date: '2026-02-15T08:00:00Z', is_completed: true, icon_type: 'Leaf' },
-        { id: 3, step: 'Harvesting', description: 'Planned harvest', event_date: '2026-04-15T08:00:00Z', is_completed: false, icon_type: 'CheckCircle2' }
+        { id: 1, step: 'Trồng chồi', description: 'Trồng 50.000 chồi dứa MD2 chuẩn GlobalGAP', event_date: '2026-01-15T08:00:00Z', is_completed: true, icon_type: 'Sprout' },
+        { id: 2, step: 'Chăm sóc & Dinh dưỡng', description: 'Tưới nhỏ giọt bổ sung Kali, phòng ngừa thối nõn', event_date: '2026-03-15T08:00:00Z', is_completed: true, icon_type: 'Droplets' },
+        { id: 3, step: 'Thu hoạch & Đóng gói', description: 'Thu hoạch đạt độ ngọt Brix > 14°, đóng thùng xuất khẩu', event_date: '2026-07-20T08:00:00Z', is_completed: false, icon_type: 'CheckCircle2' }
       ]
     }
   ],

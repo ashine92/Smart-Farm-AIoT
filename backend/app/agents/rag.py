@@ -126,24 +126,71 @@ class RAGPipeline:
         logger.info(f"Ingested document {doc_id} with {len(chunks)} chunks.")
         return len(chunks)
 
-    async def search(self, query: str, limit: int = 3) -> List[Dict[str, Any]]:
-        """Search the vector database for relevant chunks."""
+    async def search(
+        self, 
+        query: str, 
+        limit: int = 3, 
+        doc_ids: Optional[List[str]] = None
+    ) -> List[Dict[str, Any]]:
+        """Search the vector database for relevant chunks with doc_ids filtering and local fallback."""
         try:
+            where_filter = None
+            if doc_ids and len(doc_ids) > 0:
+                if len(doc_ids) == 1:
+                    where_filter = {"doc_id": doc_ids[0]}
+                else:
+                    where_filter = {"doc_id": {"$in": doc_ids}}
+
             results = self.collection.query(
                 query_texts=[query],
-                n_results=limit
+                n_results=limit,
+                where=where_filter if where_filter else None
             )
             
             # Format results
             formatted_results = []
-            if results and results.get('documents'):
+            if results and results.get('documents') and len(results['documents']) > 0:
                 for i in range(len(results['documents'][0])):
                     formatted_results.append({
                         "content": results['documents'][0][i],
                         "metadata": results['metadatas'][0][i] if results.get('metadatas') else {},
-                        "distance": results['distances'][0][i] if results.get('distances') else 0.0
+                        "distance": results['distances'][0][i] if results.get('distances') else 0.0,
+                        "source_title": results['metadatas'][0][i].get("title", "Cơ sở tri thức SATY") if results.get('metadatas') else "Cơ sở tri thức SATY"
                     })
-            return formatted_results
+            
+            if formatted_results:
+                return formatted_results
+
         except Exception as e:
-            logger.error(f"RAG search error: {e}")
+            logger.warning(f"Vector search failed or empty ({e}), using local knowledge base fallback.")
+
+        # Local File Fallback: search in knowledge_base markdown files
+        try:
+            import os
+            base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "knowledge_base"))
+            fallback_results = []
+            if os.path.exists(base_dir):
+                for root, _, files in os.walk(base_dir):
+                    for file in files:
+                        if file.endswith(".md"):
+                            file_path = os.path.join(root, file)
+                            with open(file_path, "r", encoding="utf-8") as f:
+                                content = f.read()
+                            
+                            # Simple keyword overlap scoring
+                            query_words = [w.lower() for w in query.split() if len(w) > 2]
+                            content_lower = content.lower()
+                            match_count = sum(1 for w in query_words if w in content_lower)
+                            
+                            if match_count > 0:
+                                fallback_results.append({
+                                    "content": content[:1500], # Take relevant excerpt
+                                    "metadata": {"title": file, "doc_id": file},
+                                    "distance": 0.1,
+                                    "source_title": f"Tài liệu: {file}"
+                                })
+            return fallback_results[:limit]
+        except Exception as err:
+            logger.error(f"Fallback knowledge search error: {err}")
             return []
+

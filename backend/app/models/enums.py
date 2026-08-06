@@ -117,6 +117,8 @@ class KnowledgeSourceType(str, enum.Enum):
     RESEARCH_PAPER = "research_paper"
     MANUAL = "manual"
     WEB_PAGE = "web_page"
+    FILE = "file"
+
 
 
 class EmbeddingStatus(str, enum.Enum):

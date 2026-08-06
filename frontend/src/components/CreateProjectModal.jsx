@@ -59,7 +59,7 @@ export default function CreateProjectModal({ isOpen, onClose, onCreate }) {
                 type="text" 
                 required
                 className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
-                placeholder="VD: Kỹ thuật trồng cà chua"
+                placeholder="VD: Kỹ thuật thâm canh dứa MD2 GlobalGAP"
                 value={formData.name}
                 onChange={e => setFormData({...formData, name: e.target.value})}
               />

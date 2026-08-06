@@ -1,134 +1,56 @@
-# Lettuce Cultivation Guide
+# Pineapple Cultivation Guide (Cẩm Nang Trồng Dứa)
 
-## Overview
-Lettuce (Lactuca sativa) is a popular leafy vegetable widely grown in both open-field and controlled-environment agriculture. This guide covers the complete cultivation cycle for lettuce production, focusing on hydroponic and soil-based systems suitable for smart farming.
+## Overview (Tổng quan)
+Cây dứa (*Ananas comosus*) là một trong những loại cây ăn quả nhiệt đới có giá trị kinh tế và xuất khẩu hàng đầu. Tài liệu này cung cấp hướng dẫn toàn diện về chu kỳ canh tác cây dứa, ứng dụng công nghệ IoT và AI để giám sát vi khí hậu, tưới nhỏ giọt, xử lý ra hoa và quản lý sâu bệnh.
 
-## Varieties
-### Butterhead Lettuce
-- Soft, buttery leaves with a mild flavor
-- Growth cycle: 45-65 days
-- Optimal temperature: 15-20°C
-- Light requirement: 12-16 hours/day
+## Varieties (Các giống dứa chính)
+### 1. Dứa MD2 (Golden Ripe / Dứa mật)
+- Giống dứa xuất khẩu chủ lực thế giới: Trái vàng óng, thịt thơm ngọt, mắt nông, ít xơ, độ Brix cao (14-17°).
+- Chu kỳ sinh trưởng: 12 - 16 tháng từ khi trồng chồi.
+- Nhiệt độ tối ưu: 22 - 32°C.
+- Nhu cầu ánh sáng: 15,000 - 35,000 lux (cần nhiều ánh sáng).
 
-### Romaine Lettuce
-- Tall, crisp leaves with sturdy midribs
-- Growth cycle: 70-85 days
-- Optimal temperature: 16-22°C
-- Light requirement: 12-14 hours/day
+### 2. Dứa Queen (Dứa Hoàng Hậu / Khóm)
+- Thịt quả màu vàng đậm, giòn ngọt, mùi thơm đậm đà, chịu hạn và chịu phèn tốt.
+- Khối lượng quả: 0.8 - 1.4 kg.
+- Nhiệt độ tối ưu: 20 - 30°C.
 
-### Iceberg Lettuce
-- Firm, crispy heads
-- Growth cycle: 80-90 days
-- Optimal temperature: 15-18°C
-- Light requirement: 10-14 hours/day
+### 3. Dứa Cayenne (Dứa Cayen)
+- Quả lớn (1.5 - 2.5 kg), mắt phẳng, hàm lượng nước cao, chuyên dùng chế biến đóng hộp và nước ép.
+- Thích hợp trồng ở vùng đất đồi thoát nước tốt.
 
-### Leaf Lettuce (Looseleaf)
-- Quick-growing, multiple harvests possible
-- Growth cycle: 30-45 days
-- Optimal temperature: 15-22°C
-- Light requirement: 10-14 hours/day
+---
 
-## Optimal Growing Conditions
+## Optimal Growing Conditions (Điều kiện sinh trưởng tối ưu)
 
-### Temperature
-- Germination: 15-20°C (optimal 18°C)
-- Vegetative growth: 15-22°C (day), 10-15°C (night)
-- Head formation: 15-18°C
-- Critical maximum: 30°C (bolting risk)
-- Critical minimum: 2°C (frost damage)
+### Temperature (Nhiệt độ)
+- Nhiệt độ lý tưởng: **22°C – 32°C** (tối ưu: 25°C – 30°C).
+- Cây ngừng sinh trưởng khi nhiệt độ dưới 15°C hoặc trên 35°C.
+- Cảnh báo: >35°C kèm nắng gắt gây nguy cơ cháy nắng trái non (*Fruit Sunburn*).
 
-### Humidity
-- Optimal relative humidity: 50-70%
-- Seedling stage: 60-70%
-- Vegetative stage: 50-65%
-- Pre-harvest: 45-55% (reduce to prevent disease)
+### Humidity (Độ ẩm không khí)
+- Độ ẩm không khí thích hợp: **60% – 80%**.
+- Độ ẩm > 85% kéo dài vào mùa mưa làm tăng nguy cơ nấm *Phytophthora* gây **thối nõn dứa** (*Heart rot*).
 
-### Soil/Substrate
-- pH: 6.0-7.0 (optimal 6.2-6.8)
-- EC (Electrical Conductivity): 0.8-1.2 mS/cm (seedling), 1.2-1.8 mS/cm (mature)
-- Organic matter: > 3%
-- Well-drained, loamy soil preferred
+### Soil & Substrate (Đất và Giá thể)
+- **Độ pH tối ưu**: **4.5 – 6.0** (Dứa là loại cây ưa đất chua nhẹ, đất đỏ bazan hoặc đất phèn đã lên líp).
+- **Độ ẩm đất**: Duy trì **50% – 65%**.
+- **Yêu cầu thoát nước**: Đất tơi xốp, lên luống cao 30-40cm, tuyệt đối tránh ngập úng gây thối rễ.
 
-### Light
-- Minimum: 10 hours/day
-- Optimal: 14-16 hours/day
-- DLI (Daily Light Integral): 12-17 mol/m²/day
-- Supplemental LED: 200-400 µmol/m²/s PPFD
+### Light & Sun (Ánh sáng)
+- Cây ưa sáng hoàn toàn, cần cường độ quang hợp cao (15,000 – 35,000 lux).
+- Khi trái bắt đầu già, cần phủ lưới che nắng 30% hoặc buộc túm lá ngọn để chống cháy nắng vỏ trái.
 
-### Irrigation
-- Frequency: 2-4 times daily (drip irrigation)
-- Water requirement: 2-4 L/m²/day
-- Soil moisture: 60-80% field capacity
-- Water temperature: 15-22°C
+### Irrigation (Tưới tiêu thông minh)
+- Áp dụng hệ thống tưới nhỏ giọt tự động (*Drip Irrigation*) theo giờ hoặc theo độ ẩm đất.
+- Lượng nước: 2.5 – 4.0 L/cây/tuần trong giai đoạn sinh trưởng dinh dưỡng và nuôi trái.
+- Cắt nước 2 tuần trước khi thu hoạch để tăng độ ngọt Brix.
 
-### Fertilization
-- Nitrogen (N): 150-200 kg/ha
-- Phosphorus (P): 50-80 kg/ha
-- Potassium (K): 150-200 kg/ha
-- Calcium (Ca): 100-150 kg/ha
-- Magnesium (Mg): 30-50 kg/ha
+---
 
-## Growth Stages
-
-### Stage 1: Germination (Days 1-7)
-- Sow seeds 3-6mm deep
-- Maintain moisture, avoid waterlogging
-- Temperature: 15-20°C
-- No fertilizer needed
-
-### Stage 2: Seedling (Days 7-21)
-- First true leaves appear
-- Begin light fertilization (1/4 strength)
-- Thin seedlings to 5cm spacing
-- Monitor for damping-off disease
-
-### Stage 3: Vegetative Growth (Days 21-45)
-- Rapid leaf expansion
-- Full fertilization program
-- Maintain consistent irrigation
-- Scout for pests weekly
-
-### Stage 4: Head Formation (Days 45-70)
-- For heading varieties only
-- Reduce nitrogen slightly
-- Maintain even moisture
-- Monitor for tip burn (calcium deficiency)
-
-### Stage 5: Harvest (Days 45-90)
-- Harvest in cool morning hours
-- Cut at base, 2-3cm above soil
-- Immediately cool to 2-4°C
-- Shelf life: 7-14 days at 0-2°C
-
-## Standard Operating Procedures (SOP)
-
-### SOP-001: Daily Monitoring
-1. Check all sensor readings (temperature, humidity, soil moisture, pH, EC)
-2. Verify irrigation system function
-3. Inspect crops for disease symptoms
-4. Record all observations in farm log
-5. Adjust environmental controls as needed
-
-### SOP-002: Irrigation Management
-1. Check soil moisture sensors at 06:00, 12:00, 18:00
-2. If soil moisture < 60% field capacity, initiate irrigation
-3. If soil moisture > 85% field capacity, pause irrigation
-4. Monitor drainage for EC and pH levels
-5. Adjust nutrient solution concentration weekly
-
-### SOP-003: Pest Inspection
-1. Walk through crop rows systematically
-2. Check undersides of leaves for aphids, whiteflies
-3. Look for slug/snail damage at soil level
-4. Inspect for caterpillar damage on outer leaves
-5. Document findings with photos
-6. Apply IPM protocols if threshold exceeded
-
-### SOP-004: Harvest Protocol
-1. Ensure harvest tools are sanitized
-2. Harvest during coolest part of day (before 08:00)
-3. Cut lettuce at base, leaving 2cm stem
-4. Remove damaged or diseased outer leaves
-5. Place immediately in clean harvest bins
-6. Transport to cold storage within 30 minutes
-7. Cool to 2-4°C within 1 hour of harvest
+## Cultivation Phases (Các giai đoạn canh tác)
+1. **Chuẩn bị đất & Trồng chồi (Tháng 1)**: Xử lý chồi giống bằng thuốc diệt nấm Aliette và rệp sáp. Trồng mật độ 55.000 – 65.000 chồi/ha.
+2. **Sinh trưởng dinh dưỡng (Tháng 2 - 8)**: Bón thúc NPK cân đối, duy trì độ ẩm đất 55-60%, phòng trừ cỏ dại bằng màng phủ nông nghiệp.
+3. **Xử lý ra hoa đồng loạt (Tháng 9 - 10)**: Khi cây đạt 35-40 lá thật, xử lý khí Ethylene hoặc Khí đá (CaC2) vào ban đêm để kích thích trổ hoa đồng loạt.
+4. **Nuôi trái & Bảo vệ vỏ quả (Tháng 11 - 13)**: Bón bổ sung Kali (K2SO4), phun vi lượng Bo, Canxi chống nứt trái, che nắng trái.
+5. **Thu hoạch (Tháng 14 - 16)**: Thu hoạch khi 1-2 mắt đáy quả chuyển sang màu vàng (độ chín 20-30%), độ Brix đạt chuẩn xuất khẩu.

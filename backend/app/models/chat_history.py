@@ -68,6 +68,14 @@ class ChatMessage(BaseModel):
         JSONB, nullable=True,
         comment="Structured tool call/result when role='tool'",
     )
+    trace_data: Mapped[list | dict | None] = mapped_column(
+        JSONB, nullable=True,
+        comment="Structured list of executed tools and intermediate observations",
+    )
+    metrics: Mapped[dict | None] = mapped_column(
+        JSONB, nullable=True,
+        comment="Execution metrics (latency, TTFT, token counts, provider)",
+    )
     token_count: Mapped[int] = mapped_column(
         Integer, default=0, nullable=False,
         comment="Estimated token count for context-window management",
@@ -75,3 +83,4 @@ class ChatMessage(BaseModel):
 
     # ── Relationships ────────────────────────────────────────────────────
     session = relationship("ChatSession", back_populates="messages")
+

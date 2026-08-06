@@ -127,7 +127,17 @@ class ChatHistoryRepository:
         # Cascade should handle messages if configured, but let's just delete the session
         await self.session_repo.delete_by_id(session_id)
 
-    async def add_message(self, session_id, user_id, role, content):
+    async def add_message(
+        self,
+        session_id,
+        user_id,
+        role,
+        content,
+        tool_calls=None,
+        trace_data=None,
+        metrics=None,
+        token_count=0,
+    ):
         import uuid
         if isinstance(session_id, str):
             session_id = uuid.UUID(session_id)
@@ -140,5 +150,13 @@ class ChatHistoryRepository:
             new_session = ChatSession(id=session_id, user_id=user_id, title="New Chat")
             await self.session_repo.create(new_session)
             
-        new_msg = ChatMessage(session_id=session_id, role=role, content=content)
-        await self.message_repo.create(new_msg)
+        new_msg = ChatMessage(
+            session_id=session_id,
+            role=role,
+            content=content,
+            tool_calls=tool_calls,
+            trace_data=trace_data,
+            metrics=metrics,
+            token_count=token_count,
+        )
+        return await self.message_repo.create(new_msg)

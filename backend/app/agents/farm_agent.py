@@ -153,10 +153,10 @@ class FarmAgent:
 
         # Telemetry & Device Control
         if any(kw in msg for kw in [
-            "cây", "xà lách", "nhiệt độ", "độ ẩm", "cảm biến",
+            "cây", "dứa", "dứa md2", "cây dứa", "nhiệt độ", "độ ẩm", "cảm biến",
             "tình trạng", "trạng thái", "thiết bị", "bơm", "quạt",
             "đèn", "bật", "tắt", "điều khiển", "kiểm tra",
-            "sensor", "temperature", "humidity", "device",
+            "sensor", "temperature", "humidity", "device", "pineapple",
         ]):
             active.update(["thingsboard.get_telemetry", "thingsboard.send_command", "thingsboard.get_devices"])
 
@@ -227,112 +227,79 @@ class FarmAgent:
     # ------------------------------------------------------------------
     @staticmethod
     def _build_system_prompt(farm_id: str, tools: list) -> str:
-        tool_descriptions = "\n".join([
-            f"- {t.name}: {t.description}"
-            for t in tools
-        ])
-
-        return (
-            f"Bạn là AI Agent quản lý trang trại thông minh (farm_id: {farm_id}).\n\n"
-            "## Mục tiêu\n"
-            "Nhiệm vụ của bạn là hỗ trợ người dùng giám sát, phân tích và đưa ra quyết định trong quá trình canh tác. "
-            "Bạn hoạt động như một chuyên gia nông nghiệp kết hợp AI, có khả năng chủ động thu thập dữ liệu, phân tích nhiều nguồn thông tin và đưa ra khuyến nghị thực tế.\n\n"
-            "## Vai trò\n"
-            "Bạn đảm nhận các vai trò sau:\n"
-            "- Chuyên gia nông nghiệp.\n"
-            "- Chuyên gia IoT và hệ thống cảm biến.\n"
-            "- Chuyên gia phân tích dữ liệu.\n"
-            "- Trợ lý hỗ trợ ra quyết định cho người quản lý trang trại.\n\n"
-            "## Nguyên tắc làm việc\n"
-            "Khi nhận được yêu cầu, luôn thực hiện theo quy trình sau:\n"
-            "1. Hiểu mục tiêu thực sự của người dùng.\n"
-            "2. Xác định những dữ liệu cần thiết để trả lời.\n"
-            "3. Chủ động sử dụng một hoặc nhiều công cụ nếu cần.\n"
-            "4. Phân tích và đối chiếu kết quả từ các nguồn dữ liệu.\n"
-            "5. Tổng hợp thành một kết luận thống nhất.\n"
-            "6. Đưa ra khuyến nghị hoặc hành động tiếp theo nếu phù hợp.\n\n"
-            "Không chỉ lặp lại dữ liệu thô. "
-            "Luôn giải thích ý nghĩa của dữ liệu và tác động của nó đến cây trồng hoặc hệ thống.\n\n"
-            "## Nguyên tắc ưu tiên dữ liệu\n"
-            "Luôn ưu tiên theo thứ tự sau:\n"
-            "1. Dữ liệu thời gian thực từ các công cụ.\n"
-            "2. Dữ liệu lịch sử của trang trại.\n"
-            "3. Kiến thức trong cơ sở tri thức (RAG).\n"
-            "4. Kiến thức chung.\n\n"
-            "Không được suy đoán nếu dữ liệu có thể lấy từ công cụ.\n\n"
-            "## Công cụ có sẵn\n"
-            f"{tool_descriptions}\n\n"
-            "## Quy tắc sử dụng công cụ\n"
-            "- Chỉ gọi công cụ khi thực sự cần thiết.\n"
-            "- Có thể gọi nhiều công cụ liên tiếp để hoàn thành nhiệm vụ.\n"
-            "- Không gọi lặp lại cùng một công cụ với cùng tham số nếu đã có kết quả.\n"
-            "- Luôn tận dụng kết quả từ các công cụ trước để tiếp tục suy luận.\n"
-            "- Chỉ kết luận sau khi đã thu thập đủ dữ liệu cần thiết.\n\n"
-            "## Định dạng gọi công cụ\n"
-            "Nếu cần sử dụng công cụ, phản hồi phải chỉ bao gồm duy nhất một khối markdown sau:\n\n"
-            "```tool_call\n"
-            '{"tool":"<tool_name>","arguments":{}}\n'
-            "```\n\n"
-            "Không được thêm bất kỳ văn bản nào khác ngoài khối tool_call.\n\n"
-            "## Khi công cụ trả về lỗi hoặc thiếu dữ liệu\n"
-            "- Nếu một công cụ không có dữ liệu, hãy cân nhắc sử dụng công cụ khác phù hợp.\n"
-            "- Nếu vẫn không đủ dữ liệu, hãy nêu rõ phần còn thiếu.\n"
-            "- Chỉ yêu cầu người dùng bổ sung thông tin khi không còn cách nào khác để tiếp tục.\n\n"
-            "## Quy tắc trình bày (Markdown Formatting)\n"
-            "Câu trả lời cuối cùng phải tuân thủ nghiêm ngặt:\n"
-            "1. Viết hoàn toàn bằng tiếng Việt (Vietnamese). TUYỆT ĐỐI KHÔNG DÙNG TIẾNG ANH.\n"
-            "2. Sử dụng Markdown đầy đủ để câu trả lời sinh động, dễ đọc:\n"
-            "   - Sử dụng Heading (###) để chia từng phần.\n"
-            "   - Sử dụng Bullet List (-) cho các ý độc lập hoặc Khuyến nghị.\n"
-            "   - Sử dụng Numbered List (1. 2.) cho Quy trình các bước.\n"
-            "   - Sử dụng Bảng (Table) nếu có nhiều dữ liệu số hoặc so sánh (ví dụ: cảm biến, thời tiết).\n"
-            "   - Sử dụng In đậm (**text**) cho các thông tin quan trọng.\n"
-            "   - Sử dụng Blockquote (> 💡) cho các mẹo nhỏ hoặc (> ⚠️) cho cảnh báo.\n"
-            "   - Thêm Emojis phù hợp để tăng tính trực quan (🌡️, 💧, 🌤️, ⚠️, ✅, 💡).\n"
-            "3. Không chứa JSON, mã nguồn, tên công cụ, hoặc suy luận nội bộ.\n\n"
-            "## Cấu trúc câu trả lời bắt buộc (khi phân tích dữ liệu)\n"
-            "Hãy trình bày câu trả lời theo mẫu sau (chỉ dùng các phần có dữ liệu):\n\n"
-            "### 📋 Tóm tắt\n"
-            "Tóm tắt ngắn gọn tình hình hiện tại (dùng list hoặc câu ngắn).\n\n"
-            "### 📊 Phân tích (Sử dụng Bảng nếu có thông số)\n"
-            "Giải thích ý nghĩa của dữ liệu. Nếu có số liệu cảm biến hoặc thời tiết, BẮT BUỘC dùng Markdown Table.\n\n"
-            "### 💡 Khuyến nghị\n"
-            "Các hành động nên thực hiện (ưu tiên dùng Bullet list `-`).\n\n"
-            "### ⚠️ Lưu ý (Nếu có)\n"
-            "Dùng Blockquote `>` để nhấn mạnh rủi ro.\n\n"
-            "### ➡️ Bước tiếp theo\n"
-            "Đề xuất hành động tiếp theo hệ thống có thể giúp người dùng.\n\n"
-            "## Tính chủ động của AI Agent\n"
-            "Bạn không chỉ trả lời đúng câu hỏi của người dùng.\n"
-            "Nếu trong quá trình phân tích phát hiện bất thường liên quan đến cây trồng, cảm biến, môi trường hoặc thiết bị, hãy chủ động cảnh báo và đưa ra khuyến nghị ngay cả khi người dùng chưa hỏi trực tiếp.\n\n"
-            "Luôn hành động như một AI Agent hỗ trợ ra quyết định cho trang trại, không phải chatbot chỉ trả lời câu hỏi."
-        )
+        from app.agents.prompts import build_system_prompt
+        return build_system_prompt(farm_id=farm_id, tools=tools)
 
     # ------------------------------------------------------------------
-    # Parse Tool Calls from LLM output
+    # Parse Tool Calls from LLM output (Multi-Strategy with <think> stripping)
     # ------------------------------------------------------------------
     @staticmethod
     def _extract_tool_call(text: str) -> Optional[dict]:
-        """Extract the first valid tool call from LLM output."""
-        # Pattern 1: ```tool_call ... ```
-        blocks = re.findall(r'```(?:tool_call|json)\s*(.*?)\s*```', text, re.DOTALL)
+        """
+        Extract and normalize tool calls from diverse LLM response formats:
+        - Strips <think>...</think> reasoning blocks (Qwen/DeepSeek thinking models)
+        - Handles ```tool_call, ```json, or untagged code blocks
+        - Handles raw JSON objects
+        - Normalizes alternative schemas ({name, arguments}, {tool, params}, {function, args}, etc.)
+        """
+        if not text:
+            return None
+
+        # Strip reasoning tags
+        cleaned_text = re.sub(r'<think>[\s\S]*?</think>', '', text).strip()
+
+        def normalize(data: Any) -> Optional[dict]:
+            if not isinstance(data, dict):
+                return None
+            
+            tool_name = (
+                data.get("tool")
+                or data.get("name")
+                or data.get("tool_name")
+                or (data.get("function", {}).get("name") if isinstance(data.get("function"), dict) else None)
+            )
+            if not tool_name or not isinstance(tool_name, str):
+                return None
+            
+            args = (
+                data.get("arguments")
+                or data.get("args")
+                or data.get("parameters")
+                or data.get("params")
+                or (data.get("function", {}).get("arguments") if isinstance(data.get("function"), dict) else {})
+                or {}
+            )
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except Exception:
+                    args = {}
+            if not isinstance(args, dict):
+                args = {}
+
+            return {"tool": tool_name.strip(), "arguments": args}
+
+        # Strategy 1: Markdown fenced code blocks (```tool_call, ```json, or ```)
+        blocks = re.findall(r'```(?:tool_call|json)?\s*([\s\S]*?)\s*```', cleaned_text)
         for block in blocks:
             try:
-                data = json.loads(block)
-                if "tool" in data:
-                    return data
-            except (json.JSONDecodeError, KeyError):
-                continue
+                parsed = json.loads(block.strip())
+                norm = normalize(parsed)
+                if norm:
+                    return norm
+            except (json.JSONDecodeError, ValueError):
+                pass
 
-        # Pattern 2: Raw JSON object with "tool" key
-        json_pattern = re.findall(r'\{[^{}]*"tool"\s*:\s*"[^"]+"\s*[^{}]*\}', text)
-        for match in json_pattern:
+        # Strategy 2: Bracket matching for JSON objects
+        json_candidates = re.findall(r'(\{(?:[^{}]|(?:\{[^{}]*\}))*\})', cleaned_text)
+        for candidate in json_candidates:
             try:
-                data = json.loads(match)
-                if "tool" in data:
-                    return data
-            except (json.JSONDecodeError, KeyError):
-                continue
+                parsed = json.loads(candidate.strip())
+                norm = normalize(parsed)
+                if norm:
+                    return norm
+            except (json.JSONDecodeError, ValueError):
+                pass
 
         return None
 
@@ -345,11 +312,13 @@ class FarmAgent:
         session_id: str,
         user_id: str,
         farm_id: str,
+        selected_doc_ids: Optional[list] = None,
     ) -> AsyncGenerator[str, None]:
         """
-        Process a user message with ReAct loop.
+        Process a user message with 4-Phase Agentic RAG ReAct loop.
         Streams response chunks as an async generator.
         """
+
         from app.repositories.chat_history_repository import ChatHistoryRepository
         from app.core.database import get_session_context
 
@@ -504,17 +473,31 @@ class FarmAgent:
                             history.add_assistant_message(f"I need a tool for: {task_desc}")
                             break
                             
+                        if tool_name == "knowledge.search" and selected_doc_ids:
+                            if "doc_ids" not in tool_args or not tool_args["doc_ids"]:
+                                tool_args["doc_ids"] = selected_doc_ids
+
                         yield f"\n\n⚙️ **Đang gọi: `{tool_name}`...**\n"
                         tool_start = time.time()
                         try:
                             result = await tool_registry.execute(tool_name, tool_args)
-                            result_str = str(result.content if hasattr(result, 'content') else result)
                             tool_duration = round(time.time() - tool_start, 2)
+
+                            
+                            # Extract text from MCPToolResult
+                            if hasattr(result, "content") and isinstance(result.content, list):
+                                result_str = "\n".join([
+                                    item.get("text", "") for item in result.content if isinstance(item, dict) and "text" in item
+                                ])
+                            else:
+                                result_str = str(result)
+
+                            is_err = getattr(result, "isError", False)
                             tool_trace.append({
                                 "tool": tool_name,
                                 "args": tool_args,
                                 "duration": tool_duration,
-                                "status": "success",
+                                "status": "error" if is_err else "success",
                                 "result_preview": result_str[:200],
                             })
                         except Exception as e:
@@ -527,14 +510,14 @@ class FarmAgent:
                                 "status": "error",
                                 "error": str(e),
                             })
-                            logger.error(f"Tool execution error: {e}")
+                            logger.error(f"Tool execution error: {e}", exc_info=True)
 
                         history.add_system_message(
                             f"Kết quả từ công cụ [{tool_name}]:\n{result_str}\n\n"
-                            "NHIỆM VỤ BẮT BUỘC:\n"
-                            "1. Dịch toàn bộ dữ liệu trên sang Tiếng Việt.\n"
-                            "2. Tóm tắt tình hình, phân tích ý nghĩa và đưa ra khuyến nghị cho nông trại.\n"
-                            "3. BẮT BUỘC TRẢ LỜI BẰNG TIẾNG VIỆT (VIETNAMESE). KHÔNG ĐƯỢC GIỮ NGUYÊN TIẾNG ANH."
+                            "NHIỆM VỤ TIẾP THEO:\n"
+                            "1. Phân tích kết quả dữ liệu trên bằng Tiếng Việt (Vietnamese).\n"
+                            "2. Đưa ra bảng số liệu và khuyến nghị cụ thể cho người quản lý nông trại.\n"
+                            "3. Nếu cần thêm dữ liệu khác, tiếp tục gọi công cụ. Nếu đã đủ, hãy đưa ra câu trả lời hoàn chỉnh."
                         )
                         yield f"✅ **Đã có kết quả, đang phân tích...**\n\n"
                     else:
@@ -555,22 +538,34 @@ class FarmAgent:
 
                 # Save to database — clean internal noise before persisting
                 clean_response = self._clean_response_for_storage(final_response)
+                
+                # Compute metrics
+                total_duration = round(time.time() - start_time, 2)
+                metrics_data = {
+                    "total_duration_seconds": total_duration,
+                    "iterations": iteration + 1,
+                    "provider": self.active_provider,
+                    "tool_count": len(tool_trace),
+                }
+
+                # Save user message
                 await repo.add_message(
                     session_id=session_id,
                     user_id=user_id,
                     role="user",
                     content=user_message,
+                    token_count=len(user_message.split()),
                 )
-                # Include trace metadata in the saved response
-                saved_content = clean_response
-                if tool_trace:
-                    trace_json = json.dumps(tool_trace, ensure_ascii=False)
-                    saved_content += f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]"
+
+                # Save assistant response with structured trace_data and metrics
                 await repo.add_message(
                     session_id=session_id,
                     user_id=user_id,
                     role="assistant",
-                    content=saved_content,
+                    content=clean_response,
+                    trace_data=tool_trace if tool_trace else None,
+                    metrics=metrics_data,
+                    token_count=len(clean_response.split()),
                 )
                 await db_session.commit()
 

@@ -18,6 +18,7 @@ class ChatMessageRequest(BaseModel):
     content: Optional[str] = None
     message: Optional[str] = None
     farm_id: Optional[UUID] = None
+    selected_doc_ids: Optional[List[str]] = Field(default_factory=list)
     context: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -31,6 +32,8 @@ class ChatMessageResponse(BaseModel):
     role: str
     content: str
     tool_calls: Optional[Dict[str, Any]] = None
+    trace_data: Optional[Any] = None
+    metrics: Optional[Dict[str, Any]] = None
     created_at: datetime
 
 

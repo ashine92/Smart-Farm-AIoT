@@ -33,7 +33,7 @@ class Farm(BaseModel):
         comment="Total cultivated area in square metres",
     )
     crop_type: Mapped[str] = mapped_column(
-        String(50), default="lettuce", nullable=False,
+        String(50), default="pineapple", nullable=False,
     )
     description: Mapped[str] = mapped_column(
         Text, nullable=True,

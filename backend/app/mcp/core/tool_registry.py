@@ -2,6 +2,7 @@
 MCP Tool registry for managing and executing tools.
 """
 
+import asyncio
 import logging
 from typing import Any, Callable, Coroutine, Dict, List, Optional
 
@@ -10,10 +11,11 @@ from app.mcp.core.types import MCPTool, MCPToolResult, ToolInputSchema
 logger = logging.getLogger(__name__)
 
 ToolHandler = Callable[..., Coroutine[Any, Any, MCPToolResult]]
+DEFAULT_TOOL_TIMEOUT_SECONDS = 15.0
 
 
 class ToolRegistry:
-    """Registry for MCP tools with execution support."""
+    """Registry for MCP tools with execution support, guardrails, and timeouts."""
 
     def __init__(self) -> None:
         self._tools: Dict[str, MCPTool] = {}
@@ -44,22 +46,82 @@ class ToolRegistry:
         """List all registered tools."""
         return list(self._tools.values())
 
+    def _validate_and_sanitize(self, tool: MCPTool, arguments: Dict[str, Any]) -> Dict[str, Any]:
+        """Validate required arguments and sanitize types according to schema."""
+        if not isinstance(arguments, dict):
+            arguments = {}
+
+        schema = tool.inputSchema
+        required_fields = getattr(schema, "required", []) or []
+        properties = getattr(schema, "properties", {}) or {}
+
+        # Check required fields
+        missing = [field for field in required_fields if field not in arguments or arguments[field] is None]
+        if missing:
+            raise ValueError(
+                f"Thiếu tham số bắt buộc cho công cụ '{tool.name}': {', '.join(missing)}. "
+                f"Các tham số khả dụng: {list(properties.keys())}"
+            )
+
+        # Basic type coercion
+        sanitized = dict(arguments)
+        for key, val in sanitized.items():
+            prop_def = properties.get(key)
+            if prop_def and isinstance(prop_def, dict):
+                expected_type = prop_def.get("type")
+                if expected_type == "integer" and isinstance(val, str) and val.isdigit():
+                    sanitized[key] = int(val)
+                elif expected_type == "number" and isinstance(val, str):
+                    try:
+                        sanitized[key] = float(val)
+                    except ValueError:
+                        pass
+                elif expected_type == "boolean" and isinstance(val, str):
+                    sanitized[key] = val.lower() in ("true", "1", "yes")
+
+        return sanitized
+
     async def execute(
-        self, name: str, arguments: Dict[str, Any]
-    ) -> Any:
-        """Execute a tool by name with the given arguments."""
+        self,
+        name: str,
+        arguments: Dict[str, Any],
+        timeout: float = DEFAULT_TOOL_TIMEOUT_SECONDS,
+    ) -> MCPToolResult:
+        """Execute a tool by name with timeout guard and schema validation."""
         handler = self._handlers.get(name)
-        if handler is None:
-            raise ValueError(f"Tool '{name}' not found")
+        tool = self._tools.get(name)
+
+        if handler is None or tool is None:
+            available = list(self._tools.keys())
+            return MCPToolResult.error(
+                f"Không tìm thấy công cụ '{name}'. Danh sách công cụ khả dụng: {', '.join(available)}"
+            )
 
         try:
-            result = await handler(**arguments)
+            # Validate and sanitize inputs
+            sanitized_args = self._validate_and_sanitize(tool, arguments)
+
+            # Execute with timeout guardrail
+            result = await asyncio.wait_for(
+                handler(**sanitized_args),
+                timeout=timeout,
+            )
+
             if isinstance(result, MCPToolResult):
                 return result
             return MCPToolResult.json_result(result)
+
+        except asyncio.TimeoutError:
+            logger.error(f"Tool execution timeout ({timeout}s) for '{name}'")
+            return MCPToolResult.error(
+                f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'. Dịch vụ phản hồi quá chậm."
+            )
+        except ValueError as ve:
+            logger.warning(f"Tool validation error for '{name}': {ve}")
+            return MCPToolResult.error(f"Lỗi tham số: {str(ve)}")
         except Exception as e:
-            logger.error(f"Tool execution error for '{name}': {e}")
-            return MCPToolResult.error(f"Tool execution failed: {str(e)}")
+            logger.error(f"Tool execution error for '{name}': {e}", exc_info=True)
+            return MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(e)}")
 
     def has_tool(self, name: str) -> bool:
         """Check if a tool is registered."""

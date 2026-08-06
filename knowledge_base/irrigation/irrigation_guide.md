@@ -1,115 +1,43 @@
-# Irrigation Guide for Lettuce
+# Smart Irrigation Guide for Pineapple (Hướng Dẫn Tưới Tiêu Thông Minh Cây Dứa)
 
-## Water Requirements
+## Water Requirements (Nhu cầu nước cây dứa)
 
-### General Requirements
-- Total water need: 300-500mm per crop cycle
-- Peak demand: 4-6 L/m²/day during active growth
-- Minimum soil moisture: 60% field capacity
-- Maximum soil moisture: 85% field capacity (avoid waterlogging)
+Cây dứa có cơ chế quang hợp CAM (Crassulacean Acid Metabolism) giúp tiết kiệm nước và chịu hạn rất tốt, tuy nhiên để đạt năng suất cao và trái mọng nước, việc cấp nước có kiểm soát là yếu tố sống còn:
+- **Nhu cầu độ ẩm đất tối ưu**: **50% – 65%**.
+- **Nguy cơ ngập úng**: Nếu độ ẩm đất > 75% kéo dài hơn 24 giờ, hệ rễ dứa sẽ bị thiếu oxy dẫn tới thối rễ và chết ngọn.
+- **Phương pháp tưới tốt nhất**: Hệ thống tưới nhỏ giọt dọc luống dứa (*Drip Irrigation*) kết hợp màng phủ nilon đen.
 
-### Stage-Specific Requirements
-| Growth Stage | Water Need (L/m²/day) | Soil Moisture Target (%) | Irrigation Frequency |
-|-------------|----------------------|--------------------------|---------------------|
-| Germination | 1-2 | 70-80 | 4-6x daily (mist) |
-| Seedling | 2-3 | 65-75 | 3-4x daily |
-| Vegetative | 3-5 | 60-75 | 2-4x daily |
-| Head Formation | 4-6 | 60-70 | 2-3x daily |
-| Pre-harvest | 2-3 | 55-65 | 1-2x daily |
+---
 
-## Irrigation Methods
+## Stage-Specific Irrigation (Lịch tưới theo giai đoạn)
 
-### Drip Irrigation (Recommended)
-- **Advantages**: Water efficiency 90-95%, reduced disease pressure, precise fertilizer delivery
-- **Setup**: 
-  - Emitter spacing: 20-30cm
-  - Flow rate: 1-2 L/h per emitter
-  - Lateral spacing: 30-40cm (match row spacing)
-  - Operating pressure: 0.5-1.5 bar
-- **Schedule**: 
-  - Morning (06:00): Primary irrigation
-  - Midday (12:00): Supplemental if soil moisture < threshold
-  - Evening (17:00): Light irrigation
+| Giai đoạn sinh trưởng | Nhu cầu nước (L/cây/tuần) | Độ ẩm đất mục tiêu (%) | Chu kỳ tưới khuyến nghị |
+|---|---|---|---|
+| **Mới đặt chồi (0-1 tháng)** | 1.5 - 2.0 | 60 - 65% | 2 ngày/lần để nhanh bén rễ mới |
+| **Phát triển sinh khối lá (2-8 tháng)** | 2.5 - 3.5 | 50 - 60% | 3-4 ngày/lần |
+| **Xử lý ra hoa (9-10 tháng)** | 0.5 - 1.0 (Siết nước nhẹ) | 40 - 45% | Giảm tưới để kích thích phân hóa mầm hoa |
+| **Phát triển trái & Nuôi trái (11-14 tháng)**| 3.0 - 4.0 | 55 - 65% | Duy trì đều đặn để quả to, mắt nở đều |
+| **Trước thu hoạch 2 tuần** | 0 (Cắt nước hoàn toàn) | < 40% | Cắt nước để cô đặc đường Brix và chống thối quả |
 
-### Sprinkler Irrigation
-- **Advantages**: Good coverage, cooling effect
-- **Disadvantages**: Disease risk, water loss to evaporation
-- **Use**: Only during establishment, avoid during heading
-- **Schedule**: Early morning only, allow foliage to dry before noon
+---
 
-### Sub-irrigation (Ebb and Flow)
-- **Advantages**: No foliar wetting, uniform moisture
-- **Setup**: Flood benches to 2-3cm depth for 10-15 minutes
-- **Frequency**: 2-4x daily based on substrate moisture
+## Smart Automation Rules (Quy tắc tự động hóa tưới dứa)
 
-## Smart Irrigation Decision Rules
-
-### Rule 1: Soil Moisture Based
 ```
-IF soil_moisture < 60% THEN
-    START irrigation
-    DURATION: until soil_moisture reaches 75%
+// Quy tắc điều khiển bơm tưới thông minh qua AI Agent / ThingsBoard Rule Engine
+
+IF soil_moisture < 48% AND weather_forecast.rain_probability < 40% THEN
+    ACTIVATE water_pump
+    SET duration = 25 minutes
+    LOG: "Tưới nhỏ giọt bổ sung cho luống dứa"
 ENDIF
 
-IF soil_moisture > 85% THEN
-    STOP irrigation
-    ALERT: "Soil moisture too high - check drainage"
-ENDIF
-```
-
-### Rule 2: Temperature Adjusted
-```
-IF temperature > 28°C THEN
-    INCREASE irrigation frequency by 50%
-    ADD mist cooling cycle every 2 hours
+IF soil_moisture >= 65% OR weather_forecast.is_raining == TRUE THEN
+    STOP water_pump
+    LOG: "Đã đạt độ ẩm đất chuẩn hoặc có mưa, ngắt bơm tưới"
 ENDIF
 
-IF temperature < 10°C THEN
-    REDUCE irrigation frequency by 50%
-    AVOID irrigation during night
+IF soil_moisture > 75% AND duration > 12_hours THEN
+    SEND_ALERT: "Cảnh báo ngập úng luống dứa! Cần mở rãnh thoát nước khẩn cấp phòng thối nõn."
 ENDIF
 ```
-
-### Rule 3: Weather Forecast Integration
-```
-IF forecast_rain_probability > 70% AND forecast_rain_amount > 5mm THEN
-    SKIP next scheduled irrigation
-    MONITOR soil moisture closely
-ENDIF
-
-IF forecast_temperature > 35°C THEN
-    PRE-IRRIGATE in early morning
-    SCHEDULE additional cooling mist
-ENDIF
-```
-
-### Rule 4: EC/pH Monitoring
-```
-IF drainage_EC > 2.5 mS/cm THEN
-    FLUSH with plain water (2x normal volume)
-    REDUCE nutrient concentration by 20%
-ENDIF
-
-IF drainage_pH < 5.5 OR drainage_pH > 7.0 THEN
-    ADJUST pH of irrigation solution
-    ALERT: "pH out of range"
-ENDIF
-```
-
-## Water Quality Requirements
-- pH: 5.5-6.5 (adjust with phosphoric acid or potassium hydroxide)
-- EC: < 0.5 mS/cm (source water)
-- Hardness: < 150 ppm CaCO₃
-- Sodium: < 50 ppm
-- Chloride: < 100 ppm
-- Bicarbonate: < 120 ppm
-- Iron: < 1 ppm
-- Manganese: < 0.5 ppm
-
-## Water Conservation Strategies
-1. Mulch soil surface to reduce evaporation (30-50% water savings)
-2. Irrigate during early morning to minimize evaporative loss
-3. Use soil moisture sensors for precision scheduling
-4. Collect and recirculate drainage water (with UV treatment)
-5. Monitor weather data to adjust irrigation in real-time
-6. Install rain sensors to pause irrigation during rainfall

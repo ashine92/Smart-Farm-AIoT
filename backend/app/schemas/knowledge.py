@@ -5,7 +5,7 @@ Schemas for Knowledge Base (RAG)
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 import uuid
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, AliasChoices
 from app.models.enums import EmbeddingStatus, KnowledgeSourceType
 
 
@@ -15,8 +15,13 @@ class KnowledgeDocumentBase(BaseModel):
     title: str = Field(..., max_length=255)
     source_type: KnowledgeSourceType
     description: Optional[str] = None
-    metadata_: Dict[str, Any] = Field(default_factory=dict, alias="metadata")
+    metadata_: Dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices("metadata_", "metadata_dict", "metadata"),
+        serialization_alias="metadata",
+    )
     project_id: Optional[uuid.UUID] = None
+
 
 
 class KnowledgeDocumentCreate(KnowledgeDocumentBase):

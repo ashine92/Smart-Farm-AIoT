@@ -20,6 +20,7 @@ from app.core.exceptions import (
 from app.core.logging import setup_logging
 from app.schemas.common import HealthResponse
 from app.websocket.handlers import ws_router
+from app.websocket.manager import ws_manager
 
 settings = get_settings()
 
@@ -34,7 +35,9 @@ async def lifespan(app: FastAPI):
     register_all_tools()
     
     await init_db()
+    await ws_manager.start()
     yield
+    await ws_manager.stop()
     await close_db()
 
 
@@ -44,7 +47,7 @@ def create_app() -> FastAPI:
         title=settings.project_name,
         description=(
             "Smart Farm AIoT Multi-Agent System API - "
-            "Decision support for lettuce cultivation management"
+            "Decision support for pineapple cultivation management"
         ),
         version="1.0.0",
         docs_url="/docs" if settings.debug else None,

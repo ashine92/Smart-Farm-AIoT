@@ -17,12 +17,12 @@ export default function ProjectDetail() {
   // Default to mock project if not loaded
   const [project, setProject] = useState(location.state?.project || {
     id: id,
-    name: 'Tomato Disease Guidelines',
-    description: 'Knowledge base for tomato diseases, prevention, and treatment.',
+    name: 'Pineapple Cultivation & Disease Guidelines',
+    description: 'Knowledge base for pineapple diseases (heart rot, wilt), prevention, and GlobalGAP cultivation standards.',
     domain: 'agriculture',
     documents: [
-      { id: 1, title: 'Tomato_Blight_2026.pdf', created_at: new Date(), embedding_status: 'COMPLETED' },
-      { id: 2, title: 'Pesticide_Usage_Guide.docx', created_at: new Date(), embedding_status: 'PROCESSING' }
+      { id: 1, title: 'Pineapple_Heart_Rot_Treatment.pdf', created_at: new Date(), embedding_status: 'COMPLETED' },
+      { id: 2, title: 'GlobalGAP_Pineapple_Guide.docx', created_at: new Date(), embedding_status: 'PROCESSING' }
     ]
   });
   

@@ -22,6 +22,24 @@ services:
       - smartfarm
 
   # ============================================================
+  # Redis (Cache, Pub/Sub & Task Queue)
+  # ============================================================
+  redis:
+    image: redis:7-alpine
+    container_name: smartfarm-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartfarm
+
+  # ============================================================
   # ChromaDB (Vector Database for RAG)
   # ============================================================
   chromadb:
@@ -87,6 +105,8 @@ services:
       - "8000:8000"
     environment:
       - DATABASE_URL=postgresql+asyncpg://smartfarm:smartfarm_secret_password@postgres:5432/smartfarm
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
       - OLLAMA_HOST=http://ollama:11434
       - CHROMA_HOST=chromadb
       - CHROMA_PORT=8000
@@ -94,14 +114,15 @@ services:
       - THINGSBOARD_PORT=9090
       - JWT_SECRET_KEY=your-super-secret-jwt-key-change-in-production
       - DEBUG=true
-      - GEMINI_API_KEY=AQ.Ab8RN6Kxz7JmDp8ElNo3Eh1i6GPbqKqx3mnIY_EiTD986pmddw
       - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT}
       - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY}
       - AZURE_OPENAI_MODEL=${AZURE_OPENAI_MODEL:-gpt-5}
       - AZURE_OPENAI_API_VERSION=${AZURE_OPENAI_API_VERSION:-2024-12-01-preview}
-      - DEFAULT_LLM_PROVIDER=${DEFAULT_LLM_PROVIDER:-azure}
+      - DEFAULT_LLM_PROVIDER=${DEFAULT_LLM_PROVIDER:-ollama}
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     volumes:
       - ./backend:/app
@@ -144,6 +165,7 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:
   chroma_data:
   ollama_data:
   tb_data:

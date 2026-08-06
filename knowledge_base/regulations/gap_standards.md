@@ -5,114 +5,38 @@
 ### Overview
 VietGAP is a set of guidelines for agricultural production in Vietnam, ensuring food safety, product quality, worker welfare, and environmental protection.
 
-### Key Requirements for Lettuce Production
+### Key Requirements for Pineapple (Dứa MD2) Production
 
 #### 1. Site Selection and Assessment
-- Soil and water testing for heavy metals and contaminants
-- Risk assessment for flooding and contamination
+- Soil and water testing for heavy metals and contaminants (pH đất thích hợp: 4.5 - 6.0)
+- Lên líp, tạo rãnh thoát nước chống ngập úng mùa mưa (ngăn ngừa nấm Phytophthora)
 - Minimum distance from pollution sources: 500m from industrial areas
 - Documented site history (previous 3 years of land use)
 
-#### 2. Planting Materials
-- Use certified seeds from approved suppliers
-- Maintain seed purchase records
-- Seed treatment records must be documented
-- No GMO varieties without government approval
+#### 2. Planting Materials (Chồi giống dứa)
+- Sử dụng chồi nách hoặc chồi nuôi cấy mô F1 sạch virus héo đỏ (PMWaV)
+- Xử lý khử trùng chồi giống bằng thuốc gốc đồng hoặc Fosetyl-aluminium trước khi cắm
+- Ghi chép nguồn gốc lô chồi giống và lô trồng (Batch Code L01, L02...)
 
 #### 3. Soil and Substrate Management
-- Annual soil testing for pH, nutrients, and contaminants
+- Đảm bảo đất tơi xốp, giàu chất hữu cơ, bón lót vôi và lân
 - Heavy metal limits: Cd < 1.5 ppm, Pb < 70 ppm, As < 12 ppm
-- Organic matter management plan
-- Soil erosion prevention measures
+- Che phủ màng nilon nông nghiệp để chống cỏ dại và giữ ẩm đất
 
-#### 4. Fertilizer Use
-- Only use registered fertilizers
-- Keep fertilizer application records
-- Follow recommended application rates
-- Minimum pre-harvest interval for chemical fertilizers: 7-14 days
-- Organic fertilizer must be composted (minimum 6 months)
+#### 4. Fertilizer & Ripening Management
+- Bón bổ sung Kali Sunfat (K2SO4) để tăng độ ngọt Brix > 14° và độ cứng thịt quả
+- Cấm sử dụng các chất kích chín trái siêu tốc ngoài danh mục cho phép
+- Tuân thủ thời gian cách ly thuốc BVTV (PHI) tối thiểu 15-21 ngày trước thu hoạch
 
 #### 5. Water Management
-- Water quality testing every 6 months
-- Microbiological standards: E. coli < 100 CFU/100mL
-- Chemical standards per QCVN 08:2008/BTNMT
-- Irrigation records maintained
+- Áp dụng hệ thống tưới nhỏ giọt kết hợp cảm biến độ ẩm đất IoT
+- Cắt nước 14 ngày trước thu hoạch để dứa tích lũy đường tối đa
 
-#### 6. Pest Management
-- IPM approach mandatory
-- Only use registered pesticides
-- Observe pre-harvest intervals (PHI)
-- Maximum Residue Limits (MRL) compliance
-- Pesticide application records required
+## GlobalGAP & Export Standards for Pineapple
 
-#### 7. Harvesting and Post-harvest
-- Hygiene training for workers
-- Clean harvesting equipment
-- Cold chain maintenance
-- Traceability from field to market
-
-#### 8. Worker Health and Safety
-- Training on chemical handling
-- Personal protective equipment (PPE)
-- First aid facilities
-- No child labor
-
-#### 9. Environmental Protection
-- Waste management plan
-- Chemical storage requirements
-- Buffer zones near water bodies
-- Biodiversity conservation measures
-
-#### 10. Record Keeping
-- Production records minimum 2 years
-- Traceability records
-- Internal audit annually
-- External audit for certification
-
-## GlobalGAP
-
-### Overview
-GlobalGAP is an international standard for farm production, widely recognized for export markets. Lettuce producers targeting international markets must comply with GlobalGAP requirements.
-
-### Key Additional Requirements (Beyond VietGAP)
-
-#### Food Safety Management System
-- HACCP-based food safety plan
-- Risk assessment documentation
-- Corrective action procedures
-- Internal audits with documented results
-
-#### Traceability
-- Full traceability from seed to sale
-- Batch identification system
-- Product recall procedures
-- Customer complaint handling
-
-#### Environment and Biodiversity
-- Environmental impact assessment
-- Wildlife and conservation policy
-- Energy efficiency measures
-- Carbon footprint monitoring (recommended)
-
-## Export Requirements
-
-### General Requirements for Lettuce Export
-1. **Phytosanitary Certificate** from plant quarantine authority
-2. **Certificate of Origin** from Chamber of Commerce
-3. **Food Safety Certificate** (VietGAP/GlobalGAP)
-4. **Laboratory Analysis Report** (pesticide residues, heavy metals, microbiology)
-
-### Maximum Residue Limits (MRL) by Market
-| Market | Standard | Key Pesticides Monitored |
-|--------|----------|-------------------------|
-| EU | Regulation (EC) 396/2005 | All registered pesticides |
-| Japan | Food Sanitation Act | 799 pesticide categories |
-| USA | EPA Tolerances | Federal Register listings |
-| Korea | PLS (Positive List System) | All pesticides at 0.01 ppm default |
-
-### Cold Chain Requirements for Export
-- Field cooling: Within 1 hour of harvest to 4°C
-- Storage: 0-2°C, 95-98% RH
-- Transport: Refrigerated at 2-4°C
-- Air freight: Maximum 48 hours farm to destination
-- Documentation: Temperature logs throughout chain
+### Quality & Harvest Standards for Fresh Pineapple Export (MD2)
+1. **Độ ngọt (Brix)**: Tối thiểu 13.5° – 16.0° Brix.
+2. **Trọng lượng quả**: 1.3 kg – 2.0 kg / quả (Size 6, 7, 8).
+3. **Độ chín**: 1 - 2 mắt chân quả chuyển vàng (Color 1 - 2 đối với vận chuyển đường biển 15-20 ngày).
+4. **Xử lý sau thu hoạch**: Cắt cuống chừa 2cm, nhúng cuống qua dung dịch sáp chống nấm thối đen (Black rot), bảo quản ở 8°C - 10°C, ẩm độ 85-90%.
+5. **Chứng nhận**: VietGAP / GlobalGAP, Kiểm dịch thực vật (Phytosanitary Certificate), CO và Báo cáo kiểm định dư lượng (MRL Report).

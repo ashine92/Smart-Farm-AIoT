@@ -35,7 +35,7 @@ class EdgeConfig(BaseSettings):
     capture_interval: int = 300  # seconds
 
     # YOLO
-    yolo_model_path: str = "models/yolov8n_lettuce.onnx"
+    yolo_model_path: str = "models/yolov8n_pineapple.onnx"
     yolo_confidence: float = 0.5
 
     # Voice

@@ -25,14 +25,15 @@ def get_rag_pipeline() -> RAGPipeline:
 async def search_knowledge(
     query: str,
     limit: int = 3,
+    doc_ids: Optional[list] = None,
 ) -> MCPToolResult:
-    """Search the knowledge base for farming techniques and manuals."""
+    """Search the knowledge base for farming techniques and manuals with selective documents filter."""
     try:
         pipeline = get_rag_pipeline()
-        results = await pipeline.search(query, limit)
+        results = await pipeline.search(query=query, limit=limit, doc_ids=doc_ids)
         
         if not results:
-            return MCPToolResult.json_result({"message": "No relevant knowledge found."})
+            return MCPToolResult.json_result({"message": "Không tìm thấy tài liệu phù hợp trong cơ sở tri thức."})
             
         return MCPToolResult.json_result(results)
     except Exception as e:
@@ -44,13 +45,15 @@ def register_rag_tools() -> None:
     """Register RAG tools with the MCP tool registry."""
     tool_registry.register(
         name="knowledge.search",
-        description="Search the vector database for agricultural knowledge, manuals, or specific guidelines.",
+        description="Tra cứu cơ sở tri thức nông nghiệp, tài liệu quy trình canh tác dứa và cẩm nang sâu bệnh (đặc biệt là bệnh Wilt).",
         handler=search_knowledge,
         input_schema=ToolInputSchema(
             properties={
-                "query": {"type": "string", "description": "The question or topic to search for"},
-                "limit": {"type": "integer", "description": "Number of results to return", "default": 3},
+                "query": {"type": "string", "description": "Câu hỏi hoặc từ khóa kỹ thuật cần tra cứu"},
+                "limit": {"type": "integer", "description": "Số lượng đoạn trích tối đa", "default": 3},
+                "doc_ids": {"type": "array", "description": "Danh sách ID tài liệu được chọn để lọc (tùy chọn)"},
             },
             required=["query"],
         ),
     )
+

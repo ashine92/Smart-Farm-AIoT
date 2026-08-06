@@ -38,7 +38,7 @@ export const TOOL_DOCS = {
     name: 'Tìm kiếm kiến thức (RAG)',
     icon: '📚',
     description: 'Tìm kiếm thông tin kỹ thuật nông nghiệp từ cơ sở dữ liệu tài liệu (RAG).',
-    usage: 'Được gọi khi người dùng hỏi các câu hỏi chuyên môn (VD: Cách trị bệnh nấm trên xà lách).',
+    usage: 'Được gọi khi người dùng hỏi các câu hỏi chuyên môn (VD: Cách trị bệnh thối nõn trên cây dứa MD2).',
     details: 'Sử dụng công nghệ Vector Search để tìm đoạn tài liệu phù hợp nhất và đưa cho LLM tổng hợp câu trả lời.'
   },
   'vision.analyze_disease': {

@@ -17,7 +17,7 @@ class FarmBase(BaseModel):
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
     area_m2: Optional[float] = Field(None, gt=0)
-    crop_type: str = Field(default="lettuce", max_length=50)
+    crop_type: str = Field(default="pineapple", max_length=50)
     description: Optional[str] = None
 
 

@@ -23,10 +23,10 @@ async def seed_data():
         if not result.scalars().first():
             batch = FarmBatch(
                 batch_code="L01",
-                name="Xà Lách Thủy Canh",
+                name="Dứa MD2 Xuất Khẩu",
                 farm_id=farm.id,
                 status="Đã đóng gói",
-                seed_date=datetime(2026, 6, 1, tzinfo=timezone.utc),
+                seed_date=datetime(2026, 1, 15, tzinfo=timezone.utc),
                 harvest_date=datetime(2026, 7, 20, tzinfo=timezone.utc)
             )
             db.add(batch)
@@ -34,10 +34,10 @@ async def seed_data():
             await db.refresh(batch)
 
             events = [
-                BatchTimelineEvent(batch_id=batch.id, step_name="Gieo hạt", description="Gieo hạt giống xà lách chịu nhiệt Lolo Bionda.", event_date=datetime(2026, 6, 1, 8, 30, tzinfo=timezone.utc), is_completed=True, icon_type="Sprout"),
-                BatchTimelineEvent(batch_id=batch.id, step_name="Chăm sóc & Dinh dưỡng", description="Kiểm soát TDS 800ppm, pH 6.0, phun sương làm mát tự động.", event_date=datetime(2026, 6, 5, 10, 0, tzinfo=timezone.utc), is_completed=True, icon_type="Droplets"),
-                BatchTimelineEvent(batch_id=batch.id, step_name="Thu hoạch", description="Thu hoạch sớm tránh héo rũ, kiểm tra dư lượng Nitrat đạt chuẩn an toàn.", event_date=datetime(2026, 7, 19, 6, 0, tzinfo=timezone.utc), is_completed=True, icon_type="Leaf"),
-                BatchTimelineEvent(batch_id=batch.id, step_name="Đóng gói", description="Đóng gói màng bọc chống mờ, dán mã QR truy xuất.", event_date=datetime(2026, 7, 20, 9, 0, tzinfo=timezone.utc), is_completed=True, icon_type="Package"),
+                BatchTimelineEvent(batch_id=batch.id, step_name="Trồng chồi", description="Trồng chồi giống dứa MD2 chuẩn GlobalGAP, mật độ 55.000 chồi/ha.", event_date=datetime(2026, 1, 15, 8, 30, tzinfo=timezone.utc), is_completed=True, icon_type="Sprout"),
+                BatchTimelineEvent(batch_id=batch.id, step_name="Chăm sóc & Dinh dưỡng", description="Tưới nhỏ giọt bổ sung Kali, kiểm soát rệp sáp và nấm Phytophthora ngừa thối nõn.", event_date=datetime(2026, 3, 10, 10, 0, tzinfo=timezone.utc), is_completed=True, icon_type="Droplets"),
+                BatchTimelineEvent(batch_id=batch.id, step_name="Xử lý ra hoa", description="Kích thích ra hoa tập trung bằng Ethylene, che lưới giảm cháy nắng trái non.", event_date=datetime(2026, 5, 20, 7, 0, tzinfo=timezone.utc), is_completed=True, icon_type="Sun"),
+                BatchTimelineEvent(batch_id=batch.id, step_name="Thu hoạch & Đóng gói", description="Thu hoạch dứa đạt độ brix > 14°, dán tem QR truy xuất nguồn gốc xuất khẩu.", event_date=datetime(2026, 7, 20, 9, 0, tzinfo=timezone.utc), is_completed=True, icon_type="Package"),
             ]
             db.add_all(events)
             await db.commit()

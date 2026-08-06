@@ -11,8 +11,8 @@ from pydantic import BaseModel, Field
 # --- Timeline Event Schemas ---
 
 class TimelineEventBase(BaseModel):
-    step_name: str = Field(..., max_length=100, examples=["Gieo hạt"])
-    description: Optional[str] = Field(None, examples=["Gieo hạt giống xà lách chịu nhiệt Lolo Bionda."])
+    step_name: str = Field(..., max_length=100, examples=["Trồng chồi"])
+    description: Optional[str] = Field(None, examples=["Trồng chồi giống dứa MD2 chuẩn GlobalGAP."])
     event_date: datetime
     is_completed: bool = True
     icon_type: Optional[str] = Field(None, max_length=50, examples=["Sprout"])
@@ -44,7 +44,7 @@ class TimelineEventOut(TimelineEventBase):
 
 class FarmBatchBase(BaseModel):
     batch_code: str = Field(..., max_length=50, examples=["L01"])
-    name: str = Field(..., max_length=255, examples=["Xà Lách Thủy Canh"])
+    name: str = Field(..., max_length=255, examples=["Dứa MD2 Vụ Mùa"])
     farm_id: uuid.UUID
     status: str = Field("PLANNING", max_length=50)
     seed_date: Optional[datetime] = None
