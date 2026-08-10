@@ -19,12 +19,11 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
     } else {
       setFormData({
         name: '',
-        device_type: 'sensor',
+        device_type: 'sensor_node',
         protocol: 'MQTT',
         zone: 'Zone A',
         thingsboard_id: `tb-${Math.random().toString(36).substr(2, 6)}`,
-        status: 'offline',
-        is_active: true
+        status: 'offline'
       });
     }
   }, [initialData, isOpen]);
@@ -74,9 +73,10 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
                       value={formData.device_type} onChange={e => setFormData({...formData, device_type: e.target.value})}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
                     >
-                      <option value="sensor">Sensor Node</option>
-                      <option value="pump">Water Pump</option>
-                      <option value="relay">Relay / Switch</option>
+                      <option value="sensor_node">Sensor Node</option>
+                      <option value="actuator">Actuator / Pump</option>
+                      <option value="camera">Camera</option>
+                      <option value="gateway">Gateway</option>
                     </select>
                   </div>
                   <div>
@@ -142,11 +142,20 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
               Cancel
             </button>
             <button 
+              className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-lg hover:bg-primary/90 flex items-center gap-2 transition-colors"
               onClick={() => {
-                onSave(formData);
+                const payload = {
+                  name: formData.name,
+                  device_type: formData.device_type,
+                  thingsboard_id: formData.thingsboard_id,
+                  metadata: {
+                    protocol: formData.protocol,
+                    zone: formData.zone
+                  }
+                };
+                onSave(payload);
                 onClose();
               }}
-              className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-2"
               disabled={!formData.name}
             >
               <Save size={16} /> Save Device

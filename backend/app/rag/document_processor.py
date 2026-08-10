@@ -1,0 +1,162 @@
+"""
+Document Processor for Smart Farm AIoT.
+Handles multi-format parsing (Markdown, PDF, Text) and domain-specific agronomic metadata extraction.
+"""
+
+import hashlib
+import logging
+from pathlib import Path
+from typing import Dict, Any, Optional
+from pydantic import BaseModel, Field
+
+from app.core.config import settings
+from app.rag.models import VarietySpecificity
+from app.rag.errors import DocumentParsingError
+
+logger = logging.getLogger(__name__)
+
+
+class ParsedDocument(BaseModel):
+    """Container for parsed text content and extracted domain metadata."""
+    filename: str
+    file_path: str
+    text: str
+    content_hash: str
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+    processing_version: str = "1.0"
+
+
+class DocumentProcessor:
+    """Document parser and domain metadata extractor."""
+
+    PARSER_VERSION = "1.0"
+    CHUNKER_VERSION = "structure-aware-v1"
+
+    def __init__(self, embedding_model: Optional[str] = None):
+        self.embedding_model = embedding_model or settings.embedding_model
+
+    def get_processing_version(self) -> str:
+        """Returns composite version identifier for re-index detection."""
+        return f"{self.embedding_model}:{self.CHUNKER_VERSION}:{self.PARSER_VERSION}"
+
+    def parse_file(self, file_path: Path) -> ParsedDocument:
+        """Parses a local file (Markdown, PDF, TXT) and returns structured ParsedDocument."""
+        if not file_path.exists():
+            raise DocumentParsingError(f"File not found: {file_path}")
+
+        filename = file_path.name
+        suffix = file_path.suffix.lower()
+
+        try:
+            if suffix in [".md", ".txt", ".json"]:
+                with open(file_path, "r", encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            elif suffix == ".pdf":
+                text = self._extract_pdf(file_path)
+            else:
+                with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+                    text = f.read()
+        except Exception as e:
+            logger.error("Failed to parse file %s: %s", file_path, str(e), exc_info=True)
+            raise DocumentParsingError(f"Error parsing {filename}: {e}") from e
+
+        content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        metadata = self.extract_metadata(text, filename, str(file_path.parent.name))
+
+        return ParsedDocument(
+            filename=filename,
+            file_path=str(file_path),
+            text=text,
+            content_hash=content_hash,
+            metadata=metadata,
+            processing_version=self.get_processing_version()
+        )
+
+    def _extract_pdf(self, file_path: Path) -> str:
+        """Extracts plain text from PDF using PyMuPDF (fitz)."""
+        try:
+            import fitz  # PyMuPDF
+            doc = fitz.open(file_path)
+            pages_text = []
+            for page_num in range(len(doc)):
+                page = doc[page_num]
+                pages_text.append(page.get_text())
+            doc.close()
+            return "\n\n".join(pages_text)
+        except ImportError:
+            logger.warning("PyMuPDF (fitz) not installed. Unable to parse PDF %s", file_path)
+            raise DocumentParsingError(f"PyMuPDF required for PDF parsing: {file_path}")
+        except Exception as e:
+            raise DocumentParsingError(f"PDF extraction error for {file_path}: {e}") from e
+
+    def extract_metadata(self, text: str, filename: str, folder_name: str) -> Dict[str, Any]:
+        """Infers domain-specific agronomy metadata from document content and folder context."""
+        text_lower = text.lower()
+        fn_lower = filename.lower()
+        folder_lower = folder_name.lower()
+
+        # 1. Topic Identification
+        topic = "general"
+        if "fertilizer" in folder_lower or "phan" in fn_lower or "dinh_duong" in text_lower:
+            topic = "fertilizer"
+        elif "irrigation" in folder_lower or "tuoi" in fn_lower or "nuoc" in text_lower:
+            topic = "irrigation"
+        elif "disease" in folder_lower or "benh" in fn_lower or "heo_do" in text_lower or "pmwav" in text_lower:
+            topic = "diseases"
+        elif "pest" in folder_lower or "sau" in fn_lower or "rep_sap" in text_lower:
+            topic = "pest_management"
+        elif "cultivation" in folder_lower or "canh_tac" in fn_lower or "quy_trinh" in text_lower:
+            topic = "cultivation"
+        elif "regulation" in folder_lower or "standard" in folder_lower or "gap" in text_lower:
+            topic = "regulations"
+
+        # 2. Crop Detection
+        crop = "pineapple"
+        if "lettuce" in folder_lower or "xa_lach" in text_lower or "lettuce" in text_lower:
+            crop = "lettuce"
+        elif "tomato" in text_lower or "ca_chua" in text_lower:
+            crop = "tomato"
+
+        # 3. Cultivar & Specificity Assessment
+        cultivar = None
+        if "md2" in text_lower or "md2" in fn_lower or "md-2" in text_lower:
+            cultivar = "MD2"
+            specificity = VarietySpecificity.MD2_SPECIFIC.value
+        elif "queen" in text_lower:
+            cultivar = "Queen"
+            specificity = VarietySpecificity.GENERAL_PINEAPPLE.value
+        elif "cayenne" in text_lower:
+            cultivar = "Cayenne"
+            specificity = VarietySpecificity.GENERAL_PINEAPPLE.value
+        elif crop == "pineapple":
+            specificity = VarietySpecificity.GENERAL_PINEAPPLE.value
+        else:
+            specificity = VarietySpecificity.GENERAL_CROP.value
+
+        # 4. Growth Stage Detection
+        growth_stage = None
+        if "ra hoa" in text_lower or "flower" in text_lower or "induction" in text_lower:
+            growth_stage = "flowering"
+        elif "nuôi quả" in text_lower or "thu hoạch" in text_lower or "harvest" in text_lower:
+            growth_stage = "harvest"
+        elif "cắm chồi" in text_lower or "lên líp" in text_lower or "chuẩn bị đất" in text_lower:
+            growth_stage = "planting"
+
+        # 5. Language Detection
+        language = "vi"
+        if "the " in text_lower and " agricultural " in text_lower and "and " in text_lower:
+            language = "en"
+
+        return {
+            "topic": topic,
+            "crop": crop,
+            "cultivar": cultivar,
+            "variety_specificity": specificity,
+            "growth_stage": growth_stage,
+            "region": "Vietnam",
+            "language": language,
+            "processing_version": self.get_processing_version(),
+            "embedding_model": self.embedding_model,
+            "chunker_version": self.CHUNKER_VERSION,
+            "parser_version": self.PARSER_VERSION
+        }

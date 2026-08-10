@@ -48,7 +48,7 @@ async def get_disease_detection(
 ) -> ApiResponse[DiseaseDetectionResponse]:
     """Get a specific disease detection."""
     repo = DiseaseRepository(db)
-    detection = await repo.get(detection_id)
+    detection = await repo.get_by_id(detection_id)
     if not detection:
         raise HTTPException(status_code=404, detail="Detection not found")
         

@@ -40,17 +40,24 @@ services:
       - smartfarm
 
   # ============================================================
-  # ChromaDB (Vector Database for RAG)
+  # Qdrant (Vector Database for Hybrid RAG)
   # ============================================================
-  chromadb:
-    image: chromadb/chroma:latest
-    container_name: smartfarm-chromadb
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: smartfarm-qdrant
     ports:
-      - "8001:8000"
+      - "6333:6333"
+      - "6334:6334"
     volumes:
-      - chroma_data:/chroma/chroma
+      - qdrant_data:/qdrant/storage
     environment:
-      - ANONYMIZED_TELEMETRY=FALSE
+      - QDRANT__SERVICE__GRPC_PORT=6334
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
     networks:
       - smartfarm
 
@@ -108,8 +115,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - OLLAMA_HOST=http://ollama:11434
-      - CHROMA_HOST=chromadb
-      - CHROMA_PORT=8000
+      - QDRANT_URL=http://qdrant:6333
       - THINGSBOARD_HOST=thingsboard
       - THINGSBOARD_PORT=9090
       - JWT_SECRET_KEY=your-super-secret-jwt-key-change-in-production
@@ -124,8 +130,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      qdrant:
+        condition: service_healthy
     volumes:
       - ./backend:/app
+      - ./knowledge_base:/knowledge_base
     networks:
       - smartfarm
 
@@ -166,7 +175,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  chroma_data:
+  qdrant_data:
   ollama_data:
   tb_data:
   tb_logs:

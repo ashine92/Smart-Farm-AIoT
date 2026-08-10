@@ -1,0 +1,170 @@
+"""
+Query Processor & Decomposition Module for Smart Farm AIoT.
+Classifies queries into atomic vs complex, performs context-preserving sub-query decomposition with timeouts and fallback.
+"""
+
+import asyncio
+import json
+import logging
+import re
+import uuid
+from typing import List, Optional
+
+from app.core.config import settings
+from app.rag.models import SubQuery
+from app.rag.errors import QueryDecompositionError
+
+logger = logging.getLogger(__name__)
+
+
+class QueryProcessor:
+    """Analyzes and conditionally decomposes user agronomy queries."""
+
+    COMPLEX_INDICATORS = [
+        " và ", " đồng thời ", " kết hợp ", " so sánh ", " khác gì ",
+        " nếu ", " thì ", " giai đoạn ", " quy trình ", " ngoài ra "
+    ]
+
+    def __init__(
+        self,
+        enabled: Optional[bool] = None,
+        max_sub_queries: Optional[int] = None,
+        timeout: Optional[int] = None
+    ):
+        self.enabled = enabled if enabled is not None else settings.query_decomposition_enabled
+        self.max_sub_queries = max_sub_queries or settings.max_sub_queries
+        self.timeout = timeout or settings.query_decomposition_timeout
+
+    def is_complex_query(self, query: str) -> bool:
+        """Heuristic check to determine if a query is complex or atomic."""
+        q_lower = query.lower()
+        if len(query.split()) < 7:
+            # Short questions are almost always atomic
+            return False
+
+        has_conjunction = any(ind in q_lower for ind in self.COMPLEX_INDICATORS)
+        has_multiple_questions = query.count("?") > 1 or query.count(",") >= 2
+        return has_conjunction or has_multiple_questions
+
+    def _extract_context(self, query: str) -> dict:
+        """Infers agronomic context from query text."""
+        q_lower = query.lower()
+        
+        # Cultivar
+        cultivar = "MD2" if "md2" in q_lower or "md-2" in q_lower else ("Queen" if "queen" in q_lower else None)
+        
+        # Crop
+        crop = "lettuce" if "xà lách" in q_lower or "lettuce" in q_lower else "pineapple"
+
+        # Growth stage
+        growth_stage = None
+        if "ra hoa" in q_lower or "xử lý hoa" in q_lower:
+            growth_stage = "flowering"
+        elif "chồi" in q_lower or "lên líp" in q_lower or "trồng" in q_lower:
+            growth_stage = "planting"
+        elif "thu hoạch" in q_lower or "chín" in q_lower or "brix" in q_lower:
+            growth_stage = "harvest"
+
+        # Topic
+        topic = None
+        if "ph" in q_lower or "đất" in q_lower:
+            topic = "soil"
+        elif "nhiệt độ" in q_lower or "độ ẩm" in q_lower or "thời tiết" in q_lower:
+            topic = "environment"
+        elif "bệnh" in q_lower or "héo đỏ" in q_lower or "rệp sáp" in q_lower:
+            topic = "diseases"
+        elif "phân" in q_lower or "đạm" in q_lower or "kali" in q_lower or "npk" in q_lower:
+            topic = "fertilizer"
+
+        return {
+            "crop": crop,
+            "cultivar": cultivar,
+            "growth_stage": growth_stage,
+            "region": "Vietnam",
+            "topic": topic
+        }
+
+    async def process(self, query: str) -> List[SubQuery]:
+        """Analyzes query and produces structured sub-queries with context preservation."""
+        clean_query = query.strip()
+        context = self._extract_context(clean_query)
+
+        # 1. If decomposition is disabled or query is atomic -> return single SubQuery
+        if not self.enabled or not self.is_complex_query(clean_query):
+            return [
+                SubQuery(
+                    id=str(uuid.uuid4())[:8],
+                    query=clean_query,
+                    crop=context["crop"],
+                    cultivar=context["cultivar"],
+                    growth_stage=context["growth_stage"],
+                    region=context["region"],
+                    topic=context["topic"]
+                )
+            ]
+
+        # 2. Complex query with decomposition enabled -> try decomposition
+        try:
+            return await asyncio.wait_for(
+                self._decompose_with_llm(clean_query, context),
+                timeout=self.timeout
+            )
+        except Exception as e:
+            logger.warning(
+                "Query decomposition failed or timed out (%s). Falling back to original query.",
+                str(e)
+            )
+            return [
+                SubQuery(
+                    id=str(uuid.uuid4())[:8],
+                    query=clean_query,
+                    crop=context["crop"],
+                    cultivar=context["cultivar"],
+                    growth_stage=context["growth_stage"],
+                    region=context["region"],
+                    topic=context["topic"]
+                )
+            ]
+
+    async def _decompose_with_llm(self, query: str, context: dict) -> List[SubQuery]:
+        """Calls LLM to decompose complex query into distinct atomic sub-queries."""
+        # Simple heuristic split if LLM client is not passed
+        # Or parse clauses using conjunction patterns
+        parts = re.split(r'[,;]|\s+và\s+|\s+đồng thời\s+', query)
+        parts = [p.strip() for p in parts if len(p.strip()) > 5]
+
+        if not parts:
+            parts = [query]
+
+        sub_queries = []
+        for p in parts[:self.max_sub_queries]:
+            # Guarantee agronomic entity preservation in every sub-query
+            augmented_query = p
+            if context["cultivar"] and context["cultivar"].lower() not in p.lower():
+                augmented_query = f"{augmented_query} cho dứa {context['cultivar']}"
+            elif context["crop"] and context["crop"].lower() not in p.lower() and "dứa" not in p.lower():
+                augmented_query = f"{augmented_query} cây {context['crop']}"
+
+            sub_queries.append(
+                SubQuery(
+                    id=str(uuid.uuid4())[:8],
+                    query=augmented_query,
+                    crop=context["crop"],
+                    cultivar=context["cultivar"],
+                    growth_stage=context["growth_stage"],
+                    region=context["region"],
+                    topic=context["topic"]
+                )
+            )
+
+        return sub_queries or [
+            SubQuery(
+                id=str(uuid.uuid4())[:8],
+                query=query,
+                crop=context["crop"],
+                cultivar=context["cultivar"],
+                growth_stage=context["growth_stage"],
+                region=context["region"],
+                topic=context["topic"]
+            )
+        ]

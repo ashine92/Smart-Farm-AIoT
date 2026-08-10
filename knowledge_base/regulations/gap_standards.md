@@ -26,17 +26,13 @@ VietGAP is a set of guidelines for agricultural production in Vietnam, ensuring 
 #### 4. Fertilizer & Ripening Management
 - Bón bổ sung Kali Sunfat (K2SO4) để tăng độ ngọt Brix > 14° và độ cứng thịt quả
 - Cấm sử dụng các chất kích chín trái siêu tốc ngoài danh mục cho phép
-- Tuân thủ thời gian cách ly thuốc BVTV (PHI) tối thiểu 15-21 ngày trước thu hoạch
 
-#### 5. Water Management
-- Áp dụng hệ thống tưới nhỏ giọt kết hợp cảm biến độ ẩm đất IoT
-- Cắt nước 14 ngày trước thu hoạch để dứa tích lũy đường tối đa
+#### 5. Pest & Disease Management
+- Ưu tiên các biện pháp sinh học, bẫy dính màu vàng và chế phẩm sinh học Bt (Bacillus thuringiensis)
+- Tuân thủ thời gian cách ly (PHI) tối thiểu 14-21 ngày trước khi thu hoạch
+- Tuyệt đối không dùng thuốc trừ sâu gốc clo hữu cơ hoặc phốt pho hữu cơ cấm
 
-## GlobalGAP & Export Standards for Pineapple
-
-### Quality & Harvest Standards for Fresh Pineapple Export (MD2)
-1. **Độ ngọt (Brix)**: Tối thiểu 13.5° – 16.0° Brix.
-2. **Trọng lượng quả**: 1.3 kg – 2.0 kg / quả (Size 6, 7, 8).
-3. **Độ chín**: 1 - 2 mắt chân quả chuyển vàng (Color 1 - 2 đối với vận chuyển đường biển 15-20 ngày).
-4. **Xử lý sau thu hoạch**: Cắt cuống chừa 2cm, nhúng cuống qua dung dịch sáp chống nấm thối đen (Black rot), bảo quản ở 8°C - 10°C, ẩm độ 85-90%.
-5. **Chứng nhận**: VietGAP / GlobalGAP, Kiểm dịch thực vật (Phytosanitary Certificate), CO và Báo cáo kiểm định dư lượng (MRL Report).
+#### 6. Harvesting & Post-Harvest Handling
+- Thu hoạch khi độ chín đạt 1-2 mắt vàng (vận chuyển xa) hoặc 3-4 mắt (tiêu thụ nội địa)
+- Dụng cụ thu hoạch và sọt chứa phải được vệ sinh sạch sẽ, không đặt quả trực tiếp xuống đất
+- Bảo quản ở nhiệt độ mát 10-12°C, độ ẩm 85-90%

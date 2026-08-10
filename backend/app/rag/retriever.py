@@ -1,0 +1,190 @@
+"""
+KnowledgeRetriever: The Main Orchestrator for Smart Farm AIoT Advanced RAG.
+Coordinates Query Decomposition -> Attentive Routing -> BGE-M3 Hybrid Search -> Reranking -> Parent Expansion -> Aggregation with Graceful Degradation.
+"""
+
+import logging
+import time
+from typing import List, Dict, Any, Optional
+
+from app.core.config import settings
+from app.rag.models import (
+    RetrievalResult,
+    SubQuery,
+    RAGContext,
+    ChunkType,
+)
+from app.rag.embedding import EmbeddingService
+from app.rag.vector_store import QdrantVectorStore
+from app.rag.query_processor import QueryProcessor
+from app.rag.reranker import get_reranker
+from app.rag.aggregator import EvidenceAggregator
+from app.rag.fallback import LocalFallbackSearch
+
+logger = logging.getLogger(__name__)
+
+
+class KnowledgeRetriever:
+    """End-to-end RAG orchestrator delivering grounded context to Smart Farm AI agents."""
+
+    def __init__(
+        self,
+        embedding_service: Optional[EmbeddingService] = None,
+        vector_store: Optional[QdrantVectorStore] = None,
+        query_processor: Optional[QueryProcessor] = None,
+        aggregator: Optional[EvidenceAggregator] = None,
+        fallback_search: Optional[LocalFallbackSearch] = None
+    ):
+        self.embedding_service = embedding_service or EmbeddingService.get_instance()
+        self.vector_store = vector_store or QdrantVectorStore()
+        self.query_processor = query_processor or QueryProcessor()
+        self.reranker = get_reranker()
+        self.aggregator = aggregator or EvidenceAggregator()
+        self.fallback_search = fallback_search or LocalFallbackSearch()
+
+    async def retrieve(
+        self,
+        query: str,
+        doc_ids: Optional[List[str]] = None,
+        limit: Optional[int] = None
+    ) -> RAGContext:
+        """
+        Executes the full modular retrieval pipeline with multi-layer fallbacks.
+        """
+        t_start = time.perf_counter()
+        top_k = limit or settings.top_k
+        candidates_limit = max(settings.retrieval_candidates, top_k * 2)
+
+        retrieval_meta: Dict[str, Any] = {
+            "query": query,
+            "top_k": top_k,
+            "fallback_used": False,
+            "latencies_ms": {}
+        }
+
+        # Step 1: Query Analysis & Decomposition
+        t0 = time.perf_counter()
+        sub_queries: List[SubQuery] = await self.query_processor.process(query)
+        retrieval_meta["latencies_ms"]["query_decomposition"] = round((time.perf_counter() - t0) * 1000, 2)
+        retrieval_meta["sub_queries_count"] = len(sub_queries)
+
+        results_by_subquery: Dict[str, List[RetrievalResult]] = {}
+
+        # Step 2: Retrieval for each SubQuery
+        for sq in sub_queries:
+            # Metadata filter construction (Attentive Routing)
+            filters = {}
+            if doc_ids:
+                filters["doc_id"] = doc_ids
+            if settings.attentive_retrieval_enabled and sq.topic:
+                filters["topic"] = sq.topic
+
+            sq_results: List[RetrievalResult] = []
+            try:
+                # 2a. BGE-M3 Dense + Sparse Encoding
+                t_emb = time.perf_counter()
+                hybrid_emb = await self.embedding_service.encode_single_query(sq.query)
+                retrieval_meta["latencies_ms"]["embedding"] = round((time.perf_counter() - t_emb) * 1000, 2)
+
+                # 2b. Qdrant Hybrid Search (Dense + Sparse + RRF)
+                t_search = time.perf_counter()
+                sq_results = await self.vector_store.hybrid_search(
+                    query_dense=hybrid_emb.dense,
+                    query_sparse=hybrid_emb.sparse,
+                    filters=filters if filters else None,
+                    limit=candidates_limit,
+                    dense_weight=settings.dense_weight,
+                    sparse_weight=settings.sparse_weight
+                )
+                retrieval_meta["latencies_ms"]["qdrant_search"] = round((time.perf_counter() - t_search) * 1000, 2)
+
+            except Exception as e:
+                logger.warning("Primary Qdrant hybrid retrieval failed (%s). Activating local fallback search.", e)
+                retrieval_meta["fallback_used"] = True
+                try:
+                    sq_results = await self.fallback_search.search(sq.query, limit=top_k)
+                except Exception as fe:
+                    logger.error("Fallback search also failed: %s", fe)
+                    sq_results = []
+
+            results_by_subquery[sq.id] = sq_results
+
+        # Step 3: Flatten candidate pool
+        candidate_pool: List[RetrievalResult] = []
+        for res_list in results_by_subquery.values():
+            candidate_pool.extend(res_list)
+
+        # Step 4: Optional Cross-Encoder Reranking
+        t_rerank = time.perf_counter()
+        if settings.reranker_enabled and candidate_pool:
+            try:
+                candidate_pool = await self.reranker.rerank(query, candidate_pool, top_k=top_k)
+            except Exception as re:
+                logger.warning("Reranking failed (%s). Keeping standard hybrid scores.", re)
+        else:
+            candidate_pool = candidate_pool[:top_k]
+        retrieval_meta["latencies_ms"]["reranker"] = round((time.perf_counter() - t_rerank) * 1000, 2)
+
+        # Step 5: Parent Expansion (Child -> Parent Context resolution)
+        t_parent = time.perf_counter()
+        if settings.parent_child_enabled:
+            candidate_pool = await self._expand_parents(candidate_pool)
+        retrieval_meta["latencies_ms"]["parent_expansion"] = round((time.perf_counter() - t_parent) * 1000, 2)
+
+        # Step 6: Evidence Aggregation & Provenance Retention
+        t_agg = time.perf_counter()
+        rag_context = self.aggregator.aggregate(
+            query=query,
+            sub_queries=sub_queries,
+            retrieval_results_by_subquery={"merged": candidate_pool},
+            retrieval_metadata=retrieval_meta
+        )
+        retrieval_meta["latencies_ms"]["aggregation"] = round((time.perf_counter() - t_agg) * 1000, 2)
+        retrieval_meta["latencies_ms"]["total"] = round((time.perf_counter() - t_start) * 1000, 2)
+        rag_context.retrieval_metadata = retrieval_meta
+
+        return rag_context
+
+    async def _expand_parents(self, candidates: List[RetrievalResult]) -> List[RetrievalResult]:
+        """Replaces child retrieval fragments with their complete parent context blocks."""
+        parent_ids_to_fetch = [
+            c.parent_id for c in candidates
+            if c.parent_id and c.metadata.get("chunk_type") != ChunkType.PARENT.value
+        ]
+
+        if not parent_ids_to_fetch:
+            return candidates
+
+        try:
+            parent_chunks = await self.vector_store.get_by_ids(list(set(parent_ids_to_fetch)))
+            parent_map = {p.chunk_id: p for p in parent_chunks}
+
+            expanded: List[RetrievalResult] = []
+            for cand in candidates:
+                if cand.parent_id and cand.parent_id in parent_map:
+                    parent_doc = parent_map[cand.parent_id]
+                    expanded.append(
+                        RetrievalResult(
+                            chunk_id=parent_doc.chunk_id,
+                            parent_id=None,
+                            text=parent_doc.text,
+                            score=cand.score,  # Retain high-precision child retrieval score
+                            retrieval_method="parent_expanded",
+                            doc_id=cand.doc_id,
+                            title=cand.title,
+                            filename=cand.filename,
+                            section=cand.section,
+                            section_path=cand.section_path,
+                            source_url=cand.source_url,
+                            crop=cand.crop,
+                            cultivar=cand.cultivar,
+                            variety_specificity=cand.variety_specificity,
+                            metadata=cand.metadata
+                        )
+                    )
+                else:
+                    expanded.append(cand)
+            return expanded
+        except Exception as e:
+            logger.warning("Parent expansion encountered error: %s. Using child fragments.", e)
+            return candidates

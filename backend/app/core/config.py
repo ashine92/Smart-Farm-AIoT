@@ -4,7 +4,7 @@ Loads from environment variables and .env file.
 """
 
 from functools import lru_cache
-from typing import List, Optional
+from typing import List, Optional, Union, Dict, Any
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,17 +31,17 @@ class Settings(BaseSettings):
     backend_host: str = "0.0.0.0"
     backend_port: int = 8000
     backend_workers: int = 4
-    allowed_origins: List[str] = [
+    allowed_origins: Union[List[str], str] = [
         "http://localhost:3000",
         "http://localhost:5173",
     ]
 
-    @field_validator("allowed_origins", mode="before")
+    @field_validator("allowed_origins", mode="after")
     @classmethod
-    def parse_origins(cls, v: object) -> List[str]:
+    def parse_origins(cls, v: Union[List[str], str]) -> List[str]:
         if isinstance(v, str):
-            return [origin.strip() for origin in v.split(",")]
-        return list(v)  # type: ignore[arg-type]
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return list(v)
 
     # PostgreSQL
     postgres_host: str = "localhost"
@@ -114,10 +114,48 @@ class Settings(BaseSettings):
     azure_openai_api_version: str = "2024-12-01-preview"
     default_llm_provider: str = "ollama"  # "azure" or "ollama"
 
-    # ChromaDB
-    chroma_host: str = "localhost"
-    chroma_port: int = 8001
-    chroma_collection: str = "smartfarm_knowledge"
+    # Qdrant Vector Database
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: str = ""
+    qdrant_collection: str = "smart_farm_knowledge"
+
+    # Embedding Model (BGE-M3)
+    embedding_model: str = "BAAI/bge-m3"
+    embedding_device: str = "cpu"  # "cpu" or "cuda"
+
+    # RAG Retrieval
+    top_k: int = 10
+    retrieval_candidates: int = 30
+    hybrid_search_enabled: bool = True
+    # Initial default weights (subject to experimental benchmark validation)
+    dense_weight: float = 0.5
+    sparse_weight: float = 0.5
+
+    # Chunking Strategy
+    chunking_strategy: str = "structure_aware"  # "natural", "structure_aware", "parent_child"
+    child_chunk_size: int = 256
+    parent_chunk_size: int = 1024
+
+    # Parent-Child Retrieval
+    parent_child_enabled: bool = True
+
+    # Reranker (Modular & toggleable)
+    reranker_enabled: bool = False
+    reranker_model: str = "BAAI/bge-reranker-v2-m3"
+    reranker_top_k: int = 5
+
+    # Query Processing & Decomposition (Modular & toggleable)
+    query_decomposition_enabled: bool = False
+    query_decomposition_model: str = ""  # empty = default LLM
+    max_sub_queries: int = 3
+    query_decomposition_timeout: int = 10  # seconds
+
+    # Attentive / Metadata-Aware Retrieval
+    attentive_retrieval_enabled: bool = False
+
+    # Evidence Aggregation & Budgeting
+    aggregation_enabled: bool = True
+    max_context_tokens: int = 4096
 
     # ThingsBoard
     thingsboard_host: str = "localhost"
@@ -162,3 +200,6 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Create cached settings instance."""
     return Settings()
+
+
+settings = get_settings()

@@ -178,33 +178,19 @@ export default function Chat() {
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [selectedProjectDetail, setSelectedProjectDetail] = useState(null); // null = all projects view, project object = viewing specific folder
 
-  // Create Project Modal State
-  const [isCreateProjectModalOpen, setIsCreateProjectModalOpen] = useState(false);
-  const [newProjectName, setNewProjectName] = useState('');
-  const [newProjectDesc, setNewProjectDesc] = useState('');
-  const [newProjectTags, setNewProjectTags] = useState('dứa, sâu bệnh, PMWaV');
-  const [isCreatingProject, setIsCreatingProject] = useState(false);
-
-  // Upload Document Modal State (Supports New OR Existing Folder)
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-  const [uploadTargetMode, setUploadTargetMode] = useState('existing'); // 'existing' | 'new'
-  const [uploadSelectedProjectId, setUploadSelectedProjectId] = useState('');
-  const [uploadNewProjectName, setUploadNewProjectName] = useState('');
-  const [uploadNewProjectDesc, setUploadNewProjectDesc] = useState('');
-  const [selectedFileToUpload, setSelectedFileToUpload] = useState(null);
-  const [isUploadingDoc, setIsUploadingDoc] = useState(false);
-  const uploadFileInputRef = useRef(null);
+  // Knowledge Base Sync State
+  const [isSyncingKnowledge, setIsSyncingKnowledge] = useState(false);
 
   // RAG Engine Configuration State
   const [ragConfig, setRagConfig] = useState({
-    embeddingModel: 'nomic-embed-text',
-    chunkSize: 500,
-    chunkOverlap: 100,
-    topK: 3,
+    embeddingModel: 'BAAI/bge-m3',
+    chunkSize: 800,
+    chunkOverlap: 150,
+    topK: 5,
     temperature: 0.3,
     llm: 'qwen2.5:1.5b',
-    ragMode: 'agentic_4phase',
-    vectorDb: 'chroma'
+    ragMode: 'hybrid',
+    vectorDb: 'qdrant'
   });
 
   const messagesEndRef = useRef(null);
@@ -363,183 +349,25 @@ export default function Chat() {
 
   useEffect(() => { fetchSessions(); }, [fetchSessions]);
 
-  // Handle Create Project
-  const handleCreateProject = async (e) => {
-    e.preventDefault();
-    if (!newProjectName.trim()) {
-      toast.error("Vui lòng nhập tên thư mục / dự án!");
-      return;
-    }
-
-    setIsCreatingProject(true);
+  // Handle Manual Sync from Source Code (/knowledge_base folder)
+  const handleSyncKnowledge = async () => {
+    setIsSyncingKnowledge(true);
     try {
-      const tagsArray = newProjectTags.split(',').map(t => t.trim()).filter(Boolean);
-      const res = await fetch('/api/v1/knowledge/projects', {
+      const res = await fetch('/api/v1/knowledge/sync', {
         method: 'POST',
         headers: authHeaders,
-        body: JSON.stringify({
-          name: newProjectName.trim(),
-          description: newProjectDesc.trim() || 'Thư mục tài liệu RAG nông nghiệp',
-          tags: tagsArray
-        })
       });
-
       if (res.ok) {
-        const created = await res.json();
-        toast.success(`Đã tạo thư mục "${created.name}" thành công!`);
-        setNewProjectName('');
-        setNewProjectDesc('');
-        setIsCreateProjectModalOpen(false);
+        const data = await res.json();
+        toast.success("Đã đồng bộ thành công toàn bộ tài liệu từ thư mục /knowledge_base!");
         await fetchKnowledgeData();
       } else {
-        toast.error("Không thể tạo thư mục dự án.");
+        toast.error("Không thể đồng bộ cơ sở tri thức.");
       }
     } catch (err) {
-      toast.error("Lỗi khi kết nối tạo thư mục dự án.");
+      toast.error("Lỗi kết nối khi đồng bộ cơ sở tri thức.");
     } finally {
-      setIsCreatingProject(false);
-    }
-  };
-
-  // Handle Delete Project
-  const handleDeleteProject = async (projectId, projectName, e) => {
-    if (e) e.stopPropagation();
-    if (!window.confirm(`⚠️ Bạn có chắc chắn muốn XÓA THƯ MỤC "${projectName}" và TOÀN BỘ tài liệu bên trong?\nHành động này không thể hoàn tác.`)) {
-      return;
-    }
-
-    try {
-      const res = await fetch(`/api/v1/knowledge/projects/${projectId}`, {
-        method: 'DELETE',
-        headers: authHeaders,
-      });
-
-      if (res.ok || res.status === 204) {
-        toast.success(`Đã xóa thư mục "${projectName}" thành công.`);
-        if (selectedProjectDetail?.id === projectId) {
-          setSelectedProjectDetail(null);
-        }
-        await fetchKnowledgeData();
-      } else {
-        toast.error("Không thể xóa thư mục dự án.");
-      }
-    } catch (err) {
-      toast.error("Lỗi kết nối khi xóa thư mục.");
-    }
-  };
-
-  // Open Upload Modal with optional default target folder
-  const openUploadModal = (defaultProjectId = null) => {
-    if (defaultProjectId) {
-      setUploadTargetMode('existing');
-      setUploadSelectedProjectId(defaultProjectId);
-    } else if (projects.length > 0) {
-      setUploadTargetMode('existing');
-      setUploadSelectedProjectId(projects[0].id);
-    } else {
-      setUploadTargetMode('new');
-      setUploadNewProjectName('Thư mục Tri thức Nông trại Dứa');
-    }
-    setSelectedFileToUpload(null);
-    setIsUploadModalOpen(true);
-  };
-
-  // Perform Document Upload to New or Existing Project
-  const handlePerformUpload = async (e) => {
-    e.preventDefault();
-    if (!selectedFileToUpload) {
-      toast.error("Vui lòng chọn một tệp tài liệu để tải lên!");
-      return;
-    }
-
-    setIsUploadingDoc(true);
-    try {
-      let targetProjectId = uploadSelectedProjectId;
-
-      // If user chose to create a new folder on the fly
-      if (uploadTargetMode === 'new') {
-        if (!uploadNewProjectName.trim()) {
-          toast.error("Vui lòng nhập tên cho Thư mục mới!");
-          setIsUploadingDoc(false);
-          return;
-        }
-
-        const createRes = await fetch('/api/v1/knowledge/projects', {
-          method: 'POST',
-          headers: authHeaders,
-          body: JSON.stringify({
-            name: uploadNewProjectName.trim(),
-            description: uploadNewProjectDesc.trim() || 'Thư mục tài liệu RAG dứa & sâu bệnh',
-            tags: ['dứa', 'pmwav', 'rag']
-          })
-        });
-
-        if (!createRes.ok) {
-          const errJson = await createRes.json().catch(() => null);
-          throw new Error(errJson?.detail || "Không thể khởi tạo thư mục mới.");
-        }
-        const newProj = await createRes.json();
-        targetProjectId = newProj.id;
-      }
-
-      // If existing mode but targetProjectId is still empty, fallback to first project
-      if (uploadTargetMode === 'existing' && (!targetProjectId || targetProjectId === '')) {
-        if (projects.length > 0) {
-          targetProjectId = projects[0].id;
-        }
-      }
-
-      if (!targetProjectId) {
-        toast.error("Vui lòng chọn Thư mục lưu trữ!");
-        setIsUploadingDoc(false);
-        return;
-      }
-
-      // Upload file to target project
-      const formData = new FormData();
-      formData.append('file', selectedFileToUpload);
-
-      const res = await fetch(`/api/v1/knowledge/projects/${targetProjectId}/documents`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
-        body: formData,
-      });
-
-      if (res.ok) {
-        toast.success(`Đã tải lên "${selectedFileToUpload.name}" và nhúng Vector RAG thành công!`);
-        setIsUploadModalOpen(false);
-        setSelectedFileToUpload(null);
-        setUploadNewProjectName('');
-        setUploadNewProjectDesc('');
-        await fetchKnowledgeData();
-      } else {
-        const errJson = await res.json().catch(() => null);
-        const errMsg = errJson?.detail ? (typeof errJson.detail === 'string' ? errJson.detail : JSON.stringify(errJson.detail)) : res.statusText;
-        toast.error(`Lỗi khi tải tệp lên: ${errMsg || "Máy chủ phản hồi lỗi"}`);
-      }
-    } catch (err) {
-      toast.error("Lỗi: " + (err.message || "Không thể tải lên tài liệu."));
-    } finally {
-      setIsUploadingDoc(false);
-    }
-  };
-
-
-  // Delete Document
-  const handleDeleteDoc = async (docId, docTitle, e) => {
-    if (e) e.stopPropagation();
-    if (!window.confirm(`Bạn có chắc chắn muốn xoá tài liệu "${docTitle}" khỏi cơ sở tri thức RAG?`)) return;
-    try {
-      const res = await fetch(`/api/v1/knowledge/documents/${docId}`, {
-        method: 'DELETE',
-        headers: authHeaders,
-      });
-      if (res.ok || res.status === 204) {
-        toast.success(`Đã xoá tài liệu "${docTitle}" thành công.`);
-        await fetchKnowledgeData();
-      }
-    } catch {
-      toast.error("Không thể xoá tài liệu.");
+      setIsSyncingKnowledge(false);
     }
   };
 
@@ -1277,34 +1105,40 @@ export default function Chat() {
                   )}
                   <h2 className="text-xl font-bold flex items-center gap-2">
                     <Database size={22} className="text-primary" />
-                    {selectedProjectDetail ? `Thư mục: ${selectedProjectDetail.name}` : 'Kho Tài liệu & Thư mục Tri thức RAG'}
+                    {selectedProjectDetail ? `Thư mục: ${selectedProjectDetail.name}` : 'Kho Tài liệu & Cơ sở Tri thức RAG'}
                   </h2>
                 </div>
                 <p className="text-sm text-muted-foreground mt-1">
                   {selectedProjectDetail 
-                    ? (selectedProjectDetail.description || 'Xem và quản lý các tệp tài liệu trong thư mục này.')
-                    : 'Quản lý thư mục, thêm/xóa tệp và tổ chức tài liệu phục vụ suy luận RAG thông minh.'}
+                    ? (selectedProjectDetail.description || 'Xem các tệp tài liệu trong chuyên mục này.')
+                    : 'Tài liệu được quản lý tập trung và tự động nạp từ thư mục /knowledge_base trong mã nguồn dự án.'}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                {/* NÚT TẠO THƯ MỤC / PROJECT MỚI */}
+                {/* NÚT ĐỒNG BỘ TỪ SOURCE CODE */}
                 <button
-                  onClick={() => setIsCreateProjectModalOpen(true)}
-                  className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-foreground px-4 py-2.5 rounded-xl font-medium transition-all text-sm border border-border/60 shadow-xs"
+                  onClick={handleSyncKnowledge}
+                  disabled={isSyncingKnowledge}
+                  className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2.5 rounded-xl font-medium transition-all shadow-sm shadow-primary/20 text-sm disabled:opacity-60"
+                  title="Quét lại thư mục /knowledge_base và đồng bộ vào Qdrant Hybrid Vector Store"
                 >
-                  <FolderPlus size={16} className="text-primary" />
-                  <span>Tạo Thư mục mới</span>
+                  <RefreshCw size={16} className={cn(isSyncingKnowledge && "animate-spin")} />
+                  <span>{isSyncingKnowledge ? 'Đang đồng bộ...' : 'Đồng bộ từ Source Code'}</span>
                 </button>
+              </div>
+            </div>
 
-                {/* NÚT TẢI LÊN TÀI LIỆU */}
-                <button
-                  onClick={() => openUploadModal(selectedProjectDetail?.id || null)}
-                  className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2.5 rounded-xl font-medium transition-all shadow-sm shadow-primary/20 text-sm"
-                >
-                  <UploadCloud size={16} /> 
-                  <span>{selectedProjectDetail ? 'Thêm tệp vào thư mục này' : 'Tải lên Tài liệu mới'}</span>
-                </button>
+            {/* Thông báo hướng dẫn quản lý tài liệu qua Source Code */}
+            <div className="p-4 rounded-2xl bg-primary/5 border border-primary/20 flex items-start gap-3.5">
+              <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
+                <BookOpen size={18} />
+              </div>
+              <div className="text-xs space-y-1">
+                <p className="font-semibold text-foreground">Quản lý Tài liệu RAG qua Source Code:</p>
+                <p className="text-muted-foreground leading-relaxed">
+                  Toàn bộ tài liệu tri thức RAG được đặt tại thư mục <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-primary font-bold">knowledge_base/</code> trong source code (bao gồm: <code className="font-mono">diseases/</code>, <code className="font-mono">fertilizer/</code>, <code className="font-mono">irrigation/</code>, <code className="font-mono">lettuce_cultivation/</code>, <code className="font-mono">pest_management/</code>, <code className="font-mono">regulations/</code>, <code className="font-mono">cultivation/</code>). Bạn chỉ cần thêm hoặc sửa file Markdown (<code className="font-mono">.md</code>), PDF hoặc TXT trực tiếp trong code rồi nhấn nút <strong>"Đồng bộ từ Source Code"</strong>.
+                </p>
               </div>
             </div>
 
@@ -1327,14 +1161,8 @@ export default function Chat() {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={(e) => handleDeleteProject(selectedProjectDetail.id, selectedProjectDetail.name, e)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-danger/10 hover:bg-danger/20 text-danger border border-danger/20 transition-all"
-                      title="Xóa thư mục này và tất cả tệp"
-                    >
-                      <Trash2 size={13} /> Xóa Thư mục
-                    </button>
+                  <div className="text-xs text-muted-foreground font-mono">
+                    knowledge_base/
                   </div>
                 </div>
 
@@ -1345,12 +1173,9 @@ export default function Chat() {
                       <FileText size={16} className="text-primary" /> 
                       Danh sách tệp trong thư mục "<strong>{selectedProjectDetail.name}</strong>"
                     </span>
-                    <button
-                      onClick={() => openUploadModal(selectedProjectDetail.id)}
-                      className="text-xs text-primary hover:underline font-medium flex items-center gap-1"
-                    >
-                      <Plus size={13} /> Thêm tệp vào đây
-                    </button>
+                    <span className="text-xs text-muted-foreground font-normal">
+                      Đã lập chỉ mục Qdrant Hybrid
+                    </span>
                   </div>
 
                   {(selectedProjectDetail.documents && selectedProjectDetail.documents.length > 0) ? (
@@ -1364,7 +1189,7 @@ export default function Chat() {
                             <div>
                               <h4 className="font-semibold text-sm text-foreground">{doc.title}</h4>
                               <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
-                                <span>Loại: {doc.source_type || 'Tài liệu'}</span>
+                                <span className="font-mono">{doc.file_path || doc.title}</span>
                                 <span>•</span>
                                 <span className="flex items-center gap-1 text-success">
                                   <CheckCircle2 size={12} /> Đã lập chỉ mục Vector RAG
@@ -1388,13 +1213,6 @@ export default function Chat() {
                             >
                               {selectedDocIds.includes(doc.title) ? "Đang chọn tham chiếu" : "Chọn tham chiếu"}
                             </button>
-                            <button 
-                              onClick={(e) => handleDeleteDoc(doc.id, doc.title, e)} 
-                              className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-lg transition-colors" 
-                              title="Xoá tài liệu khỏi thư mục"
-                            >
-                              <Trash2 size={16} />
-                            </button>
                           </div>
                         </div>
                       ))}
@@ -1402,14 +1220,8 @@ export default function Chat() {
                   ) : (
                     <div className="p-12 text-center text-muted-foreground">
                       <FileText size={40} className="mx-auto mb-3 opacity-20" />
-                      <p className="font-medium">Thư mục này hiện chưa có tệp nào.</p>
-                      <p className="text-xs mt-1">Nhấn nút bên dưới để tải tệp đầu tiên vào thư mục này.</p>
-                      <button
-                        onClick={() => openUploadModal(selectedProjectDetail.id)}
-                        className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold shadow-sm hover:bg-primary-hover transition-all"
-                      >
-                        <UploadCloud size={15} /> Thêm tệp vào thư mục
-                      </button>
+                      <p className="font-medium">Chưa tìm thấy tệp tài liệu nào trong thư mục này trên đĩa.</p>
+                      <p className="text-xs mt-1">Hãy thêm file vào thư mục tương ứng trong <code className="font-mono">knowledge_base/</code> rồi nhấn nút "Đồng bộ từ Source Code".</p>
                     </div>
                   )}
                 </div>
@@ -1423,9 +1235,9 @@ export default function Chat() {
                   <div className="flex items-center justify-between">
                     <h3 className="font-semibold text-sm text-foreground flex items-center gap-2">
                       <FolderOpen size={18} className="text-primary" />
-                      <span>Danh mục Thư mục Dự án Tri thức ({projects.length})</span>
+                      <span>Danh mục Thư mục Chuyên môn RAG ({projects.length})</span>
                     </h3>
-                    <span className="text-xs text-muted-foreground">Nhấp vào một Thư mục để xem & quản lý các tệp</span>
+                    <span className="text-xs text-muted-foreground">Nhấp vào một Thư mục để xem chi tiết tệp</span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1445,15 +1257,6 @@ export default function Chat() {
                               <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-muted-foreground font-semibold">
                                 {(proj.documents || []).length} tệp
                               </span>
-                              
-                              {/* NÚT XÓA THƯ MỤC TRỰC TIẾP */}
-                              <button
-                                onClick={(e) => handleDeleteProject(proj.id, proj.name, e)}
-                                className="p-1.5 rounded-lg text-muted-foreground hover:text-danger hover:bg-danger/10 transition-colors opacity-70 group-hover:opacity-100"
-                                title={`Xóa thư mục "${proj.name}"`}
-                              >
-                                <Trash2 size={14} />
-                              </button>
                             </div>
                           </div>
 
@@ -1474,36 +1277,13 @@ export default function Chat() {
                             ))}
                           </div>
                           
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openUploadModal(proj.id);
-                              }}
-                              className="text-primary hover:underline font-medium text-xs flex items-center gap-1"
-                              title="Tải tệp vào thư mục này"
-                            >
-                              <Plus size={13} /> Thêm tệp
-                            </button>
-                            <ChevronRight size={14} className="text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
+                          <div className="flex items-center gap-1 text-primary font-medium text-xs">
+                            <span>Xem tệp</span>
+                            <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
                           </div>
                         </div>
                       </div>
                     ))}
-
-                    {/* Card tạo mới nhanh */}
-                    <button
-                      onClick={() => setIsCreateProjectModalOpen(true)}
-                      className="p-5 rounded-2xl border-2 border-dashed border-border/80 hover:border-primary/60 hover:bg-primary/5 transition-all flex flex-col items-center justify-center text-center group min-h-[140px]"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 group-hover:bg-primary/10 text-muted-foreground group-hover:text-primary flex items-center justify-center mb-2 transition-colors">
-                        <FolderPlus size={20} />
-                      </div>
-                      <span className="font-semibold text-xs text-foreground group-hover:text-primary transition-colors">
-                        + Tạo Thư mục Mới
-                      </span>
-                      <span className="text-[11px] text-muted-foreground mt-0.5">Phân loại tài liệu theo nhóm chủ đề</span>
-                    </button>
                   </div>
                 </div>
 
@@ -1511,7 +1291,7 @@ export default function Chat() {
                 <div className="bg-white dark:bg-slate-900 border border-border/50 rounded-2xl overflow-hidden shadow-sm">
                   <div className="p-4 border-b border-border/50 font-semibold text-sm flex items-center justify-between">
                     <span className="flex items-center gap-2"><FileText size={16} className="text-primary" /> Toàn bộ tài liệu trong tất cả thư mục ({availableDocs.length})</span>
-                    <span className="text-xs text-muted-foreground">Tự động đồng bộ với ChromaDB</span>
+                    <span className="text-xs text-muted-foreground">Đã lập chỉ mục Qdrant Hybrid</span>
                   </div>
 
                   {availableDocs.length > 0 ? (
@@ -1551,13 +1331,6 @@ export default function Chat() {
                             >
                               {selectedDocIds.includes(doc.title) ? "Đang chọn tham chiếu" : "Chọn tham chiếu"}
                             </button>
-                            <button 
-                              onClick={(e) => handleDeleteDoc(doc.id, doc.title, e)} 
-                              className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-lg transition-colors" 
-                              title="Xoá tài liệu"
-                            >
-                              <Trash2 size={16} />
-                            </button>
                           </div>
                         </div>
                       ))}
@@ -1566,7 +1339,7 @@ export default function Chat() {
                     <div className="p-12 text-center text-muted-foreground">
                       <FileText size={40} className="mx-auto mb-3 opacity-20" />
                       <p className="font-medium">Chưa có tài liệu nào trong kho.</p>
-                      <p className="text-xs mt-1">Nhấn "Tạo Thư mục mới" hoặc "Tải lên Tài liệu mới" để bắt đầu.</p>
+                      <p className="text-xs mt-1">Nhấn "Đồng bộ từ Source Code" để tự động nạp các tài liệu từ thư mục /knowledge_base.</p>
                     </div>
                   )}
                 </div>
@@ -1605,9 +1378,8 @@ export default function Chat() {
                       onChange={e => setRagConfig({...ragConfig, embeddingModel: e.target.value})} 
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none"
                     >
-                      <option value="nomic-embed-text">Ollama - nomic-embed-text (Cục bộ/Nhanh)</option>
+                      <option value="BAAI/bge-m3">BAAI/bge-m3 (Dense 1024 + Learned Sparse)</option>
                       <option value="text-embedding-3-small">OpenAI - text-embedding-3-small</option>
-                      <option value="text-embedding-ada-002">OpenAI - text-embedding-ada-002</option>
                     </select>
                   </div>
                   
@@ -1639,7 +1411,7 @@ export default function Chat() {
                       onChange={e => setRagConfig({...ragConfig, vectorDb: e.target.value})} 
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none"
                     >
-                      <option value="chroma">ChromaDB (Local Persistent Storage)</option>
+                      <option value="qdrant">Qdrant (Hybrid Dense + Sparse)</option>
                       <option value="pgvector">PostgreSQL with pgvector</option>
                     </select>
                   </div>
@@ -1710,271 +1482,6 @@ export default function Chat() {
         )}
 
       </div>
-
-      {/* ---------------- MODAL 1: TẠO THƯ MỤC / PROJECT MỚI ---------------- */}
-      <AnimatePresence>
-        {isCreateProjectModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white dark:bg-slate-900 border border-border/80 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4"
-            >
-              <div className="flex items-center justify-between border-b border-border/40 pb-3">
-                <div className="flex items-center gap-2 font-bold text-base text-foreground">
-                  <FolderPlus size={20} className="text-primary" />
-                  <span>Tạo Thư mục Dự án Tri thức Mới</span>
-                </div>
-                <button 
-                  onClick={() => setIsCreateProjectModalOpen(false)}
-                  className="p-1 text-muted-foreground hover:text-foreground rounded-lg transition-colors"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form onSubmit={handleCreateProject} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-muted-foreground mb-1">Tên Thư mục / Dự án <span className="text-danger">*</span></label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="VD: Cẩm nang Bệnh Héo Wilt & Dứa MD2"
-                    value={newProjectName}
-                    onChange={(e) => setNewProjectName(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-muted-foreground mb-1">Mô tả tóm tắt</label>
-                  <textarea
-                    rows={2}
-                    placeholder="VD: Tài liệu kỹ thuật chăm sóc, phòng trừ rệp sáp và phác đồ xử lý bệnh héo đỏ lá..."
-                    value={newProjectDesc}
-                    onChange={(e) => setNewProjectDesc(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary resize-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-muted-foreground mb-1">Thẻ phân loại (Tags, phân cách bằng dấu phẩy)</label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      placeholder="dua_md2, benh_wilt, rep_sap"
-                      value={newProjectTags}
-                      onChange={(e) => setNewProjectTags(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl pl-8 pr-3.5 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                    <Tag size={14} className="absolute left-2.5 top-3 text-muted-foreground" />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
-                  <button
-                    type="button"
-                    onClick={() => setIsCreateProjectModalOpen(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-medium text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    Hủy bỏ
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isCreatingProject || !newProjectName.trim()}
-                    className="bg-primary hover:bg-primary-hover text-white px-5 py-2 rounded-xl text-xs font-semibold shadow-sm shadow-primary/20 transition-all flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    {isCreatingProject ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
-                    <span>Xác nhận Tạo</span>
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ---------------- MODAL 2: TẢI TÀI LIỆU VÀO THƯ MỤC CÓ SẴN HOẶC MỚI ---------------- */}
-      <AnimatePresence>
-        {isUploadModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white dark:bg-slate-900 border border-border/80 rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4"
-            >
-              <div className="flex items-center justify-between border-b border-border/40 pb-3">
-                <div className="flex items-center gap-2 font-bold text-base text-foreground">
-                  <UploadCloud size={20} className="text-primary" />
-                  <span>Tải lên Tài liệu vào Thư mục RAG</span>
-                </div>
-                <button 
-                  onClick={() => setIsUploadModalOpen(false)}
-                  className="p-1 text-muted-foreground hover:text-foreground rounded-lg transition-colors"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form onSubmit={handlePerformUpload} className="space-y-4">
-                
-                {/* Chọn Thư mục Đích: Thư mục có sẵn HOẶC Tạo thư mục mới */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-muted-foreground">Chọn Thư mục lưu trữ tài liệu:</label>
-                  
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setUploadTargetMode('existing')}
-                      className={cn(
-                        "p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all",
-                        uploadTargetMode === 'existing' 
-                          ? "bg-primary/10 border-primary text-primary shadow-xs" 
-                          : "bg-slate-50 dark:bg-slate-800/80 border-border text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      <Folder size={15} /> Thư mục có sẵn ({projects.length})
-                    </button>
-                    
-                    <button
-                      type="button"
-                      onClick={() => setUploadTargetMode('new')}
-                      className={cn(
-                        "p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all",
-                        uploadTargetMode === 'new' 
-                          ? "bg-primary/10 border-primary text-primary shadow-xs" 
-                          : "bg-slate-50 dark:bg-slate-800/80 border-border text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      <FolderPlus size={15} /> Tạo Thư mục mới
-                    </button>
-                  </div>
-
-                  {/* Khi chọn thư mục có sẵn */}
-                  {uploadTargetMode === 'existing' && (
-                    <div>
-                      {projects.length > 0 ? (
-                        <select
-                          value={uploadSelectedProjectId}
-                          onChange={(e) => setUploadSelectedProjectId(e.target.value)}
-                          className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-3.5 py-2.5 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary mt-1"
-                        >
-                          {projects.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              📁 {p.name} ({(p.documents || []).length} tệp)
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs mt-1">
-                          Chưa có thư mục nào. Hệ thống sẽ tự động chuyển sang tạo Thư mục mới.
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Khi chọn tạo thư mục mới */}
-                  {uploadTargetMode === 'new' && (
-                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-border/60 space-y-2 mt-1">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-muted-foreground mb-1">Tên Thư mục mới <span className="text-danger">*</span></label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="VD: Cẩm nang Sâu bệnh & Rệp sáp Dứa"
-                          value={uploadNewProjectName}
-                          onChange={(e) => setUploadNewProjectName(e.target.value)}
-                          className="w-full bg-white dark:bg-slate-900 border border-border rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-muted-foreground mb-1">Mô tả tóm tắt</label>
-                        <input
-                          type="text"
-                          placeholder="Tài liệu chuyên đề cho RAG..."
-                          value={uploadNewProjectDesc}
-                          onChange={(e) => setUploadNewProjectDesc(e.target.value)}
-                          className="w-full bg-white dark:bg-slate-900 border border-border rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Chọn Tệp Tải lên */}
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-muted-foreground">Tệp tài liệu cần tải lên <span className="text-danger">*</span></label>
-                  
-                  <div 
-                    onClick={() => uploadFileInputRef.current?.click()}
-                    className={cn(
-                      "p-6 rounded-2xl border-2 border-dashed transition-all flex flex-col items-center justify-center cursor-pointer text-center",
-                      selectedFileToUpload 
-                        ? "border-primary/60 bg-primary/5" 
-                        : "border-border/80 hover:border-primary/50 hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                    )}
-                  >
-                    <input 
-                      type="file" 
-                      ref={uploadFileInputRef}
-                      onChange={(e) => setSelectedFileToUpload(e.target.files?.[0] || null)}
-                      className="hidden" 
-                      accept=".pdf,.docx,.doc,.txt,.md"
-                    />
-
-                    {selectedFileToUpload ? (
-                      <div className="space-y-1">
-                        <div className="w-10 h-10 rounded-xl bg-primary/20 text-primary flex items-center justify-center mx-auto mb-1">
-                          <FileCheck size={22} />
-                        </div>
-                        <div className="font-bold text-xs text-foreground truncate max-w-[280px]">
-                          {selectedFileToUpload.name}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground font-mono">
-                          {(selectedFileToUpload.size / 1024).toFixed(1)} KB • Nhấp để đổi tệp khác
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-1">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-muted-foreground flex items-center justify-center mx-auto mb-1">
-                          <UploadCloud size={22} />
-                        </div>
-                        <div className="font-semibold text-xs text-foreground">
-                          Nhấp để chọn tệp từ máy tính
-                        </div>
-                        <div className="text-[10px] text-muted-foreground">
-                          Hỗ trợ PDF, DOCX, DOC, MD, TXT (Tự động chunk & nhúng Vector)
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Footer buttons */}
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
-                  <button
-                    type="button"
-                    onClick={() => setIsUploadModalOpen(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-medium text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    Hủy bỏ
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isUploadingDoc || !selectedFileToUpload}
-                    className="bg-primary hover:bg-primary-hover text-white px-5 py-2 rounded-xl text-xs font-semibold shadow-sm shadow-primary/20 transition-all flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    {isUploadingDoc ? <RefreshCw size={14} className="animate-spin" /> : <UploadCloud size={14} />}
-                    <span>{isUploadingDoc ? 'Đang nhúng Vector...' : 'Bắt đầu Tải lên & Nhúng RAG'}</span>
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
 
     </div>
   );

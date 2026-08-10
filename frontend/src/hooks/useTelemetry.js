@@ -22,7 +22,7 @@ export function useTelemetryWebSocket(farmId) {
     // Determine WS URL
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
     const wsBase = apiUrl.replace(/^http/, 'ws');
-    const wsUrl = `${wsBase}/api/v1/ws/telemetry${farmId ? `?farm_id=${farmId}` : ''}`;
+    const wsUrl = `${wsBase}/ws/telemetry${farmId ? `?farm_id=${farmId}` : ''}`;
 
     try {
       if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {

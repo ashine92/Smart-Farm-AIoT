@@ -1,0 +1,178 @@
+"""
+BGE-M3 Embedding Service.
+Produces both Dense (1024-dim) and Sparse (learned token weights) representations.
+Implements process-level singleton, thread offloading for async safety, and CPU/CUDA device support.
+"""
+
+import asyncio
+import logging
+import random
+import threading
+from typing import List, Dict, Any, Optional
+
+from app.core.config import settings
+from app.rag.models import SparseVector, HybridEmbedding
+from app.rag.errors import EmbeddingError
+
+logger = logging.getLogger(__name__)
+
+
+class EmbeddingService:
+    """Singleton embedding service utilizing BAAI/bge-m3."""
+
+    _instance: Optional["EmbeddingService"] = None
+    _lock = threading.Lock()
+
+    def __init__(self, model_name: Optional[str] = None, device: Optional[str] = None):
+        self.model_name = model_name or settings.embedding_model
+        self.device = (device or settings.embedding_device).lower()
+        self._model = None
+        self._initialized = False
+
+    @classmethod
+    def get_instance(cls, model_name: Optional[str] = None, device: Optional[str] = None) -> "EmbeddingService":
+        """Thread-safe singleton factory for EmbeddingService."""
+        if cls._instance is None:
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = cls(model_name=model_name, device=device)
+        return cls._instance
+
+    @classmethod
+    def reset_instance(cls):
+        """Reset singleton (primarily for test environments)."""
+        with cls._lock:
+            cls._instance = None
+
+    def _load_model(self):
+        """Lazy loader for BAAI/bge-m3 BGEM3FlagModel."""
+        if self._initialized:
+            return
+
+        with self._lock:
+            if self._initialized:
+                return
+            logger.info("Loading BGE-M3 model '%s' on device '%s'...", self.model_name, self.device)
+            try:
+                from FlagEmbedding import BGEM3FlagModel
+                use_fp16 = (self.device == "cuda")
+                self._model = BGEM3FlagModel(
+                    self.model_name,
+                    use_fp16=use_fp16,
+                    device=self.device
+                )
+                self._initialized = True
+                logger.info("BGE-M3 model loaded successfully.")
+            except ImportError:
+                logger.warning(
+                    "FlagEmbedding package not found. Running in mock/fallback mode for embeddings."
+                )
+                self._model = None
+                self._initialized = True
+            except Exception as e:
+                logger.error("Failed to load BGE-M3 model: %s", str(e), exc_info=True)
+                raise EmbeddingError(f"Failed to load BGE-M3 model '{self.model_name}': {e}") from e
+
+    def _encode_hybrid_sync(self, texts: List[str]) -> List[HybridEmbedding]:
+        """CPU/GPU-bound synchronous batch encoding."""
+        if not texts:
+            return []
+
+        self._load_model()
+
+        # Fallback simulation if FlagEmbedding is unavailable
+        if self._model is None:
+            return self._mock_embeddings(texts)
+
+        try:
+            # BGEM3FlagModel.encode accepts return_dense, return_sparse, return_colbert_vecs
+            results = self._model.encode(
+                texts,
+                return_dense=True,
+                return_sparse=True,
+                return_colbert_vecs=False,
+                batch_size=12
+            )
+
+            dense_embeddings = results.get("dense_vecs", [])
+            lexical_weights = results.get("lexical_weights", [])
+
+            hybrid_list: List[HybridEmbedding] = []
+            for i, text in enumerate(texts):
+                # 1. Dense vector (1024-dim list of floats)
+                d_vec = dense_embeddings[i]
+                if isinstance(d_vec, np.ndarray):
+                    dense_list = d_vec.tolist()
+                elif hasattr(d_vec, "tolist"):
+                    dense_list = d_vec.tolist()
+                else:
+                    dense_list = list(d_vec)
+
+                # 2. Sparse vector (indices + values)
+                s_dict = lexical_weights[i] if i < len(lexical_weights) else {}
+                indices: List[int] = []
+                values: List[float] = []
+
+                if isinstance(s_dict, dict):
+                    for k, v in s_dict.items():
+                        try:
+                            # In FlagEmbedding, keys can be integer token IDs or string token IDs
+                            idx = int(k)
+                            indices.append(idx)
+                            values.append(float(v))
+                        except (ValueError, TypeError):
+                            # String token: compute a consistent hash within 32-bit positive integer range
+                            idx = abs(hash(str(k))) % 2147483647
+                            indices.append(idx)
+                            values.append(float(v))
+
+                sparse_vec = SparseVector(indices=indices, values=values)
+                hybrid_list.append(HybridEmbedding(dense=dense_list, sparse=sparse_vec))
+
+            return hybrid_list
+        except Exception as e:
+            logger.error("Error during BGE-M3 encoding: %s", str(e), exc_info=True)
+            raise EmbeddingError(f"Embedding generation failed: {e}") from e
+
+    def _mock_embeddings(self, texts: List[str]) -> List[HybridEmbedding]:
+        """Deterministic mock embeddings for environments without local model weights."""
+        hybrid_list = []
+        for text in texts:
+            # Deterministic pseudo-dense vector of dim 1024
+            seed = abs(hash(text)) % (2**31)
+            rng = random.Random(seed)
+            raw_vec = [rng.gauss(0.0, 1.0) for _ in range(1024)]
+            magnitude = sum(x * x for x in raw_vec) ** 0.5
+            norm_vec = [x / magnitude for x in raw_vec] if magnitude > 0 else raw_vec
+
+            # Deterministic sparse tokens
+            words = set(text.lower().split())
+            indices = [abs(hash(w)) % 100000 for w in words]
+            values = [1.0 + (abs(hash(w)) % 10) / 10.0 for w in words]
+
+            hybrid_list.append(HybridEmbedding(
+                dense=norm_vec,
+                sparse=SparseVector(indices=indices, values=values)
+            ))
+        return hybrid_list
+
+    async def encode_hybrid(self, texts: List[str]) -> List[HybridEmbedding]:
+        """Asynchronously compute both dense and sparse representations."""
+        return await asyncio.to_thread(self._encode_hybrid_sync, texts)
+
+    async def encode_dense(self, texts: List[str]) -> List[List[float]]:
+        """Asynchronously compute dense vectors (1024-dim)."""
+        hybrids = await self.encode_hybrid(texts)
+        return [h.dense for h in hybrids]
+
+    async def encode_sparse(self, texts: List[str]) -> List[SparseVector]:
+        """Asynchronously compute learned sparse vectors."""
+        hybrids = await self.encode_hybrid(texts)
+        return [h.sparse for h in hybrids]
+
+    async def encode_single_query(self, query: str) -> HybridEmbedding:
+        """Helper to encode a single query text."""
+        results = await self.encode_hybrid([query])
+        if not results:
+            raise EmbeddingError("Failed to encode query text: empty result")
+        return results[0]

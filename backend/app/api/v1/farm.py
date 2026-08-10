@@ -34,7 +34,7 @@ async def create_farm(
     """Create new farm (Admin only)."""
     check_admin(current_user)
     repo = FarmRepository(db)
-    farm = await repo.create(farm_in.model_dump())
+    farm = await repo.create(Farm(**farm_in.model_dump()))
     await db.commit()
     await db.refresh(farm)
     return ApiResponse(data=farm)
@@ -53,10 +53,10 @@ async def list_farms(
     if current_user.role != UserRole.ADMIN:
         if not current_user.farm_id:
             return ApiResponse(data=[])
-        farm = await repo.get(current_user.farm_id)
+        farm = await repo.get_by_id(current_user.farm_id)
         return ApiResponse(data=[farm] if farm else [])
         
-    farms = await repo.get_all(skip=skip, limit=limit)
+    farms = await repo.get_all(offset=skip, limit=limit)
     return ApiResponse(data=farms)
 
 
@@ -71,7 +71,7 @@ async def get_farm(
         raise HTTPException(status_code=403, detail="Not enough permissions")
         
     repo = FarmRepository(db)
-    farm = await repo.get(farm_id)
+    farm = await repo.get_by_id(farm_id)
     if not farm:
         raise HTTPException(status_code=404, detail="Farm not found")
     return ApiResponse(data=farm)
@@ -87,9 +87,10 @@ async def update_farm(
     """Update farm."""
     check_admin(current_user)
     repo = FarmRepository(db)
-    farm = await repo.update(farm_id, farm_in.model_dump(exclude_unset=True))
+    farm = await repo.get_by_id(farm_id)
     if not farm:
         raise HTTPException(status_code=404, detail="Farm not found")
+    farm = await repo.update(farm, farm_in.model_dump(exclude_unset=True))
     await db.commit()
     await db.refresh(farm)
     return ApiResponse(data=farm)
@@ -104,7 +105,7 @@ async def delete_farm(
     """Delete farm."""
     check_admin(current_user)
     repo = FarmRepository(db)
-    deleted = await repo.delete(farm_id)
+    deleted = await repo.delete_by_id(farm_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Farm not found")
     await db.commit()

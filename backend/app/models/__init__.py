@@ -34,4 +34,5 @@ from app.models.farm_log import FarmLog  # noqa: F401
 from app.models.weather_cache import WeatherCache  # noqa: F401
 from app.models.chat_history import ChatSession, ChatMessage  # noqa: F401
 from app.models.knowledge import KnowledgeProject, KnowledgeDocument  # noqa: F401
+from app.models.knowledge_chunk import KnowledgeChunk  # noqa: F401
 from app.models.batch import FarmBatch, BatchTimelineEvent  # noqa: F401

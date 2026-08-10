@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { 
   Search, QrCode, CheckCircle2, 
-  Sprout, Droplets, Leaf, Package, Copy, ArrowLeft, Plus, Edit, Trash2
+  Sprout, Droplets, Leaf, Package, Copy, ArrowLeft, Plus, Edit, Trash2, ClipboardList
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { cn } from '../lib/utils';
 import useStore from '../store/useStore';
 import BatchFormModal from '../components/ui/BatchFormModal';
+import FarmLogModal from '../components/ui/FarmLogModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import toast from 'react-hot-toast';
 
@@ -26,6 +27,7 @@ export default function Traceability() {
   
   // Modals
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isLogFormOpen, setIsLogFormOpen] = useState(false);
   const [editingBatch, setEditingBatch] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
 
@@ -34,7 +36,20 @@ export default function Traceability() {
   const addBatch = useStore(state => state.addBatch);
   const updateBatch = useStore(state => state.updateBatch);
   const deleteBatch = useStore(state => state.deleteBatch);
+  const fetchBatches = useStore(state => state.fetchBatches);
+  const farmLogs = useStore(state => state.farmLogs);
+  const fetchFarmLogs = useStore(state => state.fetchFarmLogs);
+  const addFarmLog = useStore(state => state.addFarmLog);
   const addActivity = useStore(state => state.addActivity);
+
+  const farmId = localStorage.getItem('farmId');
+
+  React.useEffect(() => {
+    if (farmId) {
+      fetchBatches(farmId);
+      fetchFarmLogs(farmId);
+    }
+  }, [farmId, fetchBatches, fetchFarmLogs]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -61,30 +76,49 @@ export default function Traceability() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (deleteId) {
-      deleteBatch(deleteId);
-      toast.success("Đã xoá lô hàng");
-      addActivity({ message: `Đã xoá lô hàng`, type: 'warning' });
-      setDeleteId(null);
-      if (activeBatch?.id === deleteId) setActiveBatch(null);
+      try {
+        await deleteBatch(deleteId);
+        toast.success("Đã xoá lô hàng");
+        addActivity({ message: `Đã xoá lô hàng`, type: 'warning' });
+        setDeleteId(null);
+        if (activeBatch?.id === deleteId) setActiveBatch(null);
+      } catch (error) {
+        toast.error("Không thể xoá lô hàng");
+      }
     }
   };
 
-  const handleSaveBatch = (batchData) => {
-    if (editingBatch) {
-      updateBatch(editingBatch.id, batchData);
-      toast.success("Cập nhật lô hàng thành công");
-      addActivity({ message: `Đã cập nhật lô hàng: ${batchData.batch_code}`, type: 'info' });
-      if (activeBatch?.id === editingBatch.id) {
-        setActiveBatch(batchData);
+  const handleSaveBatch = async (batchData) => {
+    try {
+      if (editingBatch) {
+        await updateBatch(editingBatch.id, batchData);
+        toast.success("Cập nhật lô hàng thành công");
+        addActivity({ message: `Đã cập nhật lô hàng: ${batchData.batch_code}`, type: 'info' });
+        if (activeBatch?.id === editingBatch.id) {
+          setActiveBatch(batchData);
+        }
+      } else {
+        await addBatch(batchData, farmId);
+        toast.success("Tạo lô hàng thành công");
+        addActivity({ message: `Tạo lô hàng mới: ${batchData.batch_code}`, type: 'success' });
       }
-    } else {
-      addBatch(batchData);
-      toast.success("Tạo lô hàng thành công");
-      addActivity({ message: `Tạo lô hàng mới: ${batchData.batch_code}`, type: 'success' });
+      setEditingBatch(null);
+      setIsFormOpen(false);
+    } catch (error) {
+      toast.error(error.message || "Không thể lưu lô hàng");
     }
-    setEditingBatch(null);
+  };
+
+  const handleSaveFarmLog = async (logData) => {
+    try {
+      await addFarmLog({ ...logData, farm_id: farmId });
+      toast.success("Thêm nhật ký thành công");
+      setIsLogFormOpen(false);
+    } catch (error) {
+      toast.error(error.message || "Không thể lưu nhật ký");
+    }
   };
 
   return (
@@ -187,6 +221,9 @@ export default function Traceability() {
                   <p className="text-muted-foreground mt-1">Mã lô: <strong className="text-foreground">{activeBatch.batch_code}</strong></p>
                 </div>
                 <div className="flex items-center gap-3">
+                  <button onClick={() => setIsLogFormOpen(true)} className="px-3 py-1.5 text-sm font-medium bg-primary/10 text-primary hover:bg-primary/20 rounded-lg transition-colors flex items-center gap-2">
+                    <Plus size={14} /> Thêm Nhật ký
+                  </button>
                   <button onClick={() => { setEditingBatch(activeBatch); setIsFormOpen(true); }} className="p-2 text-muted-foreground hover:text-primary bg-slate-100 dark:bg-slate-800 rounded-lg"><Edit size={16} /></button>
                   <span className="px-3 py-1 text-sm font-semibold rounded-full bg-success/10 text-success border border-success/20">
                     {activeBatch.status}
@@ -222,6 +259,35 @@ export default function Traceability() {
                     </div>
                   </div>
                 )})}
+              </div>
+
+              {/* Farm Logs Render */}
+              <div className="mt-8 border-t border-border pt-6">
+                <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
+                  <ClipboardList size={18} className="text-primary" /> Nhật ký Vận hành
+                </h3>
+                <div className="space-y-4">
+                  {farmLogs.filter(log => log.metadata?.batch_id === activeBatch.id).map(log => (
+                    <div key={log.id} className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-border/50">
+                      <div className="flex justify-between items-start mb-2">
+                        <span className="px-2 py-1 text-xs font-semibold rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                          {log.activity_type}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString()}</span>
+                      </div>
+                      <p className="text-sm font-medium text-foreground">{log.description}</p>
+                      {(log.metadata?.resource_used || log.metadata?.quantity) && (
+                        <div className="mt-2 text-xs text-muted-foreground flex gap-3">
+                          {log.metadata?.resource_used && <span>Tài nguyên: {log.metadata.resource_used}</span>}
+                          {log.metadata?.quantity && <span>Số lượng: {log.metadata.quantity} {log.metadata.unit}</span>}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {farmLogs.filter(log => log.metadata?.batch_id === activeBatch.id).length === 0 && (
+                    <p className="text-sm text-muted-foreground italic">Chưa có nhật ký hoạt động nào.</p>
+                  )}
+                </div>
               </div>
             </motion.div>
 
@@ -276,6 +342,13 @@ export default function Traceability() {
         onClose={() => setIsFormOpen(false)} 
         onSave={handleSaveBatch}
         initialData={editingBatch}
+      />
+
+      <FarmLogModal 
+        isOpen={isLogFormOpen} 
+        onClose={() => setIsLogFormOpen(false)} 
+        onSave={handleSaveFarmLog}
+        batchId={activeBatch?.id}
       />
 
       <ConfirmDialog

@@ -45,7 +45,7 @@ async def create_device(
         if existing.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="ThingsBoard ID already exists")
 
-    device = await repo.create(device_in.model_dump())
+    device = await repo.create(Device(**device_in.model_dump()))
     await db.commit()
     await db.refresh(device)
     return ApiResponse(data=device)
@@ -62,7 +62,7 @@ async def list_devices(
     """List devices by farm."""
     check_farm_access(current_user, farm_id)
     repo = DeviceRepository(db)
-    devices = await repo.get_by_farm(farm_id, skip=skip, limit=limit)
+    devices = await repo.get_by_farm(farm_id, offset=skip, limit=limit)
     return ApiResponse(data=devices)
 
 
@@ -74,7 +74,7 @@ async def get_device(
 ) -> ApiResponse[DeviceResponse]:
     """Get device by ID."""
     repo = DeviceRepository(db)
-    device = await repo.get(device_id)
+    device = await repo.get_by_id(device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
     
@@ -91,13 +91,13 @@ async def update_device(
 ) -> ApiResponse[DeviceResponse]:
     """Update device."""
     repo = DeviceRepository(db)
-    device = await repo.get(device_id)
+    device = await repo.get_by_id(device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
         
     check_farm_access(current_user, device.farm_id)
     
-    updated = await repo.update(device_id, device_in.model_dump(exclude_unset=True))
+    updated = await repo.update(device, device_in.model_dump(exclude_unset=True))
     await db.commit()
     await db.refresh(updated)
     return ApiResponse(data=updated)
@@ -111,10 +111,10 @@ async def delete_device(
 ) -> None:
     """Delete device."""
     repo = DeviceRepository(db)
-    device = await repo.get(device_id)
+    device = await repo.get_by_id(device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
         
     check_farm_access(current_user, device.farm_id)
-    await repo.delete(device_id)
+    await repo.delete(device)
     await db.commit()

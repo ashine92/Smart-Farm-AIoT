@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Cpu, Search, Filter, Plus, Zap, Activity, Battery, Wifi,
@@ -21,10 +21,19 @@ export default function DeviceManagement() {
 
   // Zustand Store
   const devices = useStore(state => state.devices);
+  const isLoadingDevices = useStore(state => state.isLoadingDevices);
+  const fetchDevices = useStore(state => state.fetchDevices);
   const addDevice = useStore(state => state.addDevice);
   const updateDevice = useStore(state => state.updateDevice);
   const deleteDevice = useStore(state => state.deleteDevice);
   const addActivity = useStore(state => state.addActivity);
+
+  useEffect(() => {
+    const farmId = localStorage.getItem('farmId');
+    if (farmId) {
+      fetchDevices(farmId);
+    }
+  }, [fetchDevices]);
 
   const getIcon = (type) => {
     switch(type) {
@@ -42,36 +51,55 @@ export default function DeviceManagement() {
     return 'text-danger';
   };
 
-  const toggleDevice = (device) => {
+  const toggleDevice = async (device) => {
     const newStatus = !device.is_active;
-    updateDevice(device.id, { is_active: newStatus });
-    toast.success(`${device.name} has been ${newStatus ? 'started' : 'stopped'}`);
-    addActivity({
-      message: `User ${newStatus ? 'started' : 'stopped'} device: ${device.name}`,
-      type: 'info'
-    });
+    try {
+      await updateDevice(device.id, { is_active: newStatus });
+      toast.success(`${device.name} has been ${newStatus ? 'started' : 'stopped'}`);
+      addActivity({
+        message: `User ${newStatus ? 'started' : 'stopped'} device: ${device.name}`,
+        type: 'info'
+      });
+    } catch (error) {
+      toast.error(error.message || "Failed to toggle device");
+    }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (deleteId) {
-      deleteDevice(deleteId);
-      toast.success("Device deleted successfully");
-      addActivity({ message: `Device deleted`, type: 'warning' });
-      setDeleteId(null);
+      try {
+        await deleteDevice(deleteId);
+        toast.success("Device deleted successfully");
+        addActivity({ message: `Device deleted`, type: 'warning' });
+        setDeleteId(null);
+      } catch (error) {
+        toast.error(error.message || "Failed to delete device");
+      }
     }
   };
 
-  const handleSaveDevice = (deviceData) => {
-    if (editingDevice) {
-      updateDevice(editingDevice.id, deviceData);
-      toast.success("Device updated successfully");
-      addActivity({ message: `Device updated: ${deviceData.name}`, type: 'info' });
-    } else {
-      addDevice(deviceData);
-      toast.success("Device added successfully");
-      addActivity({ message: `New device added: ${deviceData.name}`, type: 'success' });
+  const handleSaveDevice = async (deviceData) => {
+    const farmId = localStorage.getItem('farmId');
+    if (!farmId) {
+      toast.error("Farm ID not found, please login again");
+      return;
     }
-    setEditingDevice(null);
+    
+    try {
+      if (editingDevice) {
+        await updateDevice(editingDevice.id, deviceData);
+        toast.success("Device updated successfully");
+        addActivity({ message: `Device updated: ${deviceData.name}`, type: 'info' });
+      } else {
+        await addDevice(deviceData, farmId);
+        toast.success("Device added successfully");
+        addActivity({ message: `New device added: ${deviceData.name}`, type: 'success' });
+      }
+      setEditingDevice(null);
+      setIsFormOpen(false);
+    } catch (error) {
+      toast.error(error.message || "Operation failed");
+    }
   };
 
   const openAdd = () => {

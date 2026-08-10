@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, AliasChoices
 
 from app.models.enums import DeviceStatus, DeviceType
 
@@ -18,7 +18,7 @@ class DeviceBase(BaseModel):
     device_type: DeviceType
     thingsboard_id: Optional[str] = None
     modbus_slave_id: Optional[int] = Field(None, ge=1, le=247)
-    metadata_: Dict[str, Any] = Field(default_factory=dict, alias="metadata")
+    metadata_: Dict[str, Any] = Field(default_factory=dict, validation_alias=AliasChoices("metadata_", "metadata"), serialization_alias="metadata")
 
 
 class DeviceCreate(DeviceBase):
@@ -35,7 +35,7 @@ class DeviceUpdate(BaseModel):
     thingsboard_id: Optional[str] = None
     modbus_slave_id: Optional[int] = Field(None, ge=1, le=247)
     status: Optional[DeviceStatus] = None
-    metadata_: Optional[Dict[str, Any]] = Field(None, alias="metadata")
+    metadata_: Optional[Dict[str, Any]] = Field(None, validation_alias=AliasChoices("metadata_", "metadata"), serialization_alias="metadata")
 
 
 class DeviceResponse(BaseModel):
@@ -51,6 +51,6 @@ class DeviceResponse(BaseModel):
     modbus_slave_id: Optional[int] = None
     status: str
     last_seen: Optional[datetime] = None
-    metadata_: Dict[str, Any] = Field(default_factory=dict, alias="metadata")
+    metadata_: Dict[str, Any] = Field(default_factory=dict, validation_alias=AliasChoices("metadata_", "metadata"), serialization_alias="metadata")
     created_at: datetime
     updated_at: datetime

@@ -2,11 +2,9 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  ArrowLeft, UploadCloud, FileText, Trash2, CheckCircle2, 
+  ArrowLeft, FileText, CheckCircle2, 
   Settings2, Database, Sliders, Save, Layers, Box
 } from 'lucide-react';
-import { format } from 'date-fns';
-import api from '../lib/api';
 import toast from 'react-hot-toast';
 
 export default function ProjectDetail() {
@@ -14,69 +12,28 @@ export default function ProjectDetail() {
   const location = useLocation();
   const navigate = useNavigate();
   
-  // Default to mock project if not loaded
-  const [project, setProject] = useState(location.state?.project || {
+  // Project detail state
+  const [project] = useState(location.state?.project || {
     id: id,
-    name: 'Pineapple Cultivation & Disease Guidelines',
-    description: 'Knowledge base for pineapple diseases (heart rot, wilt), prevention, and GlobalGAP cultivation standards.',
+    name: 'Chuyên mục Nông học',
+    description: 'Cơ sở tri thức quản lý qua source code /knowledge_base.',
     domain: 'agriculture',
-    documents: [
-      { id: 1, title: 'Pineapple_Heart_Rot_Treatment.pdf', created_at: new Date(), embedding_status: 'COMPLETED' },
-      { id: 2, title: 'GlobalGAP_Pineapple_Guide.docx', created_at: new Date(), embedding_status: 'PROCESSING' }
-    ]
+    documents: []
   });
   
   const [activeTab, setActiveTab] = useState('documents'); // documents | config
-  const [isUploading, setIsUploading] = useState(false);
-  const fileInputRef = React.useRef(null);
 
   // RAG Configuration State
   const [ragConfig, setRagConfig] = useState({
-    embeddingModel: 'text-embedding-ada-002',
-    chunkSize: 1000,
-    chunkOverlap: 200,
+    embeddingModel: 'BAAI/bge-m3',
+    chunkSize: 800,
+    chunkOverlap: 150,
     topK: 5,
     temperature: 0.7,
-    llm: 'gpt-4-turbo',
+    llm: 'gpt-4o',
     ragMode: 'hybrid',
-    vectorDb: 'chroma'
+    vectorDb: 'qdrant'
   });
-
-  const handleUploadClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setIsUploading(true);
-    // Simulate upload
-    setTimeout(() => {
-      setProject(prev => ({
-        ...prev,
-        documents: [{ 
-          id: Date.now(), 
-          title: file.name, 
-          created_at: new Date(), 
-          embedding_status: 'PROCESSING' 
-        }, ...prev.documents]
-      }));
-      toast.success("Tài liệu đã được tải lên và đang xử lý RAG.");
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }, 1500);
-  };
-
-  const handleDeleteDoc = async (docId) => {
-    if (window.confirm('Bạn có chắc chắn muốn xoá tài liệu này khỏi RAG?')) {
-      setProject(prev => ({
-        ...prev,
-        documents: prev.documents.filter(d => d.id !== docId)
-      }));
-      toast.success("Đã xoá tài liệu");
-    }
-  };
 
   const saveConfig = () => {
     toast.success("Cấu hình RAG đã được lưu thành công.");
@@ -104,23 +61,9 @@ export default function ProjectDetail() {
             <p className="text-muted-foreground">{project.description}</p>
           </div>
           {activeTab === 'documents' && (
-            <>
-              <button 
-                onClick={handleUploadClick}
-                disabled={isUploading}
-                className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2.5 rounded-xl font-medium transition-all shadow-sm shadow-primary/20 whitespace-nowrap disabled:opacity-50"
-              >
-                {isUploading ? (
-                  <><div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" /> Đang xử lý...</>
-                ) : (
-                  <><UploadCloud size={18} /> Upload Tài liệu</>
-                )}
-              </button>
-              <input 
-                type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" 
-                accept=".pdf,.txt,.md,.doc,.docx" 
-              />
-            </>
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-semibold">
+              <Database size={15} /> Source Code Managed
+            </div>
           )}
         </div>
       </div>
@@ -131,7 +74,7 @@ export default function ProjectDetail() {
           onClick={() => setActiveTab('documents')}
           className={`flex items-center gap-2 px-6 py-3 font-medium text-sm transition-colors relative ${activeTab === 'documents' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
         >
-          <FileText size={16} /> Tài liệu
+          <FileText size={16} /> Tài liệu ({project.documents?.length || 0})
           {activeTab === 'documents' && <motion.div layoutId="tab-indicator" className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />}
         </button>
         <button 
@@ -151,7 +94,7 @@ export default function ProjectDetail() {
               {(project.documents && project.documents.length > 0) ? (
                 <div className="divide-y divide-border/50">
                   {project.documents.map((doc, idx) => (
-                    <div key={doc.id} className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                    <div key={doc.id || idx} className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                       <div className="flex items-center gap-4">
                         <div className="w-10 h-10 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center">
                           <FileText size={20} />
@@ -159,25 +102,22 @@ export default function ProjectDetail() {
                         <div>
                           <h4 className="font-semibold text-sm mb-0.5">{doc.title}</h4>
                           <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                            <span>• {format(new Date(doc.created_at), 'dd/MM/yyyy HH:mm')}</span>
+                            <span>• {doc.file_path || `knowledge_base/${doc.title}`}</span>
                             <span>•</span>
-                            <span className={`flex items-center gap-1 ${doc.embedding_status === 'COMPLETED' ? 'text-success' : 'text-warning'}`}>
-                              {doc.embedding_status === 'COMPLETED' ? <CheckCircle2 size={12} /> : <div className="w-3 h-3 rounded-full border-2 border-warning border-t-transparent animate-spin" />}
-                              {doc.embedding_status === 'COMPLETED' ? 'Đã nhúng (Embedded)' : 'Đang xử lý'}
+                            <span className="flex items-center gap-1 text-success">
+                              <CheckCircle2 size={12} /> Đã lập chỉ mục Vector RAG
                             </span>
                           </div>
                         </div>
                       </div>
-                      <button onClick={() => handleDeleteDoc(doc.id)} className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-lg transition-colors" title="Xoá tài liệu">
-                        <Trash2 size={18} />
-                      </button>
                     </div>
                   ))}
                 </div>
               ) : (
                 <div className="p-12 text-center text-muted-foreground">
                   <FileText size={40} className="mx-auto mb-3 opacity-20" />
-                  <p>Chưa có tài liệu nào trong Project này.</p>
+                  <p>Chưa có tài liệu nào trong chuyên mục này.</p>
+                  <p className="text-xs mt-1">Thêm tệp vào thư mục tương ứng trong <code className="font-mono">knowledge_base/</code> rồi nhấn Đồng bộ.</p>
                 </div>
               )}
             </div>
@@ -215,9 +155,8 @@ export default function ProjectDetail() {
                   <div>
                     <label className="block text-sm font-medium mb-1.5">Vector Database</label>
                     <select value={ragConfig.vectorDb} onChange={e => setRagConfig({...ragConfig, vectorDb: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none">
-                      <option value="chroma">ChromaDB (Local)</option>
+                      <option value="qdrant">Qdrant (Hybrid Dense + Sparse BGE-M3)</option>
                       <option value="pgvector">PostgreSQL (pgvector)</option>
-                      <option value="pinecone">Pinecone</option>
                     </select>
                   </div>
                 </div>

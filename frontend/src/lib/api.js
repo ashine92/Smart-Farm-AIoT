@@ -40,7 +40,18 @@ api.interceptors.response.use(
       }
       
       // Extract detail error message from FastAPI if present
-      const message = error.response.data?.detail || error.response.data?.message || error.message;
+      let message = error.message;
+      if (error.response.data?.detail) {
+        if (Array.isArray(error.response.data.detail)) {
+          // Pydantic validation error array
+          message = error.response.data.detail.map(err => `${err.loc.join('.')}: ${err.msg}`).join(', ');
+        } else {
+          message = error.response.data.detail;
+        }
+      } else if (error.response.data?.message) {
+        message = error.response.data.message;
+      }
+      
       return Promise.reject(new Error(message));
     }
     return Promise.reject(error);

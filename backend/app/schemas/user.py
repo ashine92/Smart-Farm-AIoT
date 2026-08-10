@@ -40,6 +40,7 @@ class UserResponse(UserBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    farm_id: Optional[UUID] = None
     role: str
     is_active: bool
     created_at: datetime

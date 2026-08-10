@@ -50,13 +50,13 @@ async def update_recommendation(
 ) -> ApiResponse[RecommendationResponse]:
     """Update a recommendation status."""
     repo = RecommendationRepository(db)
-    rec = await repo.get(recommendation_id)
+    rec = await repo.get_by_id(recommendation_id)
     if not rec:
         raise HTTPException(status_code=404, detail="Recommendation not found")
         
     check_farm_access(current_user, rec.farm_id)
     
-    updated = await repo.update(recommendation_id, recommendation_in.model_dump(exclude_unset=True))
+    updated = await repo.update(rec, recommendation_in.model_dump(exclude_unset=True))
     await db.commit()
     await db.refresh(updated)
     return ApiResponse(data=updated)

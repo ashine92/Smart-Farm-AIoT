@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import api from '../lib/api';
 
 const useStore = create((set, get) => ({
   telemetry: {
@@ -16,12 +17,8 @@ const useStore = create((set, get) => ({
   },
   historicalData: [], // Array of telemetry objects with timestamp
   activities: [], // { id, timestamp, message, type }
-  
-  devices: [
-    { id: '1', name: 'Main Water Pump', device_type: 'pump', status: 'online', is_active: true, thingsboard_id: 'tb-pump-01' },
-    { id: 2, name: 'Zone A Temp Sensor', device_type: 'sensor', status: 'online', is_active: true, thingsboard_id: 'tb-sens-02' },
-    { id: 3, name: 'Ventilation Fan', device_type: 'relay', status: 'offline', is_active: false, thingsboard_id: 'tb-fan-03' },
-  ],
+  devices: [],
+  isLoadingDevices: false,
 
   batches: [
     {
@@ -68,31 +65,130 @@ const useStore = create((set, get) => ({
     };
   }),
 
-  // Devices Actions
-  addDevice: (device) => set((state) => ({
-    devices: [...state.devices, { ...device, id: Date.now().toString(), status: 'online' }]
-  })),
-  
-  updateDevice: (id, updates) => set((state) => ({
-    devices: state.devices.map(d => d.id === id ? { ...d, ...updates } : d)
-  })),
-  
-  deleteDevice: (id) => set((state) => ({
-    devices: state.devices.filter(d => d.id !== id)
-  })),
+  // Devices Actions (API Integrated)
+  fetchDevices: async (farmId) => {
+    set({ isLoadingDevices: true });
+    try {
+      const response = await api.get(`/devices/?farm_id=${farmId}`);
+      set({ devices: response?.data || [] });
+    } catch (error) {
+      console.error('Failed to fetch devices:', error);
+    } finally {
+      set({ isLoadingDevices: false });
+    }
+  },
 
-  // Batches Actions
-  addBatch: (batch) => set((state) => ({
-    batches: [...state.batches, { ...batch, id: Date.now().toString() }]
-  })),
+  addDevice: async (deviceData, farmId) => {
+    try {
+      const payload = { ...deviceData, farm_id: farmId };
+      const response = await api.post('/devices/', payload);
+      set((state) => ({ devices: [...state.devices, response.data] }));
+      return response.data;
+    } catch (error) {
+      console.error('Failed to add device:', error);
+      throw error;
+    }
+  },
   
-  updateBatch: (id, updates) => set((state) => ({
-    batches: state.batches.map(b => b.id === id ? { ...b, ...updates } : b)
-  })),
+  updateDevice: async (id, updates) => {
+    try {
+      const response = await api.put(`/devices/${id}`, updates);
+      set((state) => ({
+        devices: state.devices.map(d => d.id === id ? { ...d, ...response.data } : d)
+      }));
+      return response.data;
+    } catch (error) {
+      console.error('Failed to update device:', error);
+      throw error;
+    }
+  },
   
-  deleteBatch: (id) => set((state) => ({
-    batches: state.batches.filter(b => b.id !== id)
-  })),
+  deleteDevice: async (id) => {
+    try {
+      await api.delete(`/devices/${id}`);
+      set((state) => ({
+        devices: state.devices.filter(d => d.id !== id)
+      }));
+    } catch (error) {
+      console.error('Failed to delete device:', error);
+      throw error;
+    }
+  },
+
+  // Batches Actions (API Integrated)
+  fetchBatches: async (farmId) => {
+    try {
+      const data = await api.get(`/batches/?farm_id=${farmId}`);
+      // FastAPI batch endpoints return the list directly, api.js returns response.data
+      set({ batches: data || [] });
+    } catch (error) {
+      console.error('Failed to fetch batches:', error);
+    }
+  },
+
+  addBatch: async (batchData, farmId) => {
+    try {
+      const payload = { ...batchData, farm_id: farmId };
+      const data = await api.post('/batches/', payload);
+      set((state) => ({ batches: [...state.batches, data] }));
+      return data;
+    } catch (error) {
+      console.error('Failed to add batch:', error);
+      throw error;
+    }
+  },
+  
+  updateBatch: async (id, updates) => {
+    try {
+      const data = await api.put(`/batches/${id}`, updates);
+      set((state) => ({
+        batches: state.batches.map(b => b.id === id ? { ...b, ...data } : b)
+      }));
+      return data;
+    } catch (error) {
+      console.error('Failed to update batch:', error);
+      throw error;
+    }
+  },
+  
+  deleteBatch: async (id) => {
+    try {
+      await api.delete(`/batches/${id}`);
+      set((state) => ({
+        batches: state.batches.filter(b => b.id !== id)
+      }));
+    } catch (error) {
+      console.error('Failed to delete batch:', error);
+      throw error;
+    }
+  },
+
+  // Farm Logs Actions
+  farmLogs: [],
+  fetchFarmLogs: async (farmId) => {
+    try {
+      const data = await api.get(`/logs/farm/${farmId}`);
+      // FarmLog endpoints return ApiResponse format, so api interceptor returns { data: [...] }
+      set({ farmLogs: data?.data || [] });
+    } catch (error) {
+      console.error('Failed to fetch farm logs:', error);
+    }
+  },
+
+  addFarmLog: async (logData) => {
+    try {
+      const data = await api.post('/logs/', logData);
+      // Returns ApiResponse, so we use data.data
+      const newLog = data?.data;
+      if (newLog) {
+        set((state) => ({ farmLogs: [newLog, ...state.farmLogs] }));
+      }
+      return newLog;
+    } catch (error) {
+      console.error('Failed to add farm log:', error);
+      throw error;
+    }
+  },
   
   // Projects states can be added here later in their respective phases
 }));

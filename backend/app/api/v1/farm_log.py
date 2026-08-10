@@ -13,6 +13,7 @@ from app.models.user import User, UserRole
 from app.schemas.common import ApiResponse
 from app.schemas.farm_log import FarmLogCreate, FarmLogResponse
 from app.repositories.farm_log_repository import FarmLogRepository
+from app.models.farm_log import FarmLog
 
 router = APIRouter(prefix="/logs", tags=["Farm Logs"])
 
@@ -38,7 +39,7 @@ async def create_log(
     data = log_in.model_dump()
     data["user_id"] = current_user.id  # Assign to current user
     
-    log = await repo.create(data)
+    log = await repo.create(FarmLog(**data))
     await db.commit()
     await db.refresh(log)
     return ApiResponse(data=log)
@@ -55,5 +56,5 @@ async def get_farm_logs(
     """Get manual logs for a farm."""
     check_farm_access(current_user, farm_id)
     repo = FarmLogRepository(db)
-    records = await repo.get_by_farm(farm_id, skip=skip, limit=limit)
+    records = await repo.get_by_farm(farm_id, offset=skip, limit=limit)
     return ApiResponse(data=records)

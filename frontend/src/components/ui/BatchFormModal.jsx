@@ -6,8 +6,6 @@ export default function BatchFormModal({ isOpen, onClose, onSave, initialData })
   const [formData, setFormData] = useState({
     batch_code: '',
     name: '',
-    crop: '',
-    farm: 'Main Farm',
     harvest_date: '',
     status: 'Growing'
   });
@@ -19,8 +17,6 @@ export default function BatchFormModal({ isOpen, onClose, onSave, initialData })
       setFormData({
         batch_code: `B-${Math.random().toString(36).substr(2, 6).toUpperCase()}`,
         name: '',
-        crop: '',
-        farm: 'Main Farm',
         harvest_date: new Date().toISOString().split('T')[0],
         status: 'Growing'
       });
@@ -92,24 +88,13 @@ export default function BatchFormModal({ isOpen, onClose, onSave, initialData })
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">Crop Type</label>
-                    <input 
-                      type="text" 
-                      value={formData.crop} onChange={e => setFormData({...formData, crop: e.target.value})}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                      placeholder="e.g. Dứa MD2 (Pineapple)"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">Estimated Harvest Date</label>
-                    <input 
-                      type="date" 
-                      value={formData.harvest_date} onChange={e => setFormData({...formData, harvest_date: e.target.value})}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">Expected Harvest Date</label>
+                  <input 
+                    type="date" 
+                    value={formData.harvest_date} onChange={e => setFormData({...formData, harvest_date: e.target.value})}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
                 </div>
               </div>
             </div>
@@ -122,11 +107,13 @@ export default function BatchFormModal({ isOpen, onClose, onSave, initialData })
             </button>
             <button 
               onClick={() => {
-                // Ensure standard timeline events exist if new
-                const defaultTimeline = formData.timeline_events || [
-                  { id: 1, step: 'Created', description: 'Batch initialized', event_date: new Date().toISOString(), is_completed: true, icon_type: 'Sprout' }
-                ];
-                onSave({ ...formData, created_date: formData.created_date || new Date().toISOString(), timeline_events: defaultTimeline });
+                const payload = {
+                  batch_code: formData.batch_code,
+                  name: formData.name,
+                  status: formData.status,
+                  harvest_date: formData.harvest_date ? new Date(formData.harvest_date).toISOString() : null
+                };
+                onSave(payload);
                 onClose();
               }}
               className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-2"

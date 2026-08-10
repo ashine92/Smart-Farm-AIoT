@@ -28,11 +28,38 @@ class KnowledgeDocumentCreate(KnowledgeDocumentBase):
     file_path: str
 
 
+class KnowledgeChunkOut(BaseModel):
+    id: uuid.UUID
+    document_id: uuid.UUID
+    chunk_index: int
+    chunk_type: str
+    parent_chunk_id: Optional[uuid.UUID] = None
+    qdrant_point_id: str
+    heading: Optional[str] = None
+    section_path: List[str] = Field(default_factory=list)
+    text_preview: str
+    content_hash: str
+    metadata_: Dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices("metadata_", "metadata_dict", "metadata"),
+        serialization_alias="metadata",
+    )
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+        populate_by_name = True
+
+
 class KnowledgeDocumentOut(KnowledgeDocumentBase):
     id: uuid.UUID
     content_hash: Optional[str]
     chunk_count: int
     embedding_status: EmbeddingStatus
+    processing_version: Optional[str] = None
+    embedding_model: Optional[str] = None
+    chunker_version: Optional[str] = None
+    parser_version: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 

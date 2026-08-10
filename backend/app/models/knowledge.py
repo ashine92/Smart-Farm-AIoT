@@ -2,6 +2,7 @@
 Knowledge document model – metadata for RAG-ingested documents.
 """
 
+from typing import Optional, List
 from sqlalchemy import Integer, String, Text, ForeignKey
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -9,6 +10,7 @@ import uuid
 
 from app.models.base import BaseModel
 from app.models.enums import EmbeddingStatus, KnowledgeSourceType
+from app.models.knowledge_chunk import KnowledgeChunk
 
 
 class KnowledgeProject(BaseModel):
@@ -54,6 +56,22 @@ class KnowledgeDocument(BaseModel):
     embedding_status: Mapped[EmbeddingStatus] = mapped_column(
         String(20), default=EmbeddingStatus.PENDING, nullable=False,
     )
+    processing_version: Mapped[Optional[str]] = mapped_column(
+        String(100), nullable=True,
+        comment="Version tag of embedding_model + chunker + parser",
+    )
+    embedding_model: Mapped[Optional[str]] = mapped_column(
+        String(100), nullable=True,
+        comment="Name of model used for embedding (e.g. BAAI/bge-m3)",
+    )
+    chunker_version: Mapped[Optional[str]] = mapped_column(
+        String(50), nullable=True,
+        comment="Strategy/version of chunking algorithm",
+    )
+    parser_version: Mapped[Optional[str]] = mapped_column(
+        String(20), nullable=True,
+        comment="Parser logic version",
+    )
     description: Mapped[str] = mapped_column(
         Text, nullable=True,
     )
@@ -66,3 +84,8 @@ class KnowledgeDocument(BaseModel):
     )
 
     project: Mapped["KnowledgeProject"] = relationship("KnowledgeProject", back_populates="documents")
+    chunks: Mapped[list["KnowledgeChunk"]] = relationship(
+        "KnowledgeChunk",
+        back_populates="document",
+        cascade="all, delete-orphan"
+    )

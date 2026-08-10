@@ -18,6 +18,23 @@ from app.schemas.batch import FarmBatchCreate, FarmBatchUpdate, FarmBatchOut, Ti
 router = APIRouter(prefix="/batches", tags=["traceability"])
 
 
+@router.get("/", response_model=list[FarmBatchOut])
+async def list_batches(
+    farm_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+) -> Any:
+    """List batches by farm."""
+    # check farm access if needed, simple approach:
+    result = await db.execute(
+        select(FarmBatch)
+        .options(selectinload(FarmBatch.timeline_events))
+        .filter(FarmBatch.farm_id == farm_id)
+        .order_by(FarmBatch.created_at.desc())
+    )
+    return result.scalars().all()
+
+
 @router.post("/", response_model=FarmBatchOut, status_code=status.HTTP_201_CREATED)
 async def create_batch(
     *,
@@ -37,8 +54,11 @@ async def create_batch(
     db_obj = FarmBatch(**batch_in.model_dump())
     db.add(db_obj)
     await db.commit()
-    await db.refresh(db_obj)
-    return db_obj
+    
+    # Re-query to get relationships for Pydantic serialization
+    stmt = select(FarmBatch).options(selectinload(FarmBatch.timeline_events)).filter(FarmBatch.id == db_obj.id)
+    result = await db.execute(stmt)
+    return result.scalars().first()
 
 
 @router.get("/{batch_code}", response_model=FarmBatchOut)
@@ -102,5 +122,25 @@ async def update_batch(
         setattr(batch, field, value)
 
     await db.commit()
-    await db.refresh(batch)
-    return batch
+    
+    # Re-query to avoid MissingGreenlet on timeline_events
+    stmt = select(FarmBatch).options(selectinload(FarmBatch.timeline_events)).filter(FarmBatch.id == batch.id)
+    result = await db.execute(stmt)
+    return result.scalars().first()
+
+
+@router.delete("/{batch_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_batch(
+    *,
+    db: AsyncSession = Depends(get_db),
+    batch_id: uuid.UUID,
+    current_user: User = Depends(get_current_user)
+) -> None:
+    """Delete a batch."""
+    result = await db.execute(select(FarmBatch).filter(FarmBatch.id == batch_id))
+    batch = result.scalars().first()
+    if not batch:
+        raise HTTPException(status_code=404, detail="Batch not found")
+
+    await db.delete(batch)
+    await db.commit()

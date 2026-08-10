@@ -52,14 +52,14 @@ async def resolve_alarm(
 ) -> ApiResponse[AlarmResponse]:
     """Mark an alarm as resolved."""
     repo = AlarmRepository(db)
-    alarm = await repo.get(alarm_id)
+    alarm = await repo.get_by_id(alarm_id)
     if not alarm:
         raise HTTPException(status_code=404, detail="Alarm not found")
         
     check_farm_access(current_user, alarm.farm_id)
     
     from datetime import datetime, timezone
-    updated = await repo.update(alarm_id, {
+    updated = await repo.update(alarm, {
         "resolved_at": datetime.now(timezone.utc),
         "acknowledged_by": current_user.id
     })
