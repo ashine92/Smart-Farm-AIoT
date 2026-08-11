@@ -162,6 +162,8 @@ export default function Chat() {
   // Chat State
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [input, setInput] = useState('');
+  const [imageFile, setImageFile] = useState(null);
+  const [imageBase64, setImageBase64] = useState(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [toolStatus, setToolStatus] = useState('');
@@ -429,6 +431,23 @@ export default function Chat() {
     }
   }, [isListening]);
 
+  const handleImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setImageFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImageBase64(reader.result);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const removeImage = () => {
+    setImageFile(null);
+    setImageBase64(null);
+  };
+
   const handleStop = async () => {
     if (readerRef.current) {
       try { await readerRef.current.cancel(); } catch {}
@@ -453,6 +472,8 @@ export default function Chat() {
     const userMsg = { role: 'user', content: input };
     setMessages(prev => [...prev, userMsg]);
     setInput('');
+    setImageFile(null);
+    setImageBase64(null);
     setIsTyping(true);
     setIsStreaming(true);
     setToolStatus('Giai đoạn 1: Tiếp nhận câu hỏi & Lập kế hoạch phân rã...');
@@ -482,7 +503,8 @@ export default function Chat() {
         message: userMsg.content,
         content: userMsg.content,
         session_id: sessionId,
-        selected_doc_ids: selectedDocIds.length > 0 ? selectedDocIds : undefined
+        selected_doc_ids: selectedDocIds.length > 0 ? selectedDocIds : undefined,
+        image_data: imageBase64
       };
 
       const response = await fetch('/api/v1/chat/stream', {
@@ -1015,6 +1037,16 @@ export default function Chat() {
                   )}
                 </AnimatePresence>
 
+                {/* Image Preview */}
+                {imageBase64 && (
+                  <div className="relative inline-block mb-3 ml-2">
+                    <img src={imageBase64} alt="Preview" className="h-20 w-20 object-cover rounded-xl border-2 border-primary/20 shadow-sm" />
+                    <button onClick={removeImage} className="absolute -top-2 -right-2 bg-danger text-white rounded-full p-1 shadow-md hover:scale-110 transition-transform">
+                      <X size={14} />
+                    </button>
+                  </div>
+                )}
+
                 {/* Main Input Box */}
                 <div className="bg-white dark:bg-slate-900 border border-border/80 rounded-[24px] shadow-lg shadow-black/5 p-2 flex items-end gap-2 focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 transition-all">
                   <div className="flex gap-1 pb-1 pl-2">
@@ -1026,6 +1058,14 @@ export default function Chat() {
                     >
                       <Paperclip size={18} />
                     </button>
+                    
+                    <label 
+                      title="Gửi ảnh để chẩn đoán bệnh"
+                      className="p-2 text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
+                    >
+                      <ImageIcon size={18} />
+                      <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                    </label>
                     
                     <button
                       type="button"
@@ -1070,8 +1110,8 @@ export default function Chat() {
                         <Square size={16} fill="currentColor" />
                       </button>
                     ) : (
-                      <button onClick={handleSend} disabled={!input.trim()} className={cn("p-2.5 rounded-full transition-all", input.trim() ? "bg-primary text-white shadow-md hover:scale-105" : "bg-slate-100 dark:bg-slate-800 text-muted-foreground")} title="Gửi câu hỏi">
-                        <Send size={16} className={input.trim() ? "ml-0.5" : ""} />
+                      <button onClick={handleSend} disabled={!input.trim() && !imageBase64} className={cn("p-2.5 rounded-full transition-all", (input.trim() || imageBase64) ? "bg-primary text-white shadow-md hover:scale-105" : "bg-slate-100 dark:bg-slate-800 text-muted-foreground")} title="Gửi câu hỏi">
+                        <Send size={16} className={(input.trim() || imageBase64) ? "ml-0.5" : ""} />
                       </button>
                     )}
                   </div>

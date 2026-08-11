@@ -21,6 +21,7 @@ from app.core.logging import setup_logging
 from app.schemas.common import HealthResponse
 from app.websocket.handlers import ws_router
 from app.websocket.manager import ws_manager
+from app.workers.recommendation_worker import recommendation_worker
 
 settings = get_settings()
 
@@ -36,7 +37,9 @@ async def lifespan(app: FastAPI):
     
     await init_db()
     await ws_manager.start()
+    await recommendation_worker.start()
     yield
+    await recommendation_worker.stop()
     await ws_manager.stop()
     await close_db()
 

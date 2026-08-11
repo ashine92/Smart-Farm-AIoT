@@ -19,6 +19,7 @@ def register_all_tools() -> None:
     from app.mcp.tools.vision_tool import register_vision_tools
     from app.mcp.tools.forecast_tool import register_forecast_tools
     from app.mcp.tools.qr_tool import register_qr_tools
+    from app.mcp.tools.disease_tool import register_disease_tools
 
     from app.mcp.core.tool_registry import load_dynamic_tools
 
@@ -35,6 +36,7 @@ def register_all_tools() -> None:
     register_vision_tools()
     register_forecast_tools()
     register_qr_tools()
+    register_disease_tools()
     
     # Load dynamically generated tools
     load_dynamic_tools()
