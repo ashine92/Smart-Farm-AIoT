@@ -81,23 +81,7 @@ services:
     networks:
       - smartfarm
 
-  # ============================================================
-  # ThingsBoard IoT Platform (Community Edition)
-  # ============================================================
-  thingsboard:
-    image: thingsboard/tb-postgres:3.6.4
-    container_name: smartfarm-thingsboard
-    ports:
-      - "9090:9090"
-      - "1883:1883"
-      - "5683:5683/udp"
-    environment:
-      TB_QUEUE_TYPE: in-memory
-    volumes:
-      - tb_data:/data
-      - tb_logs:/var/log/thingsboard
-    networks:
-      - smartfarm
+
 
   # ============================================================
   # Backend API (FastAPI)
@@ -116,8 +100,6 @@ services:
       - REDIS_PORT=6379
       - OLLAMA_HOST=http://ollama:11434
       - QDRANT_URL=http://qdrant:6333
-      - THINGSBOARD_HOST=thingsboard
-      - THINGSBOARD_PORT=9090
       - JWT_SECRET_KEY=your-super-secret-jwt-key-change-in-production
       - DEBUG=true
       - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT}
@@ -177,8 +159,6 @@ volumes:
   redis_data:
   qdrant_data:
   ollama_data:
-  tb_data:
-  tb_logs:
 
 networks:
   smartfarm:

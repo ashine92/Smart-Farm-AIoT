@@ -362,7 +362,7 @@ export default function Dashboard() {
                       </div>
                     </div>
                     <div className="flex gap-4 text-xs text-muted-foreground mt-4 pt-4 border-t border-border/50">
-                      <div className="flex items-center gap-1"><Server size={12} /> ThingsBoard ID: {device.thingsboard_id ? device.thingsboard_id.slice(0, 10) : 'TB-DEF-01'}</div>
+                      <div className="flex items-center gap-1"><Server size={12} /> Modbus ID: {device.modbus_slave_id || 'N/A'}</div>
                     </div>
                   </div>
                 ))

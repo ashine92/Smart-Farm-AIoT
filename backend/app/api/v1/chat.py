@@ -2,6 +2,7 @@
 Chat API routes for AI conversations.
 """
 
+import logging
 from typing import List, Optional
 from uuid import UUID
 import json
@@ -23,6 +24,8 @@ from app.schemas.chat import (
 )
 from app.repositories.chat_history_repository import ChatHistoryRepository
 from app.agents.farm_agent import FarmAgent
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 agent = FarmAgent()
@@ -60,6 +63,7 @@ async def send_message_stream(
                 "data": "[DONE]"
             }
         except Exception as e:
+            logger.error(f"Chat stream error: {e}", exc_info=True)
             yield {
                 "event": "error",
                 "data": json.dumps({'error': str(e)})

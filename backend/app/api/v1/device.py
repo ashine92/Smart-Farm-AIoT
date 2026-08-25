@@ -36,14 +36,6 @@ async def create_device(
     """Create new device."""
     check_farm_access(current_user, device_in.farm_id)
     repo = DeviceRepository(db)
-    
-    # Simple check for thingsboard ID uniqueness
-    if device_in.thingsboard_id:
-        existing = await db.execute(
-            select(Device).where(Device.thingsboard_id == device_in.thingsboard_id)
-        )
-        if existing.scalar_one_or_none():
-            raise HTTPException(status_code=400, detail="ThingsBoard ID already exists")
 
     device = await repo.create(Device(**device_in.model_dump()))
     await db.commit()

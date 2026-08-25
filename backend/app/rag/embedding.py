@@ -63,12 +63,9 @@ class EmbeddingService:
                 )
                 self._initialized = True
                 logger.info("BGE-M3 model loaded successfully.")
-            except ImportError:
-                logger.warning(
-                    "FlagEmbedding package not found. Running in mock/fallback mode for embeddings."
-                )
-                self._model = None
-                self._initialized = True
+            except ImportError as e:
+                logger.error("FlagEmbedding package not found. Cannot generate semantic embeddings.")
+                raise EmbeddingError("FlagEmbedding not installed. Semantic search disabled.") from e
             except Exception as e:
                 logger.error("Failed to load BGE-M3 model: %s", str(e), exc_info=True)
                 raise EmbeddingError(f"Failed to load BGE-M3 model '{self.model_name}': {e}") from e

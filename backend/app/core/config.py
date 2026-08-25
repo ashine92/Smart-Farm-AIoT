@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     ollama_host: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:1.5b"
     ollama_timeout: int = 120
-    ollama_num_ctx: int = 4096
+    ollama_num_ctx: int = 8192
 
     # Azure OpenAI (Microsoft Foundry)
     azure_openai_endpoint: str = ""
@@ -157,12 +157,7 @@ class Settings(BaseSettings):
     aggregation_enabled: bool = True
     max_context_tokens: int = 4096
 
-    # ThingsBoard
-    thingsboard_host: str = "localhost"
-    thingsboard_port: int = 9090
-    thingsboard_mqtt_port: int = 1884
-    thingsboard_username: str = "tenant@thingsboard.org"
-    thingsboard_password: str = "tenant"
+
 
     # MQTT
     mqtt_broker_host: str = "localhost"

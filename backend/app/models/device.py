@@ -30,10 +30,6 @@ class Device(BaseModel):
     device_type: Mapped[DeviceType] = mapped_column(
         String(20), nullable=False, index=True,
     )
-    thingsboard_id: Mapped[str] = mapped_column(
-        String(255), nullable=True, unique=True,
-        comment="Device ID in ThingsBoard platform",
-    )
     modbus_slave_id: Mapped[int] = mapped_column(
         Integer, nullable=True,
         comment="Modbus RTU slave address (1-247)",

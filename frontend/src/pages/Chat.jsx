@@ -73,6 +73,9 @@ function extractCitationsFromTrace(trace) {
   if (!trace || !Array.isArray(trace)) return [];
   const citations = new Set();
   for (const t of trace) {
+    if (t.citations && Array.isArray(t.citations)) {
+      t.citations.forEach(c => citations.add(c));
+    }
     if (t.tool === 'knowledge.search' || t.tool === 'vision.detect_disease') {
       if (t.args?.doc_ids && Array.isArray(t.args.doc_ids)) {
         t.args.doc_ids.forEach(id => citations.add(id));
@@ -89,9 +92,7 @@ function extractCitationsFromTrace(trace) {
 const TOOL_DISPLAY_NAMES = {
   'weather.get_current': '🌤️ Thời tiết hiện tại',
   'weather.get_forecast': '📅 Dự báo thời tiết',
-  'thingsboard.get_telemetry': '📊 Dữ liệu cảm biến',
-  'thingsboard.send_command': '⚙️ Điều khiển thiết bị',
-  'thingsboard.get_devices': '📱 Danh sách thiết bị',
+
   'database.query_sensors': '🗄️ Truy vấn cảm biến DB',
   'database.get_devices': '🗄️ Truy vấn thiết bị DB',
   'database.get_alarms': '🚨 Lịch sử cảnh báo',
@@ -564,7 +565,7 @@ export default function Chat() {
                     role: 'assistant', 
                     content: displayContent, 
                     agent: 'farm_agent',
-                    citations: selectedDocIds.length > 0 ? selectedDocIds : ['Cam_nang_Phong_tri_Benh_Wilt_PMWaV.pdf']
+                    citations: selectedDocIds.length > 0 ? selectedDocIds : []
                   }]);
                 } else {
                   setMessages(prev => {
@@ -593,7 +594,7 @@ export default function Chat() {
             ...newMsgs[lastIdx], 
             content: finalContent || newMsgs[lastIdx].content, 
             trace: finalTrace || newMsgs[lastIdx].trace,
-            citations: citations.length > 0 ? citations : (selectedDocIds.length > 0 ? selectedDocIds : ['Cam_nang_Phong_tri_Benh_Wilt_PMWaV.pdf'])
+            citations: citations.length > 0 ? citations : (selectedDocIds.length > 0 ? selectedDocIds : [])
           };
         }
         return newMsgs;

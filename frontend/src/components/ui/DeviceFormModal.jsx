@@ -8,7 +8,6 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
     device_type: 'sensor',
     protocol: 'MQTT',
     zone: 'Zone A',
-    thingsboard_id: '',
     status: 'offline',
     is_active: true
   });
@@ -22,7 +21,6 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
         device_type: 'sensor_node',
         protocol: 'MQTT',
         zone: 'Zone A',
-        thingsboard_id: `tb-${Math.random().toString(36).substr(2, 6)}`,
         status: 'offline'
       });
     }
@@ -111,14 +109,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
                     <option>Modbus</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-muted-foreground mb-1">ThingsBoard ID / Token</label>
-                  <input 
-                    type="text" 
-                    value={formData.thingsboard_id} disabled
-                    className="w-full bg-slate-100 dark:bg-slate-800/50 text-muted-foreground border border-border rounded-lg px-3 py-2 text-sm cursor-not-allowed"
-                  />
-                </div>
+
               </div>
             </div>
             

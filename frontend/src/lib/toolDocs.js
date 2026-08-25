@@ -13,27 +13,7 @@ export const TOOL_DOCS = {
     usage: 'Được gọi khi người dùng hỏi về thời tiết ngày mai, hoặc dự báo tuần tới.',
     details: 'Cung cấp nhiệt độ cao/thấp nhất, xác suất có mưa để hệ thống AI lên lịch tưới nước hợp lý.'
   },
-  'thingsboard.get_telemetry': {
-    name: 'Dữ liệu cảm biến',
-    icon: '📊',
-    description: 'Truy xuất dữ liệu trực tiếp từ các cảm biến IoT được lắp đặt tại trang trại.',
-    usage: 'Được gọi khi người dùng cần kiểm tra nhiệt độ, độ ẩm đất, hoặc ánh sáng trong nhà màng.',
-    details: 'Kết nối qua ThingsBoard API, trả về giá trị mới nhất của các thiết bị (ví dụ: Cảm biến khu vực A).'
-  },
-  'thingsboard.send_command': {
-    name: 'Điều khiển thiết bị',
-    icon: '⚙️',
-    description: 'Gửi lệnh điều khiển (bật/tắt) xuống các thiết bị chấp hành như máy bơm, quạt gió.',
-    usage: 'Được gọi khi người dùng yêu cầu bật hệ thống tưới nước hoặc hệ thống làm mát.',
-    details: 'AI sẽ xác minh thiết bị và gửi tín hiệu RPC qua ThingsBoard. Yêu cầu tính chính xác cao.'
-  },
-  'thingsboard.get_devices': {
-    name: 'Danh sách thiết bị',
-    icon: '📱',
-    description: 'Liệt kê tất cả các thiết bị đang hoạt động trên hệ thống IoT.',
-    usage: 'Sử dụng để AI biết trang trại đang có những cảm biến và máy bơm nào.',
-    details: 'Trả về tên thiết bị, ID, và trạng thái online/offline.'
-  },
+
   'knowledge.search': {
     name: 'Tìm kiếm kiến thức (RAG)',
     icon: '📚',

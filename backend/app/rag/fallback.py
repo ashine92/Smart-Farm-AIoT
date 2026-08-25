@@ -56,13 +56,13 @@ class LocalFallbackSearch:
                 score = sum(content_lower.count(token) for token in query_tokens)
 
                 if score > 0:
-                    title = file_path.stem.replace("_", " ").title()
+                    title = file_path.name
                     doc_candidates.append({
                         "file_path": str(file_path),
                         "filename": file_path.name,
                         "title": title,
-                        "content": content[:1500],  # excerpt
-                        "score": float(score)
+                        "content": content[:1500],
+                        "score": score
                     })
             except Exception as e:
                 logger.debug("Failed to read %s during fallback search: %s", file_path, e)

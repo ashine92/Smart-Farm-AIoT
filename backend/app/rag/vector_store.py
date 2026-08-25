@@ -227,30 +227,31 @@ class QdrantVectorStore:
             q_filter = self._build_filter(filters)
 
             # 1. Retrieve Dense Candidates
-            dense_hits = client.search(
+            dense_res = client.query_points(
                 collection_name=self.collection_name,
-                query_vector=("dense", query_dense),
+                query=query_dense,
+                using="dense",
                 query_filter=q_filter,
                 limit=limit * 2,
                 with_payload=True
             )
+            dense_hits = dense_res.points
 
             # 2. Retrieve Sparse Candidates
             sparse_hits = []
             if query_sparse and query_sparse.indices:
-                sparse_hits = client.search(
+                sparse_res = client.query_points(
                     collection_name=self.collection_name,
-                    query_vector=qmodels.NamedSparseVector(
-                        name="sparse",
-                        vector=qmodels.SparseVector(
-                            indices=query_sparse.indices,
-                            values=query_sparse.values
-                        )
+                    query=qmodels.SparseVector(
+                        indices=query_sparse.indices,
+                        values=query_sparse.values
                     ),
+                    using="sparse",
                     query_filter=q_filter,
                     limit=limit * 2,
                     with_payload=True
                 )
+                sparse_hits = sparse_res.points
 
             # 3. Reciprocal Rank Fusion (RRF) & Weighted Score Combination
             rrf_k = 60

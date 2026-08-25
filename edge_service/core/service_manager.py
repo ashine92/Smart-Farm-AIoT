@@ -21,7 +21,6 @@ class ServiceManager:
         self.config = config or EdgeConfig()
         self._running = False
         self._tasks: list[asyncio.Task] = []
-        self.mqtt_client = None
         from edge_service.cache.offline_store import OfflineStore
         self.offline_store = OfflineStore(self.config.cache_db_path)
 
@@ -44,7 +43,6 @@ class ServiceManager:
         # Start subsystems
         self._tasks = [
             asyncio.create_task(self._run_modbus_polling(), name="modbus"),
-            asyncio.create_task(self._run_mqtt_client(), name="mqtt"),
             asyncio.create_task(self._run_vision_pipeline(), name="vision"),
             asyncio.create_task(self._run_cache_sync(), name="cache"),
         ]
@@ -81,29 +79,6 @@ class ServiceManager:
             await master.disconnect()
         except Exception as e:
             logger.error(f"Modbus polling error: {e}")
-
-    async def _run_mqtt_client(self) -> None:
-        """Run MQTT client for cloud communication."""
-        from edge_service.mqtt.client import AsyncMQTTClient
-
-        self.mqtt_client = AsyncMQTTClient(
-            host=self.config.mqtt_broker_host,
-            port=self.config.mqtt_broker_port,
-            token=self.config.mqtt_username,  # ThingsBoard token is username
-        )
-        
-        # Register RPC handlers for ThingsBoard control
-        self.mqtt_client.register_rpc_handler("set_pump", self._handle_rpc_set_coil)
-        self.mqtt_client.register_rpc_handler("set_fan", self._handle_rpc_set_coil)
-        self.mqtt_client.register_rpc_handler("set_valve", self._handle_rpc_set_coil)
-
-        try:
-            # Blocks and listens for RPCs until cancelled
-            await self.mqtt_client.connect_and_listen()
-        except asyncio.CancelledError:
-            pass
-        except Exception as e:
-            logger.error(f"MQTT client error: {e}")
 
     async def _run_vision_pipeline(self) -> None:
         """Run periodic disease detection."""
@@ -146,23 +121,49 @@ class ServiceManager:
             pass
 
     async def _publish_telemetry(self, slave_id: int, data: dict) -> None:
-        """Publish sensor telemetry to MQTT or cache offline."""
+        """Publish sensor telemetry via HTTP or cache offline."""
         logger.debug(f"Telemetry from slave {slave_id}: {data}")
         published = False
-        if self.mqtt_client and self.mqtt_client.connected:
-            # Add metadata about source
-            payload = {"slave_id": slave_id, **data}
-            published = await self.mqtt_client.publish_telemetry(payload)
+        import aiohttp
+        try:
+            async with aiohttp.ClientSession() as session:
+                payload = {
+                    "device_id": self.config.device_id,
+                    "farm_id": self.config.farm_id,
+                    **data
+                }
+                headers = {}
+                if self.config.api_key:
+                    headers["Authorization"] = f"Bearer {self.config.api_key}"
+                    
+                async with session.post(f"{self.config.backend_url}/telemetry/", json=payload, headers=headers) as resp:
+                    if resp.status in (200, 201):
+                        published = True
+        except Exception as e:
+            logger.warning(f"HTTP Post failed: {e}")
             
         if not published:
-            logger.info(f"MQTT offline/failed, caching telemetry for slave {slave_id}")
+            logger.info(f"API offline/failed, caching telemetry for slave {slave_id}")
             await self.offline_store.store_telemetry(slave_id, data)
 
     async def _publish_detection(self, results: list) -> None:
-        """Publish disease detection results."""
+        """Publish disease detection results via HTTP."""
         logger.info(f"Detection results: {len(results)} findings")
-        if self.mqtt_client and self.mqtt_client.connected:
-            await self.mqtt_client.publish_telemetry({"disease_detections": results})
+        import aiohttp
+        try:
+            async with aiohttp.ClientSession() as session:
+                payload = {
+                    "device_id": self.config.device_id,
+                    "farm_id": self.config.farm_id,
+                    "detections": results
+                }
+                headers = {}
+                if self.config.api_key:
+                    headers["Authorization"] = f"Bearer {self.config.api_key}"
+                    
+                await session.post(f"{self.config.backend_url}/vision/detect", json=payload, headers=headers)
+        except Exception as e:
+            logger.warning(f"Failed to post detection: {e}")
 
     async def _handle_rpc_set_coil(self, params: dict) -> dict:
         """Handle ThingsBoard RPC command to set an actuator coil."""

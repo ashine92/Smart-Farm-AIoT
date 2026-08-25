@@ -13,12 +13,11 @@ class EdgeConfig(BaseSettings):
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
 
-    # MQTT
-    mqtt_broker_host: str = "localhost"
-    mqtt_broker_port: int = 1883
-    mqtt_username: str = "smartfarm"
-    mqtt_password: str = "smartfarm_mqtt"
-    mqtt_client_id: str = "edge_rpi_01"
+    # Backend API
+    backend_url: str = "http://localhost:8000/api/v1"
+    farm_id: str = "00000000-0000-0000-0000-000000000000"
+    device_id: str = "00000000-0000-0000-0000-000000000000"
+    api_key: str = ""
 
     # Modbus
     modbus_port: str = "/dev/ttyUSB0"
@@ -50,7 +49,4 @@ class EdgeConfig(BaseSettings):
     sensor_poll_interval: int = 30
     device_status_interval: int = 60
 
-    # Topics
-    telemetry_topic: str = "v1/devices/me/telemetry"
-    attributes_topic: str = "v1/devices/me/attributes"
-    rpc_topic: str = "v1/devices/me/rpc/request/+"
+

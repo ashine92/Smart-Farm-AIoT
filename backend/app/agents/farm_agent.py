@@ -158,7 +158,7 @@ class FarmAgent:
             "đèn", "bật", "tắt", "điều khiển", "kiểm tra",
             "sensor", "temperature", "humidity", "device", "pineapple",
         ]):
-            active.update(["thingsboard.get_telemetry", "thingsboard.send_command", "thingsboard.get_devices"])
+            active.update(["database.query_sensors", "database.get_devices"])
 
         # Weather
         if any(kw in msg for kw in [
@@ -213,7 +213,7 @@ class FarmAgent:
         if not tools:
             tools = [
                 t for t in tool_registry.list_tools()
-                if t.name in ["thingsboard.get_telemetry", "thingsboard.get_devices", "knowledge.search"]
+                if t.name in ["database.query_sensors", "database.get_devices", "knowledge.search"]
             ]
 
         # Always inject the system tool for missing capabilities
@@ -221,6 +221,159 @@ class FarmAgent:
             tools.append(tool_registry.get_tool("system.request_tool_creation"))
 
         return tools
+
+    # ------------------------------------------------------------------
+    # Pre-emptive Tool Execution (for small models that can't tool-call)
+    # ------------------------------------------------------------------
+    async def _preemptive_execute_tools(
+        self, user_message: str, farm_id: str, selected_doc_ids: Optional[list] = None
+    ) -> tuple[str, list]:
+        """
+        Auto-execute tools based on intent keywords BEFORE sending to LLM.
+        Returns (context_string, tool_trace_list).
+        This bypasses the LLM's inability to output structured tool_call JSON.
+        """
+        msg = user_message.lower()
+        context_parts = []
+        tool_trace = []
+
+        # --- Knowledge / RAG ---
+        knowledge_keywords = [
+            "bệnh", "wilt", "triệu chứng", "phòng trị", "rệp sáp",
+            "tài liệu", "hướng dẫn", "kỹ thuật", "quy trình",
+            "phân bón", "sinh trưởng", "canh tác", "trồng",
+            "nhiệt độ", "độ ẩm", "ph", "điều kiện",
+            "cách", "kiến thức", "làm sao", "knowledge",
+            "so sánh", "đề xuất", "lịch",
+        ]
+        if any(kw in msg for kw in knowledge_keywords):
+            if tool_registry.has_tool("knowledge.search"):
+                try:
+                    tool_start = time.time()
+                    args = {"query": user_message, "limit": 5}
+                    if selected_doc_ids:
+                        args["doc_ids"] = selected_doc_ids
+                    result = await tool_registry.execute("knowledge.search", args)
+                    duration = round(time.time() - tool_start, 2)
+
+                    result_str = self._extract_result_text(result)
+                    is_err = getattr(result, "isError", False)
+
+                    trace_entry = {
+                        "tool": "knowledge.search",
+                        "args": {"query": user_message},
+                        "duration": duration,
+                        "status": "error" if is_err else "success",
+                        "result_preview": result_str[:200],
+                    }
+                    # Extract citations
+                    filenames = list(set(re.findall(
+                        r'([a-zA-Z0-9_\-]+\.(?:pdf|docx|md|txt))',
+                        result_str, re.IGNORECASE
+                    )))
+                    if filenames:
+                        trace_entry["citations"] = filenames
+
+                    tool_trace.append(trace_entry)
+                    if result_str and not is_err:
+                        context_parts.append(
+                            f"[Kết quả tra cứu tài liệu knowledge.search]:\n{result_str}"
+                        )
+                    logger.info(f"Pre-emptive knowledge.search: {duration}s, {len(result_str)} chars")
+                except Exception as e:
+                    logger.error(f"Pre-emptive knowledge.search failed: {e}")
+                    tool_trace.append({
+                        "tool": "knowledge.search",
+                        "args": {"query": user_message},
+                        "duration": 0, "status": "error", "error": str(e),
+                    })
+
+        # --- Sensor Data ---
+        sensor_keywords = [
+            "cảm biến", "sensor", "nhiệt độ", "độ ẩm", "temperature",
+            "humidity", "đất", "tình trạng", "trạng thái", "tưới",
+            "soil", "moisture", "dữ liệu",
+        ]
+        if any(kw in msg for kw in sensor_keywords):
+            if tool_registry.has_tool("database.query_sensors"):
+                try:
+                    tool_start = time.time()
+                    result = await tool_registry.execute(
+                        "database.query_sensors", {"farm_id": farm_id}
+                    )
+                    duration = round(time.time() - tool_start, 2)
+                    result_str = self._extract_result_text(result)
+                    is_err = getattr(result, "isError", False)
+
+                    tool_trace.append({
+                        "tool": "database.query_sensors",
+                        "args": {"farm_id": farm_id},
+                        "duration": duration,
+                        "status": "error" if is_err else "success",
+                        "result_preview": result_str[:200],
+                    })
+                    if result_str and not is_err:
+                        context_parts.append(
+                            f"[Kết quả dữ liệu cảm biến database.query_sensors]:\n{result_str}"
+                        )
+                    logger.info(f"Pre-emptive database.query_sensors: {duration}s")
+                except Exception as e:
+                    logger.error(f"Pre-emptive database.query_sensors failed: {e}")
+
+        # --- Weather ---
+        weather_keywords = [
+            "thời tiết", "mưa", "nắng", "gió", "dự báo",
+            "weather", "forecast", "tưới",
+        ]
+        if any(kw in msg for kw in weather_keywords):
+            if tool_registry.has_tool("weather.get_current"):
+                try:
+                    tool_start = time.time()
+                    result = await tool_registry.execute("weather.get_current", {})
+                    duration = round(time.time() - tool_start, 2)
+                    result_str = self._extract_result_text(result)
+                    is_err = getattr(result, "isError", False)
+
+                    tool_trace.append({
+                        "tool": "weather.get_current",
+                        "args": {},
+                        "duration": duration,
+                        "status": "error" if is_err else "success",
+                        "result_preview": result_str[:200],
+                    })
+                    if result_str and not is_err:
+                        context_parts.append(
+                            f"[Kết quả thời tiết weather.get_current]:\n{result_str}"
+                        )
+                    logger.info(f"Pre-emptive weather.get_current: {duration}s")
+                except Exception as e:
+                    logger.error(f"Pre-emptive weather.get_current failed: {e}")
+
+        # Build combined context
+        if context_parts:
+            context = (
+                "DỮ LIỆU THU THẬP TỰ ĐỘNG TỪ CÁC CÔNG CỤ (đã được hệ thống truy xuất sẵn):\n\n"
+                + "\n\n---\n\n".join(context_parts)
+                + "\n\nNHIỆM VỤ: Dựa trên DỮ LIỆU THU THẬP ở trên, hãy phân tích và trả lời câu hỏi của người dùng bằng Tiếng Việt.\n"
+                "- Sử dụng bảng số liệu (Markdown table) khi có dữ liệu cảm biến.\n"
+                "- BẮT BUỘC có mục '📚 Nguồn trích dẫn / Tài liệu tham khảo' ở cuối nếu có dữ liệu từ knowledge.search.\n"
+                "- KHÔNG bịa thêm số liệu ngoài dữ liệu đã cung cấp."
+            )
+        else:
+            context = ""
+
+        return context, tool_trace
+
+    @staticmethod
+    def _extract_result_text(result) -> str:
+        """Extract text content from an MCPToolResult."""
+        if hasattr(result, "content") and isinstance(result.content, list):
+            return "\n".join([
+                item.get("text", "")
+                for item in result.content
+                if isinstance(item, dict) and "text" in item
+            ])
+        return str(result)
 
     # ------------------------------------------------------------------
     # Build System Prompt
@@ -313,6 +466,7 @@ class FarmAgent:
         user_id: str,
         farm_id: str,
         selected_doc_ids: Optional[list] = None,
+        image_data: Optional[str] = None,
     ) -> AsyncGenerator[str, None]:
         """
         Process a user message with 4-Phase Agentic RAG ReAct loop.
@@ -342,9 +496,28 @@ class FarmAgent:
             tools_to_inject = self._filter_tools_by_intent(user_message)
             logger.info(f"Injecting {len(tools_to_inject)} tools: {[t.name for t in tools_to_inject]}")
 
+            # ========================================================
+            # PRE-EMPTIVE TOOL EXECUTION
+            # Execute tools based on intent BEFORE sending to LLM.
+            # This allows small models (e.g. qwen2.5:1.5b) that can't
+            # output structured tool_call JSON to still get grounded data.
+            # ========================================================
+            preemptive_context, preemptive_trace = await self._preemptive_execute_tools(
+                user_message, farm_id, selected_doc_ids
+            )
+
+            if preemptive_trace:
+                tool_names = [t["tool"] for t in preemptive_trace]
+                logger.info(f"Pre-emptive tools executed: {tool_names}")
+                yield f"\n\n⚙️ **Đã truy xuất dữ liệu: {', '.join(tool_names)}**\n"
+
             # Build chat history
             system_prompt = self._build_system_prompt(farm_id, tools_to_inject)
             history = ChatHistory(system_message=system_prompt)
+
+            # Inject pre-emptive tool results as system context
+            if preemptive_context:
+                history.add_system_message(preemptive_context)
 
             # Reconstruct history (limit to last 10 messages for speed)
             recent_history = db_history[-10:] if len(db_history) > 10 else db_history
@@ -362,10 +535,10 @@ class FarmAgent:
             exec_settings = self._get_exec_settings()
 
             try:
-                MAX_ITERATIONS = 3
+                MAX_ITERATIONS = 1 if preemptive_context else 3
                 final_response = ""
                 last_tool_call_key = None  # For duplicate detection
-                tool_trace = []  # Track tool calls for transparency
+                tool_trace = list(preemptive_trace)  # Start with pre-emptive trace
 
                 for iteration in range(MAX_ITERATIONS):
                     # Check stop signal
@@ -493,13 +666,23 @@ class FarmAgent:
                                 result_str = str(result)
 
                             is_err = getattr(result, "isError", False)
-                            tool_trace.append({
+                            
+                            trace_entry = {
                                 "tool": tool_name,
                                 "args": tool_args,
                                 "duration": tool_duration,
                                 "status": "error" if is_err else "success",
                                 "result_preview": result_str[:200],
-                            })
+                            }
+                            
+                            # Extract citations explicitly for the frontend UI before truncation
+                            if tool_name == "knowledge.search":
+                                import re
+                                filenames = list(set(re.findall(r'([a-zA-Z0-9_\-]+\.(?:pdf|docx|md|txt))', result_str, re.IGNORECASE)))
+                                if filenames:
+                                    trace_entry["citations"] = filenames
+
+                            tool_trace.append(trace_entry)
                         except Exception as e:
                             result_str = f"Error executing tool: {str(e)}"
                             tool_duration = round(time.time() - tool_start, 2)
@@ -517,7 +700,8 @@ class FarmAgent:
                             "NHIỆM VỤ TIẾP THEO:\n"
                             "1. Phân tích kết quả dữ liệu trên bằng Tiếng Việt (Vietnamese).\n"
                             "2. Đưa ra bảng số liệu và khuyến nghị cụ thể cho người quản lý nông trại.\n"
-                            "3. Nếu cần thêm dữ liệu khác, tiếp tục gọi công cụ. Nếu đã đủ, hãy đưa ra câu trả lời hoàn chỉnh."
+                            "3. BẮT BUỘC liệt kê mục '📚 Tài liệu tham khảo' ở cuối câu trả lời dựa trên Tên tài liệu (filename/title) từ kết quả trên.\n"
+                            "4. Nếu cần thêm dữ liệu khác, tiếp tục gọi công cụ. Nếu đã đủ, hãy đưa ra câu trả lời hoàn chỉnh."
                         )
                         yield f"✅ **Đã có kết quả, đang phân tích...**\n\n"
                     else:
@@ -586,8 +770,11 @@ class FarmAgent:
         else:
             from semantic_kernel.connectors.ai.ollama.ollama_prompt_execution_settings import OllamaPromptExecutionSettings
             return OllamaPromptExecutionSettings(
-                temperature=0.2, # Lower temperature for better prompt adherence on small models
+                temperature=0.2,  # Lower temperature for better prompt adherence on small models
                 top_p=0.9,
+                options={
+                    "num_ctx": self.settings.ollama_num_ctx,
+                },
             )
 
     # ------------------------------------------------------------------
