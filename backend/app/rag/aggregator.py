@@ -58,16 +58,40 @@ class EvidenceAggregator:
                 deduped_candidates.append(cand)
 
         # 2. Priority Sorting: Specificity Weighting
-        # MD2_SPECIFIC (1.2x boost) > GENERAL_PINEAPPLE (1.0x) > GENERAL_CROP (0.8x)
         def specificity_boost(item: RetrievalResult) -> float:
+            base_score = item.score
+            boost = 1.0
+            
+            # Cultivar Match Boost
             spec = (item.variety_specificity or "").upper()
             if spec == VarietySpecificity.MD2_SPECIFIC.value:
-                boost = 1.25
+                boost *= 1.25
             elif spec == VarietySpecificity.GENERAL_PINEAPPLE.value:
-                boost = 1.0
+                boost *= 1.0
             else:
-                boost = 0.8
-            return item.score * boost
+                boost *= 0.6
+                
+            # Evidence Source Boost
+            ev_level = item.evidence_level
+            if ev_level == "A":
+                boost *= 1.3
+            elif ev_level == "B":
+                boost *= 1.1
+            elif ev_level == "C":
+                boost *= 1.0
+            else:
+                boost *= 0.8
+                
+            # Region Boost
+            app_region = (item.applicability or {}).get("region", "")
+            if app_region.lower() == "vietnam":
+                boost *= 1.2
+            elif app_region:
+                boost *= 1.0
+            else:
+                boost *= 0.8
+                
+            return base_score * boost
 
         sorted_candidates = sorted(deduped_candidates, key=specificity_boost, reverse=True)
 
@@ -146,47 +170,60 @@ class EvidenceAggregator:
     def _detect_conflicts(self, evidence_list: List[Evidence]) -> List[ConflictReport]:
         """Scans evidence for quantitative variances and classifies as Conflict vs Condition Variation."""
         reports: List[ConflictReport] = []
+        
+        # pH Regex
         ph_regex = re.compile(r'pH\s*(?:đất)?\s*(?:từ|là|:)?\s*([\d\.]+)\s*(?:-|đến|–)\s*([\d\.]+)', re.IGNORECASE)
+        # Brix Regex
+        brix_regex = re.compile(r'(?:độ\s*)?Brix\s*(?:đạt|từ|>|<|>=|<=)?\s*([\d\.]+)\s*(?:-|đến)?\s*([\d\.]+)?\s*°?', re.IGNORECASE)
 
-        ph_observations = []
+        observations = {"pH": [], "Brix": []}
+        
         for ev in evidence_list:
-            matches = ph_regex.findall(ev.text)
-            for m in matches:
+            # Check pH
+            for m in ph_regex.findall(ev.text):
                 try:
-                    low, high = float(m[0]), float(m[1])
-                    ph_observations.append({
-                        "low": low,
-                        "high": high,
-                        "doc": ev.filename,
-                        "cultivar": ev.variety_specificity or "UNKNOWN",
+                    observations["pH"].append({
+                        "low": float(m[0]), "high": float(m[1]),
+                        "doc": ev.filename, "cultivar": ev.variety_specificity or "UNKNOWN",
+                        "text": ev.text[:150]
+                    })
+                except ValueError:
+                    continue
+                    
+            # Check Brix
+            for m in brix_regex.findall(ev.text):
+                try:
+                    low = float(m[0])
+                    high = float(m[1]) if m[1] else low
+                    observations["Brix"].append({
+                        "low": low, "high": high,
+                        "doc": ev.filename, "cultivar": ev.variety_specificity or "UNKNOWN",
                         "text": ev.text[:150]
                     })
                 except ValueError:
                     continue
 
-        # Compare pairs of pH observations
-        for i in range(len(ph_observations)):
-            for j in range(i + 1, len(ph_observations)):
-                obs_a = ph_observations[i]
-                obs_b = ph_observations[j]
+        # Compare pairs for each parameter
+        for param, obs_list in observations.items():
+            for i in range(len(obs_list)):
+                for j in range(i + 1, len(obs_list)):
+                    obs_a = obs_list[i]
+                    obs_b = obs_list[j]
 
-                # If ranges differ substantially (e.g. diff > 0.8)
-                if abs(obs_a["low"] - obs_b["low"]) > 0.8 or abs(obs_a["high"] - obs_b["high"]) > 0.8:
-                    if obs_a["cultivar"] != obs_b["cultivar"]:
-                        c_type = ConflictType.CONDITION_VARIATION
-                        desc = f"Khác biệt pH do giống/điều kiện khác nhau ({obs_a['cultivar']} vs {obs_b['cultivar']})"
-                    else:
-                        c_type = ConflictType.CONFLICT
-                        desc = f"Mâu thuẫn số liệu pH trong cùng điều kiện ({obs_a['low']}-{obs_a['high']} vs {obs_b['low']}-{obs_b['high']})"
+                    diff = abs(obs_a["low"] - obs_b["low"]) + abs(obs_a["high"] - obs_b["high"])
+                    threshold = 0.8 if param == "pH" else 2.0
+                    
+                    if diff > threshold:
+                        if obs_a["cultivar"] != obs_b["cultivar"]:
+                            c_type = ConflictType.CONDITION_VARIATION
+                            desc = f"Khác biệt {param} do giống/điều kiện khác nhau ({obs_a['cultivar']} vs {obs_b['cultivar']})"
+                        else:
+                            c_type = ConflictType.CONFLICT
+                            desc = f"Mâu thuẫn số liệu {param} trong cùng điều kiện ({obs_a['low']}-{obs_a['high']} vs {obs_b['low']}-{obs_b['high']})"
 
-                    reports.append(
-                        ConflictReport(
-                            parameter="pH",
-                            conflict_type=c_type,
-                            evidence_a=obs_a,
-                            evidence_b=obs_b,
-                            description=desc
-                        )
-                    )
+                        reports.append(ConflictReport(
+                            parameter=param, conflict_type=c_type,
+                            evidence_a=obs_a, evidence_b=obs_b, description=desc
+                        ))
 
         return reports

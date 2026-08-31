@@ -296,6 +296,9 @@ export default function Layout() {
               className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-md transition-all"
               onClick={() => {
                 localStorage.removeItem('accessToken');
+                localStorage.removeItem('refreshToken');
+                localStorage.removeItem('farmId');
+                localStorage.removeItem('username');
                 window.location.href = '/login';
               }}
             >

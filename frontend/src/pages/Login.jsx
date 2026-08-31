@@ -159,6 +159,7 @@ export default function Login() {
 
         // Save token
         localStorage.setItem('accessToken', data.data.access_token);
+        localStorage.setItem('refreshToken', data.data.refresh_token);
 
         // Fetch user profile to get farm_id and username
         const userProfile = await api.get('/auth/me');

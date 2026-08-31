@@ -21,24 +21,89 @@ api.interceptors.request.use(
   }
 );
 
-// Response Interceptor: Global Error Handling
+// ---------------------------------------------------------------------------
+// Token Refresh Logic
+// ---------------------------------------------------------------------------
+let isRefreshing = false;
+let failedQueue = [];
+
+const processQueue = (error, token = null) => {
+  failedQueue.forEach(({ resolve, reject }) => {
+    if (error) {
+      reject(error);
+    } else {
+      resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
+// Response Interceptor: Auto-refresh on 401, global error handling
 api.interceptors.response.use(
   (response) => {
     return response.data; // FastAPI often returns { data: ..., message: ... } based on ApiResponse schema
   },
-  (error) => {
+  async (error) => {
+    const originalRequest = error.config;
+
     if (error.response) {
-      // Handle 401 Unauthorized globally
-      if (error.response.status === 401) {
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('farmId');
-        localStorage.removeItem('username');
-        // Redirect to login if not already there
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
+      // Handle 401 Unauthorized: try to refresh before logging out
+      if (error.response.status === 401 && !originalRequest._retry) {
+        const refreshToken = localStorage.getItem('refreshToken');
+
+        // No refresh token available → go to login
+        if (!refreshToken) {
+          clearAuthAndRedirect();
+          return Promise.reject(error);
+        }
+
+        // If another refresh is already in progress, queue this request
+        if (isRefreshing) {
+          return new Promise((resolve, reject) => {
+            failedQueue.push({ resolve, reject });
+          }).then((newToken) => {
+            originalRequest.headers.Authorization = `Bearer ${newToken}`;
+            return api(originalRequest);
+          });
+        }
+
+        originalRequest._retry = true;
+        isRefreshing = true;
+
+        try {
+          // Call refresh endpoint directly with axios to avoid interceptor loop
+          const res = await axios.post('/api/v1/auth/refresh', {
+            refresh_token: refreshToken,
+          });
+
+          const newAccessToken = res.data?.data?.access_token;
+          const newRefreshToken = res.data?.data?.refresh_token;
+
+          if (newAccessToken) {
+            localStorage.setItem('accessToken', newAccessToken);
+            if (newRefreshToken) {
+              localStorage.setItem('refreshToken', newRefreshToken);
+            }
+
+            // Retry all queued requests with the new token
+            processQueue(null, newAccessToken);
+
+            // Retry the original request
+            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+            return api(originalRequest);
+          } else {
+            processQueue(new Error('Refresh failed'));
+            clearAuthAndRedirect();
+          }
+        } catch (refreshError) {
+          processQueue(refreshError);
+          clearAuthAndRedirect();
+          return Promise.reject(refreshError);
+        } finally {
+          isRefreshing = false;
         }
       }
-      
+
       // Extract detail error message from FastAPI if present
       let message = error.message;
       if (error.response.data?.detail) {
@@ -51,11 +116,21 @@ api.interceptors.response.use(
       } else if (error.response.data?.message) {
         message = error.response.data.message;
       }
-      
+
       return Promise.reject(new Error(message));
     }
     return Promise.reject(error);
   }
 );
+
+function clearAuthAndRedirect() {
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+  localStorage.removeItem('farmId');
+  localStorage.removeItem('username');
+  if (window.location.pathname !== '/login') {
+    window.location.href = '/login';
+  }
+}
 
 export default api;

@@ -9,6 +9,7 @@ import logging
 import random
 import threading
 from typing import List, Dict, Any, Optional
+import numpy as np
 
 from app.core.config import settings
 from app.rag.models import SparseVector, HybridEmbedding

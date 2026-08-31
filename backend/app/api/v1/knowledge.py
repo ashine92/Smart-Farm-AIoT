@@ -221,6 +221,25 @@ async def sync_knowledge_base_from_disk(
                     logger.error("Failed to index document %s into Qdrant: %s", file_path, ie)
                     target_doc.embedding_status = EmbeddingStatus.FAILED
 
+    # ---------------------------------------------------------
+    # CLEANUP PHASE: Remove documents that no longer exist on disk
+    # ---------------------------------------------------------
+    all_docs_stmt = select(KnowledgeDocument)
+    all_docs_res = await db.execute(all_docs_stmt)
+    all_docs = all_docs_res.scalars().all()
+    
+    for doc in all_docs:
+        parts = doc.file_path.split("/knowledge_base/")
+        if len(parts) == 2:
+            disk_path = base_dir / parts[1]
+            if not disk_path.exists():
+                logger.info("Document '%s' not found on disk, deleting from DB and Qdrant...", doc.title)
+                try:
+                    await pipeline.vector_store.delete_by_doc_id(str(doc.id))
+                    await db.delete(doc)
+                except Exception as e:
+                    logger.error("Failed to cleanup deleted document '%s': %s", doc.title, e)
+
     await db.commit()
 
     # Re-query all projects with fresh documents

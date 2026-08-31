@@ -53,6 +53,8 @@ class DocumentProcessor:
                     text = f.read()
             elif suffix == ".pdf":
                 text = self._extract_pdf(file_path)
+            elif suffix in [".docx", ".doc"]:
+                text = self._extract_docx(file_path)
             else:
                 with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
                     text = f.read()
@@ -60,8 +62,38 @@ class DocumentProcessor:
             logger.error("Failed to parse file %s: %s", file_path, str(e), exc_info=True)
             raise DocumentParsingError(f"Error parsing {filename}: {e}") from e
 
+        frontmatter_metadata = {}
+        if text.startswith("---"):
+            import yaml
+            parts = text.split("---", 2)
+            if len(parts) >= 3:
+                try:
+                    frontmatter_metadata = yaml.safe_load(parts[1]) or {}
+                    text = parts[2].strip()
+                except Exception as e:
+                    logger.warning("Failed to parse YAML frontmatter in %s: %s", filename, e)
+
         content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
         metadata = self.extract_metadata(text, filename, str(file_path.parent.name))
+        
+        # Merge frontmatter metadata
+        if frontmatter_metadata:
+            source_info = frontmatter_metadata.get("source", {})
+            app_info = frontmatter_metadata.get("applicability", {})
+            
+            metadata["evidence_level"] = frontmatter_metadata.get("evidence_level")
+            
+            metadata["source_title"] = source_info.get("title")
+            metadata["source_organization"] = source_info.get("organization")
+            metadata["source_type"] = source_info.get("source_type")
+            metadata["source_year"] = source_info.get("year")
+            metadata["source_url"] = source_info.get("url")
+            
+            metadata["crop"] = frontmatter_metadata.get("crop", metadata.get("crop"))
+            metadata["cultivar"] = frontmatter_metadata.get("cultivar", metadata.get("cultivar"))
+            
+            metadata["region"] = app_info.get("region", metadata.get("region"))
+            metadata["production_system"] = app_info.get("production_system")
 
         return ParsedDocument(
             filename=filename,
@@ -73,21 +105,54 @@ class DocumentProcessor:
         )
 
     def _extract_pdf(self, file_path: Path) -> str:
-        """Extracts plain text from PDF using PyMuPDF (fitz)."""
+        """Extracts plain text from PDF using Docling (to Markdown), fallback to PyMuPDF (fitz)."""
         try:
-            import fitz  # PyMuPDF
-            doc = fitz.open(file_path)
-            pages_text = []
-            for page_num in range(len(doc)):
-                page = doc[page_num]
-                pages_text.append(page.get_text())
-            doc.close()
-            return "\n\n".join(pages_text)
+            from docling.document_converter import DocumentConverter
+            converter = DocumentConverter()
+            result = converter.convert(str(file_path))
+            return result.document.export_to_markdown()
         except ImportError:
-            logger.warning("PyMuPDF (fitz) not installed. Unable to parse PDF %s", file_path)
-            raise DocumentParsingError(f"PyMuPDF required for PDF parsing: {file_path}")
+            logger.warning("Docling not installed, falling back to PyMuPDF (fitz) for PDF %s", file_path)
+            try:
+                import fitz  # PyMuPDF
+                doc = fitz.open(file_path)
+                pages_text = []
+                for page_num in range(len(doc)):
+                    page = doc[page_num]
+                    pages_text.append(page.get_text())
+                doc.close()
+                return "\n\n".join(pages_text)
+            except ImportError:
+                logger.warning("PyMuPDF (fitz) not installed. Unable to parse PDF %s", file_path)
+                raise DocumentParsingError(f"Docling or PyMuPDF required for PDF parsing: {file_path}")
+            except Exception as e:
+                raise DocumentParsingError(f"PDF extraction error for {file_path}: {e}") from e
         except Exception as e:
-            raise DocumentParsingError(f"PDF extraction error for {file_path}: {e}") from e
+            raise DocumentParsingError(f"Docling extraction error for {file_path}: {e}") from e
+
+    def _extract_docx(self, file_path: Path) -> str:
+        """Extracts text from DOCX using Docling (to Markdown), fallback to python-docx."""
+        try:
+            from docling.document_converter import DocumentConverter
+            converter = DocumentConverter()
+            result = converter.convert(str(file_path))
+            return result.document.export_to_markdown()
+        except ImportError:
+            logger.warning("Docling not installed, falling back to python-docx for DOCX %s", file_path)
+            try:
+                import docx
+                doc = docx.Document(file_path)
+                full_text = []
+                for para in doc.paragraphs:
+                    full_text.append(para.text)
+                return "\n".join(full_text)
+            except ImportError:
+                logger.warning("python-docx not installed. Unable to parse DOCX %s", file_path)
+                raise DocumentParsingError(f"Docling or python-docx required for DOCX parsing: {file_path}")
+            except Exception as e:
+                raise DocumentParsingError(f"python-docx extraction error for {file_path}: {e}") from e
+        except Exception as e:
+            raise DocumentParsingError(f"Docling extraction error for {file_path}: {e}") from e
 
     def extract_metadata(self, text: str, filename: str, folder_name: str) -> Dict[str, Any]:
         """Infers domain-specific agronomy metadata from document content and folder context."""

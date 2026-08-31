@@ -14,6 +14,7 @@ from app.rag.document_processor import DocumentProcessor
 from app.rag.vector_store import QdrantVectorStore
 from app.rag.retriever import KnowledgeRetriever
 from app.rag.models import ChunkPayload, RAGContext
+from app.rag.claim_extractor import ClaimExtractor
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,12 @@ class RAGPipeline:
         # 5. Build Qdrant Point Payloads
         payloads: List[ChunkPayload] = []
         for i, c in enumerate(chunk_results):
+            # Extract claims to determine chunk's primary claim type
+            claims = ClaimExtractor.extract(c.text, doc_meta)
+            primary_claim = claims[0] if claims else None
+            claim_type = primary_claim.claim_type.value if primary_claim else None
+            evidence_level = primary_claim.evidence_level.value if primary_claim else doc_meta.get("evidence_level")
+
             payloads.append(
                 ChunkPayload(
                     doc_id=doc_id,
@@ -103,6 +110,15 @@ class RAGPipeline:
                     section_path=c.section_path,
                     content_hash=parsed_doc.content_hash,
                     processing_version=parsed_doc.processing_version,
+                    evidence_level=evidence_level,
+                    claim_type=claim_type,
+                    source_title=doc_meta.get("source_title"),
+                    source_organization=doc_meta.get("source_organization"),
+                    source_year=doc_meta.get("source_year"),
+                    applicability={
+                        "region": doc_meta.get("region"),
+                        "production_system": doc_meta.get("production_system")
+                    },
                     metadata=c.metadata
                 )
             )
@@ -127,7 +143,7 @@ class RAGPipeline:
         query: str,
         limit: int = 3,
         doc_ids: Optional[List[str]] = None
-    ) -> List[Dict[str, Any]]:
+    ) -> Dict[str, Any]:
         """
         Executes hybrid retrieval, parent expansion, and aggregation.
         Returns backward-compatible dictionary items enriched with provenance.
@@ -162,23 +178,42 @@ class RAGPipeline:
                     "source_title": ev.title or f"Tài liệu: {ev.filename}"
                 })
 
-            return formatted_results
+            # Format conflicts for output
+            formatted_conflicts = []
+            for c in rag_context.conflicts:
+                formatted_conflicts.append({
+                    "parameter": c.parameter,
+                    "type": c.conflict_type.value,
+                    "description": c.description,
+                    "evidence_a_source": c.evidence_a.get("doc"),
+                    "evidence_b_source": c.evidence_b.get("doc")
+                })
+
+            return {
+                "evidence": formatted_results,
+                "conflicts_detected": formatted_conflicts,
+                "sub_queries": [sq.query for sq in rag_context.sub_queries]
+            }
 
         except Exception as e:
             logger.error("RAG search failed: %s", str(e), exc_info=True)
             # Fallback to local file scan
             try:
                 fallback_results = await self.retriever.fallback_search.search(query, limit=limit)
-                return [
-                    {
-                        "content": r.text,
-                        "metadata": r.metadata,
-                        "distance": round(1.0 - r.score, 4),
-                        "score": r.score,
-                        "source_title": r.title
-                    }
-                    for r in fallback_results
-                ]
+                return {
+                    "evidence": [
+                        {
+                            "content": r.text,
+                            "metadata": r.metadata,
+                            "distance": round(1.0 - r.score, 4),
+                            "score": r.score,
+                            "source_title": r.title
+                        }
+                        for r in fallback_results
+                    ],
+                    "conflicts_detected": [],
+                    "sub_queries": []
+                }
             except Exception as fe:
                 logger.error("Fallback search failed: %s", fe)
                 return []

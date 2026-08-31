@@ -80,7 +80,8 @@ class QdrantVectorStore:
                 index_fields = [
                     "doc_id", "chunk_type", "parent_id", "topic",
                     "crop", "cultivar", "growth_stage", "language",
-                    "source_type", "variety_specificity"
+                    "source_type", "variety_specificity",
+                    "evidence_level", "claim_type", "source_organization"
                 ]
                 for field_name in index_fields:
                     try:
@@ -285,6 +286,19 @@ class QdrantVectorStore:
                     scored_candidates[pid]["rrf_score"] += rrf_score
                     scored_candidates[pid]["method"] = "hybrid"
 
+            # Apply Evidence Level Boosts
+            for pid, cand in scored_candidates.items():
+                payload = cand["hit"].payload or {}
+                ev_level = payload.get("evidence_level")
+                if ev_level == "A":
+                    cand["rrf_score"] *= 1.2
+                elif ev_level == "B":
+                    cand["rrf_score"] *= 1.1
+                elif ev_level == "C":
+                    cand["rrf_score"] *= 1.0
+                else:
+                    cand["rrf_score"] *= 0.9
+
             # Sort by combined RRF score descending
             sorted_candidates = sorted(
                 scored_candidates.values(),
@@ -312,6 +326,11 @@ class QdrantVectorStore:
                         crop=payload.get("crop"),
                         cultivar=payload.get("cultivar"),
                         variety_specificity=payload.get("variety_specificity"),
+                        evidence_level=payload.get("evidence_level"),
+                        claim_type=payload.get("claim_type"),
+                        source_organization=payload.get("source_organization"),
+                        source_year=payload.get("source_year"),
+                        applicability=payload.get("applicability"),
                         metadata=payload.get("metadata", {})
                     )
                 )

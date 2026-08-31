@@ -24,8 +24,7 @@ const WELCOME_MESSAGE = {
 * ⚙️ **Điều khiển & Giám sát IoT:** Đọc dữ liệu cảm biến đất/nhiệt độ và điều khiển bơm tưới nhỏ giọt tự động.
 
 *(Mẹo: Bạn có thể quản lý Thư mục/Project và chọn tài liệu linh hoạt ở Tab "Cơ sở Tri thức" bên trên).*`,
-  agent: 'farm_agent',
-  citations: ['Cam_nang_Phong_tri_Benh_Wilt_PMWaV.pdf', 'Quy_trinh_Canh_tac_Dua_MD2_GlobalGAP.docx']
+  agent: 'farm_agent'
 };
 
 const quickActions = [
@@ -46,6 +45,7 @@ function cleanAssistantContent(raw) {
   text = text.replace(/\{[^{}]*"tool"\s*:\s*"[^"]*"[^{}]*\}/g, '');
   text = text.replace(/"arguments"\s*:\s*\{[^}]*\}/g, '');
   text = text.replace(/\*?\(⏱️[^)]*\)\*?/g, '');
+  // Ẩn các marker trạng thái suy luận (hiển thị qua reasoning timeline thay thế)
   text = text.replace(/⚙️\s*\*\*Đang gọi:.*?\*\*/g, '');
   text = text.replace(/✅\s*\*\*Đã có kết quả.*?\*\*/g, '');
   text = text.replace(/⚠️\s*\*\*Công cụ.*?thử lại\.\.\.\*\*/g, '');
@@ -82,7 +82,13 @@ function extractCitationsFromTrace(trace) {
       }
       if (t.result_preview) {
         const matches = t.result_preview.match(/([a-zA-Z0-9_\-]+\.(?:pdf|docx|md|txt))/gi);
-        if (matches) matches.forEach(m => citations.add(m));
+        if (matches) {
+          matches.forEach(m => {
+            // Loại bỏ tiền tố fallback_ để tránh trùng lặp hiển thị
+            const cleanName = m.toLowerCase().startsWith('fallback_') ? m.substring(9) : m;
+            citations.add(cleanName);
+          });
+        }
       }
     }
   }
@@ -110,21 +116,29 @@ function detectStatusMessage(chunk) {
     const match = chunk.match(/`([^`]+)`/);
     const toolName = match ? match[1] : '';
     if (toolName === 'knowledge.search') {
-      return { statusText: '📚 Giai đoạn 2: Đang truy xuất dữ liệu từ các tài liệu được chọn...', phase: 2 };
+      return { statusText: '📚 Đang truy xuất dữ liệu từ các tài liệu được chọn...', phase: 2, icon: '📚', tool: toolName };
     }
     if (toolName === 'vision.detect_disease') {
-      return { statusText: '🔬 Đang giám định triệu chứng bệnh héo Wilt (PMWaV)...', phase: 2 };
+      return { statusText: '🔬 Đang giám định triệu chứng bệnh héo Wilt (PMWaV)...', phase: 2, icon: '🔬', tool: toolName };
     }
-    return { statusText: `🔄 Giai đoạn 2: Đang lấy dữ liệu từ ${TOOL_DISPLAY_NAMES[toolName] || toolName}...`, phase: 2 };
+    return { statusText: `🔄 Đang lấy dữ liệu từ ${TOOL_DISPLAY_NAMES[toolName] || toolName}...`, phase: 2, icon: '🔄', tool: toolName };
   }
   if (/✅\s*\*\*Đã có kết quả/.test(chunk)) {
-    return { statusText: '🧠 Giai đoạn 3: Đang kiểm chứng dữ kiện (Self-Check) & tổng hợp phản hồi...', phase: 3 };
+    return { statusText: '🧠 Đang kiểm chứng dữ kiện (Self-Check) & tổng hợp phản hồi...', phase: 3, icon: '🧠' };
   }
   if (/⚠️\s*\*\*Công cụ/.test(chunk)) {
-    return { statusText: '⚠️ Đang điều chỉnh kế hoạch truy vấn...', phase: 2 };
+    return { statusText: '⚠️ Đang điều chỉnh kế hoạch truy vấn...', phase: 2, icon: '⚠️' };
   }
   return null;
 }
+
+// Phase display config
+const PHASE_CONFIG = {
+  1: { label: 'Phân rã câu hỏi', icon: '🎯', color: 'text-blue-600 dark:text-blue-400' },
+  2: { label: 'Truy xuất dữ liệu', icon: '📚', color: 'text-amber-600 dark:text-amber-400' },
+  3: { label: 'Kiểm chứng & Tổng hợp', icon: '🧠', color: 'text-emerald-600 dark:text-emerald-400' },
+  4: { label: 'Hoàn thành', icon: '✅', color: 'text-green-600 dark:text-green-400' },
+};
 
 function stripUnclosedToolBlocks(text) {
   if (!text) return '';
@@ -477,8 +491,11 @@ export default function Chat() {
     setImageBase64(null);
     setIsTyping(true);
     setIsStreaming(true);
-    setToolStatus('Giai đoạn 1: Tiếp nhận câu hỏi & Lập kế hoạch phân rã...');
+    setToolStatus('🎯 Giai đoạn 1: Tiếp nhận câu hỏi & Lập kế hoạch phân rã...');
     setCurrentPhase(1);
+
+    // Accumulated reasoning phases for real-time display
+    const reasoningSteps = [{ text: '🎯 Tiếp nhận câu hỏi & Lập kế hoạch phân rã...', phase: 1, ts: Date.now(), status: 'active' }];
 
     let sessionId = activeSessionId;
     if (!sessionId) {
@@ -515,7 +532,28 @@ export default function Chat() {
       });
 
       if (response.status === 401) {
+        // Thử tự động làm mới token trước khi đăng xuất
+        const refreshToken = localStorage.getItem('refreshToken');
+        if (refreshToken) {
+          try {
+            const refreshRes = await fetch('/api/v1/auth/refresh', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ refresh_token: refreshToken }),
+            });
+            if (refreshRes.ok) {
+              const refreshData = await refreshRes.json();
+              localStorage.setItem('accessToken', refreshData.data.access_token);
+              if (refreshData.data.refresh_token) {
+                localStorage.setItem('refreshToken', refreshData.data.refresh_token);
+              }
+              // Gửi lại request ban đầu với token mới
+              return handleSend();
+            }
+          } catch {}
+        }
         localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
         window.location.href = '/login';
         return;
       }
@@ -526,57 +564,86 @@ export default function Chat() {
       const decoder = new TextDecoder('utf-8');
       let rawAccumulator = '';
       let assistantAdded = false;
+      let sseBuffer = '';
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split('\n\n');
+        sseBuffer += decoder.decode(value, { stream: true });
 
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const dataStr = line.substring(6);
-            if (dataStr === '[DONE]') break;
-            try {
-              const data = JSON.parse(dataStr);
-              if (data.error) continue;
-              if (data.content) {
-                if (data.content.includes('[ACTION_REQUIRED]:')) {
-                  setActionRequired({ task: data.content.split('[ACTION_REQUIRED]:')[1].trim() });
-                }
-                const status = detectStatusMessage(data.content);
-                if (status) { 
-                  setToolStatus(status.statusText); 
-                  if (status.phase) setCurrentPhase(status.phase);
-                  setIsTyping(true); 
-                }
+        // Normalize line endings and split SSE events by double newline
+        const normalized = sseBuffer.replace(/\r\n/g, '\n');
+        const parts = normalized.split('\n\n');
+        // Keep last part as it may be incomplete
+        sseBuffer = parts.pop() || '';
 
-                rawAccumulator += data.content;
-                let displayContent = cleanAssistantContent(rawAccumulator);
-                displayContent = stripUnclosedToolBlocks(displayContent).trim();
+        for (const eventBlock of parts) {
+          if (!eventBlock.trim()) continue;
 
-                if (!displayContent) continue;
+          // Extract data: from SSE block (may have event: line before data:)
+          let dataStr = '';
+          for (const eLine of eventBlock.split('\n')) {
+            const trimmed = eLine.trim();
+            if (trimmed.startsWith('data:')) {
+              dataStr = trimmed.startsWith('data: ') ? trimmed.substring(6) : trimmed.substring(5);
+            }
+          }
+
+          if (!dataStr) continue;
+          if (dataStr === '[DONE]') continue;
+
+          try {
+            const data = JSON.parse(dataStr);
+            if (data.error) continue;
+            if (data.content) {
+              if (data.content.includes('[ACTION_REQUIRED]:')) {
+                setActionRequired({ task: data.content.split('[ACTION_REQUIRED]:')[1].trim() });
+              }
+              const status = detectStatusMessage(data.content);
+              if (status) { 
+                setToolStatus(status.statusText); 
+                if (status.phase) setCurrentPhase(status.phase);
+                reasoningSteps.forEach(s => { if (s.status === 'active') s.status = 'done'; });
+                reasoningSteps.push({ text: status.statusText, phase: status.phase, ts: Date.now(), status: 'active' });
+                setIsTyping(true); 
+              }
+
+              rawAccumulator += data.content;
+              let displayContent = cleanAssistantContent(rawAccumulator);
+              displayContent = stripUnclosedToolBlocks(displayContent).trim();
+
+              if (!assistantAdded) {
+                assistantAdded = true;
+                setMessages(prev => [...prev, { 
+                  role: 'assistant', 
+                  content: displayContent || '', 
+                  agent: 'farm_agent',
+                  citations: selectedDocIds.length > 0 ? selectedDocIds : [],
+                  reasoningSteps: [...reasoningSteps],
+                  isProcessing: true
+                }]);
+              } else {
+                setMessages(prev => {
+                  const newMsgs = [...prev];
+                  const last = newMsgs[newMsgs.length - 1];
+                  newMsgs[newMsgs.length - 1] = {
+                    ...last,
+                    content: displayContent || last.content,
+                    reasoningSteps: [...reasoningSteps],
+                    isProcessing: true
+                  };
+                  return newMsgs;
+                });
+              }
+
+              if (displayContent) {
                 setIsTyping(false);
                 setToolStatus('');
-
-                if (!assistantAdded) {
-                  assistantAdded = true;
-                  setMessages(prev => [...prev, { 
-                    role: 'assistant', 
-                    content: displayContent, 
-                    agent: 'farm_agent',
-                    citations: selectedDocIds.length > 0 ? selectedDocIds : []
-                  }]);
-                } else {
-                  setMessages(prev => {
-                    const newMsgs = [...prev];
-                    newMsgs[newMsgs.length - 1].content = displayContent;
-                    return newMsgs;
-                  });
-                }
-                setScrollTick(t => t + 1);
               }
-            } catch (e) { }
+              setScrollTick(t => t + 1);
+            }
+          } catch (e) {
+            console.warn('[SSE Parse Error]', e, 'raw:', dataStr);
           }
         }
       }
@@ -586,6 +653,10 @@ export default function Chat() {
       const { content: finalContent, trace: finalTrace } = extractTraceFromContent(rawAccumulator);
       const citations = extractCitationsFromTrace(finalTrace);
 
+      // Finalize: mark all steps done, add completion step
+      reasoningSteps.forEach(s => { if (s.status === 'active') s.status = 'done'; });
+      reasoningSteps.push({ text: '✅ Hoàn thành phản hồi', phase: 4, ts: Date.now(), status: 'done' });
+
       setMessages(prev => {
         const newMsgs = [...prev];
         const lastIdx = newMsgs.length - 1;
@@ -594,7 +665,9 @@ export default function Chat() {
             ...newMsgs[lastIdx], 
             content: finalContent || newMsgs[lastIdx].content, 
             trace: finalTrace || newMsgs[lastIdx].trace,
-            citations: citations.length > 0 ? citations : (selectedDocIds.length > 0 ? selectedDocIds : [])
+            citations: citations.length > 0 ? citations : (selectedDocIds.length > 0 ? selectedDocIds : []),
+            reasoningSteps: [...reasoningSteps],
+            isProcessing: false
           };
         }
         return newMsgs;
@@ -684,20 +757,22 @@ export default function Chat() {
       <div className="flex-1 flex flex-col min-w-0 relative bg-background">
         
         {/* Navigation Tab Header */}
-        <div className="h-14 shrink-0 border-b border-border/50 flex items-center justify-between px-4 bg-background/90 backdrop-blur-md sticky top-0 z-20">
-          <div className="flex items-center gap-3">
+        <div className="h-14 shrink-0 border-b border-border/50 flex items-center px-4 bg-background/90 backdrop-blur-md sticky top-0 z-20 relative">
+          <div className="absolute left-4 flex items-center z-10">
             {!sidebarOpen && (
-              <button onClick={() => setSidebarOpen(true)} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-muted-foreground">
+              <button onClick={() => setSidebarOpen(true)} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-muted-foreground bg-background shadow-sm border border-border/50">
                 <Menu size={18} />
               </button>
             )}
-            
-            {/* Navigation Tabs */}
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-border/50 text-xs font-medium">
+          </div>
+          
+          {/* Navigation Tabs Centered */}
+          <div className="flex-1 flex justify-center items-center w-full">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-border/50 text-xs font-medium overflow-x-auto hide-scrollbar max-w-full">
               <button
                 onClick={() => setActiveMainTab('chat')}
                 className={cn(
-                  "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all",
+                  "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap",
                   activeMainTab === 'chat' ? "bg-white dark:bg-slate-700 text-primary shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -706,7 +781,7 @@ export default function Chat() {
               <button
                 onClick={() => setActiveMainTab('knowledge')}
                 className={cn(
-                  "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all",
+                  "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap",
                   activeMainTab === 'knowledge' ? "bg-white dark:bg-slate-700 text-primary shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -715,19 +790,13 @@ export default function Chat() {
               <button
                 onClick={() => setActiveMainTab('config')}
                 className={cn(
-                  "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all",
+                  "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap",
                   activeMainTab === 'config' ? "bg-white dark:bg-slate-700 text-primary shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 <Sliders size={15} /> Cấu hình RAG Engine
               </button>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline-block text-xs text-muted-foreground bg-primary/5 text-primary border border-primary/20 px-2.5 py-1 rounded-full font-medium">
-              🎯 Phạm vi: Chẩn đoán Bệnh Wilt (PMWaV) & Canh tác Dứa
-            </span>
           </div>
         </div>
 
@@ -740,7 +809,7 @@ export default function Chat() {
               <div className="max-w-4xl mx-auto w-full flex flex-col gap-6 pt-2">
                 <AnimatePresence>
                   {messages.map((msg, i) => {
-                    if (!msg.content || msg.content.trim().length === 0) return null;
+                    if ((!msg.content || msg.content.trim().length === 0) && !(msg.reasoningSteps && msg.reasoningSteps.length > 0)) return null;
                     const isUser = msg.role === 'user';
 
                     return (
@@ -772,31 +841,59 @@ export default function Chat() {
                             <span>{isUser ? 'Bạn' : 'Farm AI Agent (Chuyên gia Nông trại Dứa)'}</span>
                             {!isUser && <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">4-Phase Agentic RAG</span>}
                           </div>
-                          
-                          <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                          </div>
 
-                          {/* GIAI ĐOẠN 4: HIỂN THỊ CITATION / NGUỒN TRÍCH DẪN */}
-                          {!isUser && msg.citations && msg.citations.length > 0 && (
-                            <div className="pt-2 border-t border-border/40">
-                              <div className="flex items-center gap-1.5 text-xs font-semibold text-primary mb-1.5">
-                                <BookOpen size={13} />
-                                <span>Tài liệu & Nguồn trích dẫn (Grounding Citations):</span>
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {msg.citations.map((cite, cIdx) => (
-                                  <span 
-                                    key={cIdx} 
-                                    className="inline-flex items-center gap-1 text-[11px] bg-primary/10 hover:bg-primary/20 text-primary px-2.5 py-1 rounded-md border border-primary/20 transition-colors font-medium"
-                                  >
-                                    <FileText size={11} />
-                                    {cite}
+                          {/* Real-time Reasoning Timeline */}
+                          {!isUser && msg.reasoningSteps && msg.reasoningSteps.length > 0 && (
+                            <div className="border border-border/60 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 overflow-hidden">
+                              <div className="px-3 py-2 border-b border-border/40 flex items-center gap-2">
+                                <Sparkles size={13} className="text-primary" />
+                                <span className="text-[11px] font-bold text-muted-foreground">Quá trình suy luận Agentic RAG</span>
+                                {msg.isProcessing && (
+                                  <span className="ml-auto flex items-center gap-1.5 text-[10px] text-primary font-medium">
+                                    <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                                    Đang xử lý
                                   </span>
-                                ))}
+                                )}
+                              </div>
+                              <div className="px-3 py-2 space-y-0">
+                                {msg.reasoningSteps.map((step, sIdx) => {
+                                  const phaseConf = PHASE_CONFIG[step.phase] || PHASE_CONFIG[1];
+                                  const isActive = step.status === 'active';
+                                  const isDone = step.status === 'done';
+                                  const isLast = sIdx === msg.reasoningSteps.length - 1;
+                                  return (
+                                    <div key={sIdx} className="flex items-start gap-2.5 relative">
+                                      {/* Timeline connector */}
+                                      <div className="flex flex-col items-center">
+                                        <div className={cn(
+                                          "w-5 h-5 rounded-full flex items-center justify-center text-[10px] border-2 transition-all shrink-0",
+                                          isActive ? "border-primary bg-primary/10 animate-pulse" : isDone ? "border-green-500 bg-green-50 dark:bg-green-900/30" : "border-border bg-background"
+                                        )}>
+                                          {isDone ? '✓' : isActive ? <span className="w-2 h-2 rounded-full bg-primary animate-ping" /> : (sIdx + 1)}
+                                        </div>
+                                        {!isLast && <div className={cn("w-0.5 h-4 transition-all", isDone ? "bg-green-400/50" : "bg-border/50")} />}
+                                      </div>
+                                      {/* Step text */}
+                                      <div className={cn(
+                                        "text-xs pb-1 pt-0.5 transition-all font-medium",
+                                        isActive ? "text-foreground" : "text-muted-foreground"
+                                      )}>
+                                        {step.text}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
+                          
+                          {msg.content && msg.content.trim().length > 0 && (
+                          <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                          </div>
+                          )}
+
+
 
                           {/* Trace & Metrics Inspector */}
                           {!isUser && (
@@ -895,8 +992,8 @@ export default function Chat() {
                     );
                   })}
 
-                  {/* Typing Indicator with 4-Phase Progress */}
-                  {(isTyping || toolStatus) && (
+                  {/* Typing Indicator - only shows before first message bubble appears */}
+                  {(isTyping || toolStatus) && !messages.some(m => m.role === 'assistant' && m.isProcessing) && (
                     <motion.div 
                       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                       className="flex gap-4 p-4 w-full max-w-[85%] mr-auto rounded-[24px] shadow-sm bg-white dark:bg-slate-800 border border-border/50"

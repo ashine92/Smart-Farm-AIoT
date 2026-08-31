@@ -75,13 +75,34 @@ class QueryProcessor:
             topic = "diseases"
         elif "phân" in q_lower or "đạm" in q_lower or "kali" in q_lower or "npk" in q_lower:
             topic = "fertilizer"
+            
+        # Additional Context Extractors
+        plant_age = None
+        age_match = re.search(r'(\d+)\s*tháng(?:\s*tuổi)?', q_lower)
+        if age_match:
+            plant_age = age_match.group(1)
+            
+        production_system = None
+        if "thủy canh" in q_lower:
+            production_system = "hydroponics"
+        elif "nhà kính" in q_lower:
+            production_system = "greenhouse"
+            
+        transport_method = None
+        if "vận chuyển xa" in q_lower or "xuất khẩu" in q_lower:
+            transport_method = "export"
 
         return {
             "crop": crop,
             "cultivar": cultivar,
             "growth_stage": growth_stage,
             "region": "Vietnam",
-            "topic": topic
+            "topic": topic,
+            "applicability": {
+                "plant_age": plant_age,
+                "production_system": production_system,
+                "transport_method": transport_method
+            }
         }
 
     async def process(self, query: str) -> List[SubQuery]:
@@ -99,7 +120,8 @@ class QueryProcessor:
                     cultivar=context["cultivar"],
                     growth_stage=context["growth_stage"],
                     region=context["region"],
-                    topic=context["topic"]
+                    topic=context["topic"],
+                    applicability=context.get("applicability", {})
                 )
             ]
 
@@ -122,7 +144,8 @@ class QueryProcessor:
                     cultivar=context["cultivar"],
                     growth_stage=context["growth_stage"],
                     region=context["region"],
-                    topic=context["topic"]
+                    topic=context["topic"],
+                    applicability=context.get("applicability", {})
                 )
             ]
 
@@ -153,7 +176,8 @@ class QueryProcessor:
                     cultivar=context["cultivar"],
                     growth_stage=context["growth_stage"],
                     region=context["region"],
-                    topic=context["topic"]
+                    topic=context["topic"],
+                    applicability=context.get("applicability", {})
                 )
             )
 
@@ -165,6 +189,7 @@ class QueryProcessor:
                 cultivar=context["cultivar"],
                 growth_stage=context["growth_stage"],
                 region=context["region"],
-                topic=context["topic"]
+                topic=context["topic"],
+                applicability=context.get("applicability", {})
             )
         ]

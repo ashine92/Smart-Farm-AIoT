@@ -1,6 +1,6 @@
 # Smart Farm AIoT Platform 🌱
 
-> A production-ready, 6-layer architecture system that blends Edge Computing, IoT telemetry, and Agentic AI to automate and optimize hydroponic farming.
+> A production-ready, AIoT architecture system that blends Edge Computing, REST API telemetry, and Agentic AI to automate and optimize pineapple farming.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
@@ -9,13 +9,14 @@
 
 
 Link demo: https://smart-farm-aiot.vercel.app/login
+
 ## Why This Exists
 
-Traditional smart farms collect massive amounts of telemetry data but leave the cognitive load of decision-making entirely on the farmer. This platform solves that by introducing an **Agentic AI layer (FarmAgent)** powered by the Model Context Protocol (MCP). The AI doesn't just read data—it actively queries sensors, interprets anomalies, references agricultural RAG databases, and can autonomously trigger irrigation and climate control systems.
+Traditional smart farms collect massive amounts of telemetry data but leave the cognitive load of decision-making entirely on the farmer. This platform solves that by introducing an **Agentic AI layer (FarmAgent)** powered by a custom Model Context Protocol (MCP) tool registry. The AI doesn't just read data—it actively queries sensors, interprets anomalies, references agricultural RAG databases, and grounds its responses in factual agronomic knowledge.
 
 ## 🚀 Quick Start
 
-The fastest way to get the Cloud Backend running locally for development.
+The fastest way to get the Central Backend running locally for development.
 
 **Prerequisites**: Docker Desktop, Python 3.10+, Node.js 18+
 
@@ -24,7 +25,7 @@ The fastest way to get the Cloud Backend running locally for development.
 git clone https://github.com/yourname/smart-farm-aiot.git
 cd smart-farm-aiot
 
-# 2. Start the core infrastructure (PostgreSQL, Redis, ThingsBoard, ChromaDB)
+# 2. Start the core infrastructure (PostgreSQL, Redis, Qdrant, Ollama)
 docker compose up -d
 
 # 3. Start the FastAPI Backend
@@ -48,85 +49,75 @@ Your dashboard will be available at `http://localhost:5173`.
 
 ## 🏗️ Architecture Report
 
-This project implements a strict 6-layer separation of concerns to ensure scalability from a single greenhouse to a multi-farm enterprise.
+This project implements a streamlined edge-to-server architecture focused on practical deployment.
 
 ```mermaid
 graph TD
-    subgraph Device Layer
-        STM[STM32 Microcontrollers]
-        Sensors[pH, EC, Temp, Humidity]
-        Camera[ESP32-CAM / USB]
-        Relays[Pumps & Fans]
-    end
-
-    subgraph Edge Computing Layer
-        Pi[Raspberry Pi / Jetson]
-        Modbus[Modbus RTU Master]
-        YOLO[ONNX Vision Inference]
-        Cache[(Offline SQLite)]
-    end
-
-    subgraph Communication Layer
-        MQTT[MQTT Broker]
-        RTSP[RTSP Stream]
-    end
-
-    subgraph Cloud & IoT Platform
-        TB[ThingsBoard CE]
-        PG[(PostgreSQL)]
-        RD[(Redis)]
-        Chroma[(ChromaDB)]
-    end
-
-    subgraph AI Agent Layer
-        SK[Semantic Kernel]
-        LLM[Qwen2.5 / GPT-5]
-        MCP[MCP Tool Registry]
-    end
-
-    subgraph Application Layer
-        API[FastAPI Backend]
+    subgraph User Interface
         UI[React Dashboard]
     end
 
-    Sensors --> STM
-    STM <-->|Modbus RTU| Modbus
-    Camera -->|RTSP| YOLO
-    
-    Modbus --> Pi
-    YOLO --> Pi
-    Pi <-->|MQTT| MQTT
-    Pi --- Cache
-    
-    MQTT <--> TB
-    TB <--> API
-    PG <--> API
-    RD <--> API
-    Chroma <--> SK
-    
-    API <--> SK
-    SK <--> LLM
-    SK <--> MCP
-    MCP <--> TB
-    
+    subgraph Central Server Layer
+        API[FastAPI Backend\nBusiness Logic & Telemetry API]
+        PG[(PostgreSQL\nFarm Data)]
+        RD[(Redis\nCache/PubSub)]
+    end
+
+    subgraph AI Agent Layer
+        Agent[Farm AI Agent]
+        Ollama[Ollama / Azure OpenAI]
+        Qdrant[(Qdrant Vector DB\nAgronomic KB)]
+        
+        DBTool(Database Tool)
+        DiseaseTool(Disease Tool)
+        RAGTool(RAG Tool)
+    end
+
+    subgraph Edge Farm Layer
+        Sensors[Sensors]
+        Camera[Camera]
+        Modbus[Modbus Interface]
+        YOLO[YOLOv8 ONNX\nDisease Detection]
+        EdgeService[Python Edge Service]
+    end
+
+    %% Edge Flow
+    Sensors --> Modbus
+    Modbus --> EdgeService
+    Camera --> YOLO
+    YOLO --> EdgeService
+    EdgeService -->|REST HTTP| API
+
+    %% Backend Flow
     UI <-->|REST / WebSockets| API
+    API <--> PG
+    API <--> RD
+    API <--> Agent
+
+    %% Agent Flow
+    Agent <--> Ollama
+    Agent --> DBTool
+    Agent --> DiseaseTool
+    Agent --> RAGTool
+    
+    DBTool --> PG
+    RAGTool --> Qdrant
 ```
 
 ### 1. Device & Edge Layer
-We use **STM32** for deterministic, hard-real-time sensor polling (pH, EC, NPK) and actuator control. Edge processing is handled by a Raspberry Pi running a Python `asyncio` Service Manager. 
-* **Computer Vision at the Edge**: YOLO models run via `onnxruntime` directly on the Edge, analyzing leaf health without streaming heavy video payloads to the cloud.
-* **Resilience**: A local SQLite cache guarantees zero data loss during MQTT network outages.
+We use **STM32/Sensors** for deterministic sensor polling (pH, EC, NPK). Edge processing is handled by a Raspberry Pi running a Python `asyncio` Edge Service. 
+* **Computer Vision at the Edge**: YOLO models run via `onnxruntime` directly on the Edge, analyzing leaf health (wilt disease) without streaming heavy video payloads to the server.
 
-### 2. Cloud & IoT Platform Layer
-**ThingsBoard CE** handles raw telemetry ingestion, time-series storage, and rule engine evaluations. **PostgreSQL** handles relational business logic (RBAC, Farm metadata), while **Redis** powers Celery background jobs and WebSockets.
+### 2. Central Server Layer
+**FastAPI** handles raw telemetry ingestion, time-series endpoints, and relational business logic (RBAC, Farm metadata) stored in **PostgreSQL**, while **Redis** acts as an infrastructure component for caching and WebSockets.
 
 ### 3. Agentic AI Layer (The Brain)
-Built on **Microsoft Semantic Kernel**, the `FarmAgent` can operate via Local LLMs (Ollama) or Cloud APIs (Azure OpenAI).
-* **Model Context Protocol (MCP)**: Instead of hardcoded integrations, the Agent has access to an extensible registry of tools (Database queries, Weather API, ThingsBoard RPC commands).
-* **RAG Pipeline**: PDF manuals for hydroponic farming are vectorized into **ChromaDB**, allowing the AI to provide hyper-contextualized agricultural advice.
+The `FarmAgent` orchestrates user queries via Local LLMs (Ollama) or Cloud APIs (Azure OpenAI).
+* **Model Context Protocol (MCP)**: The Agent has access to an extensible registry of tools (Database queries, Weather API). It decides which tools to call based on the user's intent.
+* **RAG Pipeline**: PDF manuals for pineapple farming are vectorized into **Qdrant**, allowing the AI to ground its advice in factual context.
 
 ### 4. Application Layer
-A **FastAPI** backend serves the business logic through REST and Server-Sent Events (SSE) for real-time agent chatting. The **React + Vite** frontend uses a modern Bento-grid UI design with dark mode, semantic CSS, and Framer Motion micro-animations.
+The **React + Vite** frontend uses a modern Bento-grid UI design with dark mode, semantic CSS, and Framer Motion micro-animations.
 
 ## 📡 API Reference
 
@@ -141,11 +132,124 @@ Content-Type: application/json
 Authorization: Bearer <token>
 
 {
-  "message": "Nhiệt độ nhà màng số 1 hiện tại là bao nhiêu? Có cần bật quạt không?",
+  "message": "Cây dứa ở farm 1 đang có triệu chứng héo, tôi nên làm gì?",
   "farm_id": "uuid-1234"
 }
 ```
-*The Agent will autonomously call the `thingsboard.get_telemetry` tool, analyze the temperature, and optionally invoke `thingsboard.send_command` before replying.*
+*The Agent will automatically route this through its workflow: query disease records via `disease_tool`, retrieve agronomic knowledge via `rag_tool`, and synthesize a grounded recommendation via the LLM.*
+
+## 🏷️ Quản lý Tags & 6D Taxonomy (Knowledge Base)
+
+Hệ thống lưu trữ tài liệu RAG sử dụng cấu trúc **7 chiều metadata**, trong đó được chia làm 2 nhóm rõ rệt: **Nhóm Bắt Buộc (Strict Rules)** và **Nhóm Tự Do (Free-form)**.
+
+### 🔴 Nhóm 1: Các chiều BẮT BUỘC tuân thủ Rules (Strict Taxonomy)
+6 chiều phân loại này được cấu hình tĩnh trong tệp `knowledge_base/taxonomy/taxonomy.yaml`. Bất kỳ giá trị nào không nằm trong danh sách khai báo này đều sẽ bị coi là *Hallucinations (AI bịa ra)*, hệ thống sẽ tự động loại bỏ và đẩy cảnh báo vào `audit_log`.
+
+**1. `domain` (Lĩnh vực)**
+- `agronomy` (Kỹ thuật canh tác)
+- `disease_management` (Quản lý bệnh hại)
+- `pest_management` (Quản lý sâu hại)
+- `fertilizer` (Phân bón)
+- `irrigation` (Tưới tiêu)
+- `soil` (Đất và giá thể)
+- `postharvest` (Sau thu hoạch)
+- `regulation` (Quy định và tiêu chuẩn)
+
+**2. `document_type` (Loại tài liệu)**
+- `research` (Nghiên cứu)
+- `technical_guideline` (Hướng dẫn kỹ thuật)
+- `regulation` (Văn bản quy phạm)
+
+**3. `source_type` (Nguồn gốc tài liệu)**
+- `academic` (Nghiên cứu / Học thuật)
+- `government` (Chính phủ / Cơ quan chức năng)
+- `commercial` (Thương mại / Doanh nghiệp)
+- `internal` (Lưu hành nội bộ)
+
+**4. `crop` (Cây trồng)**
+- `pineapple` (Cây dứa)
+- `mango` (Cây xoài)
+
+**5. `disease` (Bệnh hại)**
+- `wilt` (Pineapple wilt - Héo rũ)
+- `leaf_blight` (Leaf blight - Cháy lá)
+- `fusarium` (Fusarium)
+
+**6. `pest` (Sâu / Côn trùng gây hại)**
+- `mealybug` (Rệp sáp)
+- `spider_mite` (Nhện đỏ)
+
+### 🟢 Nhóm 2: Nhóm KHÔNG cần tuân thủ Rules (Free-form Tags)
+
+**7. `tags` (Từ khóa tự do)**
+- **Rules:** Không giới hạn danh sách. Người dùng và AI có thể tự do gán bất kỳ từ khóa nào xuất hiện trong văn bản (Ví dụ: `Phân NPK 20-20-15`, `Tỉnh Tiền Giang`, `Canh tác VietGAP`, v.v.).
+- **Canonicalization:** Dù là gán tự do, nhưng hệ thống vẫn có một bộ lọc phụ (qua tệp `knowledge_base/metadata/tags.json` và class `TagCanonicalizer`) dùng để "chuẩn hóa" các cách viết khác nhau về cùng 1 format. 
+  - *Ví dụ:* Nếu AI trích xuất thẻ `"MD-2"` hoặc `"dứa md2"`, hệ thống sẽ cho qua nhưng tự động đổi nó thành `"MD2"` chuẩn, nhằm tối ưu hóa việc tìm kiếm sau này.
+
+## 🔄 Quy trình Xử lý Tài liệu (Document Pipeline)
+
+Toàn bộ tài liệu PDF, DOCX khi đưa vào hệ thống sẽ đi qua một luồng xử lý (pipeline) 6 bước nghiêm ngặt thông qua công cụ `document_pipeline.py`.
+
+1. **Ingest (Nạp file)**: Đọc file gốc, kiểm tra trùng lặp qua mã SHA-256, yêu cầu AI phân loại tự động (Auto-Tagging) và lưu siêu dữ liệu vào `documents.jsonl`.
+2. **Extract (Bóc tách chữ)**: Dùng AI (RapidOCR) quét toàn bộ PDF để bóc tách văn bản thô (raw text).
+3. **Normalize (Chuẩn hóa)**: Xóa bỏ các ký tự rác, sửa lỗi gõ sai, sửa định dạng bảng biểu để đảm bảo chữ sạch nhất.
+4. **Curate (Kiểm duyệt)**: Cho phép con người (Admin) vào đọc lại văn bản chuẩn hóa một lần cuối và phê duyệt.
+5. **Chunk (Băm nhỏ)**: Băm văn bản dài thành các đoạn nhỏ (chunk) phù hợp với độ dài ngữ cảnh của LLM.
+6. **Index (Lưu vào Vector DB)**: Dịch các đoạn chunk này thành Vector thông qua mô hình `BAAI/BGE-M3` và đẩy thẳng vào Qdrant để AI truy vấn.
+
+### Hướng dẫn Nạp tài liệu & Gán Tags
+
+Bạn sử dụng công cụ CLI `document_pipeline.py` để nạp tài liệu (PDF, DOCX) vào hệ thống. Bạn có thể để AI tự động phân tích toàn bộ 6 chiều + tags, hoặc chỉ định thủ công.
+
+#### Cách 1: Nạp Tự Động bằng AI (Khuyên Dùng)
+
+> [!WARNING]
+> **Yêu cầu cấu hình phần cứng**: Chế độ này sử dụng LLM (như Qwen2.5 hoặc Llama 3) và mô hình trích xuất (RapidOCR) chạy cục bộ để đọc văn bản và phân loại. Nó đòi hỏi máy tính có GPU mạnh (VRAM từ 8GB trở lên) và dung lượng RAM lớn (16GB+). Nếu cấu hình máy của bạn thấp hoặc không có GPU rời, tiến trình này sẽ chạy rất chậm hoặc gây treo máy. Khi đó, hãy chuyển sang Cách 2 (Nạp thủ công).
+
+Chỉ cần dùng cờ `--auto-tag`. AI sẽ đọc nội dung tài liệu, trích xuất 6 chiều taxonomy và tags tự do, sau đó tự loại bỏ các path không tồn tại trong file YAML (hallucinations) và hiển thị kết quả để bạn review:
+```bash
+python .\backend\document_pipeline.py ingest --input "path/to/document.pdf" --auto-tag
+```
+Trong chế độ tương tác (Interactive Mode), màn hình sẽ hiện:
+```
+AI Classification Suggestions:
+Domain: ['agronomy']
+Crop: ['pineapple']
+Disease: []
+Pest: []
+Document Type: ['technical_guideline']
+Source Type: ['government']
+Tags: ['MD2', 'NPK']
+Confidence: 0.95
+
+Accept these suggestions? [Y/n/edit]:
+```
+Nếu gõ `e` hoặc `edit`, bạn có thể sửa thủ công từng mảng theo format dip bằng dấu phẩy (VD: `agronomy, disease_management`).
+
+#### Cách 2: Nạp Thủ Công qua Cờ (Flags)
+Nếu bạn đã biết rõ phân loại của file, hãy nạp trực tiếp qua các flag. Các cờ này nhận giá trị cách nhau bằng dấu phẩy:
+```bash
+python .\backend\document_pipeline.py ingest --input "path/to/document.pdf" \
+  --domain "agronomy,disease_management" \
+  --crop "pineapple" \
+  --disease "wilt" \
+  --doc-type "research" \
+  --source-type "academic" \
+  --tags "Phân bón NPK,Đất xám"
+```
+*Lưu ý: Bạn có thể kết hợp cả 2 cách. Nếu bạn cấp sẵn flag (VD: `--crop pineapple`) và bật `--auto-tag`, AI sẽ kế thừa `pineapple` và tự suy luận các trục còn thiếu.*
+
+#### Chạy các bước tiếp theo của Pipeline
+Sau khi Ingest thành công, bạn chỉ cần chạy lần lượt các lệnh sau cho toàn bộ tài liệu (`--doc-id all`):
+
+```bash
+python .\backend\document_pipeline.py extract --doc-id all
+python .\backend\document_pipeline.py normalize --doc-id all
+python .\backend\document_pipeline.py curate --doc-id all --approve
+python .\backend\document_pipeline.py chunk --doc-id all
+python .\backend\document_pipeline.py index --doc-id all
+```
+*Lưu ý: Bạn có thể thay `all` bằng một mã cụ thể như `DOC-001`.*
 
 ## 🤝 Contributing
 

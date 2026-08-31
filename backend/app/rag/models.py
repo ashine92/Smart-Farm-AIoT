@@ -40,6 +40,7 @@ class ChunkPayload(BaseModel):
     chunk_id: str
     chunk_index: int
     text: str
+    content_type: str = "text"
     chunk_type: str = ChunkType.SECTION.value
     parent_id: Optional[str] = None
     title: str = ""
@@ -59,6 +60,15 @@ class ChunkPayload(BaseModel):
     section_path: List[str] = Field(default_factory=list)
     content_hash: str = ""
     processing_version: str = "1.0"
+    
+    # Evidence-Based Fields
+    evidence_level: Optional[str] = None
+    claim_type: Optional[str] = None
+    source_title: Optional[str] = None
+    source_organization: Optional[str] = None
+    source_year: Optional[int] = None
+    applicability: Optional[Dict[str, Any]] = None
+    
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -79,6 +89,14 @@ class RetrievalResult(BaseModel):
     crop: Optional[str] = None
     cultivar: Optional[str] = None
     variety_specificity: Optional[str] = None
+    
+    # Evidence-Based Fields
+    evidence_level: Optional[str] = None
+    claim_type: Optional[str] = None
+    source_organization: Optional[str] = None
+    source_year: Optional[int] = None
+    applicability: Optional[Dict[str, Any]] = None
+    
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -92,6 +110,7 @@ class SubQuery(BaseModel):
     cultivar: Optional[str] = "MD2"
     growth_stage: Optional[str] = None
     region: Optional[str] = "Vietnam"
+    applicability: Dict[str, Any] = Field(default_factory=dict)
 
 
 class ConflictType(str, Enum):
@@ -126,6 +145,14 @@ class Evidence(BaseModel):
     source_url: Optional[str] = None
     page: Optional[int] = None
     variety_specificity: Optional[str] = None
+    
+    # Evidence-Based Fields
+    evidence_level: Optional[str] = None
+    claim_type: Optional[str] = None
+    source_organization: Optional[str] = None
+    source_year: Optional[int] = None
+    applicability: Optional[Dict[str, Any]] = None
+    
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
