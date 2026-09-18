@@ -38,6 +38,7 @@ class FarmAgent:
         self.kernel = Kernel()
         self.active_provider: str = getattr(self.settings, "default_llm_provider", "ollama")
         self._stop_events: Dict[str, asyncio.Event] = {}
+        self._memory_tasks: set[asyncio.Task] = set()
         self._setup_services()
         self._setup_plugins()
 
@@ -355,6 +356,17 @@ class FarmAgent:
 
             start_time = time.time()
 
+            # Retrieve memory context
+            memory_context = ""
+            try:
+                from app.memory.service import MemoryService
+                memory_service = MemoryService(self.settings)
+                memory_context = await memory_service.retrieve_context(
+                    user_id=user_id, farm_id=farm_id, query=user_message
+                )
+            except Exception as e:
+                logger.warning(f"Memory retrieval failed: {e}")
+
             # ============================================================
             # ROUTE: Choose execution path based on provider
             # ============================================================
@@ -372,6 +384,7 @@ class FarmAgent:
                     selected_tools=selected_tools,
                     image_data=image_data,
                     start_time=start_time,
+                    memory_context=memory_context,
                 ):
                     yield chunk
             else:
@@ -388,6 +401,7 @@ class FarmAgent:
                     selected_tools=selected_tools,
                     image_data=image_data,
                     start_time=start_time,
+                    memory_context=memory_context,
                 ):
                     yield chunk
 
@@ -421,6 +435,7 @@ class FarmAgent:
         selected_tools: Optional[list] = None,
         image_data: Optional[str] = None,
         start_time: float = 0,
+        memory_context: str = "",
     ) -> AsyncGenerator[str, None]:
         """Qwen2.5 1.5B execution path with deterministic routing."""
         from app.agents.intent_router import IntentRouter, Lane, Intent
@@ -530,6 +545,8 @@ class FarmAgent:
                 db_history=db_history,
                 stop_event=stop_event,
                 start_time=start_time,
+                memory_context=memory_context,
+                session_id=session_id,
             ):
                 if first_token:
                     timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
@@ -588,6 +605,12 @@ class FarmAgent:
                     token_count=len(clean_response.split()),
                 )
                 await db_session.commit()
+                
+                # Schedule non-blocking background memory extraction
+                await self._schedule_memory_extraction(
+                    user_id=user_id, farm_id=farm_id, session_id=session_id,
+                    user_message=user_message, assistant_response=clean_response,
+                )
         except Exception as e:
             logger.error(f"Failed to save assistant message: {e}")
 
@@ -653,14 +676,32 @@ class FarmAgent:
         db_history: list,
         stop_event: asyncio.Event,
         start_time: float,
+        memory_context: str = "",
+        session_id: str = "",
     ) -> AsyncGenerator[str, None]:
         """Use Qwen for general conversation. Minimal prompt, limited history."""
         from app.agents.prompts import QWEN_CHAT_PROMPT
 
-        history = ChatHistory(system_message=QWEN_CHAT_PROMPT)
+        prompt = QWEN_CHAT_PROMPT.format(memory_context=memory_context)
+        history = ChatHistory(system_message=prompt)
 
-        # Inject only 3 recent messages for reference resolution
-        recent = db_history[-3:] if len(db_history) > 3 else db_history
+        # Get session context (summarized)
+        try:
+            from app.memory.service import MemoryService
+            memory_service = MemoryService(self.settings)
+            summary_text, recent = await memory_service.get_session_context(
+                session_id=session_id, 
+                db_history=db_history, 
+                recent_count=getattr(self.settings, 'memory_summary_message_threshold', 5)
+            )
+        except Exception as e:
+            logger.warning(f"Memory get_session_context failed: {e}")
+            summary_text = ""
+            recent = db_history[-3:] if len(db_history) > 3 else db_history
+
+        if summary_text:
+            history.add_system_message(f"Tóm tắt các tin nhắn cũ:\n{summary_text}")
+
         for msg in recent:
             if msg.role == "user":
                 history.add_user_message(msg.content)
@@ -721,6 +762,7 @@ class FarmAgent:
         selected_tools: Optional[list] = None,
         image_data: Optional[str] = None,
         start_time: float = 0,
+        memory_context: str = "",
     ) -> AsyncGenerator[str, None]:
         """GPT-5/Azure path: Full Agentic RAG with tool calling (unchanged logic)."""
         from app.repositories.chat_history_repository import ChatHistoryRepository
@@ -731,11 +773,25 @@ class FarmAgent:
         logger.info(f"[Azure] Injecting {len(tools_to_inject)} tools: {[t.name for t in tools_to_inject]}")
 
         # Build chat history with full system prompt
-        system_prompt = self._build_system_prompt(farm_id, tools_to_inject)
+        system_prompt = self._build_system_prompt(farm_id, tools_to_inject, memory_context)
         history = ChatHistory(system_message=system_prompt)
 
-        # Reconstruct history (limit to last 10 messages)
-        recent_history = db_history[-10:] if len(db_history) > 10 else db_history
+        # Get session context (summarized)
+        try:
+            from app.memory.service import MemoryService
+            memory_service = MemoryService(self.settings)
+            summary_text, recent_history = await memory_service.get_session_context(
+                session_id=session_id, 
+                db_history=db_history, 
+                recent_count=getattr(self.settings, 'memory_summary_message_threshold', 10)
+            )
+        except Exception as e:
+            logger.warning(f"Memory get_session_context failed: {e}")
+            summary_text = ""
+            recent_history = db_history[-10:] if len(db_history) > 10 else db_history
+
+        if summary_text:
+            history.add_system_message(f"Tóm tắt các tin nhắn cũ:\n{summary_text}")
         for msg in recent_history:
             if msg.role == "user":
                 history.add_user_message(msg.content)
@@ -947,6 +1003,12 @@ class FarmAgent:
                         token_count=len(clean_response.split()),
                     )
                     await save_session.commit()
+                    
+                    # Schedule non-blocking background memory extraction
+                    await self._schedule_memory_extraction(
+                        user_id=user_id, farm_id=farm_id, session_id=session_id,
+                        user_message=user_message, assistant_response=clean_response,
+                    )
             except Exception as e:
                 logger.error(f"Failed to save assistant message: {e}")
 
@@ -1019,3 +1081,42 @@ class FarmAgent:
         text = re.sub(r'\n{3,}', '\n\n', text)
 
         return text.strip()
+
+    # ------------------------------------------------------------------
+    # Memory Management
+    # ------------------------------------------------------------------
+    async def _schedule_memory_extraction(
+        self,
+        user_id: str,
+        farm_id: str,
+        session_id: str,
+        user_message: str,
+        assistant_response: str,
+        message_id: Optional[str] = None,
+    ) -> None:
+        """Fire-and-forget background memory extraction."""
+        if not getattr(self.settings, "memory_extraction_enabled", False):
+            return
+
+        async def _safe_extract():
+            try:
+                from app.memory.service import MemoryService
+                memory_service = MemoryService(self.settings)
+                await memory_service.extract_and_persist(
+                    user_id=user_id,
+                    farm_id=farm_id,
+                    session_id=session_id,
+                    user_message=user_message,
+                    assistant_response=assistant_response,
+                    message_id=message_id,
+                )
+            except Exception as e:
+                logger.error(
+                    f"Background memory extraction failed (non-critical): {e}",
+                    exc_info=True,
+                )
+
+        task = asyncio.create_task(_safe_extract())
+        self._memory_tasks.add(task)
+        task.add_done_callback(self._memory_tasks.discard)
+

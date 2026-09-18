@@ -157,6 +157,13 @@ class Settings(BaseSettings):
     aggregation_enabled: bool = True
     max_context_tokens: int = 4096
 
+    # Agent Memory
+    memory_min_confidence: float = 0.7
+    memory_retrieval_limit: int = 5
+    memory_summary_message_threshold: int = 20
+    memory_max_context_tokens: int = 300
+    memory_extraction_enabled: bool = True
+
 
 
     # MQTT

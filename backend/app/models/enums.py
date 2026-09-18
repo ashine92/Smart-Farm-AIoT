@@ -128,3 +128,24 @@ class EmbeddingStatus(str, enum.Enum):
     PROCESSING = "processing"
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+class MemoryType(str, enum.Enum):
+    """Categories of facts extracted into the agent's memory."""
+
+    USER_PREFERENCE = "user_preference"
+    USER_PROFILE = "user_profile"
+    FARM_FACT = "farm_fact"
+    FARM_CONFIGURATION = "farm_configuration"
+    CROP_CONTEXT = "crop_context"
+    IMPORTANT_EVENT = "important_event"
+
+
+class MemoryStatus(str, enum.Enum):
+    """Lifecycle state of an extracted memory."""
+
+    CANDIDATE = "candidate"
+    ACTIVE = "active"
+    SUPERSEDED = "superseded"
+    EXPIRED = "expired"
+    ARCHIVED = "archived"

@@ -9,6 +9,8 @@ from app.mcp.core.types import MCPTool
 
 FARM_SYSTEM_PROMPT_TEMPLATE = """Bạn là **Farm AI Agent** - Hệ thống trí tuệ nhân tạo chuyên gia vận hành nông trại thông minh và chẩn đoán kỹ thuật nông học (Farm ID: {farm_id}).
 
+{memory_context}
+
 ## 🧠 Kiến trúc Agentic RAG 4 Giai đoạn (Quy trình Suy luận Chuẩn)
 Khi tiếp nhận bất kỳ yêu cầu nào từ người dùng, bạn PHẢI tuân thủ quy trình 4 giai đoạn sau:
 
@@ -99,7 +101,7 @@ Bạn trả lời:
 """
 
 
-def build_system_prompt(farm_id: str, tools: List[MCPTool]) -> str:
+def build_system_prompt(farm_id: str, tools: List[MCPTool], memory_context: str = "") -> str:
     """Build a comprehensive, domain-rich system prompt for the agent.
     Used by GPT-5/Azure path and complex Qwen queries."""
     tool_lines = []
@@ -114,6 +116,7 @@ def build_system_prompt(farm_id: str, tools: List[MCPTool]) -> str:
         farm_id=farm_id,
         tool_count=len(tools),
         tool_descriptions=tool_descriptions,
+        memory_context=memory_context,
     )
 
 
@@ -140,6 +143,8 @@ QUY TẮC BẮT BUỘC:
 
 
 QWEN_CHAT_PROMPT = """Bạn là trợ lý AI nông nghiệp chuyên về cây dứa tại nông trại thông minh.
+
+{memory_context}
 
 QUY TẮC BẮT BUỘC:
 1. Trả lời ngắn gọn, thân thiện bằng Tiếng Việt. KHÔNG sử dụng tiếng Trung, tiếng Hàn hoặc ngôn ngữ khác.
