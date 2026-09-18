@@ -92,6 +92,14 @@ class ToolRegistry:
         tool = self._tools.get(name)
 
         if handler is None or tool is None:
+            # Fuzzy matching: suggest similar tool names
+            suggestions = self._find_similar_tools(name)
+            if suggestions:
+                suggestion_text = ", ".join([f"'{s}'" for s in suggestions[:3]])
+                return MCPToolResult.error(
+                    f"Không tìm thấy công cụ '{name}'. "
+                    f"Có phải bạn muốn dùng: {suggestion_text}?"
+                )
             available = list(self._tools.keys())
             return MCPToolResult.error(
                 f"Không tìm thấy công cụ '{name}'. Danh sách công cụ khả dụng: {', '.join(available)}"
@@ -126,6 +134,41 @@ class ToolRegistry:
     def has_tool(self, name: str) -> bool:
         """Check if a tool is registered."""
         return name in self._tools
+
+    def _find_similar_tools(self, name: str, max_suggestions: int = 3) -> list:
+        """Find tools with similar names using prefix match and substring similarity.
+        Helps when LLM misspells tool names (e.g., 'weather.current' → 'weather.get_current')."""
+        if not name:
+            return []
+
+        name_lower = name.lower().strip()
+        name_parts = name_lower.replace(".", " ").replace("_", " ").split()
+        scored: list = []
+
+        for tool_name in self._tools:
+            tool_lower = tool_name.lower()
+            tool_parts = tool_lower.replace(".", " ").replace("_", " ").split()
+            score = 0
+
+            # Exact prefix match (e.g., "weather" matches "weather.get_current")
+            if tool_lower.startswith(name_lower.split(".")[0]):
+                score += 3
+
+            # Substring match (e.g., "current" in "weather.get_current")
+            for part in name_parts:
+                if part in tool_lower:
+                    score += 2
+
+            # Shared word parts
+            shared = set(name_parts) & set(tool_parts)
+            score += len(shared)
+
+            if score > 0:
+                scored.append((tool_name, score))
+
+        # Sort by score descending, return top N
+        scored.sort(key=lambda x: x[1], reverse=True)
+        return [name for name, _ in scored[:max_suggestions]]
 
     @property
     def count(self) -> int:

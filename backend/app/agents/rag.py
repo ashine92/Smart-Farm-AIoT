@@ -138,6 +138,12 @@ class RAGPipeline:
 
         return len(payloads)
 
+    # Similarity score thresholds for tiered confidence
+    # These should be tuned based on evaluation with real queries
+    SCORE_THRESHOLD_HIGH = 0.65    # High confidence — reliable context
+    SCORE_THRESHOLD_MEDIUM = 0.50  # Medium — use with caution
+    # Below 0.50 → LOW — filtered out, not sent to LLM
+
     async def search(
         self,
         query: str,
@@ -146,6 +152,7 @@ class RAGPipeline:
     ) -> Dict[str, Any]:
         """
         Executes hybrid retrieval, parent expansion, and aggregation.
+        Applies similarity threshold filtering to prevent noisy context.
         Returns backward-compatible dictionary items enriched with provenance.
         """
         try:
@@ -156,7 +163,23 @@ class RAGPipeline:
             )
 
             formatted_results = []
+            filtered_count = 0
+
             for ev in rag_context.evidence:
+                # Tiered confidence classification
+                if ev.score >= self.SCORE_THRESHOLD_HIGH:
+                    confidence_tier = "high"
+                elif ev.score >= self.SCORE_THRESHOLD_MEDIUM:
+                    confidence_tier = "medium"
+                else:
+                    # LOW confidence — skip this result to avoid feeding noisy context to LLM
+                    filtered_count += 1
+                    logger.debug(
+                        "Filtered low-confidence result (score=%.4f, threshold=%.2f): %s",
+                        ev.score, self.SCORE_THRESHOLD_MEDIUM, ev.title,
+                    )
+                    continue
+
                 formatted_results.append({
                     "content": ev.text,
                     "metadata": {
@@ -171,12 +194,19 @@ class RAGPipeline:
                         "source_url": ev.source_url,
                         "page": ev.page,
                         "retrieval_method": ev.retrieval_method,
+                        "confidence_tier": confidence_tier,
                         **(ev.metadata or {})
                     },
                     "distance": round(1.0 - max(0.0, min(1.0, ev.score)), 4),
                     "score": ev.score,
                     "source_title": ev.title or f"Tài liệu: {ev.filename}"
                 })
+
+            if filtered_count > 0:
+                logger.info(
+                    "RAG similarity filter: kept %d, filtered %d low-confidence results (threshold=%.2f)",
+                    len(formatted_results), filtered_count, self.SCORE_THRESHOLD_MEDIUM,
+                )
 
             # Format conflicts for output
             formatted_conflicts = []
@@ -192,7 +222,8 @@ class RAGPipeline:
             return {
                 "evidence": formatted_results,
                 "conflicts_detected": formatted_conflicts,
-                "sub_queries": [sq.query for sq in rag_context.sub_queries]
+                "sub_queries": [sq.query for sq in rag_context.sub_queries],
+                "filtered_low_confidence": filtered_count,
             }
 
         except Exception as e:

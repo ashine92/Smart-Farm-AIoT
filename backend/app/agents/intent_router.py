@@ -1,0 +1,299 @@
+"""
+Deterministic Intent Router for Smart Farm AI Agent (Qwen2.5 1.5B path).
+
+Routing priority:
+  1. Pattern + entity/context matching (NOT single keywords)
+  2. Entity extraction (device_type, device_id, crop_type)
+  3. Fallback = GENERAL_CHAT
+
+Critical rule: No single-keyword triggers with semantic overlap.
+  "nhiệt độ đất"       → LATEST_TELEMETRY
+  "nhiệt độ ngoài trời" → CURRENT_WEATHER
+  "thời tiết"           → CURRENT_WEATHER
+"""
+
+import re
+import logging
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Optional, Dict, Any
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Intent Enum
+# ---------------------------------------------------------------------------
+class Intent(str, Enum):
+    CURRENT_WEATHER = "CURRENT_WEATHER"
+    WEATHER_FORECAST = "WEATHER_FORECAST"
+
+    LATEST_TELEMETRY = "LATEST_TELEMETRY"
+    TELEMETRY_HISTORY = "TELEMETRY_HISTORY"
+
+    DEVICE_LIST = "DEVICE_LIST"
+    DEVICE_STATE = "DEVICE_STATE"
+
+    ALARM_RECENT = "ALARM_RECENT"
+    ALARM_HISTORY = "ALARM_HISTORY"
+
+    KNOWLEDGE_SEARCH = "KNOWLEDGE_SEARCH"
+
+    YIELD_FORECAST = "YIELD_FORECAST"
+    ENV_FORECAST = "ENV_FORECAST"
+
+    GENERATE_QR = "GENERATE_QR"
+    GENERATE_REPORT = "GENERATE_REPORT"
+
+    IMAGE_ANALYSIS = "IMAGE_ANALYSIS"
+    NOTIFICATION = "NOTIFICATION"
+    WEB_SEARCH = "WEB_SEARCH"
+
+    GENERAL_CHAT = "GENERAL_CHAT"
+    UNSUPPORTED = "UNSUPPORTED"
+
+
+# ---------------------------------------------------------------------------
+# Lane Classification
+# ---------------------------------------------------------------------------
+class Lane(str, Enum):
+    SIMPLE = "simple"         # Tool → Template (no Qwen)
+    KNOWLEDGE = "knowledge"   # RAG → Qwen NLG
+    COMPLEX = "complex"       # Qwen + ReAct tool loop
+    CHAT = "chat"             # Qwen direct (minimal prompt)
+
+
+SIMPLE_INTENTS = {
+    Intent.CURRENT_WEATHER,
+    Intent.WEATHER_FORECAST,
+    Intent.LATEST_TELEMETRY,
+    Intent.TELEMETRY_HISTORY,
+    Intent.DEVICE_LIST,
+    Intent.DEVICE_STATE,
+    Intent.ALARM_RECENT,
+    Intent.ALARM_HISTORY,
+    Intent.GENERATE_QR,
+    Intent.GENERATE_REPORT,
+    Intent.YIELD_FORECAST,
+    Intent.ENV_FORECAST,
+    Intent.IMAGE_ANALYSIS,
+    Intent.NOTIFICATION,
+    Intent.WEB_SEARCH,
+    Intent.UNSUPPORTED,
+}
+
+KNOWLEDGE_INTENTS = {
+    Intent.KNOWLEDGE_SEARCH,
+}
+
+
+# ---------------------------------------------------------------------------
+# Route Result
+# ---------------------------------------------------------------------------
+@dataclass
+class RouteResult:
+    intent: Intent
+    lane: Lane
+    entities: Dict[str, Any] = field(default_factory=dict)
+    confidence: str = "high"  # high / medium / low
+    raw_query: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Device Entity Mapping
+# ---------------------------------------------------------------------------
+DEVICE_TYPE_MAP = {
+    # Vietnamese → canonical type
+    "bơm": "pump",
+    "pump": "pump",
+    "quạt": "fan",
+    "fan": "fan",
+    "đèn": "light",
+    "light": "light",
+    "van": "valve",
+    "valve": "valve",
+    "máy bơm": "pump",
+    "đèn chiếu sáng": "light",
+    "quạt thông gió": "fan",
+}
+
+
+# ---------------------------------------------------------------------------
+# Pattern Rules (ordered by priority — first match wins)
+# ---------------------------------------------------------------------------
+# Each rule: (compiled_regex, Intent, entity_extractor_func_or_None)
+# Rules are evaluated top-to-bottom. First match returns.
+
+def _extract_device_entity(query: str) -> Dict[str, Any]:
+    """Extract device type and identifier from query."""
+    entities: Dict[str, Any] = {}
+    q = query.lower()
+
+    for vn_name, canonical in DEVICE_TYPE_MAP.items():
+        if vn_name in q:
+            entities["device_type"] = canonical
+            entities["device_type_vi"] = vn_name
+            break
+
+    # Extract device number: "số 1", "#1", "01", etc.
+    num_match = re.search(r'(?:số\s*|#)(\d+)', q)
+    if num_match:
+        entities["device_identifier"] = num_match.group(1)
+    else:
+        # Try standalone number after device type
+        num_match2 = re.search(r'(?:bơm|quạt|đèn|van|pump|fan|light|valve)\s*(\d+)', q)
+        if num_match2:
+            entities["device_identifier"] = num_match2.group(1)
+
+    return entities
+
+
+def _extract_qr_entity(query: str) -> Dict[str, Any]:
+    """Extract data for QR code generation."""
+    entities: Dict[str, Any] = {}
+    entities.update(_extract_device_entity(query))
+
+    # If we found a device, build QR data string
+    if "device_type" in entities:
+        dev_id = entities.get("device_identifier", "?")
+        entities["qr_data"] = f"{entities['device_type']}_{dev_id}"
+
+    return entities
+
+
+# ---------------------------------------------------------------------------
+# Intent Router
+# ---------------------------------------------------------------------------
+class IntentRouter:
+    """Deterministic intent router using pattern + context matching."""
+
+    # Compiled pattern rules: (pattern, Intent, entity_extractor)
+    # Patterns are tested in order — FIRST MATCH WINS.
+    _RULES = [
+        # ── QR Code (must be before device to avoid conflict) ──
+        (re.compile(
+            r'(?:tạo|sinh|generate)\s*(?:mã\s*)?(?:qr|qrcode|mã\s*vạch)',
+            re.IGNORECASE
+        ), Intent.GENERATE_QR, _extract_qr_entity),
+
+        # ── Report Generation ──
+        (re.compile(
+            r'(?:tạo|viết|sinh|xuất|generate)\s*(?:và\s*lưu\s*)?(?:một\s*)?(?:báo\s*cáo|report)',
+            re.IGNORECASE
+        ), Intent.GENERATE_REPORT, None),
+
+        # ── Weather Forecast (must be before current weather) ──
+        (re.compile(
+            r'(?:dự\s*báo\s*thời\s*tiết|weather\s*forecast|thời\s*tiết\s*\d+\s*ngày)',
+            re.IGNORECASE
+        ), Intent.WEATHER_FORECAST, None),
+
+        # ── Current Weather ──
+        (re.compile(
+            r'(?:thời\s*tiết|weather|ngoài\s*trời|(?:đang|có)\s*(?:mưa|nắng|gió|mây))',
+            re.IGNORECASE
+        ), Intent.CURRENT_WEATHER, None),
+
+        # ── Device queries ──
+        (re.compile(r'(?:liệt\s*kê|danh\s*sách|hiển\s*thị|các|có|những|bao\s*nhiêu)\s*(?:thiết\s*bị|cảm\s*biến|bơm|quạt|đèn|device)|(?:thiết\s*bị|cảm\s*biến|bơm|quạt|đèn)\s*(?:nào|gì|bao\s*nhiêu)', re.IGNORECASE), Intent.DEVICE_LIST, _extract_device_entity),
+
+        # ── Device State (specific device query) ──
+        (re.compile(
+            r'(?:trạng\s*thái|tình\s*trạng|status|đang\s*(?:bật|tắt|on|off|hoạt\s*động))'
+            r'.*?(?:bơm|quạt|đèn|van|pump|fan|light|valve)'
+            r'|(?:bơm|quạt|đèn|van|pump|fan|light|valve).*?'
+            r'(?:trạng\s*thái|tình\s*trạng|status|đang\s*(?:bật|tắt|on|off)|bật\s*(?:hay|không)|tắt\s*(?:hay|không))',
+            re.IGNORECASE
+        ), Intent.DEVICE_STATE, _extract_device_entity),
+
+        # ── Alarm ──
+        (re.compile(
+            r'(?:cảnh\s*báo|alarm|báo\s*động|rủi\s*ro)',
+            re.IGNORECASE
+        ), Intent.ALARM_RECENT, None),
+
+        # ── Yield Forecast (ML) ──
+        (re.compile(
+            r'(?:dự\s*báo|dự\s*đoán|predict)\s*(?:sản\s*lượng|năng\s*suất|thu\s*hoạch|yield)',
+            re.IGNORECASE
+        ), Intent.YIELD_FORECAST, None),
+
+        # ── Environment Forecast (LSTM in-greenhouse) ──
+        (re.compile(
+            r'(?:dự\s*báo|dự\s*đoán)\s*(?:môi\s*trường|vi\s*khí\s*hậu|nhiệt\s*độ\s*trong\s*nhà|environment)',
+            re.IGNORECASE
+        ), Intent.ENV_FORECAST, None),
+
+        # ── Telemetry: soil-specific keywords ──
+        (re.compile(
+            r'(?:nhiệt\s*độ\s*đất|độ\s*ẩm\s*đất|soil|moisture|cảm\s*biến\s*đất'
+            r'|ph\s*đất|ec\s*đất|npk|sensor\s*data|dữ\s*liệu\s*cảm\s*biến'
+            r'|nhiệt\s*độ\s*(?:và|&)\s*độ\s*ẩm\s*(?:đất|hiện\s*tại|nông\s*trại)'
+            r'|độ\s*ẩm\s*(?:và|&)\s*nhiệt\s*độ\s*(?:đất|hiện\s*tại|nông\s*trại))',
+            re.IGNORECASE
+        ), Intent.LATEST_TELEMETRY, None),
+
+        # ── Telemetry: generic sensor (after weather/device patterns consumed) ──
+        (re.compile(
+            r'(?:cảm\s*biến|sensor|(?:nhiệt\s*độ|độ\s*ẩm)\s*(?:hiện\s*tại|nông\s*trại|trong\s*nhà))',
+            re.IGNORECASE
+        ), Intent.LATEST_TELEMETRY, None),
+
+        # ── Knowledge / RAG ──
+        (re.compile(
+            r'(?:bệnh|wilt|triệu\s*chứng|phòng\s*trị|rệp\s*sáp|fusarium'
+            r'|tài\s*liệu|hướng\s*dẫn|kỹ\s*thuật|quy\s*trình|quy\s*định'
+            r'|vietgap|globalgap|canh\s*tác|trồng\s*(?:dứa|cây)'
+            r'|phân\s*bón|sinh\s*trưởng|điều\s*kiện\s*(?:trồng|sinh\s*trưởng)'
+            r'|khoảng\s*cách\s*trồng|mật\s*độ\s*trồng'
+            r'|cách\s*(?:phòng|trị|chữa|xử\s*lý|bón|tưới|trồng)'
+            r'|kiến\s*thức|làm\s*sao)',
+            re.IGNORECASE
+        ), Intent.KNOWLEDGE_SEARCH, None),
+    ]
+
+    @classmethod
+    def route(cls, query: str) -> RouteResult:
+        """
+        Route a user query to a deterministic intent.
+        Returns RouteResult with intent, lane, entities, and confidence.
+        """
+        if not query or not query.strip():
+            return RouteResult(
+                intent=Intent.GENERAL_CHAT,
+                lane=Lane.CHAT,
+                raw_query=query or "",
+            )
+
+        q = query.strip()
+
+        # Try each rule in priority order
+        for pattern, intent, entity_extractor in cls._RULES:
+            if pattern.search(q):
+                entities = entity_extractor(q) if entity_extractor else {}
+                lane = cls._intent_to_lane(intent)
+                logger.info(f"Router: '{q[:50]}...' → {intent.value} (lane={lane.value})")
+                return RouteResult(
+                    intent=intent,
+                    lane=lane,
+                    entities=entities,
+                    confidence="high",
+                    raw_query=q,
+                )
+
+        # Fallback: GENERAL_CHAT
+        logger.info(f"Router: '{q[:50]}...' → GENERAL_CHAT (fallback)")
+        return RouteResult(
+            intent=Intent.GENERAL_CHAT,
+            lane=Lane.CHAT,
+            confidence="low",
+            raw_query=q,
+        )
+
+    @staticmethod
+    def _intent_to_lane(intent: Intent) -> Lane:
+        if intent in SIMPLE_INTENTS:
+            return Lane.SIMPLE
+        if intent in KNOWLEDGE_INTENTS:
+            return Lane.KNOWLEDGE
+        return Lane.CHAT

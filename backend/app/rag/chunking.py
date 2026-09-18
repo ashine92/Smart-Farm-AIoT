@@ -287,18 +287,33 @@ class ParentChildChunker(BaseChunker):
         return all_chunks
 
     def _generate_children(self, parent: ChunkResult, doc_metadata: Optional[Dict[str, Any]]) -> List[ChunkResult]:
-        """Generates smaller child chunks referencing parent_id."""
+        """Generates smaller child chunks referencing parent_id, preserving table headers."""
         lines = parent.text.split("\n")
         children: List[ChunkResult] = []
         current_child_lines: List[str] = []
         current_length = 0
 
         breadcrumb = f"[{' > '.join(parent.section_path)}] " if parent.section_path else ""
+        
+        in_table = False
+        table_headers = []
 
         for line in lines:
             # Skip pure breadcrumb header line if already recorded
             if line.startswith("### ") and parent.section_path:
                 continue
+
+            is_table_line = bool(re.match(r'^\s*\|.*\|\s*$', line))
+            
+            if is_table_line:
+                if not in_table:
+                    in_table = True
+                    table_headers = []
+                if len(table_headers) < 2:
+                    table_headers.append(line)
+            else:
+                in_table = False
+                table_headers = []
 
             current_child_lines.append(line)
             current_length += len(line) + 1
@@ -315,8 +330,13 @@ class ParentChildChunker(BaseChunker):
                         parent_id=parent.chunk_id,
                         metadata=parent.metadata
                     ))
+                
+                # Reset for next child, carry over table headers if still in table
                 current_child_lines = []
                 current_length = 0
+                if in_table and table_headers:
+                    current_child_lines.extend(table_headers)
+                    current_length = sum(len(h) + 1 for h in table_headers)
 
         if current_child_lines:
             child_text = "\n".join(current_child_lines).strip()

@@ -29,44 +29,6 @@ from app.rag.document_processor import DocumentProcessor
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 
-CATEGORY_METADATA = {
-    "diseases": {
-        "name": "Bệnh hại & Sâu bệnh (Diseases & Symptoms)",
-        "description": "Tài liệu nhận diện các loại bệnh hại (bệnh héo Wilt, thối tim, nấm Phytophthora...) và phác đồ điều trị.",
-        "tags": ["bệnh hại", "wilt", "phytophthora", "thối tim", "nấm bệnh"]
-    },
-    "fertilizer": {
-        "name": "Dinh dưỡng & Phân bón (Fertilizer & Nutrition)",
-        "description": "Hướng dẫn công thức bón phân NPK, trung vi lượng, quản lý dinh dưỡng theo từng giai đoạn phát triển.",
-        "tags": ["phân bón", "npk", "dinh dưỡng", "kali", "vi lượng"]
-    },
-    "irrigation": {
-        "name": "Kỹ thuật Tưới tiêu (Irrigation Management)",
-        "description": "Kỹ thuật tưới nhỏ giọt, quản lý độ ẩm đất và tối ưu lịch tưới theo nhu cầu cây trồng.",
-        "tags": ["tưới tiêu", "độ ẩm", "nhỏ giọt", "ec", "ph"]
-    },
-    "lettuce_cultivation": {
-        "name": "Canh tác Rau xà lách (Lettuce Cultivation)",
-        "description": "Quy trình kỹ thuật gieo trồng, chăm sóc và thu hoạch rau xà lách thủy canh / thổ canh.",
-        "tags": ["xà lách", "canh tác", "thủy canh", "thu hoạch"]
-    },
-    "pest_management": {
-        "name": "Quản lý Côn trùng & Sâu hại (Pest Management)",
-        "description": "Biện pháp phòng trừ sâu hại tổng hợp IPM, bẫy dính sinh học và kiểm soát dịch hại an toàn.",
-        "tags": ["sâu hại", "rệp sáp", "bọ trĩ", "ipm", "sinh học"]
-    },
-    "cultivation": {
-        "name": "Quy trình Canh tác Dứa MD2 (Pineapple Cultivation)",
-        "description": "Kỹ thuật chuẩn bị đất, mật độ trồng, xử lý ra hoa trái vụ và chăm sóc dứa MD2 tiêu chuẩn GlobalGAP.",
-        "tags": ["dứa md2", "canh tác", "xử lý ra hoa", "globalgap", "nông nghiệp"]
-    },
-    "regulations": {
-        "name": "Tiêu chuẩn & Quy định VietGAP/GlobalGAP",
-        "description": "Quy chuẩn an toàn thực phẩm, tiêu chuẩn VietGAP/GlobalGAP và hồ sơ truy xuất nguồn gốc nông sản.",
-        "tags": ["vietgap", "globalgap", "quy chuẩn", "an toàn thực phẩm", "truy xuất"]
-    },
-}
-
 _rag_pipeline_instance: Optional[RAGPipeline] = None
 
 
@@ -106,6 +68,9 @@ async def sync_knowledge_base_from_disk(
     Scans the knowledge_base directory on disk, creates/updates KnowledgeProject and 
     KnowledgeDocument records, chunks and indexes them into Qdrant.
     """
+    import json
+    import yaml
+
     base_dir = get_knowledge_base_dir()
     logger.info("Scanning knowledge base directory at: %s", base_dir)
 
@@ -121,105 +86,163 @@ async def sync_knowledge_base_from_disk(
     res = await db.execute(stmt)
     existing_projects = {p.name: p for p in res.scalars().all()}
 
-    subdirs = [d for d in base_dir.iterdir() if d.is_dir() and d.name != "uploads" and not d.name.startswith(".")]
+    # 1. Load Taxonomy to create projects
+    taxonomy_path = base_dir / "taxonomy" / "taxonomy.yaml"
+    domains = {}
+    if taxonomy_path.exists():
+        try:
+            with open(taxonomy_path, "r", encoding="utf-8") as f:
+                taxonomy_data = yaml.safe_load(f)
+                domains = taxonomy_data.get("domain", {})
+        except Exception as e:
+            logger.error("Error reading taxonomy.yaml: %s", e)
 
-    for folder in subdirs:
-        folder_key = folder.name.lower()
-        meta = CATEGORY_METADATA.get(folder_key, {
-            "name": folder.name.replace("_", " ").title(),
-            "description": f"Tài liệu chuyên đề {folder.name}",
-            "tags": [folder.name]
-        })
-
-        proj_name = meta["name"]
-        project = existing_projects.get(proj_name)
-
-        if not project:
+    # Ensure projects exist for all domains
+    for domain_key, domain_info in domains.items():
+        proj_name = domain_info.get("name", domain_key.replace("_", " ").title())
+        if proj_name not in existing_projects:
             project = KnowledgeProject(
                 name=proj_name,
-                description=meta["description"],
-                tags=meta.get("tags", []),
+                description=f"Tài liệu chuyên đề {proj_name}",
+                tags=[domain_key],
                 created_by=user_id
             )
             db.add(project)
-            await db.flush()
             existing_projects[proj_name] = project
+            
+    # Add a fallback project
+    if "Chưa phân loại" not in existing_projects:
+        uncategorized_proj = KnowledgeProject(
+            name="Chưa phân loại",
+            description="Tài liệu chưa được phân loại vào chuyên đề cụ thể",
+            tags=[],
+            created_by=user_id
+        )
+        db.add(uncategorized_proj)
+        existing_projects["Chưa phân loại"] = uncategorized_proj
 
-        doc_stmt = select(KnowledgeDocument).where(KnowledgeDocument.project_id == project.id)
-        doc_res = await db.execute(doc_stmt)
-        existing_docs = {d.title: d for d in doc_res.scalars().all()}
+    await db.flush()
 
-        allowed_exts = {".md", ".txt", ".pdf"}
-        files = [f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in allowed_exts]
+    # 2. Load Documents Metadata
+    metadata_path = base_dir / "metadata" / "documents.jsonl"
+    doc_metadata = {}
+    if metadata_path.exists():
+        try:
+            with open(metadata_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        data = json.loads(line)
+                        doc_id = data.get("document_id")
+                        if doc_id:
+                            doc_metadata[doc_id] = data
+        except Exception as e:
+            logger.error("Error reading documents.jsonl: %s", e)
 
-        for file_path in files:
+    # 3. Scan for curated markdown files
+    curated_dir = base_dir / "03_curated" / "markdown"
+    if not curated_dir.exists():
+        logger.warning("Curated directory does not exist: %s", curated_dir)
+        files = []
+    else:
+        files = [f for f in curated_dir.iterdir() if f.is_file() and f.suffix.lower() == ".md"]
+
+    # We need all existing docs globally to check for updates
+    all_docs_stmt = select(KnowledgeDocument)
+    all_docs_res = await db.execute(all_docs_stmt)
+    existing_docs = {d.file_path: d for d in all_docs_res.scalars().all()}
+
+    for file_path in files:
+        try:
+            content_bytes = file_path.read_bytes()
+            content_hash = hashlib.sha256(content_bytes).hexdigest()
+            size_bytes = len(content_bytes)
+        except Exception as e:
+            logger.error("Error reading file %s: %s", file_path, e)
+            continue
+
+        doc_id = file_path.stem  # e.g., "DOC-001"
+        meta = doc_metadata.get(doc_id, {})
+        
+        # Use title from metadata if available, otherwise filename
+        doc_title = meta.get("title", file_path.name)
+        
+        # Determine project
+        domain_list = [d.strip() for d in meta.get("domain", [])]
+        target_proj_name = "Chưa phân loại"
+        if domain_list:
+            first_domain = domain_list[0]
+            if first_domain in domains:
+                target_proj_name = domains[first_domain].get("name", target_proj_name)
+        
+        project = existing_projects.get(target_proj_name, existing_projects["Chưa phân loại"])
+        
+        rel_path = f"/knowledge_base/03_curated/markdown/{file_path.name}"
+        
+        target_doc = existing_docs.get(rel_path)
+        needs_indexing = False
+
+        if not target_doc:
+            target_doc = KnowledgeDocument(
+                title=doc_title,
+                source_type=KnowledgeSourceType.FILE,
+                file_path=rel_path,
+                content_hash=content_hash,
+                chunk_count=0,
+                project_id=project.id,
+                embedding_status=EmbeddingStatus.PENDING,
+                description=meta.get("title", f"Tài liệu {doc_title} ({size_bytes} bytes)"),
+                metadata_={
+                    "document_id": doc_id,
+                    "filename": file_path.name,
+                    "size_bytes": size_bytes,
+                    "extension": file_path.suffix.lower(),
+                    "tags": meta.get("tags", []),
+                    "domains": domain_list,
+                    "crop": meta.get("crop", []),
+                    "disease": meta.get("disease", []),
+                    "pest": meta.get("pest", []),
+                    "document_type": meta.get("document_type", [])
+                }
+            )
+            db.add(target_doc)
+            await db.flush()
+            needs_indexing = True
+        else:
+            # Update title and metadata if changed
+            target_doc.title = doc_title
+            target_doc.metadata_["domains"] = domain_list
+            target_doc.metadata_["tags"] = meta.get("tags", [])
+            target_doc.project_id = project.id
+            
+            if (
+                target_doc.content_hash != content_hash
+                or target_doc.processing_version != current_proc_version
+                or target_doc.embedding_status != EmbeddingStatus.COMPLETED
+            ):
+                target_doc.content_hash = content_hash
+                target_doc.embedding_status = EmbeddingStatus.PENDING
+                needs_indexing = True
+
+        # Ingest into Qdrant & create chunk records
+        if needs_indexing and target_doc:
             try:
-                content_bytes = file_path.read_bytes()
-                content_hash = hashlib.sha256(content_bytes).hexdigest()
-                size_bytes = len(content_bytes)
-            except Exception as e:
-                logger.error("Error reading file %s: %s", file_path, e)
-                content_hash = None
-                size_bytes = 0
-
-            rel_path = f"/knowledge_base/{folder.name}/{file_path.name}"
-            doc_title = file_path.name
-
-            target_doc: Optional[KnowledgeDocument] = None
-            needs_indexing = False
-
-            if doc_title not in existing_docs:
-                target_doc = KnowledgeDocument(
-                    title=doc_title,
-                    source_type=KnowledgeSourceType.FILE,
-                    file_path=rel_path,
-                    content_hash=content_hash,
-                    chunk_count=0,
-                    project_id=project.id,
-                    embedding_status=EmbeddingStatus.PENDING,
-                    description=f"Tài liệu {doc_title} ({size_bytes} bytes) trong chuyên mục {folder.name}",
-                    metadata_={
-                        "folder": folder.name,
-                        "filename": doc_title,
-                        "size_bytes": size_bytes,
-                        "extension": file_path.suffix.lower()
+                num_chunks = await pipeline.ingest_document(
+                    file_path=str(file_path),
+                    doc_id=str(target_doc.id),
+                    metadata={
+                        "title": doc_title,
+                        "project_id": str(project.id)
                     }
                 )
-                db.add(target_doc)
-                await db.flush()
-                needs_indexing = True
-            else:
-                target_doc = existing_docs[doc_title]
-                if (
-                    target_doc.content_hash != content_hash
-                    or target_doc.processing_version != current_proc_version
-                    or target_doc.embedding_status != EmbeddingStatus.COMPLETED
-                ):
-                    target_doc.content_hash = content_hash
-                    target_doc.embedding_status = EmbeddingStatus.PENDING
-                    needs_indexing = True
-
-            # Ingest into Qdrant & create chunk records
-            if needs_indexing and target_doc:
-                try:
-                    num_chunks = await pipeline.ingest_document(
-                        file_path=str(file_path),
-                        doc_id=str(target_doc.id),
-                        metadata={
-                            "title": doc_title,
-                            "folder": folder.name,
-                            "project_id": str(project.id)
-                        }
-                    )
-                    target_doc.chunk_count = num_chunks
-                    target_doc.embedding_status = EmbeddingStatus.COMPLETED
-                    target_doc.processing_version = current_proc_version
-                    target_doc.embedding_model = settings.embedding_model
-                    target_doc.chunker_version = settings.chunking_strategy
-                    target_doc.parser_version = DocumentProcessor.PARSER_VERSION
-                except Exception as ie:
-                    logger.error("Failed to index document %s into Qdrant: %s", file_path, ie)
-                    target_doc.embedding_status = EmbeddingStatus.FAILED
+                target_doc.chunk_count = num_chunks
+                target_doc.embedding_status = EmbeddingStatus.COMPLETED
+                target_doc.processing_version = current_proc_version
+                target_doc.embedding_model = settings.embedding_model
+                target_doc.chunker_version = settings.chunking_strategy
+                target_doc.parser_version = DocumentProcessor.PARSER_VERSION
+            except Exception as ie:
+                logger.error("Failed to index document %s into Qdrant: %s", file_path, ie)
+                target_doc.embedding_status = EmbeddingStatus.FAILED
 
     # ---------------------------------------------------------
     # CLEANUP PHASE: Remove documents that no longer exist on disk
@@ -236,11 +259,33 @@ async def sync_knowledge_base_from_disk(
                 logger.info("Document '%s' not found on disk, deleting from DB and Qdrant...", doc.title)
                 try:
                     await pipeline.vector_store.delete_by_doc_id(str(doc.id))
+                except Exception as e:
+                    logger.error("Failed to delete document '%s' from Qdrant: %s", doc.title, e)
+                
+                try:
                     await db.delete(doc)
                 except Exception as e:
-                    logger.error("Failed to cleanup deleted document '%s': %s", doc.title, e)
+                    logger.error("Failed to delete document '%s' from DB: %s", doc.title, e)
 
     await db.commit()
+    db.expire_all()
+
+    # ---------------------------------------------------------
+    # CLEANUP PHASE 2: Remove empty legacy projects
+    # ---------------------------------------------------------
+    # Delete projects that have 0 documents AND are not in our taxonomy
+    valid_project_names = set([d.get("name", k.replace("_", " ").title()) for k, d in domains.items()])
+    valid_project_names.add("Chưa phân loại")
+    
+    empty_projects_stmt = select(KnowledgeProject).options(selectinload(KnowledgeProject.documents))
+    empty_projects_res = await db.execute(empty_projects_stmt)
+    for p in empty_projects_res.scalars().all():
+        if len(p.documents) == 0 and p.name not in valid_project_names:
+            logger.info("Deleting empty legacy project '%s'", p.name)
+            await db.delete(p)
+
+    await db.commit()
+    db.expire_all()
 
     # Re-query all projects with fresh documents
     stmt = select(KnowledgeProject).options(selectinload(KnowledgeProject.documents))

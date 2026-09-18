@@ -46,8 +46,9 @@ async def send_message_stream(
                 user_message=request.content or request.message or "",
                 session_id=str(request.session_id) if request.session_id else str(uuid_mod.uuid4()),
                 user_id=str(current_user.id),
-                farm_id=str(current_user.farm_id) if current_user.farm_id else "default_farm",
+                farm_id=str(current_user.farm_id) if current_user.farm_id else "00000000-0000-0000-0000-000000000000",
                 selected_doc_ids=request.selected_doc_ids,
+                selected_tools=request.selected_tools,
                 image_data=request.image_data,
             ):
                 if await req.is_disconnected():
@@ -195,7 +196,27 @@ async def delete_session(
     await db.commit()
 
 
-# ---------- Tool Generation API ----------
+# ---------- Tool Listing & Generation API ----------
+
+@router.get("/tools", response_model=ApiResponse[List[dict]])
+async def list_tools(
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[List[dict]]:
+    """List all available tools in the registry for user selection."""
+    from app.mcp.core.tool_registry import tool_registry
+    
+    tools = tool_registry.list_tools()
+    tool_list = [
+        {
+            "name": t.name,
+            "description": t.description,
+        }
+        for t in tools
+        if t.name != "system.request_tool_creation"  # Hide internal system tools
+    ]
+    
+    return ApiResponse(data=tool_list)
+
 class ToolGenerateRequest(BaseModel):
     task: str
 

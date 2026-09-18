@@ -19,6 +19,7 @@ class ChatMessageRequest(BaseModel):
     message: Optional[str] = None
     farm_id: Optional[UUID] = None
     selected_doc_ids: Optional[List[str]] = Field(default_factory=list)
+    selected_tools: Optional[List[str]] = None
     image_data: Optional[str] = None
     context: Dict[str, Any] = Field(default_factory=dict)
 

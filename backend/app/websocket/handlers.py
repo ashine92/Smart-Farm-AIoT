@@ -83,7 +83,7 @@ async def chat_ws(
 
             msg_type = msg_payload.get("type", "message")
             session_id = msg_payload.get("session_id") or str(uuid_mod.uuid4())
-            farm_id = msg_payload.get("farm_id") or "default_farm"
+            farm_id = msg_payload.get("farm_id") or "00000000-0000-0000-0000-000000000000"
 
             # Handle Stop Generation Signal
             if msg_type == "stop":
@@ -102,8 +102,13 @@ async def chat_ws(
 
             # Handle Chat Message
             user_message = msg_payload.get("content") or msg_payload.get("message") or ""
-            if not user_message.strip():
+            if not user_message.strip() and not msg_payload.get("image_data"):
                 continue
+
+            # Extract optional fields from payload
+            image_data = msg_payload.get("image_data")
+            selected_doc_ids = msg_payload.get("selected_doc_ids")
+            selected_tools = msg_payload.get("selected_tools")
 
             # Send Typing Indicator ON
             await websocket.send_json({
@@ -119,6 +124,9 @@ async def chat_ws(
                     session_id=session_id,
                     user_id=effective_user_id,
                     farm_id=farm_id,
+                    selected_doc_ids=selected_doc_ids,
+                    selected_tools=selected_tools,
+                    image_data=image_data,
                 ):
                     await websocket.send_json({
                         "type": "chunk",

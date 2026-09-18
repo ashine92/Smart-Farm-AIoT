@@ -5,7 +5,7 @@ import {
   CheckCircle2, ChevronRight, ChevronDown, Zap, Activity, AlertTriangle,
   Database, FileText, UploadCloud, Settings2, Sliders, Layers, Box, 
   Save, FolderOpen, Filter, Check, BookOpen, ExternalLink, RefreshCw,
-  FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye
+  FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -52,7 +52,8 @@ function cleanAssistantContent(raw) {
   text = text.replace(/⚠️\s*\*\*Phát hiện lặp.*?suy luận\.\*\*/g, '');
   text = text.replace(/⏹\s*\*\*Đã dừng suy luận.*?\*\*/g, '');
   text = text.replace(/\[Agent requested tool creation for:.*?\]/g, '');
-  text = text.replace(/\[ACTION_REQUIRED\]:[^\n]*/g, '');
+  text = text.replace(/\[ACTION_REQUIRED\][^\n]*/g, '');
+  text = text.replace(/\[Xin phép người dùng sử dụng công cụ:.*?\]/g, '');
   text = text.replace(/\[AGENT_TRACE\][\s\S]*?\[\/AGENT_TRACE\]/g, '');
   text = text.replace(/\n{3,}/g, '\n\n');
   text = text.trim();
@@ -189,6 +190,12 @@ export default function Chat() {
   const [availableDocs, setAvailableDocs] = useState([]);
   const [selectedDocIds, setSelectedDocIds] = useState([]); // empty = all
   const [showDocSelector, setShowDocSelector] = useState(false);
+
+  // Selected Tools
+  const [availableTools, setAvailableTools] = useState([]);
+  const [selectedTools, setSelectedTools] = useState([]); // empty = auto
+  const [showToolSelector, setShowToolSelector] = useState(false);
+
   
   // Knowledge Base & Project State
   const [projects, setProjects] = useState([]);
@@ -240,12 +247,25 @@ export default function Chat() {
     } catch (e) { }
   }, []);
 
+  const fetchAvailableTools = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/chat/tools', { headers: authHeaders });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.data) {
+          setAvailableTools(data.data);
+        }
+      }
+    } catch (e) { console.error('Failed to fetch tools', e); }
+  }, []);
+
   useEffect(() => {
     fetchLLMStatus();
+    fetchAvailableTools();
     const handleLlmSwitch = (e) => setLlmStatus(prev => ({ ...prev, provider: e.detail.provider, model: e.detail.model }));
     window.addEventListener('llm_switched', handleLlmSwitch);
     return () => window.removeEventListener('llm_switched', handleLlmSwitch);
-  }, [fetchLLMStatus]);
+  }, [fetchLLMStatus, fetchAvailableTools]);
 
   // Fetch Knowledge Documents & Projects
   const fetchKnowledgeData = useCallback(async () => {
@@ -482,10 +502,20 @@ export default function Chat() {
     setToolStatus('');
   };
 
-  const handleSend = async () => {
-    if (!input.trim() || isStreaming) return;
-    const userMsg = { role: 'user', content: input };
-    setMessages(prev => [...prev, userMsg]);
+  const handleSend = async (overrideInput = null, overrideTools = null) => {
+    const textToSend = typeof overrideInput === 'string' ? overrideInput : input;
+    if (!textToSend.trim() && !imageBase64 && !isStreaming) return;
+    if (isStreaming) return;
+    
+    const toolsToSend = overrideTools !== null ? overrideTools : selectedTools;
+    
+    const userMsg = { role: 'user', content: textToSend };
+    
+    // Only add user message to UI if it's a new message (not a resend)
+    if (typeof overrideInput !== 'string') {
+      setMessages(prev => [...prev, userMsg]);
+    }
+    
     setInput('');
     setImageFile(null);
     setImageBase64(null);
@@ -503,7 +533,7 @@ export default function Chat() {
         const res = await fetch('/api/v1/chat/sessions', {
           method: 'POST',
           headers: authHeaders,
-          body: JSON.stringify({ title: input.slice(0, 50) }),
+          body: JSON.stringify({ title: textToSend.slice(0, 50) }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -522,6 +552,7 @@ export default function Chat() {
         content: userMsg.content,
         session_id: sessionId,
         selected_doc_ids: selectedDocIds.length > 0 ? selectedDocIds : undefined,
+        selected_tools: toolsToSend.length > 0 ? toolsToSend : undefined,
         image_data: imageBase64
       };
 
@@ -548,7 +579,7 @@ export default function Chat() {
                 localStorage.setItem('refreshToken', refreshData.data.refresh_token);
               }
               // Gửi lại request ban đầu với token mới
-              return handleSend();
+              return handleSend(overrideInput, overrideTools);
             }
           } catch {}
         }
@@ -596,8 +627,19 @@ export default function Chat() {
             const data = JSON.parse(dataStr);
             if (data.error) continue;
             if (data.content) {
-              if (data.content.includes('[ACTION_REQUIRED]:')) {
-                setActionRequired({ task: data.content.split('[ACTION_REQUIRED]:')[1].trim() });
+              if (data.content.includes('[ACTION_REQUIRED]')) {
+                const parts = data.content.split('[ACTION_REQUIRED]');
+                if (parts.length > 1) {
+                  try {
+                    const reqObj = JSON.parse(parts[1].trim());
+                    setActionRequired(reqObj);
+                  } catch (e) {
+                    // Fallback to old string format
+                    if (parts[1].startsWith(':')) {
+                      setActionRequired({ type: 'tool_creation', task: parts[1].substring(1).trim() });
+                    }
+                  }
+                }
               }
               const status = detectStatusMessage(data.content);
               if (status) { 
@@ -1014,17 +1056,59 @@ export default function Chat() {
                   )}
                 </AnimatePresence>
 
-                {/* Tool builder prompts */}
+                {/* Action Required Prompts */}
                 {actionRequired && (
                   <div className="mx-4 mt-6 p-4 rounded-xl border border-warning/50 bg-warning/5">
-                    <h3 className="font-bold text-warning flex items-center gap-2 mb-2"><AlertTriangle size={18} /> Yêu cầu khởi tạo công cụ mới</h3>
-                    <p className="text-sm text-foreground mb-4">AI phát hiện cần bổ sung năng lực cho tác vụ: <strong>{actionRequired.task}</strong></p>
-                    <div className="flex gap-3">
-                      <button onClick={handleSend} disabled={isBuildingTool} className="px-4 py-2 bg-warning text-white rounded-lg text-sm font-medium hover:bg-amber-600 transition-colors shadow-sm shadow-warning/20">
-                        {isBuildingTool ? 'Đang tạo code...' : 'Tự động tạo Tool'}
-                      </button>
-                      <button onClick={() => setActionRequired(null)} className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors">Bỏ qua</button>
-                    </div>
+                    {actionRequired.type === 'tool_approval' ? (
+                      <>
+                        <h3 className="font-bold text-warning flex items-center gap-2 mb-2"><ShieldCheck size={18} /> Phê duyệt công cụ</h3>
+                        <p className="text-sm text-foreground mb-4">
+                          AI cần sử dụng công cụ <strong>{actionRequired.tool}</strong> để xử lý yêu cầu nhưng chưa được cấp phép. Bạn có đồng ý cấp phép sử dụng công cụ này không?
+                        </p>
+                        <div className="flex gap-3">
+                          <button 
+                            onClick={() => {
+                              const newTools = [...selectedTools, actionRequired.tool];
+                              setSelectedTools(newTools);
+                              setActionRequired(null);
+                              const lastUser = messages.slice().reverse().find(m => m.role === 'user');
+                              // Remove the current assistant message asking for approval
+                              setMessages(prev => prev.filter((m, i) => i !== prev.length - 1 || m.role !== 'assistant'));
+                              if (lastUser) {
+                                handleSend(lastUser.content, newTools);
+                              }
+                            }}
+                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors shadow-sm"
+                          >
+                            ✅ Cho phép
+                          </button>
+                          <button 
+                            onClick={() => {
+                              setActionRequired(null);
+                              setMessages(prev => {
+                                const msgs = [...prev];
+                                msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: "❌ Người dùng đã từ chối cấp phép công cụ." };
+                                return msgs;
+                              });
+                            }} 
+                            className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors"
+                          >
+                            ❌ Từ chối
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <h3 className="font-bold text-warning flex items-center gap-2 mb-2"><AlertTriangle size={18} /> Yêu cầu khởi tạo công cụ mới</h3>
+                        <p className="text-sm text-foreground mb-4">AI phát hiện cần bổ sung năng lực cho tác vụ: <strong>{actionRequired.task}</strong></p>
+                        <div className="flex gap-3">
+                          <button onClick={handleSend} disabled={isBuildingTool} className="px-4 py-2 bg-warning text-white rounded-lg text-sm font-medium hover:bg-amber-600 transition-colors shadow-sm shadow-warning/20">
+                            {isBuildingTool ? 'Đang tạo code...' : 'Tự động tạo Tool'}
+                          </button>
+                          <button onClick={() => setActionRequired(null)} className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors">Bỏ qua</button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
                 
@@ -1075,17 +1159,100 @@ export default function Chat() {
                       </span>
                       <ChevronDown size={12} />
                     </button>
+                    
+                    {/* TOOL SELECTOR BUTTON */}
+                    <span className="text-muted-foreground font-medium flex items-center gap-1 ml-4">
+                      <Wrench size={13} className="text-blue-500" /> Công cụ AI:
+                    </span>
+                    <button
+                      onClick={() => setShowToolSelector(!showToolSelector)}
+                      className={cn(
+                        "px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 font-medium",
+                        selectedTools.length === 0 
+                          ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30" 
+                          : "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30"
+                      )}
+                    >
+                      <span>
+                        {selectedTools.length === 0 ? "⚡ Tự động (Auto)" : `🔧 Đã chọn ${selectedTools.length} tool`}
+                      </span>
+                      <ChevronDown size={12} />
+                    </button>
                   </div>
 
-                  {selectedDocIds.length > 0 && (
-                    <button 
-                      onClick={selectAllDocs}
-                      className="text-[11px] text-muted-foreground hover:text-primary underline"
-                    >
-                      Đặt lại (Chọn tất cả)
-                    </button>
-                  )}
+                  <div className="flex gap-3">
+                    {selectedDocIds.length > 0 && (
+                      <button 
+                        onClick={selectAllDocs}
+                        className="text-[11px] text-muted-foreground hover:text-primary underline"
+                      >
+                        Tất cả tài liệu
+                      </button>
+                    )}
+                    {selectedTools.length > 0 && (
+                      <button 
+                        onClick={() => setSelectedTools([])}
+                        className="text-[11px] text-muted-foreground hover:text-blue-500 underline"
+                      >
+                        Auto Tool
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {/* Tool Selector Dropdown Picker */}
+                <AnimatePresence>
+                  {showToolSelector && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="bg-white dark:bg-slate-900 border border-border rounded-xl p-3 shadow-lg space-y-2 overflow-hidden mb-2"
+                    >
+                      <div className="text-xs text-muted-foreground mb-2 flex justify-between">
+                        <span>Chọn cụ thể các công cụ (Tools) mà AI được phép gọi. Để "Tự động" để AI tự quyết định.</span>
+                      </div>
+                      <div className="max-h-48 overflow-y-auto space-y-1.5 pr-2 custom-scrollbar">
+                        {availableTools.map(tool => (
+                          <div 
+                            key={tool.name}
+                            onClick={() => {
+                              if (selectedTools.includes(tool.name)) {
+                                setSelectedTools(selectedTools.filter(id => id !== tool.name));
+                              } else {
+                                setSelectedTools([...selectedTools, tool.name]);
+                              }
+                            }}
+                            className={cn(
+                              "flex items-start gap-2 p-2 rounded-lg cursor-pointer transition-colors border",
+                              selectedTools.includes(tool.name) 
+                                ? "bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800" 
+                                : "hover:bg-slate-50 dark:hover:bg-slate-800/50 border-transparent"
+                            )}
+                          >
+                            <div className={cn(
+                              "mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors",
+                              selectedTools.includes(tool.name)
+                                ? "bg-purple-500 border-purple-500 text-white"
+                                : "border-slate-300 dark:border-slate-600"
+                            )}>
+                              {selectedTools.includes(tool.name) && <Check size={12} />}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className={cn(
+                                "text-xs font-medium truncate",
+                                selectedTools.includes(tool.name) ? "text-purple-700 dark:text-purple-300" : "text-slate-700 dark:text-slate-300"
+                              )}>
+                                {tool.name}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground line-clamp-1">{tool.description}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 {/* Selective RAG Dropdown Picker */}
                 <AnimatePresence>

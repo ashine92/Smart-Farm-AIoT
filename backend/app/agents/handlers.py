@@ -1,0 +1,671 @@
+"""
+Per-intent handlers for Smart Farm AI Agent (Qwen2.5 1.5B path).
+
+Design:
+  - Simple handlers: Tool → Template response (no LLM, zero hallucination)
+  - Knowledge handler: RAG → returns evidence for Qwen summarization
+  - Unsupported handler: capability check → clear message
+
+Source-of-Truth Boundary:
+  LIVE DATA    → Tool/API/Database
+  KNOWLEDGE    → RAG evidence
+  ANALYTICS    → Prediction model
+  ACTION       → Backend execution result
+  Qwen MUST NOT replace any source-of-truth layer.
+"""
+
+import json
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+from app.agents.capability_registry import is_capable, get_unsupported_message
+from app.agents.intent_router import Intent, RouteResult
+from app.mcp.core.tool_registry import tool_registry
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Handler Result
+# ---------------------------------------------------------------------------
+@dataclass
+class HandlerResult:
+    status: str  # "success" | "error" | "unsupported"
+    response: str  # formatted response text (for template lane)
+    needs_llm: bool = False  # True if Qwen should process further
+    evidence: str = ""  # RAG evidence for Qwen (knowledge lane)
+    trace: List[Dict[str, Any]] = field(default_factory=list)
+    data: Dict[str, Any] = field(default_factory=dict)  # raw tool data
+
+
+# ---------------------------------------------------------------------------
+# Utility: Extract tool result
+# ---------------------------------------------------------------------------
+def _extract_text(result) -> str:
+    """Extract text content from MCPToolResult."""
+    if hasattr(result, "content") and isinstance(result.content, list):
+        return "\n".join(
+            item.get("text", "")
+            for item in result.content
+            if isinstance(item, dict) and "text" in item
+        )
+    return str(result)
+
+
+def _parse_json(text: str) -> Any:
+    """Try to parse JSON from tool result text."""
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+
+async def _execute_tool(tool_name: str, args: dict, timeout: float = 15.0) -> tuple:
+    """Execute a tool and return (result_text, is_error, duration, raw_data)."""
+    tool_start = time.time()
+    try:
+        result = await tool_registry.execute(tool_name, args, timeout=timeout)
+        duration = round(time.time() - tool_start, 2)
+        result_text = _extract_text(result)
+        is_error = getattr(result, "isError", False)
+        raw_data = _parse_json(result_text)
+        return result_text, is_error, duration, raw_data
+    except Exception as e:
+        duration = round(time.time() - tool_start, 2)
+        logger.error(f"Tool {tool_name} failed: {e}")
+        return str(e), True, duration, None
+
+
+def _make_trace(tool_name: str, args: dict, duration: float, status: str, preview: str = "") -> dict:
+    return {
+        "tool": tool_name,
+        "args": args,
+        "duration": duration,
+        "status": status,
+        "result_preview": preview[:200],
+    }
+
+
+# ---------------------------------------------------------------------------
+# SIMPLE HANDLERS (Template response, no Qwen)
+# ---------------------------------------------------------------------------
+
+async def handle_current_weather(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """CURRENT_WEATHER → weather.get_current → template."""
+    result_text, is_error, duration, data = await _execute_tool("weather.get_current", {})
+    trace = [_make_trace("weather.get_current", {}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error or not data:
+        return HandlerResult(
+            status="error",
+            response="❌ Không thể truy xuất dữ liệu thời tiết. Vui lòng thử lại sau.",
+            trace=trace,
+        )
+
+    # Template — zero hallucination
+    condition = data.get("condition") or data.get("description") or "N/A"
+    temp = data.get("temperature", "N/A")
+    humidity = data.get("humidity", "N/A")
+    rainfall = data.get("rainfall", 0)
+    wind = data.get("wind_speed", "N/A")
+    source = data.get("source", "")
+    source_note = "\n\n> ⚠️ *Đây là dữ liệu mẫu. Cấu hình API thời tiết để có dữ liệu thực.*" if source == "dữ liệu_mẫu" else ""
+
+    response = (
+        f"### 🌤️ Thời tiết hiện tại\n\n"
+        f"| Chỉ số | Giá trị |\n"
+        f"|---|---|\n"
+        f"| Trạng thái | {condition} |\n"
+        f"| 🌡️ Nhiệt độ không khí | {temp}°C |\n"
+        f"| 💧 Độ ẩm không khí | {humidity}% |\n"
+        f"| 🌧️ Lượng mưa | {rainfall} mm |\n"
+        f"| 💨 Tốc độ gió | {wind} km/h |"
+        f"{source_note}"
+    )
+
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """WEATHER_FORECAST → weather.get_forecast → template."""
+    result_text, is_error, duration, data = await _execute_tool("weather.get_forecast", {"days": 5})
+    trace = [_make_trace("weather.get_forecast", {"days": 5}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error or not data:
+        return HandlerResult(
+            status="error",
+            response="❌ Không thể truy xuất dữ liệu dự báo thời tiết.",
+            trace=trace,
+        )
+
+    forecasts = data.get("forecast", [])
+    if not forecasts:
+        return HandlerResult(status="error", response="❌ Không có dữ liệu dự báo.", trace=trace)
+
+    source = data.get("source", "")
+    source_note = "\n\n> ⚠️ *Đây là dữ liệu mẫu.*" if source == "dữ liệu_mẫu" else ""
+
+    rows = []
+    for f in forecasts:
+        day = f.get("day") or f.get("datetime", "")
+        t_min = f.get("temp_min", "N/A")
+        t_max = f.get("temp_max", "N/A")
+        hum = f.get("humidity", "N/A")
+        rain = f.get("rain_prob") or f.get("rain_probability", "N/A")
+        cond = f.get("condition", "N/A")
+        rows.append(f"| {day} | {t_min}-{t_max}°C | {hum}% | {rain}% | {cond} |")
+
+    table = "\n".join(rows)
+    response = (
+        f"### 📅 Dự báo thời tiết\n\n"
+        f"| Ngày | Nhiệt độ | Độ ẩm | Mưa | Trạng thái |\n"
+        f"|---|---|---|---|---|\n"
+        f"{table}"
+        f"{source_note}"
+    )
+
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """LATEST_TELEMETRY → database.query_sensors → template."""
+    result_text, is_error, duration, data = await _execute_tool(
+        "database.query_sensors", {"farm_id": farm_id, "hours": 1}
+    )
+    trace = [_make_trace("database.query_sensors", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể truy xuất dữ liệu cảm biến.", trace=trace)
+
+    # data could be a list of records
+    records = data if isinstance(data, list) else []
+    if not records:
+        return HandlerResult(
+            status="success",
+            response="📊 Không có dữ liệu cảm biến trong 1 giờ gần nhất.",
+            trace=trace,
+        )
+
+    latest = records[0]  # most recent
+    rows = []
+    field_labels = {
+        "temperature": ("🌡️ Nhiệt độ", "°C"),
+        "humidity": ("💧 Độ ẩm không khí", "%"),
+        "soil_moisture": ("🌱 Độ ẩm đất", "%"),
+        "ph": ("⚗️ pH đất", ""),
+        "ec": ("⚡ EC", "mS/cm"),
+        "light": ("☀️ Ánh sáng", "lux"),
+    }
+    for field_key, (label, unit) in field_labels.items():
+        val = latest.get(field_key)
+        if val is not None:
+            rows.append(f"| {label} | {val} {unit} |")
+
+    recorded = latest.get("recorded_at", "N/A")
+    table = "\n".join(rows) if rows else "| Không có dữ liệu | - |"
+
+    response = (
+        f"### 📊 Dữ liệu cảm biến mới nhất\n\n"
+        f"⏰ Thời điểm: {recorded}\n\n"
+        f"| Chỉ số | Giá trị |\n"
+        f"|---|---|\n"
+        f"{table}"
+    )
+
+    return HandlerResult(status="success", response=response, trace=trace, data={"latest": latest})
+
+
+async def handle_device_list(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """DEVICE_LIST → database.get_devices → template."""
+    result_text, is_error, duration, data = await _execute_tool(
+        "database.get_devices", {"farm_id": farm_id}
+    )
+    trace = [_make_trace("database.get_devices", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể truy xuất danh sách thiết bị.", trace=trace)
+
+    devices = data if isinstance(data, list) else []
+    if not devices:
+        return HandlerResult(status="success", response="📋 Không có thiết bị nào trong hệ thống.", trace=trace)
+
+    rows = []
+    for d in devices:
+        name = d.get("name", "N/A")
+        dtype = d.get("type", d.get("device_type", "N/A"))
+        status = d.get("status", "N/A")
+        rows.append(f"| {name} | {dtype} | {status} |")
+
+    table = "\n".join(rows)
+    response = (
+        f"### 📋 Danh sách thiết bị ({len(devices)} thiết bị)\n\n"
+        f"| Tên | Loại | Trạng thái |\n"
+        f"|---|---|---|\n"
+        f"{table}"
+    )
+
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+async def handle_device_state(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """DEVICE_STATE → database.get_devices → filter by entity → template."""
+    result_text, is_error, duration, data = await _execute_tool(
+        "database.get_devices", {"farm_id": farm_id}
+    )
+    trace = [_make_trace("database.get_devices", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể truy xuất trạng thái thiết bị.", trace=trace)
+
+    devices = data if isinstance(data, list) else []
+    device_type = route.entities.get("device_type")
+    device_id = route.entities.get("device_identifier")
+
+    # Try to find the specific device
+    matched = None
+    for d in devices:
+        d_type = (d.get("type") or d.get("device_type") or "").lower()
+        d_name = (d.get("name") or "").lower()
+        d_id = str(d.get("id", ""))
+
+        type_match = device_type and (device_type in d_type or device_type in d_name)
+        id_match = device_id and (device_id in d_name or device_id in d_id)
+
+        if type_match and id_match:
+            matched = d
+            break
+        elif type_match and not device_id:
+            matched = d
+            break
+
+    if matched:
+        name = matched.get("name", "Thiết bị")
+        status = matched.get("status", "Không xác định")
+        status_vi = "đang **BẬT** ✅" if status.lower() in ("on", "active", "running") else "đang **TẮT** ⛔"
+        response = f"### 🔌 Trạng thái thiết bị\n\n**{name}** {status_vi}."
+    else:
+        query_desc = f"{route.entities.get('device_type_vi', '')} số {device_id}" if device_id else route.raw_query
+        response = f"⚠️ Không tìm thấy thiết bị phù hợp với '{query_desc}' trong hệ thống."
+
+    return HandlerResult(status="success", response=response, trace=trace, data={"matched": matched})
+
+
+async def handle_alarm_recent(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """ALARM_RECENT → database.get_alarms → template."""
+    result_text, is_error, duration, data = await _execute_tool(
+        "database.get_alarms", {"farm_id": farm_id}
+    )
+    trace = [_make_trace("database.get_alarms", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể truy xuất dữ liệu cảnh báo.", trace=trace)
+
+    alarms = data if isinstance(data, list) else []
+    if not alarms:
+        return HandlerResult(
+            status="success",
+            response="✅ **Không có cảnh báo nào** đang hoạt động. Hệ thống hoạt động bình thường.",
+            trace=trace,
+        )
+
+    rows = []
+    for a in alarms:
+        severity = a.get("severity", "N/A")
+        message = a.get("message", a.get("description", "N/A"))
+        triggered = a.get("triggered_at", "N/A")
+        rows.append(f"| {severity} | {message} | {triggered} |")
+
+    table = "\n".join(rows)
+    response = (
+        f"### ⚠️ Cảnh báo đang hoạt động ({len(alarms)} cảnh báo)\n\n"
+        f"| Mức độ | Nội dung | Thời điểm |\n"
+        f"|---|---|---|\n"
+        f"{table}"
+    )
+
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+async def handle_generate_qr(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """GENERATE_QR → qr.generate → template with base64 image."""
+    qr_data = route.entities.get("qr_data") or route.raw_query
+    result_text, is_error, duration, data = await _execute_tool("qr.generate", {"data": qr_data})
+    trace = [_make_trace("qr.generate", {"data": qr_data}, duration, "error" if is_error else "success", "QR generated")]
+
+    if is_error or not data:
+        return HandlerResult(status="error", response="❌ Không thể tạo mã QR.", trace=trace)
+
+    b64_img = data.get("base64_image", "")
+    encoded_data = data.get("data_encoded", qr_data)
+
+    response = (
+        f"### ✅ Mã QR đã được tạo thành công\n\n"
+        f"**Dữ liệu mã hóa:** `{encoded_data}`\n\n"
+        f"![QR Code]({b64_img})" if b64_img else
+        f"### ✅ Mã QR đã được tạo thành công\n\n"
+        f"**Dữ liệu mã hóa:** `{encoded_data}`"
+    )
+
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+async def handle_generate_report(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """GENERATE_REPORT → filesystem.write_report → template."""
+    # For reports, we need to compose content first
+    report_content = f"Báo cáo tự động cho nông trại {farm_id}\n\nNội dung báo cáo sẽ được tạo dựa trên dữ liệu hệ thống."
+
+    if not tool_registry.has_tool("filesystem.write_report"):
+        return HandlerResult(status="error", response="❌ Công cụ tạo báo cáo chưa sẵn sàng.")
+
+    result_text, is_error, duration, data = await _execute_tool(
+        "filesystem.write_report",
+        {"filename": f"report_{farm_id[:8]}.md", "content": report_content}
+    )
+    trace = [_make_trace("filesystem.write_report", {}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể tạo báo cáo.", trace=trace)
+
+    response = f"### 📄 Báo cáo đã được tạo\n\n{result_text}"
+    return HandlerResult(status="success", response=response, trace=trace)
+
+
+async def handle_yield_forecast(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """YIELD_FORECAST → capability check → unsupported."""
+    if not is_capable("analytics.yield_forecast"):
+        return HandlerResult(
+            status="unsupported",
+            response=f"⚠️ {get_unsupported_message('analytics.yield_forecast')}",
+        )
+
+    # If capability exists in future:
+    result_text, is_error, duration, data = await _execute_tool(
+        "forecast.predict_yield", {"farm_id": farm_id, "crop_type": "Dứa MD2"}
+    )
+    trace = [_make_trace("forecast.predict_yield", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    return HandlerResult(status="success", response=result_text, trace=trace, data=data or {})
+
+
+async def handle_env_forecast(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """ENV_FORECAST → forecast.predict_environment → template."""
+    result_text, is_error, duration, data = await _execute_tool(
+        "forecast.predict_environment", {"farm_id": farm_id}
+    )
+    trace = [_make_trace("forecast.predict_environment", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error or not data:
+        return HandlerResult(status="error", response="❌ Không thể dự báo môi trường nhà màng.", trace=trace)
+
+    predictions = data.get("predictions", [])
+    model = data.get("model_used", "N/A")
+    warning = data.get("warning", "")
+
+    rows = []
+    for p in predictions[:6]:  # max 6 rows
+        h = p.get("hour_offset", "?")
+        t = p.get("predicted_temperature", "?")
+        hum = p.get("predicted_humidity", "?")
+        risk = p.get("anomaly_risk", "?")
+        rows.append(f"| +{h}h | {t}°C | {hum}% | {risk} |")
+
+    table = "\n".join(rows)
+    warning_text = f"\n\n> ⚠️ {warning}" if warning else ""
+
+    response = (
+        f"### 🏠 Dự báo vi khí hậu trong nhà màng\n\n"
+        f"**Mô hình:** {model}\n\n"
+        f"| Thời điểm | Nhiệt độ | Độ ẩm | Rủi ro |\n"
+        f"|---|---|---|---|\n"
+        f"{table}"
+        f"{warning_text}"
+    )
+
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+# ---------------------------------------------------------------------------
+# KNOWLEDGE HANDLER (RAG → evidence for Qwen)
+# ---------------------------------------------------------------------------
+
+async def handle_knowledge_search(
+    route: RouteResult,
+    farm_id: str,
+    selected_doc_ids: Optional[List[str]] = None,
+    **kw,
+) -> HandlerResult:
+    """KNOWLEDGE_SEARCH → knowledge.search → return evidence for Qwen NLG."""
+    args = {"query": route.raw_query, "limit": 5}
+    if selected_doc_ids:
+        args["doc_ids"] = selected_doc_ids
+
+    result_text, is_error, duration, data = await _execute_tool("knowledge.search", args, timeout=60.0)
+    trace_entry = _make_trace("knowledge.search", {"query": route.raw_query}, duration, "error" if is_error else "success", result_text)
+
+    # Extract citations
+    import re
+    filenames = list(set(re.findall(
+        r'([a-zA-Z0-9_\-]+\.(?:pdf|docx|md|txt))',
+        result_text, re.IGNORECASE
+    )))
+    if filenames:
+        trace_entry["citations"] = filenames
+
+    trace = [trace_entry]
+
+    if is_error or not result_text or result_text.strip() == "":
+        return HandlerResult(
+            status="error",
+            response="❌ Không tìm thấy thông tin phù hợp trong cơ sở tri thức.",
+            trace=trace,
+        )
+
+    # Check if data indicates no results
+    if isinstance(data, dict) and data.get("message"):
+        return HandlerResult(
+            status="success",
+            response=f"⚠️ {data['message']}",
+            trace=trace,
+        )
+
+    # Return evidence for Qwen to summarize (needs_llm=True)
+    return HandlerResult(
+        status="success",
+        response="",
+        needs_llm=True,
+        evidence=result_text,
+        trace=trace,
+    )
+
+
+# ---------------------------------------------------------------------------
+# UNSUPPORTED HANDLER
+# ---------------------------------------------------------------------------
+
+async def handle_unsupported(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """Handle unsupported capabilities."""
+    return HandlerResult(
+        status="unsupported",
+        response="⚠️ Tính năng này chưa được tích hợp vào hệ thống.",
+    )
+
+
+async def handle_image_analysis(route: RouteResult, farm_id: str, image_data: Optional[str] = None, **kw) -> HandlerResult:
+    """IMAGE_ANALYSIS → vision.detect_disease → template."""
+    if not image_data:
+        return HandlerResult(
+            status="error",
+            response="❌ Không nhận được hình ảnh. Vui lòng gửi kèm hình ảnh cây trồng để phân tích.",
+        )
+
+    # Determine image_url: if base64, pass directly; if URL, use as-is
+    if image_data.startswith("data:image"):
+        image_url = image_data
+    elif image_data.startswith("http"):
+        image_url = image_data
+    else:
+        image_url = f"data:image/jpeg;base64,{image_data}"
+
+    result_text, is_error, duration, data = await _execute_tool(
+        "vision.detect_disease", {"image_url": image_url}, timeout=30.0
+    )
+    trace = [_make_trace("vision.detect_disease", {"image_url": "[image_data]"}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error or not data:
+        return HandlerResult(
+            status="error",
+            response="❌ Không thể phân tích hình ảnh. Vui lòng thử lại.",
+            trace=trace,
+        )
+
+    # Template response from vision result
+    disease = data.get("disease_name", "Không xác định")
+    confidence = data.get("confidence", 0)
+    severity = data.get("severity_level", "N/A")
+    symptoms = data.get("symptoms_detected", [])
+    causes = data.get("causes", [])
+    treatment = data.get("treatment_recommendation", "")
+    model_src = data.get("source", "Vision AI")
+
+    symptoms_text = "\n".join([f"  - {s}" for s in symptoms]) if symptoms else "  - Không có"
+    causes_text = "\n".join([f"  - {c}" for c in causes]) if causes else "  - Không xác định"
+
+    response = (
+        f"### 🔬 Kết quả phân tích hình ảnh\n\n"
+        f"| Chỉ số | Giá trị |\n"
+        f"|---|---|\n"
+        f"| 🦠 Bệnh phát hiện | **{disease}** |\n"
+        f"| 📊 Độ tin cậy | {confidence * 100:.1f}% |\n"
+        f"| ⚠️ Mức độ | {severity} |\n\n"
+        f"**Triệu chứng phát hiện:**\n{symptoms_text}\n\n"
+        f"**Nguyên nhân:**\n{causes_text}\n\n"
+        f"**Phác đồ xử lý:**\n{treatment}\n\n"
+        f"*Nguồn: {model_src}*"
+    )
+
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+async def handle_notification(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """NOTIFICATION → notification.send → template."""
+    # Extract notification params from entities or use defaults
+    notif_type = route.entities.get("notification_type", "email")
+    recipient = route.entities.get("recipient", "")
+    subject = route.entities.get("subject", f"Thông báo từ nông trại {farm_id[:8]}")
+    message = route.entities.get("message", route.raw_query)
+
+    if not recipient:
+        return HandlerResult(
+            status="error",
+            response="⚠️ Vui lòng cung cấp địa chỉ email/webhook nhận thông báo.",
+        )
+
+    result_text, is_error, duration, data = await _execute_tool(
+        "notification.send",
+        {"type": notif_type, "recipient": recipient, "subject": subject, "message": message}
+    )
+    trace = [_make_trace("notification.send", {"type": notif_type}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error:
+        return HandlerResult(status="error", response="❌ Gửi thông báo thất bại.", trace=trace)
+
+    status = data.get("status", "unknown") if data else "unknown"
+    if status == "sent":
+        response = f"✅ Thông báo đã được gửi thành công ({notif_type})."
+    elif status == "skipped":
+        reason = data.get("reason", "") if data else ""
+        response = f"⚠️ Thông báo bị bỏ qua: {reason}"
+    else:
+        response = f"📨 Kết quả gửi thông báo: {status}"
+
+    return HandlerResult(status="success", response=response, trace=trace, data=data or {})
+
+
+async def handle_web_search(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """WEB_SEARCH → web.search → structured JSON result (Qwen 1.5B compatible)."""
+    query = route.entities.get("search_query", route.raw_query)
+
+    result_text, is_error, duration, data = await _execute_tool(
+        "web.search", {"query": query, "max_results": 5}
+    )
+    trace = [_make_trace("web.search", {"query": query}, duration, "error" if is_error else "success", result_text)]
+
+    if is_error or not data:
+        return HandlerResult(
+            status="error",
+            response="❌ Tìm kiếm web thất bại. Vui lòng thử lại.",
+            trace=trace,
+        )
+
+    results = data.get("results", [])
+    if not results:
+        return HandlerResult(
+            status="success",
+            response="🔍 Không tìm thấy kết quả nào cho truy vấn này.",
+            trace=trace,
+        )
+
+    rows = []
+    for i, r in enumerate(results[:5], 1):
+        title = r.get("title", "N/A")
+        snippet = r.get("snippet", "")
+        url = r.get("url", "")
+        rows.append(f"**{i}. [{title}]({url})**\n> {snippet}\n")
+
+    response = (
+        f"### 🔍 Kết quả tìm kiếm\n\n"
+        f"**Truy vấn:** `{query}`\n\n"
+        + "\n".join(rows)
+    )
+
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+# ---------------------------------------------------------------------------
+# DISPATCH TABLE
+# ---------------------------------------------------------------------------
+
+HANDLER_MAP = {
+    Intent.CURRENT_WEATHER: handle_current_weather,
+    Intent.WEATHER_FORECAST: handle_weather_forecast,
+    Intent.LATEST_TELEMETRY: handle_latest_telemetry,
+    Intent.TELEMETRY_HISTORY: handle_latest_telemetry,  # reuse for now
+    Intent.DEVICE_LIST: handle_device_list,
+    Intent.DEVICE_STATE: handle_device_state,
+    Intent.ALARM_RECENT: handle_alarm_recent,
+    Intent.ALARM_HISTORY: handle_alarm_recent,  # reuse for now
+    Intent.KNOWLEDGE_SEARCH: handle_knowledge_search,
+    Intent.GENERATE_QR: handle_generate_qr,
+    Intent.GENERATE_REPORT: handle_generate_report,
+    Intent.YIELD_FORECAST: handle_yield_forecast,
+    Intent.ENV_FORECAST: handle_env_forecast,
+    Intent.IMAGE_ANALYSIS: handle_image_analysis,
+    Intent.NOTIFICATION: handle_notification,
+    Intent.WEB_SEARCH: handle_web_search,
+    Intent.UNSUPPORTED: handle_unsupported,
+}
+
+
+async def dispatch(
+    route: RouteResult,
+    farm_id: str,
+    selected_doc_ids: Optional[List[str]] = None,
+    **kw,
+) -> HandlerResult:
+    """Dispatch a routed intent to its handler."""
+    handler = HANDLER_MAP.get(route.intent)
+    if handler is None:
+        return HandlerResult(
+            status="error",
+            response=f"Không tìm thấy handler cho intent '{route.intent.value}'.",
+        )
+
+    try:
+        return await handler(route=route, farm_id=farm_id, selected_doc_ids=selected_doc_ids, **kw)
+    except Exception as e:
+        logger.error(f"Handler error for {route.intent.value}: {e}", exc_info=True)
+        return HandlerResult(
+            status="error",
+            response=f"❌ Lỗi xử lý: {str(e)}",
+        )

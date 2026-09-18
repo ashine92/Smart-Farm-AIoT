@@ -5,7 +5,7 @@ Web Search Tool - DuckDuckGo integration through MCP.
 import logging
 from typing import Optional
 
-from duckduckgo_search import DDGS
+from ddgs import DDGS
 
 from app.mcp.core.tool_registry import tool_registry
 from app.mcp.core.types import MCPToolResult, ToolInputSchema
@@ -17,7 +17,7 @@ async def search_web(
     query: str,
     max_results: int = 5,
 ) -> MCPToolResult:
-    """Search the internet using DuckDuckGo."""
+    """Search the internet using DuckDuckGo. Always returns structured JSON."""
     try:
         results = []
         with DDGS() as ddgs:
@@ -29,12 +29,28 @@ async def search_web(
                 })
         
         if not results:
-            return MCPToolResult.json_result({"message": "No results found.", "results": []})
+            return MCPToolResult.json_result({
+                "status": "success",
+                "message": "Không tìm thấy kết quả.",
+                "results": [],
+                "query": query,
+            })
             
-        return MCPToolResult.json_result({"results": results})
+        return MCPToolResult.json_result({
+            "status": "success",
+            "results": results,
+            "count": len(results),
+            "query": query,
+        })
     except Exception as e:
         logger.error(f"Web search error: {e}")
-        return MCPToolResult.error(f"Web search failed: {str(e)}")
+        # Return structured JSON error instead of free-text for Qwen 1.5B
+        return MCPToolResult.json_result({
+            "status": "error",
+            "message": f"Tìm kiếm web thất bại: {str(e)}",
+            "results": [],
+            "query": query,
+        })
 
 
 def register_web_search_tools() -> None:
