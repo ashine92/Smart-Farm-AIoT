@@ -8,7 +8,7 @@
 [![React](https://img.shields.io/badge/React-18.2.0-61DAFB.svg)](https://reactjs.org/)
 
 
-Link demo: https://smart-farm-aiot.vercel.app/login
+Link demo: https://smart-farm-aiot.vercel.app/
 
 ## Why This Exists
 
