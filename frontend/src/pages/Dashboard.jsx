@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import { 
   Thermometer, Droplets, Sun, Activity, AlertTriangle, Cpu, Zap, 
@@ -139,10 +139,15 @@ export default function Dashboard() {
     <div className="space-y-6 pb-8">
       
       {/* Header Section */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <motion.div 
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 300, damping: 25 }}
+        className="flex flex-col md:flex-row md:items-end justify-between gap-4"
+      >
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{greeting}, {username}</h1>
-          <p className="text-muted-foreground mt-1">Giám sát và điều khiển nông trại thông minh thời gian thực.</p>
+          <h1 className="text-3xl font-bold tracking-tight mb-1">{greeting}, {username}</h1>
+          <p className="text-muted-foreground text-sm">Giám sát và điều khiển nông trại thông minh thời gian thực.</p>
         </div>
 
         {/* Real-time Connection Status Chip */}
@@ -177,17 +182,18 @@ export default function Dashboard() {
             </span>
           )}
         </div>
-      </div>
+      </motion.div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {statCards.map((stat, i) => (
           <motion.div 
             key={i} 
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.1 }}
-            className="glass-card p-5 flex flex-col group cursor-pointer hover:border-primary/40 transition-all shadow-sm"
+            transition={{ type: "spring", stiffness: 300, damping: 24, delay: i * 0.1 }}
+            whileHover={{ y: -4, transition: { duration: 0.2 } }}
+            className="glass-card p-5 flex flex-col group cursor-pointer transition-all shadow-sm"
           >
             <div className="flex justify-between items-start mb-3">
               <div className={cn("p-2.5 rounded-xl", stat.bg, stat.color)}>
@@ -253,9 +259,13 @@ export default function Dashboard() {
                   </p>
                 </div>
               </div>
-              <button className="flex-shrink-0 bg-primary hover:bg-primary/90 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-lg shadow-primary/30 transition-all flex items-center justify-center gap-2 w-full sm:w-auto mt-3 sm:mt-0">
+              <motion.button 
+                whileHover={{ scale: 1.02 }} 
+                whileTap={{ scale: 0.96 }}
+                className="flex-shrink-0 bg-primary hover:bg-primary-hover text-primary-foreground px-5 py-2.5 rounded-xl text-sm font-semibold shadow-primary transition-all flex items-center justify-center gap-2 w-full sm:w-auto mt-3 sm:mt-0"
+              >
                 <Play size={16} /> Chạy kịch bản tưới
-              </button>
+              </motion.button>
             </div>
           </motion.div>
 
@@ -323,7 +333,7 @@ export default function Dashboard() {
           >
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-lg font-bold">Thiết bị Trạm IoT</h3>
-              <button className="text-sm font-medium text-primary hover:underline flex items-center">
+              <button className="text-sm font-medium text-primary hover:text-primary-hover transition-colors flex items-center">
                 Xem tất cả <ChevronRight size={16} />
               </button>
             </div>
@@ -332,7 +342,7 @@ export default function Dashboard() {
                 <div className="col-span-2 text-center text-sm text-muted-foreground py-8 border border-dashed rounded-xl border-border/50">Không có thiết bị nào.</div>
               ) : (
                 devices.map(device => (
-                  <div key={device.id} className="p-4 rounded-xl border border-border/50 bg-slate-50/50 dark:bg-slate-800/30 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group">
+                  <div key={device.id} className="p-4 rounded-xl border border-border/50 bg-slate-50/50 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors group cursor-pointer active:scale-[0.98]">
                     <div className="flex justify-between items-start mb-3">
                       <div className="flex items-center gap-3">
                         <div className={cn(

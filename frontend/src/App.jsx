@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import Chat from './pages/Chat.jsx';
 import Login from './pages/Login.jsx';
+import Landing from './pages/Landing.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import DeviceManagement from './pages/DeviceManagement.jsx';
 import FarmAnalytics from './pages/FarmAnalytics.jsx';
@@ -26,14 +27,18 @@ export default function App() {
     <ThemeProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
+          {/* Public: Landing page is home */}
+          <Route path="/" element={<Landing />} />
+          <Route path="/landing" element={<Navigate to="/" replace />} />
           <Route path="/login" element={<Login />} />
           
-          <Route path="/" element={
+          {/* Protected: App routes under /app */}
+          <Route path="/app" element={
             <PrivateRoute>
               <Layout />
             </PrivateRoute>
           }>
-            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="chat" element={<Chat />} />
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="devices" element={<DeviceManagement />} />
@@ -43,8 +48,21 @@ export default function App() {
             <Route path="knowledge/:id" element={<ProjectDetail />} />
             <Route path="traceability" element={<Traceability />} />
           </Route>
+
+          {/* Legacy redirects for old paths */}
+          <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
+          <Route path="/chat" element={<Navigate to="/app/chat" replace />} />
+          <Route path="/devices" element={<Navigate to="/app/devices" replace />} />
+          <Route path="/analytics" element={<Navigate to="/app/analytics" replace />} />
+          <Route path="/docs" element={<Navigate to="/app/docs" replace />} />
+          <Route path="/knowledge" element={<Navigate to="/app/knowledge" replace />} />
+          <Route path="/traceability" element={<Navigate to="/app/traceability" replace />} />
+
+          {/* Catch-all */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </ThemeProvider>
   );
 }
+

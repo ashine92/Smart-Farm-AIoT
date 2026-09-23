@@ -11,13 +11,14 @@ from pathlib import Path
 from typing import Any, List, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy import select, delete
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.dependencies import get_current_user, get_db
+from app.core.database import get_session_context
 from app.models.user import User
 from app.models.knowledge import KnowledgeProject, KnowledgeDocument
 from app.models.knowledge_chunk import KnowledgeChunk
@@ -311,14 +312,23 @@ async def list_projects(
     return projects
 
 
-@router.post("/sync", response_model=List[KnowledgeProjectOut])
+async def _run_sync_knowledge_background(user_id: uuid.UUID):
+    try:
+        async with get_session_context() as db:
+            await sync_knowledge_base_from_disk(db, user_id)
+            logger.info("Background knowledge sync completed successfully.")
+    except Exception as e:
+        logger.error("Background knowledge sync failed: %s", e, exc_info=True)
+
+
+@router.post("/sync")
 async def sync_knowledge(
-    db: AsyncSession = Depends(get_db),
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
 ) -> Any:
-    """Manually trigger a sync and indexing of all documents from the /knowledge_base directory on disk."""
-    projects = await sync_knowledge_base_from_disk(db, current_user.id)
-    return projects
+    """Manually trigger a sync and indexing of all documents from the /knowledge_base directory on disk (runs in background)."""
+    background_tasks.add_task(_run_sync_knowledge_background, current_user.id)
+    return {"message": "Quá trình đồng bộ đang chạy ngầm...", "status": "processing"}
 
 
 @router.get("/documents", response_model=List[KnowledgeDocumentOut])

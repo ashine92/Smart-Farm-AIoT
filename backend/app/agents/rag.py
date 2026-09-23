@@ -139,10 +139,11 @@ class RAGPipeline:
         return len(payloads)
 
     # Similarity score thresholds for tiered confidence
-    # These should be tuned based on evaluation with real queries
-    SCORE_THRESHOLD_HIGH = 0.65    # High confidence — reliable context
-    SCORE_THRESHOLD_MEDIUM = 0.50  # Medium — use with caution
-    # Below 0.50 → LOW — filtered out, not sent to LLM
+    # RRF scores are much smaller than cosine similarity (max ~0.03-0.04).
+    # These thresholds are calibrated for the RRF scoring used in hybrid_search.
+    SCORE_THRESHOLD_HIGH = 0.015   # High confidence — reliable context
+    SCORE_THRESHOLD_MEDIUM = 0.005 # Medium — use with caution
+    # Below MEDIUM → LOW — filtered out, not sent to LLM
 
     async def search(
         self,

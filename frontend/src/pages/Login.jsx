@@ -170,7 +170,7 @@ export default function Login() {
           }
         }
 
-        navigate('/dashboard');
+        navigate('/app/dashboard');
       } else {
         await api.post('/auth/register', {
           email: formData.email,
@@ -346,7 +346,7 @@ export default function Login() {
           onClick={() => {
             localStorage.setItem('accessToken', 'demo-token-12345');
             localStorage.setItem('username', 'Demo Visitor');
-            navigate('/dashboard');
+            navigate('/app/dashboard');
           }}
           className="mt-4 w-full h-12 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 rounded-xl font-medium text-emerald-400 transition-all flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-[0.98]"
         >

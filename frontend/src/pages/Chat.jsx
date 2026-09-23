@@ -46,6 +46,7 @@ function cleanAssistantContent(raw) {
   text = text.replace(/"arguments"\s*:\s*\{[^}]*\}/g, '');
   text = text.replace(/\*?\(⏱️[^)]*\)\*?/g, '');
   // Ẩn các marker trạng thái suy luận (hiển thị qua reasoning timeline thay thế)
+  text = text.replace(/<!-- heartbeat -->/g, '');
   text = text.replace(/⚙️\s*\*\*Đang gọi:.*?\*\*/g, '');
   text = text.replace(/✅\s*\*\*Đã có kết quả.*?\*\*/g, '');
   text = text.replace(/⚠️\s*\*\*Công cụ.*?thử lại\.\.\.\*\*/g, '');

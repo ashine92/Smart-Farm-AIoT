@@ -1,99 +1,129 @@
 """
-RAG Evaluation Benchmark Runner for Smart Farm AIoT.
-Measures Retrieval Precision@K, Keyword Hit Rate, Specificity Accuracy, and Latency (ms).
+CLI Runner for the RAG Evaluation Framework.
 """
 
+import argparse
 import asyncio
-import json
-import logging
 import sys
-import time
 from pathlib import Path
-from typing import Dict, Any, List, Optional
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8")
-
-from app.rag.retriever import KnowledgeRetriever
-from app.rag.models import RAGContext
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("RAG_Eval")
+from tests.rag_eval.rag_evaluator import RAGEvaluator
+from tests.rag_eval.reporting.report_generator import ReportGenerator
 
 
-async def run_evaluation(dataset_path: Optional[Path] = None):
-    curr_dir = Path(__file__).resolve().parent
-    dataset_file = dataset_path or (curr_dir / "test_queries.json")
+def parse_args():
+    parser = argparse.ArgumentParser(description="Farm AI Agent RAG Evaluation Framework")
+    parser.add_argument(
+        "--mode",
+        choices=["retrieval", "agent"],
+        default="retrieval",
+        help="Evaluation mode: 'retrieval' (RAG only) or 'agent' (full pipeline)",
+    )
+    parser.add_argument(
+        "--dataset",
+        type=str,
+        default="tests/rag_eval/datasets/rag_eval_dataset.json",
+        help="Path to evaluation dataset JSON",
+    )
+    parser.add_argument(
+        "--top-k",
+        type=int,
+        default=5,
+        help="Number of chunks to retrieve for evaluation",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Run offline using a pre-saved retrieval snapshot",
+    )
+    parser.add_argument(
+        "--snapshot",
+        type=str,
+        help="Path to snapshot JSON (required if --offline is used)",
+    )
+    parser.add_argument(
+        "--save-snapshot",
+        type=str,
+        help="Path to save the retrieval snapshot (live mode only)",
+    )
+    parser.add_argument(
+        "--output-format",
+        nargs="+",
+        choices=["console", "markdown", "json", "csv"],
+        default=["console"],
+        help="Output formats to generate",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default="tests/rag_eval/reports",
+        help="Directory to save generated reports",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print verbose per-chunk analysis to console",
+    )
+    return parser.parse_args()
 
-    if not dataset_file.exists():
-        logger.error("Evaluation dataset not found at %s", dataset_file)
-        return
 
-    with open(dataset_file, "r", encoding="utf-8") as f:
-        queries = json.load(f)
-
-    retriever = KnowledgeRetriever()
-
-    logger.info("Starting RAG Evaluation Benchmark across %d test queries...\n", len(queries))
-
-    total_queries = len(queries)
-    keyword_hits_total = 0
-    total_expected_keywords = 0
-    total_latency_ms = 0.0
-    specificity_matches = 0
-
-    results_table = []
-
-    for item in queries:
-        qid = item["id"]
-        q_text = item["query"]
-        expected_kw = [k.lower() for k in item.get("expected_keywords", [])]
-        expected_spec = item.get("expected_specificity")
-
-        t0 = time.perf_counter()
-        ctx: RAGContext = await retriever.retrieve(query=q_text, limit=3)
-        latency = (time.perf_counter() - t0) * 1000
-        total_latency_ms += latency
-
-        # Concatenate retrieved text
-        retrieved_text = " ".join([e.text.lower() for e in ctx.evidence])
-
-        # Keyword recall
-        hits = sum(1 for kw in expected_kw if kw in retrieved_text)
-        keyword_hits_total += hits
-        total_expected_keywords += len(expected_kw)
-        kw_recall = (hits / len(expected_kw)) if expected_kw else 1.0
-
-        # Specificity check
-        top_spec = str(ctx.evidence[0].variety_specificity if ctx.evidence and ctx.evidence[0].variety_specificity else "GENERAL")
-        spec_match = (top_spec == expected_spec) if expected_spec else True
-        if spec_match:
-            specificity_matches += 1
-
-        results_table.append({
-            "id": qid,
-            "query": q_text[:40] + "...",
-            "kw_recall": f"{kw_recall:.0%}",
-            "top_specificity": top_spec,
-            "latency_ms": f"{latency:.1f}ms",
-            "fallback_used": ctx.retrieval_metadata.get("fallback_used", False)
-        })
-
-    avg_latency = total_latency_ms / total_queries if total_queries else 0.0
-    overall_kw_recall = (keyword_hits_total / total_expected_keywords) if total_expected_keywords else 0.0
-    spec_accuracy = (specificity_matches / total_queries) if total_queries else 0.0
-
-    print("\n" + "="*80)
-    print("                 SMART FARM AIoT RAG EVALUATION REPORT")
-    print("="*80)
-    for row in results_table:
-        print(f"[{row['id']}] {row['query']:<45} | Recall: {row['kw_recall']:<5} | Spec: {row['top_specificity']:<16} | Time: {row['latency_ms']}")
-    print("-" * 80)
-    print(f"Overall Keyword Recall  : {overall_kw_recall:.2%}")
-    print(f"Specificity Match Rate  : {spec_accuracy:.2%}")
-    print(f"Average Retrieval Time  : {avg_latency:.2f} ms / query")
-    print("="*80 + "\n")
-
+async def main():
+    args = parse_args()
+    
+    dataset_path = Path(args.dataset)
+    if not dataset_path.exists():
+        print(f"Error: Dataset {args.dataset} not found.")
+        sys.exit(1)
+        
+    if args.offline and not args.snapshot:
+        print("Error: --snapshot is required when --offline is used.")
+        sys.exit(1)
+        
+    snapshot_path = Path(args.snapshot) if args.snapshot else None
+    
+    # Run evaluation
+    evaluator = RAGEvaluator(
+        mode=args.mode,
+        dataset_path=dataset_path,
+        top_k=args.top_k,
+        offline=args.offline,
+        snapshot_path=snapshot_path,
+    )
+    
+    try:
+        result = await evaluator.run()
+    except Exception as e:
+        print(f"Evaluation failed: {e}")
+        import traceback
+        traceback.print_exc()
+        sys.exit(1)
+        
+    # Generate reports
+    reporter = ReportGenerator()
+    out_dir = Path(args.output_dir)
+    
+    for fmt in args.output_format:
+        if fmt == "console":
+            print(reporter.generate_console(result))
+            if args.verbose:
+                print("\n--- VERBOSE PER-QUERY ANALYSIS ---")
+                for qr in result.per_query_results:
+                    print(f"\nQ: {qr.test_case.query}")
+                    print(f"Metrics - R@5: {qr.recall.get(5,0):.2f}, nDCG@5: {qr.ndcg.get(5,0):.2f}, Error: {qr.error_class.value}")
+                    if qr.chunk_anomalies:
+                        print("  Anomalies:")
+                        for a in qr.chunk_anomalies:
+                            print(f"   - {a.anomaly_type}: {a.description}")
+        elif fmt == "markdown":
+            p = reporter.generate_markdown(result, out_dir / "report.md")
+            print(f"Saved Markdown report to {p}")
+        elif fmt == "json":
+            p = reporter.generate_json(result, out_dir / "report.json")
+            print(f"Saved JSON report to {p}")
+        elif fmt == "csv":
+            p = reporter.generate_csv(result, out_dir / "report.csv")
+            print(f"Saved CSV report to {p}")
+            
 
 if __name__ == "__main__":
-    asyncio.run(run_evaluation())
+    asyncio.run(main())

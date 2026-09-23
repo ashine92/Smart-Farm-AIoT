@@ -29,6 +29,23 @@ async def search_knowledge(
 ) -> MCPToolResult:
     """Search the knowledge base for farming techniques and manuals with selective documents filter."""
     try:
+        # Truncate excessively long queries from LLM to prevent BGE-M3 CPU timeout.
+        # BGE-M3 on CPU is very slow with long text (560M params).
+        # Keep only the first 80 characters (approx 15-20 Vietnamese words) for optimal embedding speed.
+        MAX_QUERY_LEN = 80
+        original_query = query
+        if len(query) > MAX_QUERY_LEN:
+            # Try to cut at the last space before the limit to avoid splitting words
+            cut_pos = query[:MAX_QUERY_LEN].rfind(' ')
+            if cut_pos > 20:
+                query = query[:cut_pos]
+            else:
+                query = query[:MAX_QUERY_LEN]
+            logger.info(f"RAG query truncated: '{original_query[:100]}...' -> '{query}'")
+
+        # Cap limit to avoid excessive processing on CPU
+        limit = min(limit, 5)
+
         pipeline = get_rag_pipeline()
         results = await pipeline.search(query=query, limit=limit, doc_ids=doc_ids)
         
@@ -49,7 +66,7 @@ def register_rag_tools() -> None:
         handler=search_knowledge,
         input_schema=ToolInputSchema(
             properties={
-                "query": {"type": "string", "description": "Câu hỏi hoặc từ khóa kỹ thuật cần tra cứu"},
+                "query": {"type": "string", "description": "Câu hỏi hoặc từ khóa kỹ thuật cần tra cứu (LƯU Ý: Phải viết CỰC KỲ NGẮN GỌN, dùng từ khóa cốt lõi, không đưa cả một đoạn văn dài hoặc liệt kê quá nhiều vào đây để tránh quá tải)."},
                 "limit": {"type": "integer", "description": "Số lượng đoạn trích tối đa", "default": 3},
                 "doc_ids": {"type": "array", "description": "Danh sách ID tài liệu được chọn để lọc (tùy chọn)"},
             },

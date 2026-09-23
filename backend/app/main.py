@@ -38,6 +38,24 @@ async def lifespan(app: FastAPI):
     await init_db()
     await ws_manager.start()
     await recommendation_worker.start()
+    
+    # Warm up BGE-M3 model in the background to avoid 40s cold-start on the first user query
+    import asyncio
+    import logging
+    from app.rag.embedding import EmbeddingService
+    
+    async def warmup_embedding():
+        log = logging.getLogger("app.warmup")
+        log.info("Starting background warm-up for BGE-M3 model... This may take ~40 seconds on CPU.")
+        try:
+            emb_service = EmbeddingService.get_instance()
+            await emb_service.encode_single_query("Xin chào, đây là câu lệnh warm-up hệ thống.")
+            log.info("BGE-M3 model warm-up complete. Model is now in RAM.")
+        except Exception as e:
+            log.error(f"Warm-up failed: {e}")
+            
+    asyncio.create_task(warmup_embedding())
+    
     yield
     await recommendation_worker.stop()
     await ws_manager.stop()

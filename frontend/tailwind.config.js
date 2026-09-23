@@ -8,7 +8,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        inter: ['Inter', 'sans-serif'],
+        outfit: ['Outfit', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -17,13 +17,13 @@ export default {
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         primary: {
-          DEFAULT: "#10B981", // Emerald Green
-          hover: "#059669",
-          foreground: "#ffffff",
+          DEFAULT: "hsl(var(--primary))",
+          hover: "#1e8f66",
+          foreground: "hsl(var(--primary-foreground))",
         },
         secondary: {
-          DEFAULT: "#3B82F6", // Blue
-          foreground: "#ffffff",
+          DEFAULT: "hsl(var(--secondary))",
+          foreground: "hsl(var(--secondary-foreground))",
         },
         success: {
           DEFAULT: "#22C55E",
@@ -55,13 +55,15 @@ export default {
         },
       },
       borderRadius: {
-        lg: "24px",
-        md: "20px",
-        sm: "18px",
+        lg: "16px",
+        md: "12px",
+        sm: "8px",
       },
       boxShadow: {
-        'soft': '0 10px 30px rgba(0, 0, 0, 0.08)',
-        'glass': '0 8px 32px 0 rgba(31, 38, 135, 0.37)',
+        'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+        'medium': '0 8px 30px -4px rgba(0, 0, 0, 0.08)',
+        'glass': '0 8px 32px 0 rgba(0, 0, 0, 0.04)',
+        'primary': '0 8px 24px -4px rgba(16, 185, 129, 0.25)',
       },
       keyframes: {
         "accordion-down": {

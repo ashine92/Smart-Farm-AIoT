@@ -155,95 +155,6 @@ class FarmAgent:
     # ------------------------------------------------------------------
     # GPT-5/Azure: Full Agentic RAG (unchanged logic)
     # ------------------------------------------------------------------
-    @staticmethod
-    def _filter_tools_by_intent(user_message: str, selected_tools: Optional[list] = None) -> list:
-        """Return only the tools relevant to the user's intent, plus any user-selected tools.
-        Used by GPT-5/Azure path for full Agentic RAG."""
-        msg = user_message.lower()
-        active = set()
-
-        # Telemetry & Device Control
-        if any(kw in msg for kw in [
-            "cây", "dứa", "dứa md2", "cây dứa", "nhiệt độ", "độ ẩm", "cảm biến",
-            "tình trạng", "trạng thái", "thiết bị", "bơm", "quạt",
-            "đèn", "bật", "tắt", "điều khiển", "kiểm tra",
-            "sensor", "temperature", "humidity", "device", "pineapple",
-        ]):
-            active.update(["database.query_sensors", "database.get_devices"])
-
-        # Weather
-        if any(kw in msg for kw in [
-            "thời tiết", "mưa", "nắng", "gió", "dự báo",
-            "ngoài trời", "khí hậu", "weather", "forecast",
-        ]):
-            active.update(["weather.get_current", "weather.get_forecast"])
-
-        # Database & Logs
-        if any(kw in msg for kw in [
-            "lịch sử", "nhật ký", "ghi chú", "khuyến nghị",
-            "lời khuyên", "cảnh báo", "alarm", "log",
-        ]):
-            active.update([
-                "database.query_sensors", "database.get_devices",
-                "database.get_alarms", "filesystem.write_report",
-                "filesystem.read_file", "filesystem.list_reports",
-            ])
-
-        # Vision (Disease Detection)
-        if any(kw in msg for kw in [
-            "bệnh", "hình ảnh", "ảnh", "lá", "đốm", "sâu", "nhận diện", "vision", "yolo",
-        ]):
-            active.update(["vision.detect_disease"])
-
-        # Forecast (Yield & Environment ML)
-        if any(kw in msg for kw in [
-            "dự báo", "sản lượng", "thu hoạch", "tương lai", "dự đoán", "ml", "lstm", "xgboost",
-        ]):
-            active.update(["forecast.predict_yield", "forecast.predict_environment", "weather.get_forecast"])
-
-        # QR Code
-        if any(kw in msg for kw in ["qr", "qrcode", "mã vạch", "sinh mã", "tạo mã"]):
-            active.update(["qr.generate"])
-
-        # RAG / Knowledge
-        if any(kw in msg for kw in [
-            "tài liệu", "hướng dẫn", "kỹ thuật", "quy trình",
-            "cách", "kiến thức", "làm sao", "knowledge",
-        ]):
-            active.update(["knowledge.search"])
-
-        # Notifications
-        if any(kw in msg for kw in ["thông báo", "gửi", "email", "nhắc nhở", "notify"]):
-            active.update(["notification.send"])
-
-        # Web Search
-        if any(kw in msg for kw in ["tìm kiếm", "internet", "google", "online", "giá cả", "thị trường", "tin tức", "mới nhất", "web"]):
-            active.update(["web.search"])
-
-        # Filter from registry
-        tools = [t for t in tool_registry.list_tools() if t.name in active]
-        
-        # Ensure user-selected tools are always included in the prompt
-        if selected_tools:
-            for t_name in selected_tools:
-                if t_name not in active and tool_registry.has_tool(t_name):
-                    tools.append(tool_registry.get_tool(t_name))
-                    active.add(t_name)
-
-        # Fallback: if nothing matched, provide minimal set
-        if not tools:
-            tools = [
-                t for t in tool_registry.list_tools()
-                if t.name in ["database.query_sensors", "database.get_devices", "knowledge.search"]
-            ]
-
-        # Always inject the system tool for missing capabilities
-        if tool_registry.has_tool("system.request_tool_creation"):
-            tools.append(tool_registry.get_tool("system.request_tool_creation"))
-
-        return tools
-
-    # ------------------------------------------------------------------
     # Parse Tool Calls from LLM output (Multi-Strategy with <think> stripping)
     # Used by GPT-5/Azure path and complex Qwen queries.
     # ------------------------------------------------------------------
@@ -372,6 +283,7 @@ class FarmAgent:
             # ============================================================
             if self.active_provider == "ollama":
                 # ── QWEN 1.5B PATH: Deterministic Router ──
+                # Qwen uses IntentRouter -> Python calls tools -> Slim Prompt summarizes
                 async for chunk in self._ollama_deterministic_chat(
                     user_message=user_message,
                     session_id=session_id,
@@ -389,6 +301,7 @@ class FarmAgent:
                     yield chunk
             else:
                 # ── GPT-5 / AZURE PATH: Full Agentic RAG ──
+                # GPT-5 bypasses IntentRouter, acts as independent Planner & Tool Caller
                 async for chunk in self._azure_agentic_chat(
                     user_message=user_message,
                     session_id=session_id,
@@ -467,8 +380,8 @@ class FarmAgent:
             f"(lane={route.lane.value}, entities={route.entities}, {route_duration}s)"
         )
 
-        # Yield routing info with timing
-        yield f"\n\n🔀 **Intent:** `{route.intent.value}` | **Lane:** `{route.lane.value}` *(⏱️ {route_duration}s)*\n"
+        # Tắt hiển thị Intent theo yêu cầu của user
+        # yield f"\n\n🔀 **Intent:** `{route.intent.value}` | **Lane:** `{route.lane.value}` *(⏱️ {route_duration}s)*\n"
 
         tool_trace: List[dict] = []
         final_response = ""
@@ -768,9 +681,16 @@ class FarmAgent:
         from app.repositories.chat_history_repository import ChatHistoryRepository
         from app.core.database import get_session_context
 
-        # Intent-based tool filtering (plus user selected)
-        tools_to_inject = self._filter_tools_by_intent(user_message, selected_tools)
-        logger.info(f"[Azure] Injecting {len(tools_to_inject)} tools: {[t.name for t in tools_to_inject]}")
+        # LLM tự động nhận biết câu hỏi và chọn tools (loại bỏ bộ lọc từ khóa)
+        if selected_tools:
+            tools_to_inject = [t for t in tool_registry.list_tools() if t.name in selected_tools]
+            # Luôn đính kèm system.request_tool_creation
+            if tool_registry.has_tool("system.request_tool_creation") and "system.request_tool_creation" not in selected_tools:
+                tools_to_inject.append(tool_registry.get_tool("system.request_tool_creation"))
+        else:
+            tools_to_inject = tool_registry.list_tools()
+            
+        logger.info(f"[Azure] Injecting {len(tools_to_inject)} tools for autonomous selection: {[t.name for t in tools_to_inject]}")
 
         # Build chat history with full system prompt
         system_prompt = self._build_system_prompt(farm_id, tools_to_inject, memory_context)
@@ -826,8 +746,38 @@ class FarmAgent:
                         kernel=self.kernel,
                     )
 
+                    # Wrap the response stream to yield heartbeats during long reasoning pauses
+                    async def stream_with_heartbeat(stream):
+                        import asyncio
+                        queue = asyncio.Queue()
+
+                        async def worker():
+                            try:
+                                async for c in stream:
+                                    await queue.put(c)
+                            except Exception as e:
+                                await queue.put(e)
+                            finally:
+                                await queue.put(None)  # EOF indicator
+
+                        worker_task = asyncio.create_task(worker())
+
+                        while True:
+                            try:
+                                item = await asyncio.wait_for(queue.get(), timeout=2.0)
+                                if item is None:
+                                    break
+                                if isinstance(item, Exception):
+                                    raise item
+                                yield item
+                            except asyncio.TimeoutError:
+                                class DummyChunk:
+                                    content = None
+                                yield DummyChunk()
+
                     full_response = ""
-                    async for chunk in response_stream:
+                    last_heartbeat = time.time()
+                    async for chunk in stream_with_heartbeat(response_stream):
                         if stop_event.is_set():
                             yield "\n\n⏹ **Đã dừng suy luận theo yêu cầu.**"
                             break
@@ -838,6 +788,12 @@ class FarmAgent:
                                 yield f"\n\n*(⏱️ TTFT: {ttf:.1f}s | Vòng {iteration + 1}/{MAX_ITERATIONS})*\n\n"
                             full_response += chunk.content
                             yield chunk.content
+                        else:
+                            # Send heartbeat for reasoning models (gpt-5/o1) which can be silent for 10+ seconds
+                            current_time = time.time()
+                            if first_token_time is None and (current_time - last_heartbeat > 3.0):
+                                last_heartbeat = current_time
+                                yield "<!-- heartbeat -->"
 
                 except Exception as cloud_err:
                     if self.active_provider != "ollama":
@@ -922,7 +878,8 @@ class FarmAgent:
                     yield f"\n\n⚙️ **Đang gọi: `{tool_name}`...**\n"
                     tool_start = time.time()
                     try:
-                        result = await tool_registry.execute(tool_name, tool_args)
+                        exec_timeout = 90.0 if tool_name == "knowledge.search" else 15.0
+                        result = await tool_registry.execute(tool_name, tool_args, timeout=exec_timeout)
                         tool_duration = round(time.time() - tool_start, 2)
 
                         if hasattr(result, "content") and isinstance(result.content, list):
@@ -1020,9 +977,9 @@ class FarmAgent:
     # Build System Prompt (for GPT-5/Azure path)
     # ------------------------------------------------------------------
     @staticmethod
-    def _build_system_prompt(farm_id: str, tools: list) -> str:
+    def _build_system_prompt(farm_id: str, tools: list, memory_context: str = "") -> str:
         from app.agents.prompts import build_system_prompt
-        return build_system_prompt(farm_id=farm_id, tools=tools)
+        return build_system_prompt(farm_id=farm_id, tools=tools, memory_context=memory_context)
 
     # ------------------------------------------------------------------
     # Execution Settings per Provider
@@ -1030,7 +987,8 @@ class FarmAgent:
     def _get_exec_settings(self):
         if self.active_provider == "azure":
             from semantic_kernel.connectors.ai.open_ai.prompt_execution_settings.open_ai_prompt_execution_settings import OpenAIPromptExecutionSettings
-            return OpenAIPromptExecutionSettings()
+            # Reasoning models (gpt-5/o1) strictly require temperature=1.0
+            return OpenAIPromptExecutionSettings(temperature=1.0)
         else:
             from semantic_kernel.connectors.ai.ollama.ollama_prompt_execution_settings import OllamaPromptExecutionSettings
             return OllamaPromptExecutionSettings(

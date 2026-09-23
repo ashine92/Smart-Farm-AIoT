@@ -251,6 +251,12 @@ python .\backend\document_pipeline.py index --doc-id all
 ```
 *Lưu ý: Bạn có thể thay `all` bằng một mã cụ thể như `DOC-001`.*
 
+## 🆕 Recent Updates (v2.0)
+
+- **Multi-Agent Architecture**: Decoupled the central intelligence into a Planner (GPT-5) for intent routing and tool execution, and a Generator (Qwen2.5 1.5B) for high-speed, localized response generation.
+- **RAG Evaluation Framework**: Introduced a comprehensive suite (`rag_eval`) to measure retrieval precision, context relevance, and answer faithfulness against specialized agricultural datasets.
+- **Tactical Redesign (Frontend)**: Completely overhauled the React frontend with an industrial/tactical UI aesthetic (RT Robotics inspired), featuring mission-control grids, radar overlays, and monospace telemetry components for a professional Agritech feel.
+
 ## 🤝 Contributing
 
 We welcome contributions! Please follow our standard process:
