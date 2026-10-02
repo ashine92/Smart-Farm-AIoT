@@ -5,8 +5,8 @@ Disease detection model – YOLO inference results from edge cameras.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, func
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import DateTime, Float, ForeignKey, String, func, JSON
+from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import BaseModel
@@ -43,7 +43,7 @@ class DiseaseDetection(BaseModel):
         comment="Model confidence score [0-1]",
     )
     bbox: Mapped[dict] = mapped_column(
-        JSONB, nullable=True,
+        JSON().with_variant(PG_JSONB, "postgresql"), nullable=True,
         comment="Bounding box {x1, y1, x2, y2}",
     )
     detected_at: Mapped[datetime] = mapped_column(

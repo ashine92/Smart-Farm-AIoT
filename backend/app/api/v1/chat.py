@@ -13,7 +13,8 @@ from sse_starlette.sse import EventSourceResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
-from app.core.dependencies import get_current_user, get_db
+from app.core.dependencies import get_current_user, get_db, require_farm_access
+from app.core.permissions import require_permission
 from app.models.user import User
 from app.schemas.common import ApiResponse
 from app.schemas.chat import (
@@ -37,16 +38,23 @@ async def send_message_stream(
     req: Request,
     request: ChatMessageRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("ai.assistant.use")),
 ):
     """Send a message to the AI farm assistant and stream the response."""
+    # Resolve active farm context
+    active_farm_id = str(request.farm_id) if request.farm_id else (str(current_user.farm_id) if current_user.farm_id else None)
+    
+    # Enforce scope before proceeding
+    if active_farm_id:
+        await require_farm_access(active_farm_id, current_user, db)
+
     async def event_generator():
         try:
             async for chunk in agent.chat(
                 user_message=request.content or request.message or "",
                 session_id=str(request.session_id) if request.session_id else str(uuid_mod.uuid4()),
                 user_id=str(current_user.id),
-                farm_id=str(current_user.farm_id) if current_user.farm_id else "00000000-0000-0000-0000-000000000000",
+                farm_id=active_farm_id or "00000000-0000-0000-0000-000000000000",
                 selected_doc_ids=request.selected_doc_ids,
                 selected_tools=request.selected_tools,
                 image_data=request.image_data,
@@ -81,7 +89,7 @@ class StopRequest(BaseModel):
 @router.post("/stop")
 async def stop_generation(
     request: StopRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("ai.assistant.use")),
 ) -> dict:
     """Stop the AI from generating further response for a session."""
     agent.request_stop(request.session_id)
@@ -93,7 +101,7 @@ async def stop_generation(
 async def create_session(
     body: Optional[ChatSessionCreate] = None,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("ai.assistant.use")),
 ) -> ApiResponse[ChatSessionResponse]:
     """Create a new chat session (persisted in DB)."""
     from app.models.chat_history import ChatSession
@@ -120,7 +128,7 @@ async def create_session(
 @router.get("/sessions", response_model=ApiResponse[List[ChatSessionResponse]])
 async def list_sessions(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("ai.assistant.use")),
 ) -> ApiResponse[List[ChatSessionResponse]]:
     """List user's chat sessions."""
     repo = ChatHistoryRepository(db)
@@ -132,7 +140,7 @@ async def list_sessions(
 async def get_session(
     session_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("ai.assistant.use")),
 ) -> ApiResponse[ChatSessionDetailResponse]:
     """Get a specific chat session with messages."""
     repo = ChatHistoryRepository(db)
@@ -162,7 +170,7 @@ async def update_session(
     session_id: UUID,
     body: UpdateSessionRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("ai.assistant.use")),
 ) -> ApiResponse[ChatSessionResponse]:
     """Update a chat session (e.g., rename title)."""
     repo = ChatHistoryRepository(db)
@@ -188,7 +196,7 @@ async def update_session(
 async def delete_session(
     session_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("ai.assistant.use")),
 ) -> None:
     """Delete a chat session."""
     repo = ChatHistoryRepository(db)

@@ -15,6 +15,8 @@ from app.schemas.user import (  # noqa: F401
     TokenResponse,
     UserCreate,
     UserResponse,
+    UserRoleUpdate,
+    UserStatusUpdate,
     UserUpdate,
 )
 from app.schemas.farm import (  # noqa: F401

@@ -5,8 +5,8 @@ Weather cache model – cached responses from OpenWeatherMap API.
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, func
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import Date, DateTime, ForeignKey, String, func, JSON
+from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import BaseModel
@@ -24,7 +24,7 @@ class WeatherCache(BaseModel):
         index=True,
     )
     data: Mapped[dict] = mapped_column(
-        JSONB, nullable=False,
+        JSON().with_variant(PG_JSONB, "postgresql"), nullable=False,
         comment="Full JSON response from the weather API",
     )
     forecast_date: Mapped[date] = mapped_column(

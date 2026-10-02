@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode
+  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
@@ -18,6 +18,9 @@ const translations = {
     docs: 'Tài liệu',
     knowledgeBase: 'Quản lý Kiến thức',
     traceability: 'Truy xuất Nguồn gốc',
+    userManagement: 'Quản lý Người dùng',
+    staffManagement: 'Quản lý Nhân công',
+    farmManagement: 'Quản lý Nông trại',
     aiotSystem: 'Hệ thống AIoT',
     settings: 'Cài đặt',
     logout: 'Đăng xuất',
@@ -55,6 +58,9 @@ const translations = {
     docs: 'Documentation',
     knowledgeBase: 'Knowledge Base',
     traceability: 'Traceability',
+    userManagement: 'User Management',
+    staffManagement: 'Staff Management',
+    farmManagement: 'Farm Management',
     aiotSystem: 'AIoT System',
     settings: 'Settings',
     logout: 'Logout',
@@ -117,15 +123,24 @@ export default function Layout() {
 
   const t = translations[lang];
 
+  const userRole = localStorage.getItem('userRole') || 'FARMER';
+  const isAdmin = userRole === 'ADMIN';
+  const isManager = userRole === 'FARM_MANAGER';
+  const isFarmer = userRole === 'FARMER';
+  const isExpert = userRole === 'AGRICULTURAL_EXPERT';
+
   const navItems = [
-    { path: '/app/chat', label: t.aiAssistant, icon: MessageSquare },
-    { path: '/app/dashboard', label: t.tbDashboard, icon: LayoutDashboard },
-    { path: '/app/devices', label: t.deviceManagement, icon: Cpu },
-    { path: '/app/analytics', label: t.farmAnalytics, icon: Activity },
-    { path: '/app/traceability', label: t.traceability, icon: QrCode },
-    { path: '/app/knowledge', label: t.knowledgeBase, icon: Database },
-    { path: '/app/docs', label: t.docs, icon: BookOpen },
-  ];
+    { path: '/app/chat', label: t.aiAssistant, icon: MessageSquare, show: true },
+    { path: '/app/dashboard', label: t.tbDashboard, icon: LayoutDashboard, show: !isExpert },
+    { path: '/app/devices', label: t.deviceManagement, icon: Cpu, show: !isExpert },
+    { path: '/app/analytics', label: t.farmAnalytics, icon: Activity, show: isAdmin || isManager },
+    { path: '/app/traceability', label: t.traceability, icon: QrCode, show: !isExpert },
+    { path: '/app/knowledge', label: t.knowledgeBase, icon: Database, show: isAdmin || isExpert },
+    { path: '/app/docs', label: t.docs, icon: BookOpen, show: true },
+    { path: '/app/farms', label: t.farmManagement, icon: Map, show: isAdmin || isManager || isFarmer },
+    { path: '/app/users', label: t.userManagement, icon: Users, show: isAdmin },
+    { path: '/app/staff', label: t.staffManagement, icon: Users, show: isManager || isAdmin },
+  ].filter(item => item.show);
 
   const pageTitle = navItems.find(i => i.path === location.pathname)?.label || t.appTitle;
 
@@ -293,7 +308,7 @@ export default function Layout() {
             </div>
             <div className="flex flex-col flex-1">
               <span className="text-sm font-semibold">{username}</span>
-              <span className="text-xs text-muted-foreground">{t.admin}</span>
+              <span className="text-xs text-muted-foreground">{isAdmin ? t.admin : (userRole || 'User')}</span>
             </div>
             <button 
               className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-md transition-all"
@@ -302,6 +317,7 @@ export default function Layout() {
                 localStorage.removeItem('refreshToken');
                 localStorage.removeItem('farmId');
                 localStorage.removeItem('username');
+                localStorage.removeItem('userRole');
                 window.location.href = '/login';
               }}
             >

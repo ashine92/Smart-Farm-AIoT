@@ -31,7 +31,7 @@ class User(BaseModel):
         String(100), nullable=False,
     )
     role: Mapped[UserRole] = mapped_column(
-        String(20), default=UserRole.OPERATOR, nullable=False,
+        String(30), default=UserRole.FARMER, nullable=False,
     )
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False,
@@ -45,7 +45,14 @@ class User(BaseModel):
     )
 
     # ── Relationships ────────────────────────────────────────────────────
-    farm = relationship("Farm", back_populates="users")
+    farm = relationship("Farm", back_populates="users", foreign_keys=[farm_id])
+    farm_assignments = relationship(
+        "UserFarmAssignment",
+        back_populates="user",
+        foreign_keys="UserFarmAssignment.user_id",
+        cascade="all, delete-orphan",
+        lazy="noload",
+    )
     chat_sessions = relationship(
         "ChatSession", back_populates="user", lazy="noload",
     )

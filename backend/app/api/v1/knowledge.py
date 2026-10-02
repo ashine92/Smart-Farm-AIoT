@@ -18,12 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.dependencies import get_current_user, get_db
+from app.core.permissions import require_permission
 from app.core.database import get_session_context
 from app.models.user import User
 from app.models.knowledge import KnowledgeProject, KnowledgeDocument
 from app.models.knowledge_chunk import KnowledgeChunk
 from app.schemas.knowledge import KnowledgeProjectOut, KnowledgeDocumentOut, KnowledgeChunkOut
-from app.models.enums import KnowledgeSourceType, EmbeddingStatus
+from app.models.enums import KnowledgeSourceType, EmbeddingStatus, ApprovalStatus
 from app.agents.rag import RAGPipeline
 from app.rag.document_processor import DocumentProcessor
 
@@ -192,6 +193,7 @@ async def sync_knowledge_base_from_disk(
                 project_id=project.id,
                 embedding_status=EmbeddingStatus.PENDING,
                 description=meta.get("title", f"Tài liệu {doc_title} ({size_bytes} bytes)"),
+                approval_status=ApprovalStatus.DRAFT,
                 metadata_={
                     "document_id": doc_id,
                     "filename": file_path.name,
@@ -297,7 +299,7 @@ async def sync_knowledge_base_from_disk(
 @router.get("/projects", response_model=List[KnowledgeProjectOut])
 async def list_projects(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("kb.view")),
     skip: int = 0,
     limit: int = 100,
 ) -> Any:
@@ -324,7 +326,7 @@ async def _run_sync_knowledge_background(user_id: uuid.UUID):
 @router.post("/sync")
 async def sync_knowledge(
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("kb.create")),
 ) -> Any:
     """Manually trigger a sync and indexing of all documents from the /knowledge_base directory on disk (runs in background)."""
     background_tasks.add_task(_run_sync_knowledge_background, current_user.id)
@@ -334,7 +336,7 @@ async def sync_knowledge(
 @router.get("/documents", response_model=List[KnowledgeDocumentOut])
 async def list_all_documents(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("kb.view")),
 ) -> Any:
     """List all available documents across all projects for easy selective RAG."""
     await list_projects(db=db, current_user=current_user)
@@ -346,7 +348,7 @@ async def list_all_documents(
 async def list_document_chunks(
     document_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("kb.view")),
 ) -> Any:
     """List granular chunks and headings for a specific document."""
     stmt = select(KnowledgeChunk).where(KnowledgeChunk.document_id == document_id).order_by(KnowledgeChunk.chunk_index)
@@ -358,7 +360,7 @@ async def list_document_chunks(
 async def get_project(
     project_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("kb.view")),
 ) -> Any:
     """Get project details and its documents."""
     result = await db.execute(
@@ -379,3 +381,26 @@ async def upload_document_disabled(project_id: uuid.UUID) -> Any:
         status_code=status.HTTP_400_BAD_REQUEST,
         detail="Tính năng upload tài liệu từ giao diện đã được chuyển sang quản lý thủ công qua thư mục /knowledge_base/ trong source code."
     )
+
+
+from pydantic import BaseModel
+
+class ApprovalStatusUpdate(BaseModel):
+    status: ApprovalStatus
+
+@router.patch("/documents/{document_id}/approval", response_model=KnowledgeDocumentOut)
+async def update_document_approval(
+    document_id: uuid.UUID,
+    body: ApprovalStatusUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.approve")),
+) -> Any:
+    """Update approval status of a document."""
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    doc.approval_status = body.status
+    await db.commit()
+    await db.refresh(doc)
+    return doc

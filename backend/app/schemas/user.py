@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.models.enums import UserRole
+
 
 class UserBase(BaseModel):
     """Base user fields."""
@@ -18,10 +20,10 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    """Schema for creating a new user."""
+    """Schema for creating a new user (admin action or registration)."""
 
     password: str = Field(..., min_length=8, max_length=128)
-    role: str = Field(default="user", pattern="^(admin|user|viewer)$")
+    role: UserRole = Field(default=UserRole.FARMER)
 
 
 class UserUpdate(BaseModel):
@@ -30,20 +32,44 @@ class UserUpdate(BaseModel):
     username: Optional[str] = Field(None, min_length=3, max_length=50)
     email: Optional[EmailStr] = None
     full_name: Optional[str] = Field(None, min_length=1, max_length=100)
-    role: Optional[str] = Field(None, pattern="^(admin|user|viewer)$")
-    is_active: Optional[bool] = None
+
+
+class UserStatusUpdate(BaseModel):
+    """Schema for activating/deactivating a user."""
+
+    is_active: bool
+
+
+class UserRoleUpdate(BaseModel):
+    """Schema for changing a user's role."""
+
+    role: UserRole
+
+
+class UserFarmAssignmentRequest(BaseModel):
+    """Schema for assigning multiple farms to a FARM_MANAGER."""
+    
+    farm_ids: list[UUID]
+
+
+class UserFarmAssignmentResponse(BaseModel):
+    """Schema for returning assigned farms."""
+    
+    user_id: UUID
+    farm_ids: list[UUID]
 
 
 class UserResponse(UserBase):
-    """Schema for user response."""
+    """Schema for user response (no sensitive data)."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
     farm_id: Optional[UUID] = None
-    role: str
+    role: UserRole
     is_active: bool
     created_at: datetime
+    updated_at: Optional[datetime] = None
 
 
 class LoginRequest(BaseModel):
@@ -60,6 +86,7 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: str = "bearer"
     expires_in: int
+    user: Optional[UserResponse] = None
 
 
 class RefreshTokenRequest(BaseModel):

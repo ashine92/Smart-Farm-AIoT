@@ -11,6 +11,9 @@ import Documentation from './pages/Documentation.jsx';
 import KnowledgeBase from './pages/KnowledgeBase.jsx';
 import ProjectDetail from './pages/ProjectDetail.jsx';
 import Traceability from './pages/Traceability.jsx';
+import UserManagement from './pages/UserManagement.jsx';
+import Staff from './pages/Staff.jsx';
+import FarmManagement from './pages/FarmManagement.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
@@ -47,6 +50,9 @@ export default function App() {
             <Route path="knowledge" element={<KnowledgeBase />} />
             <Route path="knowledge/:id" element={<ProjectDetail />} />
             <Route path="traceability" element={<Traceability />} />
+            <Route path="users" element={<UserManagement />} />
+            <Route path="staff" element={<Staff />} />
+            <Route path="farms" element={<FarmManagement />} />
           </Route>
 
           {/* Legacy redirects for old paths */}

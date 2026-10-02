@@ -1,111 +1,300 @@
 """
 Farm API routes.
+
+Implements:
+- FARM-01 (UC-FARM-01): View farm information
+- FARM-02 (UC-FARM-02): Manage farms (create / update)
+
+Authorization model:
+    Permission = Role Permission ∩ Farm Resource Scope
 """
 
 from typing import List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user, get_db
-from app.models.user import User, UserRole
+from app.core.dependencies import get_current_user, get_db, require_farm_access
+from app.core.exceptions import ForbiddenException, NotFoundException
+from app.core.permissions import require_permission
+from app.models.enums import UserRole
+from app.models.farm import Farm
+from app.models.user import User
+from app.models.user_farm_assignment import UserFarmAssignment
 from app.schemas.common import ApiResponse
 from app.schemas.farm import FarmCreate, FarmResponse, FarmUpdate
+from app.schemas.user import UserCreate, UserResponse
 from app.repositories.farm_repository import FarmRepository
+from app.repositories.user_repository import UserRepository
 
 router = APIRouter(prefix="/farms", tags=["Farms"])
 
 
-def check_admin(user: User):
-    if user.role != UserRole.ADMIN:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions",
-        )
-
+# ── FARM-02: Create farm ─────────────────────────────────────────────────
 
 @router.post("/", response_model=ApiResponse[FarmResponse], status_code=status.HTTP_201_CREATED)
 async def create_farm(
     farm_in: FarmCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("farm.create")),
 ) -> ApiResponse[FarmResponse]:
-    """Create new farm (Admin only)."""
-    check_admin(current_user)
+    """Create a new farm.
+
+    - ADMIN: can create any farm.
+    - FARM_MANAGER: can create a farm and it is auto-assigned to them.
+    - Other roles: 403 via permission guard.
+    """
     repo = FarmRepository(db)
     farm = await repo.create(Farm(**farm_in.model_dump()))
+
+    # Auto-assign newly created farm to the manager who created it
+    if current_user.role == UserRole.FARM_MANAGER:
+        assignment = UserFarmAssignment(
+            user_id=current_user.id,
+            farm_id=farm.id,
+            assigned_by=current_user.id,
+        )
+        db.add(assignment)
+
     await db.commit()
     await db.refresh(farm)
-    return ApiResponse(data=farm)
+    return ApiResponse(data=farm, message="Farm created successfully")
 
+
+# ── FARM-01: List farms (scoped) ─────────────────────────────────────────
 
 @router.get("/", response_model=ApiResponse[List[FarmResponse]])
 async def list_farms(
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("farm.view")),
 ) -> ApiResponse[List[FarmResponse]]:
-    """List all farms."""
+    """List farms the current user has access to.
+
+    Resource scope is enforced at the database query level:
+    - ADMIN: all farms.
+    - FARM_MANAGER: farms from user_farm_assignments.
+    - FARMER: their single assigned farm (via users.farm_id).
+    - Others: empty list.
+    """
+    from app.repositories.farm_assignment_repository import FarmAssignmentRepository
+
     repo = FarmRepository(db)
-    # If not admin, only see assigned farm
-    if current_user.role != UserRole.ADMIN:
+
+    if current_user.role == UserRole.ADMIN:
+        farms = await repo.list(offset=skip, limit=limit)
+        return ApiResponse(data=farms)
+
+    if current_user.role == UserRole.FARM_MANAGER:
+        assignment_repo = FarmAssignmentRepository(db)
+        farm_ids = await assignment_repo.get_assigned_farm_ids(current_user.id)
+        if not farm_ids:
+            return ApiResponse(data=[])
+        farms = await repo.list(
+            offset=skip, limit=limit, filters=[Farm.id.in_(farm_ids)]
+        )
+        return ApiResponse(data=farms)
+
+    if current_user.role == UserRole.FARMER:
         if not current_user.farm_id:
             return ApiResponse(data=[])
         farm = await repo.get_by_id(current_user.farm_id)
         return ApiResponse(data=[farm] if farm else [])
-        
-    farms = await repo.get_all(offset=skip, limit=limit)
-    return ApiResponse(data=farms)
 
+    return ApiResponse(data=[])
+
+
+# ── FARM-01: Get farm detail (scoped) ────────────────────────────────────
 
 @router.get("/{farm_id}", response_model=ApiResponse[FarmResponse])
 async def get_farm(
     farm_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("farm.view")),
 ) -> ApiResponse[FarmResponse]:
-    """Get farm by ID."""
-    if current_user.role != UserRole.ADMIN and current_user.farm_id != farm_id:
-        raise HTTPException(status_code=403, detail="Not enough permissions")
-        
+    """Get a single farm by ID.
+
+    Raises 403 if user does not have access to this farm.
+    Raises 404 if farm does not exist.
+    """
+    # Check resource scope first (raises 403 if not authorized)
+    await require_farm_access(farm_id, current_user, db)
+
     repo = FarmRepository(db)
     farm = await repo.get_by_id(farm_id)
     if not farm:
-        raise HTTPException(status_code=404, detail="Farm not found")
+        raise NotFoundException("Farm", str(farm_id))
     return ApiResponse(data=farm)
 
+
+# ── FARM-02: Update farm (scoped) ────────────────────────────────────────
 
 @router.put("/{farm_id}", response_model=ApiResponse[FarmResponse])
 async def update_farm(
     farm_id: UUID,
     farm_in: FarmUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("farm.manage")),
 ) -> ApiResponse[FarmResponse]:
-    """Update farm."""
-    check_admin(current_user)
+    """Update farm metadata.
+
+    Raises 403 if user does not have manage access to this farm.
+    Raises 404 if farm does not exist.
+    """
+    await require_farm_access(farm_id, current_user, db)
+
     repo = FarmRepository(db)
     farm = await repo.get_by_id(farm_id)
     if not farm:
-        raise HTTPException(status_code=404, detail="Farm not found")
-    farm = await repo.update(farm, farm_in.model_dump(exclude_unset=True))
+        raise NotFoundException("Farm", str(farm_id))
+
+    update_data = farm_in.model_dump(exclude_unset=True)
+    if not update_data:
+        return ApiResponse(data=farm, message="No changes")
+
+    farm = await repo.update(farm, update_data)
     await db.commit()
     await db.refresh(farm)
-    return ApiResponse(data=farm)
+    return ApiResponse(data=farm, message="Farm updated successfully")
 
+
+# ── Delete farm (pre-existing, not expanded) ─────────────────────────────
 
 @router.delete("/{farm_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_farm(
     farm_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("farm.delete")),
 ) -> None:
-    """Delete farm."""
-    check_admin(current_user)
+    """Delete farm (pre-existing endpoint, not part of FARM-02 scope)."""
+    await require_farm_access(farm_id, current_user, db)
+
     repo = FarmRepository(db)
     deleted = await repo.delete_by_id(farm_id)
     if not deleted:
-        raise HTTPException(status_code=404, detail="Farm not found")
+        raise NotFoundException("Farm", str(farm_id))
     await db.commit()
+
+
+# ── Staff management sub-routes (pre-existing) ──────────────────────────
+
+@router.get("/{farm_id}/users", response_model=ApiResponse[List[UserResponse]])
+async def get_farm_users(
+    farm_id: UUID,
+    skip: int = 0,
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("farm.view")),
+) -> ApiResponse[List[UserResponse]]:
+    """Get list of users assigned to this farm."""
+    await require_farm_access(farm_id, current_user, db)
+
+    user_repo = UserRepository(db)
+    users = await user_repo.get_by_farm(farm_id, offset=skip, limit=limit)
+    items = [UserResponse.model_validate(u) for u in users]
+    return ApiResponse(data=items)
+
+
+@router.post("/{farm_id}/users", response_model=ApiResponse[UserResponse], status_code=status.HTTP_201_CREATED)
+async def create_farm_user(
+    farm_id: UUID,
+    user_in: UserCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("farm.manage")),
+) -> ApiResponse[UserResponse]:
+    """Create a new farmer and assign them to this farm."""
+    await require_farm_access(farm_id, current_user, db)
+
+    from app.services.user_service import UserService
+    service = UserService(db)
+
+    new_user = await service.create_farmer(str(farm_id), user_in)
+    await db.commit()
+    await db.refresh(new_user)
+
+    return ApiResponse(
+        data=UserResponse.model_validate(new_user),
+        message="Farmer created and assigned successfully",
+    )
+
+
+@router.get("/{farm_id}/available-farmers", response_model=ApiResponse[List[UserResponse]])
+async def get_available_farmers(
+    farm_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("farm.manage")),
+) -> ApiResponse[List[UserResponse]]:
+    """Get list of FARMERs not currently assigned to any farm."""
+    await require_farm_access(farm_id, current_user, db)
+
+    from sqlalchemy import select
+
+    stmt = select(User).where(User.role == UserRole.FARMER, User.farm_id.is_(None))
+    result = await db.execute(stmt)
+    users = result.scalars().all()
+
+    items = [UserResponse.model_validate(u) for u in users]
+    return ApiResponse(data=items)
+
+
+@router.put("/{farm_id}/users/{user_id}", response_model=ApiResponse[UserResponse])
+async def assign_farmer_to_farm(
+    farm_id: UUID,
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("farm.manage")),
+) -> ApiResponse[UserResponse]:
+    """Assign an existing farmer to this farm."""
+    await require_farm_access(farm_id, current_user, db)
+
+    user_repo = UserRepository(db)
+    user = await user_repo.get_by_id(str(user_id))
+    if not user:
+        raise NotFoundException("User", str(user_id))
+
+    if user.role != UserRole.FARMER:
+        raise ForbiddenException("Only FARMER role can be assigned to a farm")
+
+    if user.farm_id is not None and user.farm_id != farm_id:
+        raise ForbiddenException("This farmer is already assigned to another farm")
+
+    user.farm_id = farm_id
+    user.is_active = True
+    await db.commit()
+    await db.refresh(user)
+
+    return ApiResponse(
+        data=UserResponse.model_validate(user),
+        message="Farmer assigned and activated successfully",
+    )
+
+
+@router.delete("/{farm_id}/users/{user_id}", response_model=ApiResponse[UserResponse])
+async def unassign_farmer_from_farm(
+    farm_id: UUID,
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("farm.manage")),
+) -> ApiResponse[UserResponse]:
+    """Remove a farmer from this farm and set them to InActive."""
+    await require_farm_access(farm_id, current_user, db)
+
+    user_repo = UserRepository(db)
+    user = await user_repo.get_by_id(str(user_id))
+    if not user:
+        raise NotFoundException("User", str(user_id))
+
+    if user.farm_id != farm_id:
+        raise ForbiddenException("User is not assigned to this farm")
+
+    user.farm_id = None
+    user.is_active = False
+    await db.commit()
+    await db.refresh(user)
+
+    return ApiResponse(
+        data=UserResponse.model_validate(user),
+        message="Farmer unassigned and deactivated successfully",
+    )

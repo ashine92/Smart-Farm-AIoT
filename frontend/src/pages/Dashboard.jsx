@@ -12,8 +12,40 @@ import { useTelemetryWebSocket } from '../hooks/useTelemetry';
 import useStore from '../store/useStore';
 
 export default function Dashboard() {
-  const farmId = localStorage.getItem('farmId') || 'farm_01';
+  const defaultFarmId = localStorage.getItem('farmId') || 'farm_01';
   const username = localStorage.getItem('username') || 'Farm Manager';
+  const userRole = localStorage.getItem('userRole') || 'FARMER';
+  
+  const [farms, setFarms] = useState([]);
+  const [activeFarm, setActiveFarm] = useState(null);
+  const [farmUsers, setFarmUsers] = useState([]);
+
+  // Fetch farms that the user has access to
+  useEffect(() => {
+    api.get('/farms?limit=50')
+      .then(res => {
+        const farmList = res.data || [];
+        setFarms(farmList);
+        if (farmList.length > 0) {
+          // If stored farm isn't in their accessible list, default to first one
+          const current = farmList.find(f => f.id === defaultFarmId) || farmList[0];
+          setActiveFarm(current);
+          localStorage.setItem('farmId', current.id);
+        }
+      })
+      .catch(err => console.error('Failed to load farms', err));
+  }, []);
+
+  // Fetch farmers assigned to active farm
+  useEffect(() => {
+    if (activeFarm?.id && (userRole === 'FARM_MANAGER' || userRole === 'ADMIN')) {
+      api.get(`/farms/${activeFarm.id}/users`)
+        .then(res => setFarmUsers(res.data || []))
+        .catch(err => console.error('Failed to load farm users', err));
+    }
+  }, [activeFarm, userRole]);
+
+  const farmId = activeFarm?.id || defaultFarmId;
   
   const devices = useStore(state => state.devices).slice(0, 4);
   const [automations, setAutomations] = useState([]);
@@ -145,9 +177,51 @@ export default function Dashboard() {
         transition={{ type: "spring", stiffness: 300, damping: 25 }}
         className="flex flex-col md:flex-row md:items-end justify-between gap-4"
       >
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight mb-1">{greeting}, {username}</h1>
-          <p className="text-muted-foreground text-sm">Giám sát và điều khiển nông trại thông minh thời gian thực.</p>
+        <div className="flex-1">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-1">
+            <h1 className="text-3xl font-bold tracking-tight">{greeting}, {username}</h1>
+            
+            {(userRole === 'FARM_MANAGER' || userRole === 'ADMIN') && farms.length > 0 ? (
+              <select
+                value={activeFarm?.id || ''}
+                onChange={(e) => {
+                  const f = farms.find(x => x.id === e.target.value);
+                  if (f) {
+                    setActiveFarm(f);
+                    localStorage.setItem('farmId', f.id);
+                    window.dispatchEvent(new Event('storage')); // trigger telemetry reconnect if needed
+                  }
+                }}
+                className="h-9 px-3 rounded-xl border-2 border-primary/20 bg-primary/5 text-primary text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/50 cursor-pointer shadow-sm transition-all"
+              >
+                {farms.map(f => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+            ) : userRole === 'FARMER' ? (
+              <div className="h-9 px-4 rounded-xl border-2 border-primary/20 bg-primary/5 flex items-center shadow-sm">
+                <span className="text-primary text-sm font-bold">
+                  📍 {activeFarm ? activeFarm.name : "Chưa được phân công Nông trại"}
+                </span>
+              </div>
+            ) : null}
+          </div>
+          
+          <div className="flex flex-wrap items-center gap-3 text-sm mt-2">
+            <p className="text-muted-foreground">Giám sát và điều khiển nông trại thông minh thời gian thực.</p>
+            
+            {(userRole === 'FARM_MANAGER' || userRole === 'ADMIN') && farms.length > 0 && (
+              <div className="flex gap-2">
+                <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
+                  <span className="text-primary">{farms.length}</span> Farm quản lý
+                </span>
+                <a href="/app/staff" className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold flex items-center gap-1 hover:bg-emerald-500/20 transition-colors">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  {farmUsers.length} Farmer tại đây
+                </a>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Real-time Connection Status Chip */}

@@ -11,10 +11,10 @@ import enum
 class UserRole(str, enum.Enum):
     """Roles that govern access-control throughout the platform."""
 
-    ADMIN = "admin"
-    MANAGER = "manager"
-    OPERATOR = "operator"
-    VIEWER = "viewer"
+    ADMIN = "ADMIN"
+    FARM_MANAGER = "FARM_MANAGER"
+    FARMER = "FARMER"
+    AGRICULTURAL_EXPERT = "AGRICULTURAL_EXPERT"
 
 
 class DeviceType(str, enum.Enum):
@@ -128,6 +128,20 @@ class EmbeddingStatus(str, enum.Enum):
     PROCESSING = "processing"
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+class ApprovalStatus(str, enum.Enum):
+    """Content approval lifecycle for knowledge documents.
+
+    Separate from EmbeddingStatus which tracks technical processing.
+    A document is only available for production RAG when both:
+        embedding_status == COMPLETED  AND  approval_status == APPROVED
+    """
+
+    DRAFT = "DRAFT"
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
 
 
 class MemoryType(str, enum.Enum):

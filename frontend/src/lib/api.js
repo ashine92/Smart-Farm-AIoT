@@ -128,6 +128,7 @@ function clearAuthAndRedirect() {
   localStorage.removeItem('refreshToken');
   localStorage.removeItem('farmId');
   localStorage.removeItem('username');
+  localStorage.removeItem('userRole');
   if (window.location.pathname !== '/login') {
     window.location.href = '/login';
   }

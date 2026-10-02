@@ -69,8 +69,14 @@ async def get_current_user(
 async def get_current_active_admin(
     current_user: User = Depends(get_current_user),
 ) -> User:
-    """Require admin role."""
-    if current_user.role != "admin":
+    """Require admin role (backward-compatible wrapper).
+
+    New endpoints should prefer ``require_permission("user.manage")``
+    from ``app.core.permissions`` instead.
+    """
+    from app.core.permissions import has_permission
+
+    if not has_permission(current_user.role, "user.manage"):
         raise ForbiddenException("Admin role required")
     return current_user
 
@@ -98,3 +104,42 @@ async def get_ws_user(
     user_repo = UserRepository(db)
     user = await user_repo.get_by_id(user_id)
     return user
+
+
+async def require_farm_access(farm_id: str | None, user: User, db: AsyncSession) -> None:
+    """
+    Enforce that the user has access to the specified farm.
+    
+    Raises:
+        ForbiddenException: If the user does not have access.
+    """
+    from uuid import UUID
+    from app.models.enums import UserRole
+    from app.repositories.farm_assignment_repository import FarmAssignmentRepository
+
+    if not farm_id:
+        return
+
+    if isinstance(farm_id, str):
+        try:
+            farm_id = UUID(farm_id)
+        except ValueError:
+            raise ForbiddenException("Invalid farm ID format")
+
+    if user.role == UserRole.ADMIN:
+        return  # Admin has access to all farms
+
+    if user.role == UserRole.FARM_MANAGER:
+        repo = FarmAssignmentRepository(db)
+        assigned = await repo.get_assigned_farm_ids(user.id)
+        if farm_id not in assigned:
+            raise ForbiddenException("You do not have access to this farm")
+        return
+
+    if user.role == UserRole.FARMER:
+        if user.farm_id != farm_id:
+            raise ForbiddenException("You do not have access to this farm")
+        return
+
+    # AGRICULTURAL_EXPERT and any other role
+    raise ForbiddenException("Your role does not have farm access")

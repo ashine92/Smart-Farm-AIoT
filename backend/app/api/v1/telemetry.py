@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, status, WebSocket, WebSoc
 import asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user, get_db
-from app.models.user import User, UserRole
+from app.core.dependencies import get_current_user, get_db, require_farm_access
+from app.core.permissions import require_permission
+from app.models.user import User
 from app.schemas.common import ApiResponse
 from app.schemas.telemetry import TelemetryResponse, TelemetryCreate
 from app.repositories.telemetry_repository import TelemetryRepository
@@ -20,22 +21,16 @@ from app.repositories.farm_repository import FarmRepository
 router = APIRouter(prefix="/telemetry", tags=["Telemetry"])
 
 
-def check_farm_access(user: User, farm_id: UUID):
-    if user.role != UserRole.ADMIN and user.farm_id != farm_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions for this farm",
-        )
 
 
 @router.post("/", response_model=ApiResponse[TelemetryResponse], status_code=status.HTTP_201_CREATED)
 async def create_telemetry(
     telemetry_in: TelemetryCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("telemetry.create")),
 ) -> ApiResponse[TelemetryResponse]:
     """Ingest new telemetry reading from an edge device."""
-    check_farm_access(current_user, telemetry_in.farm_id)
+    await require_farm_access(telemetry_in.farm_id, current_user, db)
     repo = TelemetryRepository(db)
     telemetry_data = telemetry_in.model_dump()
     if not telemetry_data.get("recorded_at"):
@@ -53,10 +48,10 @@ async def get_latest_telemetry(
     farm_id: UUID,
     limit: int = 10,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("telemetry.view")),
 ) -> ApiResponse[List[TelemetryResponse]]:
     """Get the latest telemetry records for a farm."""
-    check_farm_access(current_user, farm_id)
+    await require_farm_access(farm_id, current_user, db)
     repo = TelemetryRepository(db)
     records = await repo.get_by_farm(farm_id, limit=limit)
     return ApiResponse(data=records)
@@ -67,17 +62,17 @@ async def get_device_telemetry(
     device_id: UUID,
     hours: int = 24,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("telemetry.view")),
 ) -> ApiResponse[List[TelemetryResponse]]:
     """Get recent telemetry records for a specific device."""
     from app.repositories.device_repository import DeviceRepository
     
     device_repo = DeviceRepository(db)
-    device = await device_repo.get(device_id)
+    device = await device_repo.get_by_id(device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
         
-    check_farm_access(current_user, device.farm_id)
+    await require_farm_access(device.farm_id, current_user, db)
     
     repo = TelemetryRepository(db)
     from datetime import datetime, timedelta, timezone

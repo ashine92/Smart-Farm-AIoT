@@ -61,12 +61,12 @@ class AuthService:
             user = await self.user_repo.get_by_email(username)
         else:
             user = await self.user_repo.get_by_username(username)
-            
+
         if not user:
             raise UnauthorizedException("Invalid email/username or password")
 
         if not verify_password(password, user.hashed_password):
-            raise UnauthorizedException("Invalid username or password")
+            raise UnauthorizedException("Invalid email/username or password")
 
         if not user.is_active:
             raise UnauthorizedException("Account is deactivated")
@@ -83,6 +83,7 @@ class AuthService:
             access_token=access_token,
             refresh_token=refresh_token,
             expires_in=settings.jwt_access_token_expire_minutes * 60,
+            user=UserResponse.model_validate(user),
         )
 
     async def refresh_tokens(self, refresh_token_str: str) -> TokenResponse:
@@ -92,8 +93,10 @@ class AuthService:
             raise UnauthorizedException("Invalid refresh token")
 
         user = await self.user_repo.get_by_id(user_id)
-        if not user or not user.is_active:
-            raise UnauthorizedException("User not found or deactivated")
+        if not user:
+            raise UnauthorizedException("User not found")
+        if not user.is_active:
+            raise UnauthorizedException("Account is deactivated")
 
         access_token = create_access_token(
             data={"sub": str(user.id), "role": user.role}

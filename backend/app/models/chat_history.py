@@ -9,8 +9,8 @@ token counting, and proper FK constraints.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func, JSON
+from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import BaseModel
@@ -65,15 +65,15 @@ class ChatMessage(BaseModel):
         Text, nullable=False,
     )
     tool_calls: Mapped[dict | None] = mapped_column(
-        JSONB, nullable=True,
+        JSON().with_variant(PG_JSONB, "postgresql"), nullable=True,
         comment="Structured tool call/result when role='tool'",
     )
     trace_data: Mapped[list | dict | None] = mapped_column(
-        JSONB, nullable=True,
+        JSON().with_variant(PG_JSONB, "postgresql"), nullable=True,
         comment="Structured list of executed tools and intermediate observations",
     )
     metrics: Mapped[dict | None] = mapped_column(
-        JSONB, nullable=True,
+        JSON().with_variant(PG_JSONB, "postgresql"), nullable=True,
         comment="Execution metrics (latency, TTFT, token counts, provider)",
     )
     token_count: Mapped[int] = mapped_column(

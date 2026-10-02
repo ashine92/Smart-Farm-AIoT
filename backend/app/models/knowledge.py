@@ -3,13 +3,13 @@ Knowledge document model – metadata for RAG-ingested documents.
 """
 
 from typing import Optional, List
-from sqlalchemy import Integer, String, Text, ForeignKey
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import Integer, String, Text, ForeignKey, JSON
+from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 import uuid
 
 from app.models.base import BaseModel
-from app.models.enums import EmbeddingStatus, KnowledgeSourceType
+from app.models.enums import ApprovalStatus, EmbeddingStatus, KnowledgeSourceType
 from app.models.knowledge_chunk import KnowledgeChunk
 
 
@@ -20,7 +20,7 @@ class KnowledgeProject(BaseModel):
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
-    tags: Mapped[dict] = mapped_column(JSONB, default=list, nullable=False)
+    tags: Mapped[dict] = mapped_column(JSON().with_variant(PG_JSONB, "postgresql"), default=list, nullable=False)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     documents: Mapped[list["KnowledgeDocument"]] = relationship(
@@ -56,6 +56,10 @@ class KnowledgeDocument(BaseModel):
     embedding_status: Mapped[EmbeddingStatus] = mapped_column(
         String(20), default=EmbeddingStatus.PENDING, nullable=False,
     )
+    approval_status: Mapped[ApprovalStatus] = mapped_column(
+        String(30), default=ApprovalStatus.DRAFT, nullable=False,
+        comment="Content approval lifecycle, separate from embedding processing",
+    )
     processing_version: Mapped[Optional[str]] = mapped_column(
         String(100), nullable=True,
         comment="Version tag of embedding_model + chunker + parser",
@@ -76,7 +80,7 @@ class KnowledgeDocument(BaseModel):
         Text, nullable=True,
     )
     metadata_: Mapped[dict] = mapped_column(
-        "metadata", JSONB, default=dict, nullable=False,
+        "metadata", JSON().with_variant(PG_JSONB, "postgresql"), default=dict, nullable=False,
         comment="Author, year, tags, language, etc.",
     )
     project_id: Mapped[uuid.UUID] = mapped_column(

@@ -5,8 +5,8 @@ SQLAlchemy models for the Agent Memory system.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, JSON
+from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB, TSVECTOR as PG_TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import BaseModel
@@ -84,11 +84,10 @@ class AgentMemory(BaseModel):
         DateTime(timezone=True), nullable=True
     )
     metadata_: Mapped[dict | None] = mapped_column(
-        "metadata", JSONB, default=dict, nullable=True
+        "metadata", JSON().with_variant(PG_JSONB, "postgresql"), default=dict, nullable=True
     )
 
-    # Full-text search vector (maintained by DB trigger)
-    search_vector = mapped_column(TSVECTOR)
+    search_vector = mapped_column(Text().with_variant(PG_TSVECTOR, "postgresql"))
 
     # Relationships
     user = relationship("User")
@@ -128,10 +127,10 @@ class SessionSummary(BaseModel):
     )
 
     key_topics: Mapped[list | None] = mapped_column(
-        JSONB, default=list, nullable=True
+        JSON().with_variant(PG_JSONB, "postgresql"), default=list, nullable=True
     )
     metadata_: Mapped[dict | None] = mapped_column(
-        "metadata", JSONB, default=dict, nullable=True
+        "metadata", JSON().with_variant(PG_JSONB, "postgresql"), default=dict, nullable=True
     )
 
     # Relationships

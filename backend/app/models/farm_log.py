@@ -5,8 +5,8 @@ Farm log model – manual activity records by farm operators.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, func
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import DateTime, ForeignKey, String, Text, func, JSON
+from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import BaseModel
@@ -37,7 +37,7 @@ class FarmLog(BaseModel):
         Text, nullable=False,
     )
     metadata_: Mapped[dict] = mapped_column(
-        "metadata", JSONB, default=dict, nullable=False,
+        "metadata", JSON().with_variant(PG_JSONB, "postgresql"), default=dict, nullable=False,
         comment="Extra structured data (quantity, unit, product used, …)",
     )
     logged_at: Mapped[datetime] = mapped_column(

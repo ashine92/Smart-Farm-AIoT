@@ -8,8 +8,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user, get_db
-from app.models.user import User, UserRole
+from app.core.dependencies import get_current_user, get_db, require_farm_access
+from app.core.permissions import require_permission
+from app.models.user import User
 from app.schemas.common import ApiResponse
 from app.schemas.alarm import AlarmResponse, AlarmUpdate
 from app.repositories.alarm_repository import AlarmRepository
@@ -17,12 +18,7 @@ from app.repositories.alarm_repository import AlarmRepository
 router = APIRouter(prefix="/alarms", tags=["Alarms"])
 
 
-def check_farm_access(user: User, farm_id: UUID):
-    if user.role != UserRole.ADMIN and user.farm_id != farm_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions for this farm",
-        )
+
 
 
 @router.get("/farm/{farm_id}", response_model=ApiResponse[List[AlarmResponse]])
@@ -32,10 +28,10 @@ async def get_farm_alarms(
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("alarm.view")),
 ) -> ApiResponse[List[AlarmResponse]]:
     """Get alarms for a farm."""
-    check_farm_access(current_user, farm_id)
+    await require_farm_access(farm_id, current_user, db)
     repo = AlarmRepository(db)
     if active_only:
         records = await repo.get_active_by_farm(farm_id, limit=limit)
@@ -48,7 +44,7 @@ async def get_farm_alarms(
 async def resolve_alarm(
     alarm_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("alarm.manage")),
 ) -> ApiResponse[AlarmResponse]:
     """Mark an alarm as resolved."""
     repo = AlarmRepository(db)
@@ -56,7 +52,7 @@ async def resolve_alarm(
     if not alarm:
         raise HTTPException(status_code=404, detail="Alarm not found")
         
-    check_farm_access(current_user, alarm.farm_id)
+    await require_farm_access(alarm.farm_id, current_user, db)
     
     from datetime import datetime, timezone
     updated = await repo.update(alarm, {

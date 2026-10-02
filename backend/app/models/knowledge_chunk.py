@@ -2,8 +2,8 @@
 Knowledge Chunk Model – Tracks parent-child relations, structural headings, and Qdrant cross-references in PostgreSQL.
 """
 
-from sqlalchemy import Integer, String, ForeignKey
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import Integer, String, ForeignKey, JSON
+from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 import uuid
 from typing import Optional, List
@@ -52,7 +52,7 @@ class KnowledgeChunk(BaseModel):
         comment="Section heading title"
     )
     section_path: Mapped[list] = mapped_column(
-        JSONB,
+        JSON().with_variant(PG_JSONB, "postgresql"),
         default=list,
         nullable=False,
         comment="Breadcrumb list of markdown headers"
@@ -71,7 +71,7 @@ class KnowledgeChunk(BaseModel):
     )
     metadata_: Mapped[dict] = mapped_column(
         "metadata",
-        JSONB,
+        JSON().with_variant(PG_JSONB, "postgresql"),
         default=dict,
         nullable=False
     )

@@ -40,7 +40,13 @@ class Farm(BaseModel):
     )
 
     # ── Relationships ────────────────────────────────────────────────────
-    users = relationship("User", back_populates="farm", lazy="selectin")
+    users = relationship("User", back_populates="farm", foreign_keys="User.farm_id", lazy="selectin")
+    manager_assignments = relationship(
+        "UserFarmAssignment",
+        back_populates="farm",
+        cascade="all, delete-orphan",
+        lazy="noload",
+    )
     devices = relationship("Device", back_populates="farm", lazy="selectin")
     telemetry_records = relationship(
         "Telemetry", back_populates="farm", lazy="noload",

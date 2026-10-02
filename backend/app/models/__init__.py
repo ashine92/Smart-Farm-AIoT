@@ -1,4 +1,4 @@
-"""
+""" 
 Database models package.
 
 All models are imported here so that ``Base.metadata`` knows about every
@@ -9,6 +9,7 @@ from app.models.base import BaseModel  # noqa: F401
 from app.models.enums import (  # noqa: F401
     AlarmSeverity,
     AlarmStatus,
+    ApprovalStatus,
     ChatRole,
     DeviceStatus,
     DeviceType,
@@ -27,6 +28,7 @@ from app.models.enums import (  # noqa: F401
 # ── Entity models (import order respects FK dependencies) ────────────
 from app.models.farm import Farm  # noqa: F401
 from app.models.user import User  # noqa: F401
+from app.models.user_farm_assignment import UserFarmAssignment  # noqa: F401
 from app.models.device import Device  # noqa: F401
 from app.models.telemetry import Telemetry  # noqa: F401
 from app.models.disease import DiseaseDetection  # noqa: F401
@@ -39,3 +41,4 @@ from app.models.knowledge import KnowledgeProject, KnowledgeDocument  # noqa: F4
 from app.models.knowledge_chunk import KnowledgeChunk  # noqa: F401
 from app.models.batch import FarmBatch, BatchTimelineEvent  # noqa: F401
 from app.memory.models import AgentMemory, SessionSummary  # noqa: F401
+

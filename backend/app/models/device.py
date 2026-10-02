@@ -5,8 +5,8 @@ Device model – IoT devices (sensor nodes, actuators, cameras) on a farm.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, func
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import DateTime, ForeignKey, Integer, String, func, JSON
+from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import BaseModel
@@ -41,7 +41,7 @@ class Device(BaseModel):
         DateTime(timezone=True), nullable=True,
     )
     metadata_: Mapped[dict] = mapped_column(
-        "metadata", JSONB, default=dict, nullable=False,
+        "metadata", JSON().with_variant(PG_JSONB, "postgresql"), default=dict, nullable=False,
         comment="Arbitrary key-value metadata (firmware version, hw revision, …)",
     )
 

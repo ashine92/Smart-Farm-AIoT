@@ -8,8 +8,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user, get_db
-from app.models.user import User, UserRole
+from app.core.dependencies import get_current_user, get_db, require_farm_access
+from app.core.permissions import require_permission
+from app.models.user import User
 from app.schemas.common import ApiResponse
 from app.schemas.recommendation import RecommendationResponse, RecommendationUpdate
 from app.repositories.recommendation_repository import RecommendationRepository
@@ -17,12 +18,6 @@ from app.repositories.recommendation_repository import RecommendationRepository
 router = APIRouter(prefix="/recommendations", tags=["Recommendations"])
 
 
-def check_farm_access(user: User, farm_id: UUID):
-    if user.role != UserRole.ADMIN and user.farm_id != farm_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions for this farm",
-        )
 
 
 @router.get("/farm/{farm_id}", response_model=ApiResponse[List[RecommendationResponse]])
@@ -32,10 +27,10 @@ async def get_farm_recommendations(
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("recommendation.view")),
 ) -> ApiResponse[List[RecommendationResponse]]:
     """Get recommendations for a farm."""
-    check_farm_access(current_user, farm_id)
+    await require_farm_access(farm_id, current_user, db)
     repo = RecommendationRepository(db)
     records = await repo.get_by_farm(farm_id, status=status, limit=limit)
     return ApiResponse(data=records)
@@ -46,7 +41,7 @@ async def update_recommendation(
     recommendation_id: UUID,
     recommendation_in: RecommendationUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("farm.manage")),
 ) -> ApiResponse[RecommendationResponse]:
     """Update a recommendation status."""
     repo = RecommendationRepository(db)
@@ -54,7 +49,7 @@ async def update_recommendation(
     if not rec:
         raise HTTPException(status_code=404, detail="Recommendation not found")
         
-    check_farm_access(current_user, rec.farm_id)
+    await require_farm_access(rec.farm_id, current_user, db)
     
     updated = await repo.update(rec, recommendation_in.model_dump(exclude_unset=True))
     await db.commit()

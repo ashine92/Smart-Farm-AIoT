@@ -133,7 +133,7 @@ export default function Login() {
   const { theme, setTheme } = useTheme();
 
   const [formData, setFormData] = useState({
-    email: '',
+    identifier: '',
     username: '',
     password: '',
     full_name: ''
@@ -153,32 +153,41 @@ export default function Login() {
     try {
       if (isLogin) {
         const data = await api.post('/auth/login', {
-          username: formData.email,
+          username: formData.identifier,
           password: formData.password
         });
 
-        // Save token
+        // Save tokens
         localStorage.setItem('accessToken', data.data.access_token);
         localStorage.setItem('refreshToken', data.data.refresh_token);
 
-        // Fetch user profile to get farm_id and username
-        const userProfile = await api.get('/auth/me');
-        if (userProfile.data) {
-          localStorage.setItem('username', userProfile.data.username);
-          if (userProfile.data.farm_id) {
-            localStorage.setItem('farmId', userProfile.data.farm_id);
+        // Save user info from embedded user object in token response
+        if (data.data.user) {
+          localStorage.setItem('username', data.data.user.username);
+          localStorage.setItem('userRole', data.data.user.role);
+          if (data.data.user.farm_id) {
+            localStorage.setItem('farmId', data.data.user.farm_id);
+          }
+        } else {
+          // Fallback: fetch user profile
+          const userProfile = await api.get('/auth/me');
+          if (userProfile.data) {
+            localStorage.setItem('username', userProfile.data.username);
+            localStorage.setItem('userRole', userProfile.data.role);
+            if (userProfile.data.farm_id) {
+              localStorage.setItem('farmId', userProfile.data.farm_id);
+            }
           }
         }
 
         navigate('/app/dashboard');
       } else {
         await api.post('/auth/register', {
-          email: formData.email,
-          username: formData.username || formData.email.split('@')[0],
+          email: formData.identifier.includes('@') ? formData.identifier : `${formData.identifier}@smartfarm.com`,
+          username: formData.username || formData.identifier.split('@')[0],
           password: formData.password,
           full_name: formData.full_name || 'New User',
-          is_active: true,
-          is_superuser: false,
+          role: 'FARMER',
         });
 
         setIsLogin(true);
@@ -276,11 +285,11 @@ export default function Login() {
 
           <div className="relative">
             <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
-              <Mail size={18} />
+              <User size={18} />
             </div>
             <input
-              type="email" name="email" placeholder="Email address" required
-              value={formData.email} onChange={handleInputChange}
+              type="text" name="identifier" placeholder="Username or Email" required
+              value={formData.identifier} onChange={handleInputChange}
               className="w-full h-12 pl-12 pr-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
             />
           </div>
