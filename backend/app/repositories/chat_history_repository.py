@@ -113,10 +113,20 @@ class ChatHistoryRepository:
             })
         return result
 
-    async def get_session_history(self, session_id):
+    async def get_session_history(self, session_id, user_id=None):
         import uuid
         if isinstance(session_id, str):
             session_id = uuid.UUID(session_id)
+        if isinstance(user_id, str):
+            user_id = uuid.UUID(user_id)
+            
+        session = await self.session_repo.get_by_id(session_id)
+        if not session:
+            return []
+            
+        if user_id and session.user_id != user_id:
+            raise ValueError("Forbidden: Session does not belong to the user")
+            
         # get all messages for a session
         return await self.message_repo.get_by_session(session_id)
 

@@ -60,6 +60,7 @@ class ChunkPayload(BaseModel):
     section_path: List[str] = Field(default_factory=list)
     content_hash: str = ""
     processing_version: str = "1.0"
+    generation_id: Optional[str] = None
     
     # Evidence-Based Fields
     evidence_level: Optional[str] = None

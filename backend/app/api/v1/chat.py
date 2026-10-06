@@ -48,13 +48,45 @@ async def send_message_stream(
     if active_farm_id:
         await require_farm_access(active_farm_id, current_user, db)
 
+    # Build ToolExecutionContext
+    from app.mcp.core.context import ToolExecutionContext
+    from app.core.permissions import ROLE_PERMISSIONS
+    from app.models.enums import UserRole
+    import uuid as uuid_mod
+    
+    allowed_farms = set()
+    if current_user.role == UserRole.ADMIN:
+        from app.models.farm import Farm
+        from sqlalchemy import select
+        # Load all farm ids for ADMIN
+        result = await db.execute(select(Farm.id))
+        allowed_farms = set(result.scalars().all())
+    elif current_user.role == UserRole.FARM_MANAGER:
+        from app.repositories.farm_assignment_repository import FarmAssignmentRepository
+        repo = FarmAssignmentRepository(db)
+        allowed_farms = set(await repo.get_assigned_farm_ids(current_user.id))
+    elif current_user.role == UserRole.FARMER and current_user.farm_id:
+        allowed_farms.add(current_user.farm_id)
+        
+    session_id_str = str(request.session_id) if request.session_id else str(uuid_mod.uuid4())
+        
+    tool_context = ToolExecutionContext(
+        user_id=current_user.id,
+        user_role=current_user.role,
+        permissions=ROLE_PERMISSIONS.get(current_user.role, set()),
+        active_farm_id=uuid_mod.UUID(active_farm_id) if active_farm_id and active_farm_id != "00000000-0000-0000-0000-000000000000" else None,
+        allowed_farm_ids=allowed_farms if allowed_farms else None,
+        conversation_id=session_id_str,
+    )
+
     async def event_generator():
         try:
             async for chunk in agent.chat(
                 user_message=request.content or request.message or "",
-                session_id=str(request.session_id) if request.session_id else str(uuid_mod.uuid4()),
+                session_id=session_id_str,
                 user_id=str(current_user.id),
                 farm_id=active_farm_id or "00000000-0000-0000-0000-000000000000",
+                tool_context=tool_context,
                 selected_doc_ids=request.selected_doc_ids,
                 selected_tools=request.selected_tools,
                 image_data=request.image_data,
@@ -202,6 +234,95 @@ async def delete_session(
     repo = ChatHistoryRepository(db)
     await repo.delete_session(str(session_id))
     await db.commit()
+
+
+# ---------- Action Confirmation (AGT-05) ----------
+class ActionConfirmRequest(BaseModel):
+    action_id: str
+
+@router.post("/actions/confirm")
+async def confirm_action(
+    request: ActionConfirmRequest,
+    current_user: User = Depends(require_permission("ai.assistant.use")),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.mcp.core.tool_registry import tool_registry
+    from app.mcp.core.context import ToolExecutionContext, current_tool_context
+    from app.core.action_confirmation import get_pending_action
+    
+    action = get_pending_action(request.action_id)
+    if not action:
+        raise HTTPException(status_code=404, detail="Action not found or expired")
+    
+    if str(current_user.id) != action.user_id and current_user.role != "ADMIN":
+        raise HTTPException(status_code=403, detail="Not authorized to confirm this action")
+
+    from app.core.permissions import ROLE_PERMISSIONS
+    from app.models.enums import UserRole
+    allowed_farms = set()
+    if current_user.role == UserRole.ADMIN:
+        from app.models.farm import Farm
+        from sqlalchemy import select
+        result = await db.execute(select(Farm.id))
+        allowed_farms = set(result.scalars().all())
+    elif current_user.role == UserRole.FARM_MANAGER:
+        from app.repositories.farm_assignment_repository import FarmAssignmentRepository
+        repo = FarmAssignmentRepository(db)
+        allowed_farms = set(await repo.get_assigned_farm_ids(current_user.id))
+    elif current_user.role == UserRole.FARMER and current_user.farm_id:
+        allowed_farms.add(current_user.farm_id)
+
+    ctx = ToolExecutionContext(
+        user_id=current_user.id,
+        user_role=current_user.role,
+        permissions=ROLE_PERMISSIONS.get(current_user.role, set()),
+        active_farm_id=uuid_mod.UUID(action.farm_id) if action.farm_id else None,
+        allowed_farm_ids=allowed_farms if allowed_farms else None,
+        conversation_id=str(uuid_mod.uuid4()),
+        request_id=str(uuid_mod.uuid4()),
+    )
+    
+    token = current_tool_context.set(ctx)
+    try:
+        result = await tool_registry.confirm_and_execute(request.action_id, "confirm")
+        if result.isError:
+            raise HTTPException(status_code=400, detail=result.content)
+        return {"status": "success", "result": result.model_dump()}
+    finally:
+        current_tool_context.reset(token)
+
+@router.post("/actions/reject")
+async def reject_action(
+    request: ActionConfirmRequest,
+    current_user: User = Depends(require_permission("ai.assistant.use")),
+):
+    from app.mcp.core.tool_registry import tool_registry
+    from app.mcp.core.context import ToolExecutionContext, current_tool_context
+    from app.core.action_confirmation import get_pending_action
+    
+    action = get_pending_action(request.action_id)
+    if not action:
+        raise HTTPException(status_code=404, detail="Action not found or expired")
+        
+    if str(current_user.id) != action.user_id and current_user.role != "ADMIN":
+        raise HTTPException(status_code=403, detail="Not authorized to reject this action")
+        
+    ctx = ToolExecutionContext(
+        user_id=current_user.id,
+        user_role=current_user.role,
+        permissions=set(),
+        active_farm_id=None,
+        allowed_farm_ids=[],
+        conversation_id=str(uuid_mod.uuid4()),
+        request_id=str(uuid_mod.uuid4()),
+    )
+    
+    token = current_tool_context.set(ctx)
+    try:
+        result = await tool_registry.confirm_and_execute(request.action_id, "cancel")
+        return {"status": "success", "message": "Action rejected"}
+    finally:
+        current_tool_context.reset(token)
 
 
 # ---------- Tool Listing & Generation API ----------

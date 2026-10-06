@@ -27,12 +27,18 @@ class ToolRegistry:
         description: str,
         handler: ToolHandler,
         input_schema: Optional[ToolInputSchema] = None,
+        required_permission: Optional[str] = None,
+        side_effect: bool = False,
+        requires_confirmation: bool = False,
     ) -> None:
         """Register a new tool."""
         tool = MCPTool(
             name=name,
             description=description,
             inputSchema=input_schema or ToolInputSchema(),
+            required_permission=required_permission,
+            side_effect=side_effect,
+            requires_confirmation=requires_confirmation,
         )
         self._tools[name] = tool
         self._handlers[name] = handler
@@ -86,6 +92,7 @@ class ToolRegistry:
         name: str,
         arguments: Dict[str, Any],
         timeout: float = DEFAULT_TOOL_TIMEOUT_SECONDS,
+        context: Optional[Dict[str, Any]] = None,
     ) -> MCPToolResult:
         """Execute a tool by name with timeout guard and schema validation."""
         handler = self._handlers.get(name)
@@ -106,8 +113,43 @@ class ToolRegistry:
             )
 
         try:
+            # Get execution context
+            from app.mcp.core.context import current_tool_context
+            exec_context = current_tool_context.get()
+            
+            if not exec_context:
+                return MCPToolResult.error("Security Error: ToolExecutionContext is missing. Cannot execute tool.")
+
+            # Validate Permissions
+            if tool.required_permission:
+                if tool.required_permission not in exec_context.permissions:
+                    return MCPToolResult.error(f"Authorization Error: User lacks permission '{tool.required_permission}' to execute tool '{name}'.")
+
             # Validate and sanitize inputs
             sanitized_args = self._validate_and_sanitize(tool, arguments)
+
+            # Inject context if the handler expects it
+            import inspect
+            sig = inspect.signature(handler)
+            if "context" in sig.parameters and context is not None:
+                sanitized_args["context"] = context
+
+            # Check confirmation if required (Interceptor Pattern)
+            if tool.requires_confirmation:
+                if not context or not context.get("is_confirmed"):
+                    from app.core.action_confirmation import create_pending_action
+                    
+                    c_user = str(exec_context.user_id)
+                    c_farm = str(exec_context.active_farm_id) if exec_context.active_farm_id else None
+                    
+                    action_id = create_pending_action(name, sanitized_args, c_user, c_farm)
+                    return MCPToolResult.json_result({
+                        "status": "pending_confirmation",
+                        "action_id": action_id,
+                        "tool": name,
+                        "arguments": sanitized_args,
+                        "message": "Hành động này cần được xác nhận trước khi thực hiện."
+                    })
 
             # Execute with timeout guardrail
             result = await asyncio.wait_for(
@@ -128,8 +170,65 @@ class ToolRegistry:
             logger.warning(f"Tool validation error for '{name}': {ve}")
             return MCPToolResult.error(f"Lỗi tham số: {str(ve)}")
         except Exception as e:
-            logger.error(f"Tool execution error for '{name}': {e}", exc_info=True)
+            logger.error(f"Error executing tool '{name}': {e}", exc_info=True)
             return MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(e)}")
+
+    async def confirm_and_execute(self, action_id: str, action: str) -> MCPToolResult:
+        """Handle confirmation lifecycle and execute if valid."""
+        from app.core.action_confirmation import get_pending_action, update_action_status
+        from app.mcp.core.context import current_tool_context
+        
+        ctx = current_tool_context.get()
+        if not ctx:
+            return MCPToolResult.error("Security Error: ToolExecutionContext is missing.")
+            
+        pending = get_pending_action(action_id)
+        if not pending:
+            return MCPToolResult.error("Action not found or expired.")
+            
+        if pending.status != "PENDING":
+            return MCPToolResult.error(f"Action cannot be processed because its status is {pending.status}.")
+            
+        if pending.user_id != str(ctx.user_id):
+            return MCPToolResult.error("Authorization Error: Only the user who initiated the action can confirm it.")
+            
+        if action == "cancel":
+            update_action_status(action_id, "CANCELLED")
+            return MCPToolResult.json_result({"status": "cancelled", "action_id": action_id})
+            
+        if action == "confirm":
+            # Check if permission or farm scope was revoked before confirm
+            tool = self._tools.get(pending.tool_name)
+            if not tool:
+                return MCPToolResult.error("Tool no longer exists.")
+                
+            if tool.required_permission and tool.required_permission not in ctx.permissions:
+                return MCPToolResult.error("Authorization Error: Permission revoked before confirmation.")
+                
+            # If the tool has farm_id, we need to enforce farm scope. 
+            # We already know the context is active, so execute will check it again.
+            
+            # Atomic transition to prevent duplicate execution
+            if not update_action_status(action_id, "EXECUTING"):
+                return MCPToolResult.error("Action is already being executed or no longer pending.")
+                
+            # Actually execute the tool, passing is_confirmed=True so it bypasses interception
+            try:
+                result = await self.execute(
+                    name=pending.tool_name,
+                    arguments=pending.arguments,
+                    context={"is_confirmed": True, "action_id": action_id}
+                )
+                if result.isError:
+                    update_action_status(action_id, "FAILED")
+                else:
+                    update_action_status(action_id, "EXECUTED")
+                return result
+            except Exception as e:
+                update_action_status(action_id, "FAILED")
+                return MCPToolResult.error(f"Execution failed: {str(e)}")
+                
+        return MCPToolResult.error("Invalid action.")
 
     def has_tool(self, name: str) -> bool:
         """Check if a tool is registered."""

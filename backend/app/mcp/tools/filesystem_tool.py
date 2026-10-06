@@ -85,6 +85,9 @@ def register_filesystem_tools() -> None:
             },
             required=["filename", "content"],
         ),
+        required_permission="farm_log.create",
+        side_effect=True,
+        requires_confirmation=True,
     )
     tool_registry.register(
         name="filesystem.read_file",
@@ -96,10 +99,12 @@ def register_filesystem_tools() -> None:
             },
             required=["filepath"],
         ),
+        required_permission="farm_log.view",
     )
     tool_registry.register(
         name="filesystem.list_reports",
         description="List all generated report files",
         handler=list_reports,
         input_schema=ToolInputSchema(),
+        required_permission="farm_log.view",
     )

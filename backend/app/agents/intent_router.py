@@ -33,6 +33,7 @@ class Intent(str, Enum):
 
     DEVICE_LIST = "DEVICE_LIST"
     DEVICE_STATE = "DEVICE_STATE"
+    DEVICE_CONTROL = "DEVICE_CONTROL"
 
     ALARM_RECENT = "ALARM_RECENT"
     ALARM_HISTORY = "ALARM_HISTORY"
@@ -70,6 +71,7 @@ SIMPLE_INTENTS = {
     Intent.TELEMETRY_HISTORY,
     Intent.DEVICE_LIST,
     Intent.DEVICE_STATE,
+    Intent.DEVICE_CONTROL,
     Intent.ALARM_RECENT,
     Intent.ALARM_HISTORY,
     Intent.GENERATE_QR,
@@ -205,6 +207,12 @@ class IntentRouter:
             r'(?:trạng\s*thái|tình\s*trạng|status|đang\s*(?:bật|tắt|on|off)|bật\s*(?:hay|không)|tắt\s*(?:hay|không))',
             re.IGNORECASE
         ), Intent.DEVICE_STATE, _extract_device_entity),
+
+        # ── Device Control (action) ──
+        (re.compile(
+            r'(?:bật|tắt|mở|đóng|turn\s*on|turn\s*off)\s*(?:bơm|quạt|đèn|van|pump|fan|light|valve)',
+            re.IGNORECASE
+        ), Intent.DEVICE_CONTROL, _extract_device_entity),
 
         # ── Alarm ──
         (re.compile(

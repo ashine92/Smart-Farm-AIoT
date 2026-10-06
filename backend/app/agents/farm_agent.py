@@ -237,6 +237,7 @@ class FarmAgent:
         session_id: str,
         user_id: str,
         farm_id: str,
+        tool_context: Optional["ToolExecutionContext"] = None,
         selected_doc_ids: Optional[list] = None,
         selected_tools: Optional[list] = None,
         image_data: Optional[str] = None,
@@ -248,6 +249,7 @@ class FarmAgent:
         """
         from app.repositories.chat_history_repository import ChatHistoryRepository
         from app.core.database import get_session_context
+        from app.mcp.core.context import ToolExecutionContext, current_tool_context
 
         # Setup stop event for this session
         stop_event = asyncio.Event()
@@ -277,46 +279,69 @@ class FarmAgent:
                 )
             except Exception as e:
                 logger.warning(f"Memory retrieval failed: {e}")
+                
+            # Load farm profile (AGT-07)
+            try:
+                from app.models.farm import Farm
+                from sqlalchemy import select
+                import uuid
+                
+                if farm_id and farm_id != "00000000-0000-0000-0000-000000000000":
+                    f_id = uuid.UUID(farm_id)
+                    result = await db_session.execute(select(Farm).filter(Farm.id == f_id))
+                    farm = result.scalars().first()
+                    if farm:
+                        farm_profile = f"THÔNG TIN NÔNG TRẠI ĐANG TRUY CẬP:\n- Tên: {farm.name}\n- Vị trí: {farm.location}\n- Diện tích: {farm.area} m2\n- Mô tả: {farm.description}\n\n"
+                        memory_context = farm_profile + memory_context
+            except Exception as e:
+                logger.warning(f"Failed to load farm profile for agent: {e}")
 
             # ============================================================
             # ROUTE: Choose execution path based on provider
             # ============================================================
-            if self.active_provider == "ollama":
-                # ── QWEN 1.5B PATH: Deterministic Router ──
-                # Qwen uses IntentRouter -> Python calls tools -> Slim Prompt summarizes
-                async for chunk in self._ollama_deterministic_chat(
-                    user_message=user_message,
-                    session_id=session_id,
-                    user_id=user_id,
-                    farm_id=farm_id,
-                    chat_service=chat_service,
-                    db_history=db_history,
-                    stop_event=stop_event,
-                    selected_doc_ids=selected_doc_ids,
-                    selected_tools=selected_tools,
-                    image_data=image_data,
-                    start_time=start_time,
-                    memory_context=memory_context,
-                ):
-                    yield chunk
-            else:
-                # ── GPT-5 / AZURE PATH: Full Agentic RAG ──
-                # GPT-5 bypasses IntentRouter, acts as independent Planner & Tool Caller
-                async for chunk in self._azure_agentic_chat(
-                    user_message=user_message,
-                    session_id=session_id,
-                    user_id=user_id,
-                    farm_id=farm_id,
-                    chat_service=chat_service,
-                    db_history=db_history,
-                    stop_event=stop_event,
-                    selected_doc_ids=selected_doc_ids,
-                    selected_tools=selected_tools,
-                    image_data=image_data,
-                    start_time=start_time,
-                    memory_context=memory_context,
-                ):
-                    yield chunk
+            from app.mcp.core.context import current_tool_context
+            token_ctx = current_tool_context.set(tool_context) if tool_context else None
+            
+            try:
+                if self.active_provider == "ollama":
+                    # ── QWEN 1.5B PATH: Deterministic Router ──
+                    # Qwen uses IntentRouter -> Python calls tools -> Slim Prompt summarizes
+                    async for chunk in self._ollama_deterministic_chat(
+                        user_message=user_message,
+                        session_id=session_id,
+                        user_id=user_id,
+                        farm_id=farm_id,
+                        chat_service=chat_service,
+                        db_history=db_history,
+                        stop_event=stop_event,
+                        selected_doc_ids=selected_doc_ids,
+                        selected_tools=selected_tools,
+                        image_data=image_data,
+                        start_time=start_time,
+                        memory_context=memory_context,
+                    ):
+                        yield chunk
+                else:
+                    # ── GPT-5 / AZURE PATH: Full Agentic RAG ──
+                    # GPT-5 bypasses IntentRouter, acts as independent Planner & Tool Caller
+                    async for chunk in self._azure_agentic_chat(
+                        user_message=user_message,
+                        session_id=session_id,
+                        user_id=user_id,
+                        farm_id=farm_id,
+                        chat_service=chat_service,
+                        db_history=db_history,
+                        stop_event=stop_event,
+                        selected_doc_ids=selected_doc_ids,
+                        selected_tools=selected_tools,
+                        image_data=image_data,
+                        start_time=start_time,
+                        memory_context=memory_context,
+                    ):
+                        yield chunk
+            finally:
+                if tool_context and token_ctx:
+                    current_tool_context.reset(token_ctx)
 
             # Save to database
             total_duration = round(time.time() - start_time, 2)
@@ -888,6 +913,31 @@ class FarmAgent:
                             ])
                         else:
                             result_str = str(result)
+                            
+                        # Intercept pending_confirmation (AGT-05)
+                        is_pending = False
+                        if getattr(result, "isError", False) is False and hasattr(result, "content") and isinstance(result.content, list):
+                            for item in result.content:
+                                if isinstance(item, dict) and item.get("text"):
+                                    try:
+                                        parsed = json.loads(item["text"])
+                                        if isinstance(parsed, dict) and parsed.get("status") == "pending_confirmation":
+                                            is_pending = True
+                                            req_json = json.dumps({
+                                                "type": "action_confirmation",
+                                                "action_id": parsed.get("action_id"),
+                                                "tool": parsed.get("tool"),
+                                                "message": parsed.get("message"),
+                                                "args": parsed.get("arguments")
+                                            })
+                                            yield f"\n\n[ACTION_REQUIRED] {req_json}\n\n"
+                                            break
+                                    except:
+                                        pass
+                                        
+                        if is_pending:
+                            final_response += f"\n[Yêu cầu xác nhận hành động: {tool_name}]"
+                            break
 
                         is_err = getattr(result, "isError", False)
                         

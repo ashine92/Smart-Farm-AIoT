@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map
+  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map, FileCheck
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
@@ -136,6 +136,7 @@ export default function Layout() {
     { path: '/app/analytics', label: t.farmAnalytics, icon: Activity, show: isAdmin || isManager },
     { path: '/app/traceability', label: t.traceability, icon: QrCode, show: !isExpert },
     { path: '/app/knowledge', label: t.knowledgeBase, icon: Database, show: isAdmin || isExpert },
+    { path: '/app/review-queue', label: "Duyệt Tri thức", icon: FileCheck, show: isExpert },
     { path: '/app/docs', label: t.docs, icon: BookOpen, show: true },
     { path: '/app/farms', label: t.farmManagement, icon: Map, show: isAdmin || isManager || isFarmer },
     { path: '/app/users', label: t.userManagement, icon: Users, show: isAdmin },
@@ -533,18 +534,7 @@ export default function Layout() {
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 lg:p-8 custom-scrollbar">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
-              className="h-full"
-            >
-              <Outlet context={{ lang, t }} />
-            </motion.div>
-          </AnimatePresence>
+          <Outlet context={{ lang, t }} />
         </main>
       </div>
 

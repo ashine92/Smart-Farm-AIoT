@@ -22,14 +22,14 @@ from app.rag.knowledge_base.lifecycle import KnowledgeBaseLifecycle
 from app.rag.knowledge_base.manifest import ManifestGenerator
 from app.rag.normalization.pipeline import DocumentNormalizationPipeline
 from app.rag.validation.report import ValidationReportGenerator
-from app.rag.document_processor import DocumentProcessor
-from app.rag.vector_store import QdrantVectorStore
+from app.rag.ingestion.document_processor import DocumentProcessor
+from app.rag.stores.qdrant_store import QdrantVectorStore
 from app.rag.knowledge_base.sampling import DocumentSampler
 from app.rag.knowledge_base.classification import ClassificationValidator, TagCanonicalizer
 from app.rag.knowledge_base.classifier import LLMClassifier
 import asyncio
 from app.rag.models import ChunkPayload
-from app.rag.embedding import EmbeddingService
+from app.rag.embeddings.bge_m3 import EmbeddingService
 from datetime import datetime
 
 KB_ROOT = Path(__file__).parent.parent / "knowledge_base"
@@ -445,7 +445,7 @@ def cmd_chunk(args):
         print(f"Chunking {d_id}...")
         
         # We use the existing StructureAwareChunker
-        from app.rag.chunking import StructureAwareChunker
+        from app.rag.ingestion.chunking import StructureAwareChunker
         chunker = StructureAwareChunker()
         chunks = chunker.chunk(text)
         

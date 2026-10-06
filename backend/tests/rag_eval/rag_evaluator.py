@@ -69,7 +69,7 @@ class RAGEvaluator:
     def _init_live_dependencies(self):
         """Initialize production retriever (Qdrant, BGE-M3)."""
         import asyncio
-        from app.rag.retriever import KnowledgeRetriever
+        from app.rag.retrieval.retriever import KnowledgeRetriever
         # Only initialize if running in an event loop environment (handled by runner)
         self.retriever = KnowledgeRetriever()
 
@@ -89,7 +89,7 @@ class RAGEvaluator:
             
     async def _run_live_retrieval(self, query: str) -> RetrievalSnapshot:
         """Run actual production retrieval and capture dense/sparse/hybrid."""
-        from app.rag.vector_store import qdrant_store
+        from app.rag.stores.qdrant_store import qdrant_store
         
         t0 = time.time()
         # Full retrieval (hybrid + rerank)

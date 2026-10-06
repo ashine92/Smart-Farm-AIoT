@@ -139,6 +139,9 @@ class Settings(BaseSettings):
     # Parent-Child Retrieval
     parent_child_enabled: bool = True
 
+    # Filtering & Relevance
+    relevance_threshold: float = 0.25
+
     # Reranker (Modular & toggleable)
     reranker_enabled: bool = False
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
@@ -165,6 +168,13 @@ class Settings(BaseSettings):
     memory_extraction_enabled: bool = True
 
 
+
+    # Knowledge Base Storage
+    # Project-relative paths; resolved against CWD at runtime.
+    # KNOWLEDGE_REVIEW_DIR: staging area for uploaded / unreviewed documents.
+    # KNOWLEDGE_BASE_DIR: canonical shared knowledge after Expert approval.
+    knowledge_review_dir: str = "storage/knowledge/review"
+    knowledge_base_dir: str = "../knowledge_base"  # relative to backend CWD
 
     # MQTT
     mqtt_broker_host: str = "localhost"

@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI):
     # Warm up BGE-M3 model in the background to avoid 40s cold-start on the first user query
     import asyncio
     import logging
-    from app.rag.embedding import EmbeddingService
+    from app.rag.embeddings.bge_m3 import EmbeddingService
     
     async def warmup_embedding():
         log = logging.getLogger("app.warmup")

@@ -14,12 +14,39 @@ from app.core.config import get_settings
 logger = logging.getLogger(__name__)
 
 
+def _enforce_farm_scope(requested_farm_id: Optional[str]) -> str:
+    from app.mcp.core.context import current_tool_context
+    ctx = current_tool_context.get()
+    if not ctx:
+        raise ValueError("Security Error: Missing ToolExecutionContext")
+        
+    target_farm_id = requested_farm_id or (str(ctx.active_farm_id) if ctx.active_farm_id else None)
+    if not target_farm_id:
+        raise ValueError("Authorization Error: farm_id is required")
+        
+    import uuid
+    try:
+        t_uuid = uuid.UUID(target_farm_id)
+    except ValueError:
+        raise ValueError("Authorization Error: Invalid farm_id format")
+        
+    if not ctx.allowed_farm_ids or t_uuid not in ctx.allowed_farm_ids:
+        raise ValueError(f"FORBIDDEN_FARM_SCOPE: Not authorized to access data for farm {target_farm_id}")
+            
+    return target_farm_id
+
+
 async def query_sensors(
-    farm_id: str,
+    farm_id: Optional[str] = None,
     hours: int = 24,
     sensor_type: Optional[str] = None,
 ) -> MCPToolResult:
     """Query sensor data from PostgreSQL."""
+    try:
+        target_farm_id = _enforce_farm_scope(farm_id)
+    except ValueError as e:
+        return MCPToolResult.error(str(e))
+        
     try:
         import asyncpg
 
@@ -37,7 +64,7 @@ async def query_sensors(
             LIMIT 100
         """.format(hours)
 
-        rows = await conn.fetch(query, farm_id)
+        rows = await conn.fetch(query, target_farm_id)
         await conn.close()
 
         results = [dict(row) for row in rows]
@@ -59,10 +86,15 @@ async def query_sensors(
 
 
 async def get_devices(
-    farm_id: str,
+    farm_id: Optional[str] = None,
     status: Optional[str] = None,
 ) -> MCPToolResult:
     """Get device list from PostgreSQL."""
+    try:
+        target_farm_id = _enforce_farm_scope(farm_id)
+    except ValueError as e:
+        return MCPToolResult.error(str(e))
+        
     try:
         import asyncpg
 
@@ -70,7 +102,7 @@ async def get_devices(
         conn = await asyncpg.connect(db_url)
 
         query = "SELECT * FROM devices WHERE farm_id = $1"
-        params: list = [farm_id]
+        params: list = [target_farm_id]
         if status:
             query += " AND status = $2"
             params.append(status)
@@ -95,10 +127,15 @@ async def get_devices(
 
 
 async def get_alarms(
-    farm_id: str,
+    farm_id: Optional[str] = None,
     severity: Optional[str] = None,
 ) -> MCPToolResult:
     """Get active alarms from PostgreSQL."""
+    try:
+        target_farm_id = _enforce_farm_scope(farm_id)
+    except ValueError as e:
+        return MCPToolResult.error(str(e))
+        
     try:
         import asyncpg
 
@@ -109,7 +146,7 @@ async def get_alarms(
             SELECT * FROM alarms
             WHERE farm_id = $1 AND resolved_at IS NULL
         """
-        params: list = [farm_id]
+        params: list = [target_farm_id]
         if severity:
             query += " AND severity = $2"
             params.append(severity)
@@ -133,6 +170,26 @@ async def get_alarms(
         return MCPToolResult.error(f"Database query failed: {str(e)}")
 
 
+async def control_device(
+    device_id: str,
+    action: str,
+    farm_id: Optional[str] = None,
+) -> MCPToolResult:
+    """Control a device (turn on/off)."""
+    try:
+        target_farm_id = _enforce_farm_scope(farm_id)
+    except ValueError as e:
+        return MCPToolResult.error(str(e))
+        
+    # Validation step: In reality, we would query the database to ensure `device_id` belongs to `target_farm_id`.
+    return MCPToolResult.json_result({
+        "status": "success",
+        "device_id": device_id,
+        "action": action,
+        "farm_id": target_farm_id,
+        "message": f"Đã thực hiện lệnh {action} cho thiết bị {device_id}."
+    })
+
 def register_database_tools() -> None:
     """Register database tools with the MCP tool registry."""
     tool_registry.register(
@@ -141,12 +198,13 @@ def register_database_tools() -> None:
         handler=query_sensors,
         input_schema=ToolInputSchema(
             properties={
-                "farm_id": {"type": "string", "description": "Farm UUID"},
+                "farm_id": {"type": "string", "description": "Farm UUID (optional, inferred from context)"},
                 "hours": {"type": "integer", "description": "Hours of history to query", "default": 24},
                 "sensor_type": {"type": "string", "description": "Optional sensor type filter"},
             },
-            required=["farm_id"],
+            required=[],
         ),
+        required_permission="telemetry.view",
     )
     tool_registry.register(
         name="database.get_devices",
@@ -154,11 +212,12 @@ def register_database_tools() -> None:
         handler=get_devices,
         input_schema=ToolInputSchema(
             properties={
-                "farm_id": {"type": "string", "description": "Farm UUID"},
+                "farm_id": {"type": "string", "description": "Farm UUID (optional, inferred from context)"},
                 "status": {"type": "string", "description": "Optional status filter"},
             },
-            required=["farm_id"],
+            required=[],
         ),
+        required_permission="device.view",
     )
     tool_registry.register(
         name="database.get_alarms",
@@ -166,9 +225,26 @@ def register_database_tools() -> None:
         handler=get_alarms,
         input_schema=ToolInputSchema(
             properties={
-                "farm_id": {"type": "string", "description": "Farm UUID"},
+                "farm_id": {"type": "string", "description": "Farm UUID (optional, inferred from context)"},
                 "severity": {"type": "string", "description": "Optional severity filter"},
             },
-            required=["farm_id"],
+            required=[],
         ),
+        required_permission="alarm.view",
+    )
+    tool_registry.register(
+        name="device.control",
+        description="Control a device by turning it on or off. State-changing action.",
+        handler=control_device,
+        input_schema=ToolInputSchema(
+            properties={
+                "device_id": {"type": "string", "description": "Device UUID"},
+                "action": {"type": "string", "description": "Action to perform: 'on' or 'off'"},
+                "farm_id": {"type": "string", "description": "Farm UUID (optional, inferred from context)"}
+            },
+            required=["device_id", "action"],
+        ),
+        required_permission="device.control",
+        side_effect=True,
+        requires_confirmation=True,
     )

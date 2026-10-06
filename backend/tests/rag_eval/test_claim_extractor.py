@@ -1,5 +1,5 @@
 import pytest
-from app.rag.claim_extractor import ClaimExtractor
+from app.rag.ingestion.claim_extractor import ClaimExtractor
 from app.rag.models import ClaimType, EvidenceLevel
 
 def test_extract_ph_claims():

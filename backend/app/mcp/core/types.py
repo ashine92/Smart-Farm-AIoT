@@ -24,6 +24,9 @@ class MCPTool(BaseModel):
     name: str
     description: str
     inputSchema: ToolInputSchema = Field(default_factory=ToolInputSchema)
+    required_permission: Optional[str] = None
+    side_effect: bool = False
+    requires_confirmation: bool = False
 
 
 class MCPToolResult(BaseModel):

@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ArrowLeft, FileText, CheckCircle2, 
-  Settings2, Database, Sliders, Save, Layers, Box
+  Settings2, Database, Sliders, Save, Layers, Box, Upload, Loader2, Clock, Trash2, AlertTriangle, XCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import api from '../lib/api';
+import UploadDocumentModal from '../components/UploadDocumentModal';
 
 export default function ProjectDetail() {
   const { id } = useParams();
@@ -13,7 +15,7 @@ export default function ProjectDetail() {
   const navigate = useNavigate();
   
   // Project detail state
-  const [project] = useState(location.state?.project || {
+  const [project, setProject] = useState(location.state?.project || {
     id: id,
     name: 'Chuyên mục Nông học',
     description: 'Cơ sở tri thức quản lý qua source code /knowledge_base.',
@@ -21,7 +23,91 @@ export default function ProjectDetail() {
     documents: []
   });
   
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchProject = async () => {
+      try {
+        setIsLoading(true);
+        const data = await api.get(`/knowledge/projects/${id}`);
+        setProject(data);
+      } catch (error) {
+        console.error('Lỗi tải dữ liệu chuyên mục:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    
+    // Always fetch latest data to ensure documents are up-to-date
+    fetchProject();
+  }, [id]);
+  
   const [activeTab, setActiveTab] = useState('documents'); // documents | config
+  const [isUploading, setIsUploading] = useState(false);
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+
+  const handleFileUpload = async (formData) => {
+    setIsUploading(true);
+    try {
+      const res = await api.post(`/knowledge/projects/${project.id}/documents`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      toast.success(`Upload thành công! Tài liệu đang chờ xử lý.`);
+      
+      // Update local state temporarily to show the new doc
+      setProject(prev => ({
+        ...prev,
+        documents: [res, ...(prev.documents || [])]
+      }));
+      setIsUploadModalOpen(false);
+    } catch (error) {
+      toast.error('Lỗi khi upload: ' + (error.response?.data?.detail || error.message));
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const userRole = localStorage.getItem('userRole') || '';
+  const canDelete = userRole === 'ADMIN' || userRole === 'AGRICULTURAL_EXPERT';
+  const canReview = userRole === 'AGRICULTURAL_EXPERT';
+
+  // Delete confirmation state
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    try {
+      await api.delete(`/knowledge/documents/${deleteTarget.id}`);
+      toast.success('Đã xóa tài liệu thành công.');
+      setProject(prev => ({
+        ...prev,
+        documents: (prev.documents || []).filter(d => d.id !== deleteTarget.id)
+      }));
+    } catch (error) {
+      toast.error('Lỗi khi xóa: ' + (error.response?.data?.detail || error.message));
+    } finally {
+      setIsDeleting(false);
+      setDeleteTarget(null);
+    }
+  };
+
+  const getStatusBadge = (doc) => {
+    if (doc.publication_status === 'PUBLISHED') {
+      return <span className="flex items-center gap-1 text-green-500"><CheckCircle2 size={12} /> Đã xác minh</span>;
+    }
+    if (doc.approval_status === 'REJECTED') {
+      return <span className="flex items-center gap-1 text-red-500"><XCircle size={12} /> Không được duyệt</span>;
+    }
+    if (doc.approval_status === 'PENDING_APPROVAL') {
+      return <span className="flex items-center gap-1 text-yellow-500"><Clock size={12} /> Chờ xử lý</span>;
+    }
+    if (doc.embedding_status === 'failed') {
+      return <span className="flex items-center gap-1 text-red-500"><XCircle size={12} /> Lỗi xử lý</span>;
+    }
+    return <span className="flex items-center gap-1 text-yellow-500"><Clock size={12} /> Đang xử lý</span>;
+  };
 
   // RAG Configuration State
   const [ragConfig, setRagConfig] = useState({
@@ -42,7 +128,7 @@ export default function ProjectDetail() {
   return (
     <div className="max-w-5xl mx-auto pb-12 space-y-6">
       <button 
-        onClick={() => navigate('/knowledge')}
+        onClick={() => navigate('/app/knowledge')}
         className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
       >
         <ArrowLeft size={16} /> Quay lại danh sách
@@ -61,8 +147,18 @@ export default function ProjectDetail() {
             <p className="text-muted-foreground">{project.description}</p>
           </div>
           {activeTab === 'documents' && (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-semibold">
-              <Database size={15} /> Source Code Managed
+            <div className="flex flex-col items-end gap-3">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-semibold">
+                <Database size={15} /> Source Code Managed
+              </div>
+              <button 
+                onClick={() => setIsUploadModalOpen(true)}
+                disabled={isUploading}
+                className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors disabled:opacity-60"
+              >
+                {isUploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+                {isUploading ? 'Đang Upload...' : 'Upload tài liệu'}
+              </button>
             </div>
           )}
         </div>
@@ -101,14 +197,30 @@ export default function ProjectDetail() {
                         </div>
                         <div>
                           <h4 className="font-semibold text-sm mb-0.5">{doc.title}</h4>
-                          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                            <span>• {doc.file_path || `knowledge_base/${doc.title}`}</span>
+                          <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
+                            <span>• {doc.metadata?.filename || doc.file_path?.split('/').pop() || doc.title}</span>
                             <span>•</span>
-                            <span className="flex items-center gap-1 text-success">
-                              <CheckCircle2 size={12} /> Đã lập chỉ mục Vector RAG
-                            </span>
+                            {getStatusBadge(doc)}
                           </div>
                         </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {canReview && doc.approval_status === 'PENDING_APPROVAL' && (
+                          <button
+                            onClick={() => navigate('/app/review-queue')}
+                            className="text-xs px-3 py-1.5 rounded-lg bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 font-medium transition-colors"
+                          >
+                            Duyệt
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            onClick={() => setDeleteTarget(doc)}
+                            className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-600 hover:bg-red-500/20 font-medium transition-colors flex items-center gap-1"
+                          >
+                            <Trash2 size={12} /> Xóa
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -117,7 +229,14 @@ export default function ProjectDetail() {
                 <div className="p-12 text-center text-muted-foreground">
                   <FileText size={40} className="mx-auto mb-3 opacity-20" />
                   <p>Chưa có tài liệu nào trong chuyên mục này.</p>
-                  <p className="text-xs mt-1">Thêm tệp vào thư mục tương ứng trong <code className="font-mono">knowledge_base/</code> rồi nhấn Đồng bộ.</p>
+                  <p className="text-xs mt-1 mb-4">Thêm tệp qua thư mục source code hoặc sử dụng nút Upload.</p>
+                  <button 
+                    onClick={() => setIsUploadModalOpen(true)}
+                    disabled={isUploading}
+                    className="inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-foreground px-4 py-2 rounded-xl text-sm font-medium transition-colors"
+                  >
+                    <Upload size={16} /> Upload tài liệu đầu tiên
+                  </button>
                 </div>
               )}
             </div>
@@ -210,6 +329,69 @@ export default function ProjectDetail() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md overflow-hidden border border-border"
+          >
+            <div className="p-6">
+              <div className="flex items-center gap-4 text-red-500 mb-4">
+                <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
+                  <AlertTriangle size={24} />
+                </div>
+                <h3 className="text-xl font-bold text-foreground">Xóa vĩnh viễn tài liệu?</h3>
+              </div>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Tài liệu: <strong className="text-foreground">{deleteTarget.title}</strong>
+                </p>
+                <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-sm text-red-700 dark:text-red-400">
+                  <p className="font-semibold mb-2">Thao tác này sẽ:</p>
+                  <ul className="list-disc pl-5 space-y-1">
+                    <li>xóa file gốc</li>
+                    <li>xóa bản Markdown</li>
+                    <li>xóa dữ liệu khỏi cơ sở dữ liệu</li>
+                    <li>xóa toàn bộ vector/chunk trong Qdrant</li>
+                    <li>xóa các phiên bản/generation liên quan</li>
+                    <li>loại bỏ tài liệu khỏi Knowledge Base và Farm AI Agent</li>
+                  </ul>
+                </div>
+                <p className="text-sm font-semibold text-red-500 pt-2">
+                  Không thể hoàn tác.
+                </p>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-3 border-t border-border">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                disabled={isDeleting}
+                className="px-4 py-2 font-medium text-sm bg-white dark:bg-slate-800 border border-border rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-60"
+              >
+                Hủy
+              </button>
+              <button
+                onClick={handleDelete}
+                disabled={isDeleting}
+                className="px-4 py-2 font-medium text-sm bg-red-500 hover:bg-red-600 text-white rounded-xl transition-colors flex items-center gap-2 disabled:opacity-60"
+              >
+                {isDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                {isDeleting ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+      {/* Upload Modal */}
+      <UploadDocumentModal 
+        isOpen={isUploadModalOpen}
+        onClose={() => setIsUploadModalOpen(false)}
+        onUpload={handleFileUpload}
+        isUploading={isUploading}
+      />
     </div>
   );
 }

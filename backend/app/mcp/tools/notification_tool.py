@@ -131,4 +131,7 @@ def register_notification_tools() -> None:
             },
             required=["type", "recipient", "subject", "message"],
         ),
+        required_permission="alarm.manage",
+        side_effect=True,
+        requires_confirmation=True,
     )

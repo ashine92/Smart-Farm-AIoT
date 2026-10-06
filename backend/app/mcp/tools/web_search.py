@@ -66,4 +66,5 @@ def register_web_search_tools() -> None:
             },
             required=["query"],
         ),
+        required_permission="ai.web_search.use",
     )

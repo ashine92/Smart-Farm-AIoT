@@ -62,11 +62,11 @@ def _parse_json(text: str) -> Any:
         return None
 
 
-async def _execute_tool(tool_name: str, args: dict, timeout: float = 15.0) -> tuple:
+async def _execute_tool(tool_name: str, args: dict, timeout: float = 15.0, context: Optional[dict] = None) -> tuple:
     """Execute a tool and return (result_text, is_error, duration, raw_data)."""
     tool_start = time.time()
     try:
-        result = await tool_registry.execute(tool_name, args, timeout=timeout)
+        result = await tool_registry.execute(tool_name, args, timeout=timeout, context=context)
         duration = round(time.time() - tool_start, 2)
         result_text = _extract_text(result)
         is_error = getattr(result, "isError", False)
@@ -172,7 +172,7 @@ async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> Han
 async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """LATEST_TELEMETRY → database.query_sensors → template."""
     result_text, is_error, duration, data = await _execute_tool(
-        "database.query_sensors", {"farm_id": farm_id, "hours": 1}
+        "database.query_sensors", {"farm_id": farm_id, "hours": 1}, context={"farm_id": farm_id}
     )
     trace = [_make_trace("database.query_sensors", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
 
@@ -220,7 +220,7 @@ async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> Han
 async def handle_device_list(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """DEVICE_LIST → database.get_devices → template."""
     result_text, is_error, duration, data = await _execute_tool(
-        "database.get_devices", {"farm_id": farm_id}
+        "database.get_devices", {"farm_id": farm_id}, context={"farm_id": farm_id}
     )
     trace = [_make_trace("database.get_devices", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
 
@@ -252,7 +252,7 @@ async def handle_device_list(route: RouteResult, farm_id: str, **kw) -> HandlerR
 async def handle_device_state(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """DEVICE_STATE → database.get_devices → filter by entity → template."""
     result_text, is_error, duration, data = await _execute_tool(
-        "database.get_devices", {"farm_id": farm_id}
+        "database.get_devices", {"farm_id": farm_id}, context={"farm_id": farm_id}
     )
     trace = [_make_trace("database.get_devices", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
 
@@ -292,10 +292,32 @@ async def handle_device_state(route: RouteResult, farm_id: str, **kw) -> Handler
     return HandlerResult(status="success", response=response, trace=trace, data={"matched": matched})
 
 
+async def handle_device_control(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """DEVICE_CONTROL → device.control → template."""
+    device_id = route.entities.get("device_identifier") or "unknown"
+    action = "on" if "bật" in route.raw_query.lower() or "mở" in route.raw_query.lower() else "off"
+
+    result_text, is_error, duration, data = await _execute_tool(
+        "device.control", {"device_id": device_id, "action": action}
+    )
+    trace = [_make_trace("device.control", {"device_id": device_id, "action": action}, duration, "error" if is_error else "success", result_text)]
+
+    # Check if pending confirmation
+    if data and data.get("status") == "pending_confirmation":
+        action_id = data.get("action_id")
+        response = f"[ACTION_REQUIRED] {json.dumps(data)} [/ACTION_REQUIRED]"
+        return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+    if is_error:
+        return HandlerResult(status="error", response=f"❌ Không thể điều khiển thiết bị: {result_text}", trace=trace)
+
+    return HandlerResult(status="success", response=f"✅ {result_text}", trace=trace, data=data)
+
+
 async def handle_alarm_recent(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """ALARM_RECENT → database.get_alarms → template."""
     result_text, is_error, duration, data = await _execute_tool(
-        "database.get_alarms", {"farm_id": farm_id}
+        "database.get_alarms", {"farm_id": farm_id}, context={"farm_id": farm_id}
     )
     trace = [_make_trace("database.get_alarms", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
 
@@ -633,6 +655,7 @@ HANDLER_MAP = {
     Intent.TELEMETRY_HISTORY: handle_latest_telemetry,  # reuse for now
     Intent.DEVICE_LIST: handle_device_list,
     Intent.DEVICE_STATE: handle_device_state,
+    Intent.DEVICE_CONTROL: handle_device_control,
     Intent.ALARM_RECENT: handle_alarm_recent,
     Intent.ALARM_HISTORY: handle_alarm_recent,  # reuse for now
     Intent.KNOWLEDGE_SEARCH: handle_knowledge_search,

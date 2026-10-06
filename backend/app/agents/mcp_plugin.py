@@ -41,9 +41,21 @@ class MCPBridgePlugin:
             contents = []
             for item in result.content:
                 if item.get("type") == "text":
-                    contents.append(item.get("text", ""))
+                    text_val = item.get("text", "")
+                    contents.append(text_val)
+                    
+            joined_content = "\n".join(contents)
             
-            return "\n".join(contents)
+            # Check if it's a pending confirmation
+            if "pending_confirmation" in joined_content and "action_id" in joined_content:
+                try:
+                    data = json.loads(joined_content)
+                    if data.get("status") == "pending_confirmation":
+                        return f"[ACTION_REQUIRED] {joined_content} [/ACTION_REQUIRED]"
+                except:
+                    pass
+            
+            return joined_content
         except json.JSONDecodeError:
             return "Error: arguments_json must be a valid JSON string"
         except Exception as e:

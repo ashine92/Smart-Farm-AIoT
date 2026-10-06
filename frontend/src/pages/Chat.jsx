@@ -5,7 +5,7 @@ import {
   CheckCircle2, ChevronRight, ChevronDown, Zap, Activity, AlertTriangle,
   Database, FileText, UploadCloud, Settings2, Sliders, Layers, Box, 
   Save, FolderOpen, Filter, Check, BookOpen, ExternalLink, RefreshCw,
-  FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench
+  FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench, ShieldCheck
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -626,7 +626,16 @@ export default function Chat() {
 
           try {
             const data = JSON.parse(dataStr);
-            if (data.error) continue;
+            if (data.error) {
+              setMessages(prev => [...prev, { 
+                role: 'assistant', 
+                content: `❌ Lỗi: ${data.error}`,
+                agent: 'farm_agent',
+                isProcessing: false
+              }]);
+              setIsTyping(false);
+              continue;
+            }
             if (data.content) {
               if (data.content.includes('[ACTION_REQUIRED]')) {
                 const parts = data.content.split('[ACTION_REQUIRED]');
@@ -936,6 +945,25 @@ export default function Chat() {
                           </div>
                           )}
 
+                          {/* Citations (Nguồn trích dẫn) */}
+                          {msg.citations && msg.citations.length > 0 && (
+                            <div className="mt-4 pt-3 border-t border-border/50">
+                              <div className="flex items-center gap-1.5 mb-2 text-xs font-semibold text-muted-foreground">
+                                <FileText size={14} className="text-primary" />
+                                <span>Nguồn tri thức (Citations):</span>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {msg.citations.map((cite, cIdx) => (
+                                  <div key={cIdx} className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-md text-[11px] text-foreground shadow-sm">
+                                    <BookOpen size={12} className="text-primary/70" />
+                                    <span className="max-w-[200px] truncate" title={cite}>{cite}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+
 
 
                           {/* Trace & Metrics Inspector */}
@@ -1095,6 +1123,68 @@ export default function Chat() {
                             className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors"
                           >
                             ❌ Từ chối
+                          </button>
+                        </div>
+                      </>
+                    ) : actionRequired.type === 'action_confirmation' ? (
+                      <>
+                        <h3 className="font-bold text-warning flex items-center gap-2 mb-2"><ShieldCheck size={18} /> Yêu cầu xác nhận hành động</h3>
+                        <p className="text-sm text-foreground mb-2">
+                          AI yêu cầu thực thi: <strong>{actionRequired.tool}</strong>
+                        </p>
+                        <p className="text-sm text-muted-foreground mb-4">
+                          {actionRequired.message || "Hành động này sẽ thay đổi dữ liệu hệ thống."}
+                        </p>
+                        <div className="bg-background/50 p-2 rounded text-xs font-mono mb-4 overflow-auto max-h-32">
+                          {JSON.stringify(actionRequired.args, null, 2)}
+                        </div>
+                        <div className="flex gap-3">
+                          <button 
+                            onClick={async () => {
+                              try {
+                                const token = localStorage.getItem('token');
+                                const res = await fetch(`/api/v1/chat/actions/confirm`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                                  body: JSON.stringify({ action_id: actionRequired.action_id })
+                                });
+                                if (!res.ok) throw new Error("Lỗi khi xác nhận");
+                                setActionRequired(null);
+                                setMessages(prev => {
+                                  const msgs = [...prev];
+                                  msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: `✅ Đã xác nhận hành động: ${actionRequired.tool}` };
+                                  return msgs;
+                                });
+                              } catch (err) {
+                                alert(err.message);
+                              }
+                            }}
+                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors shadow-sm"
+                          >
+                            ✅ Xác nhận
+                          </button>
+                          <button 
+                            onClick={async () => {
+                              try {
+                                const token = localStorage.getItem('token');
+                                await fetch(`/api/v1/chat/actions/reject`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                                  body: JSON.stringify({ action_id: actionRequired.action_id })
+                                });
+                                setActionRequired(null);
+                                setMessages(prev => {
+                                  const msgs = [...prev];
+                                  msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: `❌ Đã hủy hành động: ${actionRequired.tool}` };
+                                  return msgs;
+                                });
+                              } catch (err) {
+                                alert("Lỗi khi hủy");
+                              }
+                            }} 
+                            className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors"
+                          >
+                            ❌ Hủy
                           </button>
                         </div>
                       </>

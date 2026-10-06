@@ -36,6 +36,16 @@ def register_tools():
 @pytest.fixture
 def tool_registry():
     from app.mcp.core.tool_registry import tool_registry
+    from app.mcp.core.context import ToolExecutionContext, current_tool_context
+    import uuid
+    # Set a mock context for testing
+    ctx = ToolExecutionContext(
+        user_id=uuid.uuid4(),
+        user_role="ADMIN",
+        permissions={"telemetry.view", "device.view", "alarm.view", "device.control", "ai.web_search.use", "kb.view", "farm_log.create", "farm_log.view", "alarm.manage"},
+        active_farm_id=uuid.uuid4()
+    )
+    current_tool_context.set(ctx)
     return tool_registry
 
 
@@ -176,7 +186,8 @@ class TestFilesystemTools:
         # Write
         write_result = await tool_registry.execute(
             "filesystem.write_report",
-            {"filename": "_test_report.md", "content": test_content}
+            {"filename": "_test_report.md", "content": test_content},
+            context={"is_confirmed": True}
         )
         assert write_result.isError is False
         

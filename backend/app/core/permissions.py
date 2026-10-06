@@ -54,14 +54,14 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "recommendation.view",
         "farm_log.view",
         "farm_log.create",
-        # Knowledge Base
+        # Knowledge Base — ADMIN can manage/delete but NOT review/approve content
         "kb.view",
         "kb.create",
         "kb.update",
-        "kb.approve",
+        # "kb.approve" — intentionally excluded: only AGRICULTURAL_EXPERT
         "kb.delete",
-        # AI
         "ai.assistant.use",
+        "ai.web_search.use",
     },
     UserRole.FARM_MANAGER: {
         # Farm operations (scoped to assigned farms)
@@ -81,8 +81,8 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "recommendation.view",
         "farm_log.view",
         "farm_log.create",
-        # AI
         "ai.assistant.use",
+        "ai.web_search.use",
     },
     UserRole.FARMER: {
         # Farm operations (scoped to own farm via farm_id)
@@ -97,18 +97,20 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "recommendation.view",
         "farm_log.view",
         "farm_log.create",
-        # AI
         "ai.assistant.use",
+        "ai.web_search.use",
     },
     UserRole.AGRICULTURAL_EXPERT: {
-        # Knowledge Base management
+        # Knowledge Base management — Expert is the ONLY role that can
+        # review document content and make approval decisions.
         "kb.view",
         "kb.create",
         "kb.update",
         "kb.approve",
+        "kb.review_content",  # view original + normalized markdown for review
         "kb.delete",
-        # AI
         "ai.assistant.use",
+        "ai.web_search.use",
     },
 }
 

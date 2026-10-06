@@ -3,13 +3,14 @@ Knowledge document model – metadata for RAG-ingested documents.
 """
 
 from typing import Optional, List
-from sqlalchemy import Integer, String, Text, ForeignKey, JSON
+from datetime import datetime, date
+from sqlalchemy import Integer, String, Text, ForeignKey, JSON, Boolean, DateTime, Date
 from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 import uuid
 
 from app.models.base import BaseModel
-from app.models.enums import ApprovalStatus, EmbeddingStatus, KnowledgeSourceType
+from app.models.enums import ApprovalStatus, EmbeddingStatus, KnowledgeSourceType, PublicationStatus, DocumentType
 from app.models.knowledge_chunk import KnowledgeChunk
 
 
@@ -40,6 +41,10 @@ class KnowledgeDocument(BaseModel):
     )
     source_type: Mapped[KnowledgeSourceType] = mapped_column(
         String(30), nullable=False,
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False,
+        comment="Soft-delete flag",
     )
     file_path: Mapped[str] = mapped_column(
         String(512), nullable=False,
@@ -77,6 +82,65 @@ class KnowledgeDocument(BaseModel):
         comment="Parser logic version",
     )
     description: Mapped[str] = mapped_column(
+        Text, nullable=True,
+    )
+    author_or_organization: Mapped[Optional[str]] = mapped_column(
+        String(255), nullable=True,
+    )
+    publication_date: Mapped[Optional[date]] = mapped_column(
+        Date, nullable=True,
+    )
+    document_type: Mapped[Optional[DocumentType]] = mapped_column(
+        String(50), nullable=True,
+    )
+    publisher: Mapped[Optional[str]] = mapped_column(
+        String(255), nullable=True,
+    )
+    document_number: Mapped[Optional[str]] = mapped_column(
+        String(100), nullable=True,
+    )
+    version: Mapped[Optional[str]] = mapped_column(
+        String(50), nullable=True,
+    )
+    language: Mapped[Optional[str]] = mapped_column(
+        String(20), nullable=True,
+    )
+    source_url: Mapped[Optional[str]] = mapped_column(
+        String(1024), nullable=True,
+    )
+    
+    # New fields for Pipeline
+    publication_status: Mapped[PublicationStatus] = mapped_column(
+        String(30), default=PublicationStatus.DRAFT, nullable=False,
+    )
+    original_file_path: Mapped[Optional[str]] = mapped_column(
+        String(512), nullable=True,
+    )
+    normalized_markdown_path: Mapped[Optional[str]] = mapped_column(
+        String(512), nullable=True,
+    )
+    uploaded_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
+    )
+    reviewed_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
+    )
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+    review_note: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True,
+    )
+    published_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+    indexed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+    error_code: Mapped[Optional[str]] = mapped_column(
+        String(50), nullable=True,
+    )
+    error_message: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True,
     )
     metadata_: Mapped[dict] = mapped_column(

@@ -144,6 +144,14 @@ class ApprovalStatus(str, enum.Enum):
     REJECTED = "REJECTED"
 
 
+class PublicationStatus(str, enum.Enum):
+    """Publication state for Shared Knowledge Base."""
+
+    DRAFT = "DRAFT"
+    PUBLISHED = "PUBLISHED"
+    UNPUBLISHED = "UNPUBLISHED"
+
+
 class MemoryType(str, enum.Enum):
     """Categories of facts extracted into the agent's memory."""
 
@@ -163,3 +171,18 @@ class MemoryStatus(str, enum.Enum):
     SUPERSEDED = "superseded"
     EXPIRED = "expired"
     ARCHIVED = "archived"
+
+
+class DocumentType(str, enum.Enum):
+    """Categories of knowledge documents."""
+
+    TECHNICAL_GUIDELINE = "TECHNICAL_GUIDELINE"
+    STANDARD = "STANDARD"
+    FARMING_GUIDE = "FARMING_GUIDE"
+    RESEARCH_PAPER = "RESEARCH_PAPER"
+    SCIENTIFIC_ARTICLE = "SCIENTIFIC_ARTICLE"
+    BOOK = "BOOK"
+    LEGAL_DOCUMENT = "LEGAL_DOCUMENT"
+    REPORT = "REPORT"
+    ENTERPRISE_DOCUMENT = "ENTERPRISE_DOCUMENT"
+    OTHER = "OTHER"

@@ -9,6 +9,7 @@ import DeviceManagement from './pages/DeviceManagement.jsx';
 import FarmAnalytics from './pages/FarmAnalytics.jsx';
 import Documentation from './pages/Documentation.jsx';
 import KnowledgeBase from './pages/KnowledgeBase.jsx';
+import ReviewQueue from './pages/ReviewQueue.jsx';
 import ProjectDetail from './pages/ProjectDetail.jsx';
 import Traceability from './pages/Traceability.jsx';
 import UserManagement from './pages/UserManagement.jsx';
@@ -48,6 +49,7 @@ export default function App() {
             <Route path="analytics" element={<FarmAnalytics />} />
             <Route path="docs" element={<Documentation />} />
             <Route path="knowledge" element={<KnowledgeBase />} />
+            <Route path="review-queue" element={<ReviewQueue />} />
             <Route path="knowledge/:id" element={<ProjectDetail />} />
             <Route path="traceability" element={<Traceability />} />
             <Route path="users" element={<UserManagement />} />

@@ -10,8 +10,10 @@ import os
 from pathlib import Path
 from typing import Any, List, Optional
 import uuid
+import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
+import shutil
+from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, UploadFile, File, Form
 from sqlalchemy import select, delete
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,10 +25,14 @@ from app.core.database import get_session_context
 from app.models.user import User
 from app.models.knowledge import KnowledgeProject, KnowledgeDocument
 from app.models.knowledge_chunk import KnowledgeChunk
-from app.schemas.knowledge import KnowledgeProjectOut, KnowledgeDocumentOut, KnowledgeChunkOut
+from app.schemas.knowledge import (
+    KnowledgeProjectOut, KnowledgeDocumentOut, KnowledgeChunkOut,
+    KnowledgeDocumentUpdate, KnowledgeSearchRequest, KnowledgeSearchResult, KnowledgeSearchEvidence
+)
 from app.models.enums import KnowledgeSourceType, EmbeddingStatus, ApprovalStatus
-from app.agents.rag import RAGPipeline
-from app.rag.document_processor import DocumentProcessor
+from app.rag.pipeline import RAGPipeline
+from app.rag.ingestion.document_processor import DocumentProcessor
+from app.rag.retrieval.retriever import KnowledgeRetriever
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
@@ -291,7 +297,17 @@ async def sync_knowledge_base_from_disk(
     db.expire_all()
 
     # Re-query all projects with fresh documents
-    stmt = select(KnowledgeProject).options(selectinload(KnowledgeProject.documents))
+    stmt = (
+        select(KnowledgeProject)
+        .options(
+            selectinload(
+                KnowledgeProject.documents.and_(
+                    KnowledgeDocument.is_active == True,
+                    KnowledgeDocument.approval_status == ApprovalStatus.APPROVED
+                )
+            )
+        )
+    )
     result = await db.execute(stmt)
     return result.scalars().all()
 
@@ -304,7 +320,19 @@ async def list_projects(
     limit: int = 100,
 ) -> Any:
     """List all knowledge projects, automatically syncing from /knowledge_base directory if empty."""
-    stmt = select(KnowledgeProject).options(selectinload(KnowledgeProject.documents)).offset(skip).limit(limit)
+    stmt = (
+        select(KnowledgeProject)
+        .options(
+            selectinload(
+                KnowledgeProject.documents.and_(
+                    KnowledgeDocument.is_active == True,
+                    KnowledgeDocument.approval_status == ApprovalStatus.APPROVED
+                )
+            )
+        )
+        .offset(skip)
+        .limit(limit)
+    )
     result = await db.execute(stmt)
     projects = result.scalars().all()
 
@@ -335,12 +363,29 @@ async def sync_knowledge(
 
 @router.get("/documents", response_model=List[KnowledgeDocumentOut])
 async def list_all_documents(
+    skip: int = 0,
+    limit: int = 100,
+    project_id: Optional[uuid.UUID] = None,
+    embedding_status: Optional[EmbeddingStatus] = None,
+    approval_status: Optional[ApprovalStatus] = None,
+    is_active: Optional[bool] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("kb.view")),
 ) -> Any:
-    """List all available documents across all projects for easy selective RAG."""
-    await list_projects(db=db, current_user=current_user)
-    result = await db.execute(select(KnowledgeDocument))
+    """List all available documents with filtering and pagination."""
+    stmt = select(KnowledgeDocument)
+    
+    if project_id is not None:
+        stmt = stmt.filter(KnowledgeDocument.project_id == project_id)
+    if embedding_status is not None:
+        stmt = stmt.filter(KnowledgeDocument.embedding_status == embedding_status)
+    if approval_status is not None:
+        stmt = stmt.filter(KnowledgeDocument.approval_status == approval_status)
+    if is_active is not None:
+        stmt = stmt.filter(KnowledgeDocument.is_active == is_active)
+        
+    stmt = stmt.order_by(KnowledgeDocument.created_at.desc()).offset(skip).limit(limit)
+    result = await db.execute(stmt)
     return result.scalars().all()
 
 
@@ -356,6 +401,19 @@ async def list_document_chunks(
     return result.scalars().all()
 
 
+@router.get("/documents/{document_id}", response_model=KnowledgeDocumentOut)
+async def get_document(
+    document_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.view")),
+) -> Any:
+    """Get a specific knowledge document by ID."""
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return doc
+
+
 @router.get("/projects/{project_id}", response_model=KnowledgeProjectOut)
 async def get_project(
     project_id: uuid.UUID,
@@ -365,7 +423,13 @@ async def get_project(
     """Get project details and its documents."""
     result = await db.execute(
         select(KnowledgeProject)
-        .options(selectinload(KnowledgeProject.documents))
+        .options(
+            selectinload(
+                KnowledgeProject.documents.and_(
+                    KnowledgeDocument.is_active == True
+                )
+            )
+        )
         .filter(KnowledgeProject.id == project_id)
     )
     project = result.scalars().first()
@@ -374,33 +438,474 @@ async def get_project(
     return project
 
 
-@router.post("/projects/{project_id}/documents")
-async def upload_document_disabled(project_id: uuid.UUID) -> Any:
-    """Upload endpoint has been disabled in favor of direct source code management."""
-    raise HTTPException(
-        status_code=status.HTTP_400_BAD_REQUEST,
-        detail="Tính năng upload tài liệu từ giao diện đã được chuyển sang quản lý thủ công qua thư mục /knowledge_base/ trong source code."
+@router.post("/search", response_model=KnowledgeSearchResult)
+async def search_knowledge(
+    request: KnowledgeSearchRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.view")),
+) -> Any:
+    """Search knowledge base with hybrid retrieval and reranking."""
+    retriever = KnowledgeRetriever()
+    
+    project_id_strs = [str(pid) for pid in request.project_ids] if request.project_ids else None
+    
+    # 4. Search Eligibility Rules: Only READY + APPROVED + active documents + PUBLISHED
+    from app.models.enums import PublicationStatus
+    stmt = select(KnowledgeDocument.id).filter(
+        KnowledgeDocument.is_active == True,
+        KnowledgeDocument.embedding_status == EmbeddingStatus.COMPLETED,
+        KnowledgeDocument.approval_status == ApprovalStatus.APPROVED,
+        KnowledgeDocument.publication_status == PublicationStatus.PUBLISHED
+    )
+    if request.project_ids:
+        stmt = stmt.filter(KnowledgeDocument.project_id.in_(request.project_ids))
+        
+    res = await db.execute(stmt)
+    doc_ids = [str(d) for d in res.scalars().all()]
+    
+    if not doc_ids:
+        # If no document meets the criteria, return empty immediately
+        return KnowledgeSearchResult(
+            query=request.query, 
+            has_sufficient_evidence=False, 
+            evidence=[], 
+            retrieval_metadata={"reason": "No eligible documents found"}
+        )
+
+    rag_context = await retriever.retrieve(query=request.query, doc_ids=doc_ids, limit=request.top_k)
+    
+    evidence = []
+    for c in rag_context.evidence:
+        evidence.append(KnowledgeSearchEvidence(
+            chunk_id=c.chunk_id,
+            document_id=c.doc_id,
+            text=c.text,
+            score=c.score,
+            title=c.title,
+            source_url=c.source_url,
+            metadata_=c.metadata
+        ))
+        
+    return KnowledgeSearchResult(
+        query=request.query,
+        has_sufficient_evidence=len(evidence) > 0,
+        evidence=evidence,
+        retrieval_metadata=rag_context.retrieval_metadata
     )
 
 
-from pydantic import BaseModel
-
-class ApprovalStatusUpdate(BaseModel):
-    status: ApprovalStatus
-
-@router.patch("/documents/{document_id}/approval", response_model=KnowledgeDocumentOut)
-async def update_document_approval(
+async def _run_processing_phase_1(
     document_id: uuid.UUID,
-    body: ApprovalStatusUpdate,
+):
+    try:
+        from app.services.knowledge_pipeline import KnowledgePipelineService
+        pipeline_svc = KnowledgePipelineService()
+        async with get_session_context() as db:
+            await pipeline_svc.process_uploaded_document(db, document_id)
+    except Exception as outer_e:
+        logger.error(f"Error in background processing task: {outer_e}")
+
+
+@router.post("/projects/{project_id}/documents", response_model=KnowledgeDocumentOut, status_code=status.HTTP_202_ACCEPTED)
+async def upload_document(
+    project_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    title: str = Form(...),
+    author_or_organization: str = Form(...),
+    publication_date: datetime.date = Form(...),
+    document_type: str = Form(...),
+    description: Optional[str] = Form(None),
+    publisher: Optional[str] = Form(None),
+    document_number: Optional[str] = Form(None),
+    version: Optional[str] = Form(None),
+    language: Optional[str] = Form(None),
+    source_url: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_permission("kb.approve")),
+    current_user: User = Depends(require_permission("kb.create")),
 ) -> Any:
-    """Update approval status of a document."""
+    """Upload a new document (PDF/DOCX) to a project and queue for background indexing."""
+    
+    # Metadata validation
+    if not title.strip():
+        raise HTTPException(status_code=422, detail="Title cannot be empty")
+    if not author_or_organization.strip():
+        raise HTTPException(status_code=422, detail="Author or Organization cannot be empty")
+    
+    from app.models.enums import DocumentType
+    try:
+        doc_type_enum = DocumentType(document_type)
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"Invalid document_type. Allowed values are: {[e.value for e in DocumentType]}")
+
+    project = await db.get(KnowledgeProject, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    allowed_extensions = [".pdf", ".docx", ".txt", ".md"]
+    file_ext = Path(file.filename).suffix.lower()
+    if file_ext not in allowed_extensions:
+        raise HTTPException(status_code=422, detail=f"Unsupported file type. Allowed: {', '.join(allowed_extensions)}")
+
+    # Save original file into review storage (per-document directory)
+    from app.services import knowledge_storage as kb_storage
+    safe_ext = file_ext  # already validated
+    content_bytes = await file.read()
+    content_hash = hashlib.sha256(content_bytes).hexdigest()
+    
+    # Check if exactly same file content exists
+    existing = await db.execute(select(KnowledgeDocument).filter(KnowledgeDocument.content_hash == content_hash))
+    if existing.scalars().first():
+        raise HTTPException(status_code=409, detail="Document with exactly the same content already exists.")
+
+    # Generate document ID first so we can use it for storage path
+    doc_id = uuid.uuid4()
+    dest_path_str = kb_storage.save_original_to_review(
+        document_id=str(doc_id),
+        content_bytes=content_bytes,
+        file_extension=safe_ext,
+    )
+
+    doc_title = title.strip()
+
+    from app.models.enums import PublicationStatus
+    doc = KnowledgeDocument(
+        id=doc_id,
+        title=doc_title,
+        author_or_organization=author_or_organization.strip(),
+        publication_date=publication_date,
+        document_type=doc_type_enum,
+        publisher=publisher,
+        document_number=document_number,
+        version=version,
+        language=language,
+        source_url=source_url,
+        source_type=KnowledgeSourceType.FILE,
+        original_file_path=dest_path_str,
+        file_path=dest_path_str,  # keep backward compat
+        content_hash=content_hash,
+        chunk_count=0,
+        project_id=project.id,
+        embedding_status=EmbeddingStatus.PENDING,
+        description=description,
+        approval_status=ApprovalStatus.DRAFT,
+        publication_status=PublicationStatus.DRAFT,
+        uploaded_by_user_id=current_user.id,
+        metadata_={
+            "filename": file.filename,
+            "extension": file_ext,
+            "size_bytes": len(content_bytes)
+        }
+    )
+    db.add(doc)
+    await db.commit()
+    await db.refresh(doc)
+    
+    # Run Phase 1 processing in background
+    background_tasks.add_task(_run_processing_phase_1, doc.id)
+
+    return doc
+
+
+@router.patch("/documents/{document_id}", response_model=KnowledgeDocumentOut)
+async def update_document(
+    document_id: uuid.UUID,
+    body: KnowledgeDocumentUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.update")),
+) -> Any:
+    """Update metadata of a knowledge document."""
     doc = await db.get(KnowledgeDocument, document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
         
-    doc.approval_status = body.status
+    if body.title is not None:
+        doc.title = body.title
+    if body.description is not None:
+        doc.description = body.description
+    if body.project_id is not None:
+        doc.project_id = body.project_id
+    if body.author_or_organization is not None:
+        doc.author_or_organization = body.author_or_organization
+    if body.publication_date is not None:
+        doc.publication_date = body.publication_date
+    if body.document_type is not None:
+        doc.document_type = body.document_type
+    if body.publisher is not None:
+        doc.publisher = body.publisher
+    if body.document_number is not None:
+        doc.document_number = body.document_number
+    if body.version is not None:
+        doc.version = body.version
+    if body.language is not None:
+        doc.language = body.language
+    if body.source_url is not None:
+        doc.source_url = body.source_url
+    if body.metadata_ is not None:
+        # Merge dict
+        doc.metadata_ = {**doc.metadata_, **body.metadata_}
+
     await db.commit()
     await db.refresh(doc)
     return doc
+
+
+@router.delete("/documents/{document_id}")
+async def delete_document(
+    document_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.delete")),
+) -> Any:
+    """Delete a knowledge document. Both ADMIN and AGRICULTURAL_EXPERT have kb.delete."""
+    from app.services import knowledge_storage as kb_storage
+    from app.models.enums import PublicationStatus
+
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    # Call the KnowledgePipelineService for robust hard delete
+    from app.services.knowledge_pipeline import KnowledgePipelineService
+    pipeline_svc = KnowledgePipelineService()
+    
+    try:
+        await pipeline_svc.hard_delete_document(db, document_id)
+        return {"status": "success", "message": "Document permanently deleted from all storage."}
+    except RuntimeError as e:
+        return {"status": "partial_success", "message": str(e)}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(f"Unexpected error during hard delete of {document_id}: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error during document deletion.")
+
+
+@router.post("/documents/{document_id}/reindex")
+async def reindex_document(
+    document_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.update")),
+) -> Any:
+    """Delete existing index and chunks, then re-index the document."""
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    base_dir = get_knowledge_base_dir().parent
+    disk_path = base_dir / doc.file_path.lstrip('/')
+    if not disk_path.exists():
+        raise HTTPException(status_code=404, detail="Original file not found on disk, cannot re-index.")
+        
+    # Re-indexing now uses generation_id to preserve old vectors until successful.
+    # Therefore, we keep the document as COMPLETED so it remains searchable.
+    
+    background_tasks.add_task(_run_background_indexing, disk_path, doc.id, doc.project_id, doc.title)
+    
+    return {"status": "success", "message": "Document re-indexing has been queued"}
+
+
+from pydantic import BaseModel
+from datetime import datetime
+
+class ApprovalRequest(BaseModel):
+    decision: str  # "APPROVE", "DENY"
+    note: Optional[str] = None
+
+
+async def _run_publishing_phase_2(document_id: uuid.UUID):
+    try:
+        from app.services.knowledge_pipeline import KnowledgePipelineService
+        pipeline_svc = KnowledgePipelineService()
+        async with get_session_context() as db:
+            await pipeline_svc.publish_approved_document(db, document_id)
+    except Exception as e:
+        logger.error(f"Background publishing failed: {e}")
+
+
+@router.post("/documents/{document_id}/approval")
+async def approve_document(
+    document_id: uuid.UUID,
+    request: ApprovalRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.approve")),
+) -> Any:
+    """Agricultural Expert approves, denies, or requests revision for a document."""
+    from app.models.enums import ApprovalStatus, PublicationStatus
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    doc.reviewed_by_user_id = current_user.id
+    doc.reviewed_at = datetime.utcnow()
+    doc.review_note = request.note
+    
+    if request.decision == "APPROVE":
+        doc.approval_status = ApprovalStatus.APPROVED
+        await db.commit()
+        background_tasks.add_task(_run_publishing_phase_2, doc.id)
+        return {"status": "success", "message": "Document approved and publishing started."}
+        
+    elif request.decision == "DENY":
+        if not request.note:
+            raise HTTPException(status_code=400, detail="Review note is required when denying a document.")
+        doc.approval_status = ApprovalStatus.REJECTED
+        doc.publication_status = PublicationStatus.DRAFT
+        await db.commit()
+        return {"status": "success", "message": "Document denied."}
+        
+    else:
+        raise HTTPException(status_code=400, detail="Invalid decision. Use APPROVE or DENY.")
+
+
+@router.get("/review-queue", response_model=List[KnowledgeDocumentOut])
+async def get_review_queue(
+    skip: int = 0,
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.approve")),
+) -> Any:
+    """List documents waiting for Expert Review."""
+    from app.models.enums import ApprovalStatus
+    stmt = select(KnowledgeDocument).filter(
+        KnowledgeDocument.approval_status == ApprovalStatus.PENDING_APPROVAL,
+        KnowledgeDocument.is_active == True
+    ).order_by(KnowledgeDocument.created_at.desc()).offset(skip).limit(limit)
+    
+    res = await db.execute(stmt)
+    return res.scalars().all()
+
+
+@router.get("/documents/{document_id}/normalized-content")
+async def get_normalized_content(
+    document_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.review_content")),
+) -> Any:
+    """Get the canonical markdown content for a document.
+    
+    RESTRICTED: Only AGRICULTURAL_EXPERT (kb.review_content) can access.
+    ADMIN will receive 403 Forbidden.
+    """
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    if not doc.normalized_markdown_path or not os.path.exists(doc.normalized_markdown_path):
+        raise HTTPException(status_code=404, detail="Normalized content not found. Document might still be processing or failed.")
+        
+    with open(doc.normalized_markdown_path, "r", encoding="utf-8") as f:
+        content = f.read()
+        
+    return {
+        "content": content,
+        "content_hash": doc.content_hash,
+        "updated_at": doc.updated_at.isoformat() if doc.updated_at else None
+    }
+
+
+class NormalizedContentUpdate(BaseModel):
+    content: str
+    expected_hash: Optional[str] = None
+
+
+@router.put("/documents/{document_id}/normalized-content")
+async def update_normalized_content(
+    document_id: uuid.UUID,
+    body: NormalizedContentUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.review_content")),
+) -> Any:
+    """Update the canonical markdown content for a document.
+    
+    RESTRICTED: Only AGRICULTURAL_EXPERT (kb.review_content) can edit.
+    """
+    from app.models.enums import ApprovalStatus
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+        
+    if not doc.normalized_markdown_path or not os.path.exists(doc.normalized_markdown_path):
+        raise HTTPException(status_code=404, detail="Normalized content file not found. Document might still be processing or failed.")
+
+    # Concurrency check
+    if body.expected_hash and doc.content_hash and body.expected_hash != doc.content_hash:
+        raise HTTPException(status_code=409, detail="Document has been modified by someone else since you opened it. Please reload.")
+        
+    with open(doc.normalized_markdown_path, "w", encoding="utf-8") as f:
+        f.write(body.content)
+        
+    # Parse frontmatter if exists to sync back to DB
+    if body.content.startswith("---\n"):
+        end_idx = body.content.find("\n---\n", 4)
+        if end_idx != -1:
+            frontmatter_text = body.content[4:end_idx]
+            for line in frontmatter_text.split("\n"):
+                if ":" in line:
+                    key, val = line.split(":", 1)
+                    key = key.strip()
+                    val = val.strip()
+                    if key == "title" and val:
+                        doc.title = val
+                    elif key == "author" and val:
+                        doc.author_or_organization = val
+                    elif key == "publication_date" and val:
+                        try:
+                            import datetime
+                            doc.publication_date = datetime.date.fromisoformat(val)
+                        except ValueError:
+                            pass
+                    elif key == "document_type" and val:
+                        from app.models.enums import DocumentType
+                        try:
+                            doc.document_type = DocumentType(val)
+                        except ValueError:
+                            pass
+                            
+    # Also recalculate content hash since content changed
+    import hashlib
+    doc.content_hash = hashlib.md5(body.content.encode('utf-8')).hexdigest()
+    
+    # If the document was previously verified, editing it moves it back to PENDING_APPROVAL
+    if doc.approval_status == ApprovalStatus.APPROVED:
+        doc.approval_status = ApprovalStatus.PENDING_APPROVAL
+        # Note: We keep the old generation active in Qdrant until reverified, 
+        # so we don't necessarily need to touch embedding_status here unless we want to mark it stale
+        
+    await db.commit()
+    
+    return {
+        "status": "success", 
+        "message": "Normalized content updated",
+        "content_hash": doc.content_hash
+    }
+
+
+@router.get("/documents/{document_id}/original-file")
+async def get_original_file(
+    document_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.review_content")),
+) -> Any:
+    """Download original uploaded file for Expert review.
+    
+    RESTRICTED: Only AGRICULTURAL_EXPERT (kb.review_content) can access.
+    ADMIN will receive 403 Forbidden.
+    """
+    from fastapi.responses import FileResponse
+    
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    if not doc.original_file_path or not os.path.exists(doc.original_file_path):
+        raise HTTPException(status_code=404, detail="Original file not found.")
+    
+    original_filename = (doc.metadata_ or {}).get("filename", Path(doc.original_file_path).name)
+    
+    return FileResponse(
+        path=doc.original_file_path,
+        filename=original_filename,
+        media_type="application/octet-stream",
+    )

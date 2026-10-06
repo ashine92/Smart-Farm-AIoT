@@ -96,7 +96,7 @@ export default function KnowledgeBase() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.1 }}
             className="glass-card rounded-2xl border border-border/50 hover:border-primary/50 transition-all hover:shadow-lg bg-white dark:bg-slate-800/50 cursor-pointer group flex flex-col"
-            onClick={() => navigate(`/knowledge/${project.id}`, { state: { project } })}
+            onClick={() => navigate(`/app/knowledge/${project.id}`, { state: { project } })}
           >
             <div className="p-5 flex-1">
               <div className="flex justify-between items-start mb-3">
