@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { 
-  Search, QrCode, CheckCircle2, 
+  Search, QrCode, CheckCircle2, Check,
   Sprout, Droplets, Leaf, Package, Copy, ArrowLeft, Plus, Edit, Trash2, ClipboardList
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -43,6 +43,8 @@ export default function Traceability() {
   const addActivity = useStore(state => state.addActivity);
 
   const farmId = localStorage.getItem('farmId');
+  const userRole = localStorage.getItem('userRole');
+  const isExpert = userRole === 'AGRICULTURAL_EXPERT';
 
   React.useEffect(() => {
     if (farmId) {
@@ -67,7 +69,8 @@ export default function Traceability() {
     }
   };
 
-  const shareLink = activeBatch ? `${window.location.origin}/traceability?batch=${activeBatch.batch_code}` : '';
+  const baseUrl = import.meta.env.VITE_PUBLIC_DOMAIN || window.location.origin;
+  const shareLink = activeBatch ? `${baseUrl}/traceability?batch=${activeBatch.batch_code}` : '';
 
   const copyToClipboard = () => {
     navigator.clipboard.writeText(shareLink);
@@ -129,7 +132,7 @@ export default function Traceability() {
           <h1 className="text-2xl font-bold tracking-tight">Truy xuất Nguồn gốc</h1>
           <p className="text-muted-foreground mt-1">Quản lý vòng đời nông sản và tạo mã QR chia sẻ.</p>
         </div>
-        {!activeBatch && (
+        {!activeBatch && !isExpert && (
           <button onClick={() => { setEditingBatch(null); setIsFormOpen(true); }} className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-xl shadow-md transition-all flex items-center gap-2 font-medium">
             <Plus size={16} /> Tạo Lô hàng
           </button>
@@ -186,8 +189,12 @@ export default function Traceability() {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right flex justify-end gap-2" onClick={e => e.stopPropagation()}>
-                        <button onClick={() => { setEditingBatch(batch); setIsFormOpen(true); }} className="p-2 text-muted-foreground hover:text-primary transition-colors"><Edit size={16} /></button>
-                        <button onClick={() => setDeleteId(batch.id)} className="p-2 text-muted-foreground hover:text-danger transition-colors"><Trash2 size={16} /></button>
+                        {!isExpert && (
+                          <>
+                            <button onClick={() => { setEditingBatch(batch); setIsFormOpen(true); }} className="p-2 text-muted-foreground hover:text-primary transition-colors"><Edit size={16} /></button>
+                            <button onClick={() => setDeleteId(batch.id)} className="p-2 text-muted-foreground hover:text-danger transition-colors"><Trash2 size={16} /></button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -221,10 +228,14 @@ export default function Traceability() {
                   <p className="text-muted-foreground mt-1">Mã lô: <strong className="text-foreground">{activeBatch.batch_code}</strong></p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <button onClick={() => setIsLogFormOpen(true)} className="px-3 py-1.5 text-sm font-medium bg-primary/10 text-primary hover:bg-primary/20 rounded-lg transition-colors flex items-center gap-2">
-                    <Plus size={14} /> Thêm Nhật ký
-                  </button>
-                  <button onClick={() => { setEditingBatch(activeBatch); setIsFormOpen(true); }} className="p-2 text-muted-foreground hover:text-primary bg-slate-100 dark:bg-slate-800 rounded-lg"><Edit size={16} /></button>
+                  {!isExpert && (
+                    <>
+                      <button onClick={() => setIsLogFormOpen(true)} className="px-3 py-1.5 text-sm font-medium bg-primary/10 text-primary hover:bg-primary/20 rounded-lg transition-colors flex items-center gap-2">
+                        <Plus size={14} /> Thêm Nhật ký
+                      </button>
+                      <button onClick={() => { setEditingBatch(activeBatch); setIsFormOpen(true); }} className="p-2 text-muted-foreground hover:text-primary bg-slate-100 dark:bg-slate-800 rounded-lg"><Edit size={16} /></button>
+                    </>
+                  )}
                   <span className="px-3 py-1 text-sm font-semibold rounded-full bg-success/10 text-success border border-success/20">
                     {activeBatch.status}
                   </span>

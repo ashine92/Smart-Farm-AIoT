@@ -129,10 +129,10 @@ async def require_farm_access(farm_id: str | None, user: User, db: AsyncSession)
     if user.role == UserRole.ADMIN:
         return  # Admin has access to all farms
 
-    if user.role == UserRole.FARM_MANAGER:
+    if user.role in (UserRole.FARM_MANAGER, UserRole.AGRICULTURAL_EXPERT):
         repo = FarmAssignmentRepository(db)
         assigned = await repo.get_assigned_farm_ids(user.id)
-        if farm_id not in assigned:
+        if farm_id not in assigned and user.farm_id != farm_id:
             raise ForbiddenException("You do not have access to this farm")
         return
 
@@ -141,5 +141,5 @@ async def require_farm_access(farm_id: str | None, user: User, db: AsyncSession)
             raise ForbiddenException("You do not have access to this farm")
         return
 
-    # AGRICULTURAL_EXPERT and any other role
+    # Any other role
     raise ForbiddenException("Your role does not have farm access")

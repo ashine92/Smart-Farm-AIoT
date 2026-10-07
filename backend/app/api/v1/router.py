@@ -4,7 +4,7 @@ Main API router configuration.
 
 from fastapi import APIRouter
 
-from app.api.v1 import auth, chat, farm, device, telemetry, disease, alarm, recommendation, farm_log, llm, batch, knowledge, users
+from app.api.v1 import auth, chat, farm, device, telemetry, disease, alarm, recommendation, farm_log, llm, batch, knowledge, users, reports
 
 api_router = APIRouter()
 
@@ -21,3 +21,4 @@ api_router.include_router(llm.router)
 api_router.include_router(batch.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(users.router)
+api_router.include_router(reports.router)

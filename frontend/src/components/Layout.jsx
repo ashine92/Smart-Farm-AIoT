@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map, FileCheck
+  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map, FileCheck, FileText
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
@@ -134,6 +134,7 @@ export default function Layout() {
     { path: '/app/dashboard', label: t.tbDashboard, icon: LayoutDashboard, show: !isExpert },
     { path: '/app/devices', label: t.deviceManagement, icon: Cpu, show: !isExpert },
     { path: '/app/analytics', label: t.farmAnalytics, icon: Activity, show: isAdmin || isManager },
+    { path: '/app/reports', label: "Báo cáo", icon: FileText, show: isAdmin || isManager || isExpert },
     { path: '/app/traceability', label: t.traceability, icon: QrCode, show: !isExpert },
     { path: '/app/knowledge', label: t.knowledgeBase, icon: Database, show: isAdmin || isExpert },
     { path: '/app/review-queue', label: "Duyệt Tri thức", icon: FileCheck, show: isExpert },

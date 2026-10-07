@@ -15,6 +15,8 @@ import Traceability from './pages/Traceability.jsx';
 import UserManagement from './pages/UserManagement.jsx';
 import Staff from './pages/Staff.jsx';
 import FarmManagement from './pages/FarmManagement.jsx';
+import Reports from './pages/Reports.jsx';
+import PublicTraceability from './pages/PublicTraceability.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
@@ -55,6 +57,7 @@ export default function App() {
             <Route path="users" element={<UserManagement />} />
             <Route path="staff" element={<Staff />} />
             <Route path="farms" element={<FarmManagement />} />
+            <Route path="reports" element={<Reports />} />
           </Route>
 
           {/* Legacy redirects for old paths */}
@@ -64,7 +67,8 @@ export default function App() {
           <Route path="/analytics" element={<Navigate to="/app/analytics" replace />} />
           <Route path="/docs" element={<Navigate to="/app/docs" replace />} />
           <Route path="/knowledge" element={<Navigate to="/app/knowledge" replace />} />
-          <Route path="/traceability" element={<Navigate to="/app/traceability" replace />} />
+          
+          <Route path="/traceability" element={<PublicTraceability />} />
 
           {/* Catch-all */}
           <Route path="*" element={<Navigate to="/" replace />} />

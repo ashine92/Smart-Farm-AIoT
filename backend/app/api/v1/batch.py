@@ -10,8 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user, get_db
+from app.core.dependencies import get_current_user, get_db, require_farm_access
 from app.models.user import User
+from app.models.enums import UserRole
 from app.models.batch import FarmBatch, BatchTimelineEvent
 from app.schemas.batch import FarmBatchCreate, FarmBatchUpdate, FarmBatchOut, TimelineEventCreate, TimelineEventOut
 
@@ -25,7 +26,7 @@ async def list_batches(
     current_user: User = Depends(get_current_user)
 ) -> Any:
     """List batches by farm."""
-    # check farm access if needed, simple approach:
+    await require_farm_access(farm_id, current_user, db)
     result = await db.execute(
         select(FarmBatch)
         .options(selectinload(FarmBatch.timeline_events))
@@ -43,6 +44,10 @@ async def create_batch(
     current_user: User = Depends(get_current_user)
 ) -> Any:
     """Create new farm batch."""
+    if current_user.role == UserRole.AGRICULTURAL_EXPERT:
+        raise HTTPException(status_code=403, detail="AGRICULTURAL_EXPERT cannot modify batches")
+    await require_farm_access(batch_in.farm_id, current_user, db)
+
     # Check if batch code already exists
     result = await db.execute(select(FarmBatch).filter(FarmBatch.batch_code == batch_in.batch_code))
     if result.scalars().first():
@@ -87,10 +92,15 @@ async def add_timeline_event(
     current_user: User = Depends(get_current_user)
 ) -> Any:
     """Add a new timeline event to a batch."""
+    if current_user.role == UserRole.AGRICULTURAL_EXPERT:
+        raise HTTPException(status_code=403, detail="AGRICULTURAL_EXPERT cannot modify batches")
+
     result = await db.execute(select(FarmBatch).filter(FarmBatch.id == batch_id))
     batch = result.scalars().first()
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
+
+    await require_farm_access(batch.farm_id, current_user, db)
 
     db_obj = BatchTimelineEvent(**event_in.model_dump(), batch_id=batch_id)
     db.add(db_obj)
@@ -108,6 +118,9 @@ async def update_batch(
     current_user: User = Depends(get_current_user)
 ) -> Any:
     """Update batch status or info."""
+    if current_user.role == UserRole.AGRICULTURAL_EXPERT:
+        raise HTTPException(status_code=403, detail="AGRICULTURAL_EXPERT cannot modify batches")
+
     result = await db.execute(
         select(FarmBatch)
         .options(selectinload(FarmBatch.timeline_events))
@@ -116,6 +129,8 @@ async def update_batch(
     batch = result.scalars().first()
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
+        
+    await require_farm_access(batch.farm_id, current_user, db)
 
     update_data = batch_in.model_dump(exclude_unset=True)
     for field, value in update_data.items():
@@ -137,10 +152,15 @@ async def delete_batch(
     current_user: User = Depends(get_current_user)
 ) -> None:
     """Delete a batch."""
+    if current_user.role == UserRole.AGRICULTURAL_EXPERT:
+        raise HTTPException(status_code=403, detail="AGRICULTURAL_EXPERT cannot modify batches")
+
     result = await db.execute(select(FarmBatch).filter(FarmBatch.id == batch_id))
     batch = result.scalars().first()
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
+
+    await require_farm_access(batch.farm_id, current_user, db)
 
     await db.delete(batch)
     await db.commit()
