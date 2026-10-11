@@ -2,11 +2,11 @@
 Telemetry API routes.
 """
 
+from datetime import datetime, timezone
 from typing import List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status, WebSocket, WebSocketDisconnect
-import asyncio
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user, get_db, require_farm_access
@@ -16,9 +16,11 @@ from app.schemas.common import ApiResponse
 from app.schemas.telemetry import TelemetryResponse, TelemetryCreate
 from app.repositories.telemetry_repository import TelemetryRepository
 from app.models.telemetry import Telemetry
-from app.repositories.farm_repository import FarmRepository
+from app.models.enums import UserRole
+from app.services.telemetry_service import get_hardware_history
 
 router = APIRouter(prefix="/telemetry", tags=["Telemetry"])
+hardware_router = APIRouter(prefix="/hardware", tags=["Hardware Telemetry"])
 
 
 
@@ -80,22 +82,20 @@ async def get_device_telemetry(
     records = await repo.get_by_device(device_id, since=since)
     return ApiResponse(data=records)
 
-@router.websocket("/ws/farm/{farm_id}")
-async def telemetry_websocket(websocket: WebSocket, farm_id: str):
-    await websocket.accept()
-    try:
-        # In a real app this would subscribe to an MQTT/Redis topic
-        # For now we simulate live data 
-        import random
-        while True:
-            # Send mock data stream
-            data = {
-                "temperature": round(random.uniform(20.0, 30.0), 1),
-                "humidity": round(random.uniform(50.0, 80.0), 1),
-                "soil_moisture": round(random.uniform(30.0, 60.0), 1),
-                "light_level": round(random.uniform(500.0, 1000.0), 0)
-            }
-            await websocket.send_json(data)
-            await asyncio.sleep(2)
-    except WebSocketDisconnect:
-        pass
+
+@hardware_router.get("/history")
+async def get_hardware_history_api(
+    from_: datetime = Query(..., alias="from"),
+    to_: datetime = Query(..., alias="to"),
+    limit: int = Query(..., ge=1, le=10000),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if from_ >= to_:
+        raise HTTPException(status_code=422, detail="from must be earlier than to")
+    if from_.tzinfo is None:
+        from_ = from_.replace(tzinfo=timezone.utc)
+    if to_.tzinfo is None:
+        to_ = to_.replace(tzinfo=timezone.utc)
+    farm_id = None if current_user.role == UserRole.ADMIN else current_user.farm_id
+    return ApiResponse(data=await get_hardware_history(db, from_, to_, limit, farm_id))

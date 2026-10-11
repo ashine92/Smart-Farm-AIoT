@@ -21,16 +21,12 @@ class ServiceManager:
         self.config = config or EdgeConfig()
         self._running = False
         self._tasks: list[asyncio.Task] = []
-        from edge_service.cache.offline_store import OfflineStore
-        self.offline_store = OfflineStore(self.config.cache_db_path)
+        self._thingsboard_client = None
 
     async def start(self) -> None:
         """Start all edge services."""
         logger.info("Starting Edge Service Manager...")
         self._running = True
-
-        # Initialize offline store
-        await self.offline_store.initialize()
 
         # Register signal handlers
         loop = asyncio.get_event_loop()
@@ -44,7 +40,7 @@ class ServiceManager:
         self._tasks = [
             asyncio.create_task(self._run_modbus_polling(), name="modbus"),
             asyncio.create_task(self._run_vision_pipeline(), name="vision"),
-            asyncio.create_task(self._run_cache_sync(), name="cache"),
+            asyncio.create_task(self._run_thingsboard_client(), name="thingsboard"),
         ]
 
         logger.info(f"Started {len(self._tasks)} edge service tasks")
@@ -102,49 +98,36 @@ class ServiceManager:
         except asyncio.CancelledError:
             camera.release()
 
-    async def _run_cache_sync(self) -> None:
-        """Periodically sync cached data when online."""
-        from edge_service.cache.sync_manager import SyncManager
+    async def _run_thingsboard_client(self) -> None:
+        """Keep one direct ThingsBoard MQTT connection for telemetry and RPC."""
+        from edge_service.mqtt.client import AsyncMQTTClient
 
-        sync = SyncManager(self.config.cache_db_path)
-        # Pass the initialized store
-        sync.store = self.offline_store
-        
+        if not self.config.thingsboard_device_token:
+            logger.error("THINGSBOARD_DEVICE_TOKEN is required for direct telemetry")
+            return
+
+        self._thingsboard_client = AsyncMQTTClient(
+            host=self.config.thingsboard_host,
+            port=self.config.thingsboard_port,
+            token=self.config.thingsboard_device_token,
+            use_tls=self.config.thingsboard_use_tls,
+            ca_certs=self.config.thingsboard_ca_certs or None,
+            qos=self.config.thingsboard_qos,
+        )
+        self._thingsboard_client.register_rpc_handler("set_coil", self._handle_rpc_set_coil)
         try:
-            while self._running:
-                try:
-                    await sync.sync_pending()
-                except Exception as e:
-                    logger.warning(f"Cache sync error: {e}")
-                await asyncio.sleep(60)
+            await self._thingsboard_client.connect_and_listen()
         except asyncio.CancelledError:
-            pass
+            self._thingsboard_client = None
 
     async def _publish_telemetry(self, slave_id: int, data: dict) -> None:
-        """Publish sensor telemetry via HTTP or cache offline."""
+        """Publish sensor telemetry directly to ThingsBoard."""
         logger.debug(f"Telemetry from slave {slave_id}: {data}")
-        published = False
-        import aiohttp
-        try:
-            async with aiohttp.ClientSession() as session:
-                payload = {
-                    "device_id": self.config.device_id,
-                    "farm_id": self.config.farm_id,
-                    **data
-                }
-                headers = {}
-                if self.config.api_key:
-                    headers["Authorization"] = f"Bearer {self.config.api_key}"
-                    
-                async with session.post(f"{self.config.backend_url}/telemetry/", json=payload, headers=headers) as resp:
-                    if resp.status in (200, 201):
-                        published = True
-        except Exception as e:
-            logger.warning(f"HTTP Post failed: {e}")
-            
-        if not published:
-            logger.info(f"API offline/failed, caching telemetry for slave {slave_id}")
-            await self.offline_store.store_telemetry(slave_id, data)
+        if self._thingsboard_client is None:
+            logger.error("ThingsBoard client is not initialized; telemetry was not sent")
+            return
+        if not await self._thingsboard_client.publish_telemetry(data):
+            logger.error("ThingsBoard rejected telemetry for slave %s", slave_id)
 
     async def _publish_detection(self, results: list) -> None:
         """Publish disease detection results via HTTP."""

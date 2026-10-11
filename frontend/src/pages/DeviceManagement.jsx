@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import useStore from '../store/useStore';
+import api from '../lib/api';
 import DeviceFormModal from '../components/ui/DeviceFormModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import toast from 'react-hot-toast';
@@ -18,6 +19,7 @@ export default function DeviceManagement() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingDevice, setEditingDevice] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
+  const [currentFarmId, setCurrentFarmId] = useState('');
 
   // Zustand Store
   const devices = useStore(state => state.devices);
@@ -28,12 +30,65 @@ export default function DeviceManagement() {
   const deleteDevice = useStore(state => state.deleteDevice);
   const addActivity = useStore(state => state.addActivity);
 
-  useEffect(() => {
-    const farmId = localStorage.getItem('farmId');
+  const resolveFarmId = async () => {
+    const profile = await api.get('/auth/me');
+    const farmId = profile?.data?.farm_id;
     if (farmId) {
-      fetchDevices(farmId);
+      localStorage.setItem('farmId', farmId);
+      setCurrentFarmId(farmId);
+      return farmId;
     }
-  }, [fetchDevices]);
+    setCurrentFarmId('');
+    return null;
+  };
+
+  useEffect(() => {
+    let isCancelled = false;
+    const refreshThingsBoardStatus = async (loadedDevices) => {
+      await Promise.all(loadedDevices.map(async (device) => {
+        const deviceId = device.metadata?.thingsboard_id;
+        const accessToken = device.metadata?.thingsboard_access_token;
+        if (!deviceId || !accessToken || isCancelled) return;
+
+        try {
+          const lookup = await api.post('/devices/thingsboard/lookup', {
+            device_id: deviceId,
+            access_token: accessToken
+          });
+          const tbDevice = lookup?.data;
+          if (tbDevice && (tbDevice.name !== device.name || (tbDevice.online ? 'online' : 'offline') !== device.status)) {
+            await updateDevice(device.id, {
+              name: tbDevice.name,
+              status: tbDevice.online ? 'online' : 'offline'
+            });
+          }
+        } catch (error) {
+          console.warn(`Không thể cập nhật trạng thái ThingsBoard cho ${device.name}:`, error.message);
+        }
+      }));
+    };
+
+    let refreshTimer;
+    resolveFarmId().then((farmId) => {
+      if (!farmId) return [];
+      return fetchDevices(farmId);
+    }).then((loadedDevices) => {
+      if (!isCancelled) {
+        refreshThingsBoardStatus(loadedDevices);
+        refreshTimer = setInterval(async () => {
+          const currentDevices = useStore.getState().devices;
+          await refreshThingsBoardStatus(currentDevices);
+        }, 60000);
+      }
+    }).catch((error) => {
+      if (!isCancelled) toast.error(error.message || 'Không thể xác định farm của tài khoản');
+    });
+
+    return () => {
+      isCancelled = true;
+      if (refreshTimer) clearInterval(refreshTimer);
+    };
+  }, [fetchDevices, updateDevice]);
 
   const getIcon = (type) => {
     switch(type) {
@@ -79,21 +134,30 @@ export default function DeviceManagement() {
   };
 
   const handleSaveDevice = async (deviceData) => {
-    const farmId = localStorage.getItem('farmId');
-    if (!farmId) {
-      toast.error("Farm ID not found, please login again");
-      return;
-    }
-    
     try {
+      const lookup = await api.post('/devices/thingsboard/lookup', {
+        device_id: deviceData.thingsboard_id,
+        access_token: deviceData.thingsboard_access_token
+      });
+      const tbDevice = lookup?.data;
+      const payload = {
+        name: tbDevice?.name || deviceData.name,
+        device_type: deviceData.device_type,
+        status: tbDevice?.online ? 'online' : 'offline',
+        metadata: {
+          ...deviceData.metadata,
+          thingsboard_id: deviceData.thingsboard_id,
+          thingsboard_access_token: deviceData.thingsboard_access_token
+        }
+      };
       if (editingDevice) {
-        await updateDevice(editingDevice.id, deviceData);
+        await updateDevice(editingDevice.id, payload);
         toast.success("Device updated successfully");
-        addActivity({ message: `Device updated: ${deviceData.name}`, type: 'info' });
+        addActivity({ message: `Device updated: ${payload.name}`, type: 'info' });
       } else {
-        await addDevice(deviceData, farmId);
+        await addDevice(payload);
         toast.success("Device added successfully");
-        addActivity({ message: `New device added: ${deviceData.name}`, type: 'success' });
+        addActivity({ message: `New device added: ${payload.name}`, type: 'success' });
       }
       setEditingDevice(null);
       setIsFormOpen(false);
@@ -132,7 +196,10 @@ export default function DeviceManagement() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Device Management</h1>
-          <p className="text-muted-foreground mt-1">Monitor and control your IoT infrastructure.</p>
+          <p className="text-muted-foreground mt-1">
+            Monitor and control your IoT infrastructure.
+            {currentFarmId && <span className="ml-2 text-xs">Farm ID: {currentFarmId}</span>}
+          </p>
         </div>
         <div className="flex gap-3">
           <button className="bg-white dark:bg-slate-900 border border-border/50 text-foreground px-4 py-2 rounded-xl shadow-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-2">

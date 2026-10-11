@@ -17,6 +17,15 @@ class TelemetryRepository(BaseRepository[Telemetry]):
 
     model = Telemetry
 
+    async def get_unsynced(self, limit: int = 100) -> Sequence[Telemetry]:
+        result = await self.db.execute(
+            select(Telemetry)
+            .where(Telemetry.is_synced_to_tb.is_(False))
+            .order_by(Telemetry.recorded_at.asc())
+            .limit(limit)
+        )
+        return result.scalars().all()
+
     async def get_by_farm(
         self,
         farm_id: uuid.UUID,

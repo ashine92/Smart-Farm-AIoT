@@ -4,17 +4,20 @@ Loads from environment variables and .env file.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import List, Optional, Union, Dict, Any
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -168,20 +171,17 @@ class Settings(BaseSettings):
     memory_extraction_enabled: bool = True
 
 
-
-    # Knowledge Base Storage
-    # Project-relative paths; resolved against CWD at runtime.
-    # KNOWLEDGE_REVIEW_DIR: staging area for uploaded / unreviewed documents.
-    # KNOWLEDGE_BASE_DIR: canonical shared knowledge after Expert approval.
-    knowledge_review_dir: str = "storage/knowledge/review"
-    knowledge_base_dir: str = "../knowledge_base"  # relative to backend CWD
-
-    # MQTT
-    mqtt_broker_host: str = "localhost"
-    mqtt_broker_port: int = 1883
-    mqtt_websocket_port: int = 9001
-    mqtt_username: str = "smartfarm"
-    mqtt_password: str = "smartfarm_mqtt"
+    # ThingsBoard is the sole telemetry transport and history source.
+    thingsboard_url: str = "https://eu.thingsboard.cloud"
+    thingsboard_username: str = ""
+    thingsboard_password: str = ""
+    thingsboard_device_token: str = ""
+    thingsboard_device_id: str = "ac358130-c3c4-11f1-890c-f73439e59bea"
+    thingsboard_request_timeout_seconds: float = 10.0
+    thingsboard_snapshot_interval_seconds: int = 300
+    thingsboard_snapshot_hours: int = 24
+    thingsboard_snapshot_limit: int = 1000
+    telemetry_snapshot_dir: str = "knowledge_base/telemetry"
 
     # Weather
     weather_api_key: str = "your_openweathermap_api_key"

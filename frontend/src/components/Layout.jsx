@@ -7,7 +7,6 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
 import { Toaster } from 'react-hot-toast';
-import SimulatorService from '../services/SimulatorService';
 
 const translations = {
   vi: {
@@ -157,9 +156,6 @@ export default function Layout() {
       .then(data => setLlmStatus(data))
       .catch(() => {});
       
-    // Start Simulator Service
-    SimulatorService.start();
-    return () => SimulatorService.stop();
   }, []);
 
   const handleLlmSwitch = async (provider) => {
