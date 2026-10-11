@@ -13,11 +13,7 @@ import { useTelemetryWebSocket } from '../hooks/useTelemetry';
 import useStore from '../store/useStore';
 
 export default function Dashboard() {
-<<<<<<< HEAD
-  const defaultFarmId = localStorage.getItem('farmId') || 'farm_01';
-=======
   const farmId = localStorage.getItem('farmId') || '';
->>>>>>> 633f7a8 (feat: update telemetry and farm platform)
   const username = localStorage.getItem('username') || 'Farm Manager';
   const userRole = localStorage.getItem('userRole') || 'FARMER';
   
@@ -587,7 +583,6 @@ export default function Dashboard() {
             </div>
           </motion.div>
 
-<<<<<<< HEAD
           {/* Devices Grid */}
           <motion.div 
             initial={{ opacity: 0, y: 20 }}
@@ -643,8 +638,6 @@ export default function Dashboard() {
               )}
             </div>
           </motion.div>
-=======
->>>>>>> 633f7a8 (feat: update telemetry and farm platform)
         </div>
 
         {/* Right Column (Spans 1) */}
