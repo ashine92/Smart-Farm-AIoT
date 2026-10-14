@@ -1,7 +1,6 @@
 """
 Main API router configuration.
 """
-
 from fastapi import APIRouter
 
 from app.api.v1 import auth, chat, farm, device, telemetry, disease, alarm, recommendation, farm_log, llm, batch, knowledge, users, reports, mcp
@@ -13,6 +12,7 @@ api_router.include_router(chat.router)
 api_router.include_router(farm.router)
 api_router.include_router(device.router)
 api_router.include_router(telemetry.router)
+api_router.include_router(telemetry.hardware_router)
 api_router.include_router(disease.router)
 api_router.include_router(alarm.router)
 api_router.include_router(recommendation.router)

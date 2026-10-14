@@ -1,9 +1,9 @@
 """
 FastAPI application factory and entry point.
 """
-
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import asyncio
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,8 +22,11 @@ from app.schemas.common import HealthResponse
 from app.websocket.handlers import ws_router
 from app.websocket.manager import ws_manager
 from app.workers.recommendation_worker import recommendation_worker
+from app.services.thingsboard_snapshot import thingsboard_snapshot_service
+from app.workers.sensor_workers import fetch_and_broadcast_live_data
 
 settings = get_settings()
+sensor_worker_task = None
 
 
 @asynccontextmanager
@@ -80,7 +83,17 @@ async def lifespan(app: FastAPI):
             
     asyncio.create_task(warmup_embedding())
     
+    global sensor_worker_task
+    await thingsboard_snapshot_service.start()
+    sensor_worker_task = asyncio.create_task(
+        fetch_and_broadcast_live_data(),
+        name="thingsboard-live-telemetry",
+    )
     yield
+    if sensor_worker_task:
+        sensor_worker_task.cancel()
+        await asyncio.gather(sensor_worker_task, return_exceptions=True)
+    await thingsboard_snapshot_service.stop()
     await recommendation_worker.stop()
     await ws_manager.stop()
     await close_db()

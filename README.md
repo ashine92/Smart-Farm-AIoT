@@ -34,6 +34,8 @@ python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
+alembic upgrade head
+
 # (Optional) Seed the database with dummy data
 python seed.py
 
@@ -46,6 +48,59 @@ npm run dev
 ```
 
 Your dashboard will be available at `http://localhost:5173`.
+
+## Hardware Telemetry: Direct ThingsBoard
+
+The hardware telemetry path is:
+
+```text
+STM32 -> UART2 -> Edge Service -> ThingsBoard -> Dashboard
+```
+
+The edge service connects directly to the configured ThingsBoard Cloud MQTT
+endpoint using the device access token and publishes
+`v1/devices/me/telemetry`. A payload can contain:
+
+```json
+{"timestamp": 1720000000, "temperature": 28.4, "humidity": 73.1, "soil_moisture": 41.2, "ph": 6.4}
+```
+
+`timestamp` may be Unix seconds or milliseconds. ThingsBoard is the source of
+truth for telemetry; the backend does not receive, relay, or retry telemetry
+when ThingsBoard is unavailable.
+
+The backend history endpoint reads ThingsBoard directly:
+
+```text
+GET /api/v1/hardware/history?from=<ISO-8601>&to=<ISO-8601>&limit=500
+```
+
+The dashboard refreshes its Live history from this endpoint. There is no
+PostgreSQL fallback for telemetry.
+
+Every snapshot interval, the backend reads ThingsBoard history and writes a
+timestamped JSON document under `knowledge_base/telemetry`, for example:
+`telemetry_20261002T051500Z.json`. Each document contains `source`,
+`collected_at`, the query window, device ID, and the telemetry records. JSON
+files are accepted by the knowledge sync endpoint and can be embedded into
+Qdrant for RAG retrieval. The chatbox sensor tool reads the newest snapshot.
+
+Set these values in the environment and never commit real credentials:
+
+```dotenv
+THINGSBOARD_URL=https://eu.thingsboard.cloud
+THINGSBOARD_HOST=eu.thingsboard.cloud
+THINGSBOARD_PORT=1883
+THINGSBOARD_USE_TLS=false
+THINGSBOARD_USERNAME=<tb-username>
+THINGSBOARD_PASSWORD=<tb-password>
+THINGSBOARD_DEVICE_TOKEN=<device-token>
+THINGSBOARD_DEVICE_ID=ac358130-c3c4-11f1-890c-f73439e59bea
+THINGSBOARD_SNAPSHOT_INTERVAL_SECONDS=300
+THINGSBOARD_SNAPSHOT_HOURS=24
+THINGSBOARD_SNAPSHOT_LIMIT=1000
+TELEMETRY_SNAPSHOT_DIR=/knowledge_base/telemetry
+```
 
 ## 🏗️ Architecture Report
 

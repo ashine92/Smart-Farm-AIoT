@@ -33,16 +33,16 @@ async def seed_data():
         await db.commit()
         await db.refresh(farm)
 
-        # Re-assign test users to this farm if any
-        res = await db.execute(select(User).filter(User.username == 'testrunner'))
-        user = res.scalars().first()
-        if user:
+        # Keep existing accounts usable after the farm reset.
+        users = (await db.execute(select(User))).scalars().all()
+        for user in users:
             user.farm_id = farm.id
+        if users:
             await db.commit()
 
         print("Seeding Devices...")
         devices = []
-        device_types = [DeviceType.SENSOR, DeviceType.SENSOR, DeviceType.ACTUATOR, DeviceType.CAMERA]
+        device_types = [DeviceType.SENSOR_NODE, DeviceType.SENSOR_NODE, DeviceType.ACTUATOR, DeviceType.CAMERA]
         for i, dtype in enumerate(device_types):
             device = Device(
                 farm_id=farm.id,
@@ -59,7 +59,7 @@ async def seed_data():
 
         print("Seeding Telemetry...")
         now = datetime.now(timezone.utc)
-        sensors = [d for d in devices if d.device_type == DeviceType.SENSOR]
+        sensors = [d for d in devices if d.device_type == DeviceType.SENSOR_NODE]
         telemetry_records = []
         for sensor in sensors:
             for hours_ago in range(24 * 3, -1, -1): # Last 3 days, hourly

@@ -7,13 +7,13 @@ export default defineConfig({
     port: 3000,
     proxy: {
       '/api': {
-        target: 'http://smartfarm-backend:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         timeout: 300000,
         proxyTimeout: 300000,
       },
       '/ws': {
-        target: 'ws://smartfarm-backend:8000',
+        target: 'ws://127.0.0.1:8000',
         ws: true,
       },
     },

@@ -3,8 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import { 
   Thermometer, Droplets, Sun, Activity, AlertTriangle, Cpu, Zap, 
-  Wind, CloudRain, ShieldCheck, Play, Camera, Server, ChevronRight,
-  MoreVertical, CheckCircle2, Clock, Loader2, RefreshCw, Sparkles, HeartPulse
+  Wind, CloudRain, ShieldCheck, Play, Power,
+  MoreVertical, CheckCircle2, Clock, Loader2, RefreshCw, Sparkles, HeartPulse,
+  Leaf
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import api from '../lib/api';
@@ -12,7 +13,7 @@ import { useTelemetryWebSocket } from '../hooks/useTelemetry';
 import useStore from '../store/useStore';
 
 export default function Dashboard() {
-  const defaultFarmId = localStorage.getItem('farmId') || 'farm_01';
+  const farmId = localStorage.getItem('farmId') || '';
   const username = localStorage.getItem('username') || 'Farm Manager';
   const userRole = localStorage.getItem('userRole') || 'FARMER';
   
@@ -47,64 +48,149 @@ export default function Dashboard() {
 
   const farmId = activeFarm?.id || defaultFarmId;
   
-  const devices = useStore(state => state.devices).slice(0, 4);
-  const [automations, setAutomations] = useState([]);
-  
-  // Real-time telemetry via WebSocket + Zustand
-  const { liveData, isConnected, isReconnecting, isPolling, lastUpdated } = useTelemetryWebSocket(farmId);
+  const [realChartData, setRealChartData] = useState([]);
+  const [historyLatest, setHistoryLatest] = useState(null);
+
+  const { liveData, isConnected, isReconnecting, lastUpdated } = useTelemetryWebSocket(farmId);
   
   const current = {
-    temp: liveData?.temperature || 24.5,
-    hum: liveData?.humidity || 65.0,
-    soil: liveData?.soilMoisture || 52.0,
-    light: liveData?.light || 12500,
-    ph: liveData?.ph || 6.2,
-    ec: liveData?.ec || 1.6,
+    temp: liveData?.temperature ?? historyLatest?.temperature ?? historyLatest?.sht_temp ?? null,
+    hum: liveData?.humidity ?? historyLatest?.humidity ?? historyLatest?.sht_hum ?? null,
+    soil: liveData?.soilMoisture ?? historyLatest?.soil_moisture ?? historyLatest?.moisture ?? null,
+    ph: liveData?.ph ?? historyLatest?.ph ?? historyLatest?.pH ?? null,
+    ec: liveData?.ec ?? historyLatest?.ec ?? historyLatest?.conductivity ?? null,
+    n: liveData?.n ?? historyLatest?.n ?? historyLatest?.npk_n ?? historyLatest?.nitrogen ?? null,
+    p: liveData?.p ?? historyLatest?.p ?? historyLatest?.npk_p ?? historyLatest?.phosphorus ?? null,
+    k: liveData?.k ?? historyLatest?.k ?? historyLatest?.npk_k ?? historyLatest?.potassium ?? null,
+    pump: liveData?.pump ?? historyLatest?.pump ?? null,
+  };
+
+  const formatValue = (value, unit = '') => value == null ? '--' : `${Number(value).toFixed(1)}${unit}`;
+  const pumpIsOn = current.pump == null ? null : Number(current.pump) === 1;
+  const [pumpCommandPending, setPumpCommandPending] = useState(false);
+
+  const togglePump = async () => {
+    if (pumpIsOn == null || pumpCommandPending) return;
+    setPumpCommandPending(true);
+    try {
+      const response = await api.post('/devices/pump', { enabled: !pumpIsOn });
+      const enabled = response?.data?.enabled;
+      if (enabled != null) {
+        useStore.getState().updateTelemetry({ ...useStore.getState().telemetry, pump: enabled ? 1 : 0 });
+      }
+    } catch (error) {
+      console.error('Không thể điều khiển máy bơm:', error);
+    } finally {
+      setPumpCommandPending(false);
+    }
   };
 
   // Agronomic threshold evaluations tailored for Pineapple (Cây Dứa MD2/Queen)
   const getTempStatus = (t) => {
+    if (t == null) return { label: 'Chưa có dữ liệu', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' };
     if (t >= 22 && t <= 32) return { label: 'Tối ưu (22-32°C)', color: 'text-success bg-success/10 border-success/20' };
     if ((t >= 18 && t < 22) || (t > 32 && t <= 35)) return { label: 'Ấm / Chú ý', color: 'text-warning bg-warning/10 border-warning/20' };
     return { label: 'Nguy hại (<18 hoặc >35°C)', color: 'text-danger bg-danger/10 border-danger/20' };
   };
 
   const getHumStatus = (h) => {
+    if (h == null) return { label: 'Chưa có dữ liệu', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' };
     if (h >= 60 && h <= 80) return { label: 'Tối ưu (60-80%)', color: 'text-success bg-success/10 border-success/20' };
     if ((h >= 45 && h < 60) || (h > 80 && h <= 85)) return { label: 'Trung bình', color: 'text-warning bg-warning/10 border-warning/20' };
     return { label: 'Nguy cơ thối nõn (>85%)', color: 'text-danger bg-danger/10 border-danger/20' };
   };
 
   const getSoilStatus = (s) => {
+    if (s == null) return { label: 'Chưa có dữ liệu', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' };
     if (s >= 50 && s <= 65) return { label: 'Độ ẩm chuẩn (50-65%)', color: 'text-success bg-success/10 border-success/20' };
     if ((s >= 35 && s < 50) || (s > 65 && s <= 75)) return { label: 'Cần tưới / Ẩm cao', color: 'text-warning bg-warning/10 border-warning/20' };
     return { label: 'Khô hạn / Ngập úng', color: 'text-danger bg-danger/10 border-danger/20' };
   };
 
-  const getLightStatus = (l) => {
-    if (l >= 12000 && l <= 35000) return { label: 'Quang hợp tốt', color: 'text-success bg-success/10 border-success/20' };
-    if (l > 35000) return { label: 'Nắng gắt (Bảo vệ trái)', color: 'text-warning bg-warning/10 border-warning/20' };
-    return { label: 'Thiếu quang hợp', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' };
+  const getPhStatus = (ph) => {
+    if (ph == null) return { label: 'Chưa có dữ liệu', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' };
+    if (ph >= 4.5 && ph <= 5.5) return { label: 'Tối ưu (4.5-5.5)', color: 'text-success bg-success/10 border-success/20' };
+    if ((ph >= 4.0 && ph < 4.5) || (ph > 5.5 && ph <= 6.0)) return { label: 'Cần theo dõi', color: 'text-warning bg-warning/10 border-warning/20' };
+    return { label: 'Ngoài ngưỡng (4.0-6.0)', color: 'text-danger bg-danger/10 border-danger/20' };
   };
 
-  const data = useStore(state => state.historicalData).map(item => {
-    const date = new Date(item.timestamp);
-    return {
-      time: `${date.getHours()}:${date.getMinutes().toString().padStart(2, '0')}`,
-      temp: item.temperature || current.temp,
-      hum: item.humidity || current.hum
-    };
-  });
+  const getNStatus = (n) => {
+    if (n == null) return { label: 'Chưa có dữ liệu', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' };
+    if (n >= 200 && n <= 400) return { label: 'Tối ưu (200-400 mg/kg)', color: 'text-success bg-success/10 border-success/20' };
+    if ((n >= 150 && n < 200) || (n > 400 && n <= 500)) return { label: 'Trung bình', color: 'text-warning bg-warning/10 border-warning/20' };
+    return { label: 'Ngoài ngưỡng', color: 'text-danger bg-danger/10 border-danger/20' };
+  };
 
-  // Default mock series if empty
-  const chartData = data.length > 0 ? data : [
-    { time: '08:00', temp: 21.0, hum: 75 },
-    { time: '10:00', temp: 23.5, hum: 68 },
-    { time: '12:00', temp: 26.8, hum: 58 },
-    { time: '14:00', temp: 27.2, hum: 55 },
-    { time: '16:00', temp: 25.4, hum: 62 },
-    { time: '18:00', temp: 23.0, hum: 70 },
-  ];
+  const getPStatus = (p) => {
+    if (p == null) return { label: 'Chưa có dữ liệu', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' };
+    if (p >= 30 && p <= 80) return { label: 'Tối ưu (30-80 mg/kg)', color: 'text-success bg-success/10 border-success/20' };
+    if ((p >= 15 && p < 30) || (p > 80 && p <= 100)) return { label: 'Trung bình', color: 'text-warning bg-warning/10 border-warning/20' };
+    return { label: 'Ngoài ngưỡng', color: 'text-danger bg-danger/10 border-danger/20' };
+  };
+
+   const getKStatus = (k) => {
+    if (k == null) return { label: 'Chưa có dữ liệu', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' };
+    if (k >= 150 && k <= 350) return { label: 'Tối ưu (150-350 mg/kg)', color: 'text-success bg-success/10 border-success/20' };
+    if ((k >= 100 && k < 150) || (k > 350 && k <= 450)) return { label: 'Trung bình', color: 'text-warning bg-warning/10 border-warning/20' };
+    return { label: 'Ngoài ngưỡng', color: 'text-danger bg-danger/10 border-danger/20' };
+  };
+
+  // Each chart point is the closest available telemetry reading to its target time.
+  // Older readings are used automatically when a recent target has no exact sample.
+  const selectNearestPoints = (data, rangeHours, intervalMs, timeFormatter) => {
+    if (!data.length) return [];
+    const end = Date.now();
+    const available = data
+      .map((point) => ({ ...point, timestampMs: new Date(point.timestamp).getTime() }))
+      .filter((point) => Number.isFinite(point.timestampMs))
+      .sort((a, b) => a.timestampMs - b.timestampMs);
+    const selected = [];
+    const used = new Set();
+    const pointCount = Math.ceil((rangeHours * 60 * 60 * 1000) / intervalMs);
+
+    for (let index = 0; index < pointCount; index += 1) {
+      const target = end - index * intervalMs;
+      let nearestIndex = -1;
+      let nearestDistance = Infinity;
+      available.forEach((point, candidateIndex) => {
+        if (used.has(candidateIndex)) return;
+        const distance = Math.abs(point.timestampMs - target);
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearestIndex = candidateIndex;
+        }
+      });
+      if (nearestIndex >= 0) {
+        used.add(nearestIndex);
+        const point = available[nearestIndex];
+        const date = new Date(point.timestampMs);
+        selected.push({
+          ...point,
+          timestamp: date.toISOString(),
+          time: timeFormatter(date),
+        });
+      }
+    }
+
+    return selected
+      .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
+      .map(({ timestampMs, ...point }) => point);
+  };
+
+  const tabConfig = {
+    '24H': { rangeHours: 24, intervalMs: 90 * 60 * 1000, format: (d) => `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}` },
+    '3D':  { rangeHours: 72, intervalMs: 4 * 60 * 60 * 1000, format: (d) => `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')} ${d.getHours().toString().padStart(2,'0')}:00` },
+    '7D':  { rangeHours: 168, intervalMs: 12 * 60 * 60 * 1000, format: (d) => `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')} ${d.getHours().toString().padStart(2,'0')}:00` },
+  };
+
+  const [activeTab, setActiveTab] = useState('24H');
+
+  const chartData = selectNearestPoints(
+    realChartData,
+    tabConfig[activeTab].rangeHours,
+    tabConfig[activeTab].intervalMs,
+    tabConfig[activeTab].format,
+  );
 
   const alerts = useStore(state => state.activities).map(act => ({
     id: act.id,
@@ -114,56 +200,139 @@ export default function Dashboard() {
     resolved: false
   }));
 
-  const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState('Live');
-
-  // Greeting logic
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
 
+  // Fetch dữ liệu lịch sử từ FastAPI BFF — range thay đổi theo tab
   useEffect(() => {
-    setAutomations([
-      { id: 1, name: 'Tưới dinh dưỡng sáng', status: 'active', trigger: '06:30 AM', lastRun: 'Hôm nay 06:30' },
-      { id: 2, name: 'Bật quạt thông gió đối lưu', status: 'active', trigger: 'Nhiệt độ > 28°C', lastRun: 'Đang hoạt động' },
-    ]);
-  }, [farmId]);
+    const fetchHistoryData = async () => {
+      const cfg = tabConfig[activeTab];
+      const to = new Date();
+      const from = new Date(to.getTime() - cfg.rangeHours * 60 * 60 * 1000);
+      try {
+        const response = await api.get('/hardware/history', {
+          params: { from: from.toISOString(), to: to.toISOString(), limit: 10000 },
+        });
+        const items = response?.data?.items || response?.items || [];
+        const fmt = cfg.format;
+        const formattedData = items
+          .map((item) => {
+            const timestamp = item.timestamp || item.recorded_at;
+            const date = new Date(timestamp);
+            return {
+              timestamp: date.toISOString(),
+              time: fmt(date),
+              temp: item.temperature ?? item.temperature_avg ?? null,
+              hum: item.humidity ?? item.humidity_avg ?? null,
+            };
+          })
+          .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+        setRealChartData(formattedData);
+        setHistoryLatest(items[0] || null);
+      } catch (error) {
+        console.error('Lỗi lấy lịch sử telemetry từ FastAPI:', error);
+      }
+    };
+
+    fetchHistoryData();
+    const refreshTimer = setInterval(fetchHistoryData, 60000);
+    return () => {
+      if (refreshTimer) clearInterval(refreshTimer);
+    };
+  }, [activeTab, farmId]);
+
+  // Keep the newest realtime reading available for every chart range.
+  useEffect(() => {
+    if (liveData?.temperature == null && liveData?.humidity == null) return;
+    const date = new Date(liveData.recorded_at || liveData.timestamp || Date.now());
+    setRealChartData((previous) => [
+      ...previous,
+      {
+        timestamp: date.toISOString(),
+        time: `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`,
+        temp: liveData.temperature ?? null,
+        hum: liveData.humidity ?? null,
+      },
+    ].slice(-500));
+  }, [liveData]);
 
   const statCards = [
     { 
       title: 'Nhiệt độ', 
-      value: `${current.temp.toFixed(1)}°C`, 
+      value: formatValue(current.temp, '°C'), 
       icon: Thermometer, 
       color: 'text-rose-500', 
       bg: 'bg-rose-500/10', 
       status: getTempStatus(current.temp),
-      data: [21, 22, 23, 25, 26, 25, current.temp] 
+      data: current.temp == null ? [] : [current.temp]
     },
     { 
       title: 'Độ ẩm không khí', 
-      value: `${current.hum.toFixed(1)}%`, 
+      value: formatValue(current.hum, '%'), 
       icon: Droplets, 
       color: 'text-blue-500', 
       bg: 'bg-blue-500/10', 
       status: getHumStatus(current.hum),
-      data: [72, 70, 68, 62, 60, 63, current.hum] 
+      data: current.hum == null ? [] : [current.hum]
     },
     { 
       title: 'Độ ẩm giá thể / đất', 
-      value: `${current.soil.toFixed(1)}%`, 
+      value: formatValue(current.soil, '%'), 
       icon: Activity, 
       color: 'text-emerald-500', 
       bg: 'bg-emerald-500/10', 
       status: getSoilStatus(current.soil),
-      data: [58, 56, 54, 52, 50, 51, current.soil] 
+      data: current.soil == null ? [] : [current.soil]
     },
     { 
-      title: 'Cường độ sáng', 
-      value: `${current.light.toLocaleString()} lx`, 
-      icon: Sun, 
+      title: 'pH đất', 
+      value: formatValue(current.ph),
+      icon: Activity, 
       color: 'text-amber-500', 
       bg: 'bg-amber-500/10', 
-      status: getLightStatus(current.light),
-      data: [4000, 8000, 15000, 22000, 18000, 14000, current.light] 
+      status: getPhStatus(current.ph),
+      data: current.ph == null ? [] : [current.ph]
+    },
+    { 
+      title: 'Nitơ (N)', 
+      value: formatValue(current.n, ' mg/kg'), 
+      icon: Leaf, 
+      color: 'text-green-600', 
+      bg: 'bg-green-600/10', 
+      status: getNStatus(current.n),
+      data: current.n == null ? [] : [current.n]
+    },
+    { 
+      title: 'Phốt-pho (P)', 
+      value: formatValue(current.p, ' mg/kg'), 
+      icon: Leaf, 
+      color: 'text-orange-500', 
+      bg: 'bg-orange-500/10', 
+      status: getPStatus(current.p),
+      data: current.p == null ? [] : [current.p]
+    },
+    { 
+      title: 'Kali (K)', 
+      value: formatValue(current.k, ' mg/kg'), 
+      icon: Leaf, 
+      color: 'text-purple-500', 
+      bg: 'bg-purple-500/10', 
+      status: getKStatus(current.k),
+      data: current.k == null ? [] : [current.k]
+    },
+    {
+      title: 'Máy bơm',
+      value: pumpIsOn == null ? '--' : (pumpIsOn ? 'Bật' : 'Tắt'),
+      icon: Power,
+      color: pumpIsOn ? 'text-emerald-500' : 'text-slate-400',
+      bg: pumpIsOn ? 'bg-emerald-500/10' : 'bg-slate-500/10',
+      status: pumpIsOn == null
+        ? { label: 'Chưa có dữ liệu', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' }
+        : pumpIsOn
+          ? { label: 'Đang hoạt động', color: 'text-success bg-success/10 border-success/20' }
+          : { label: 'Không hoạt động', color: 'text-muted-foreground bg-slate-100 dark:bg-slate-800' },
+      data: pumpIsOn == null ? [] : [pumpIsOn ? 1 : 0],
+      isPump: true,
     }
   ];
 
@@ -224,7 +393,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Real-time Connection Status Chip */}
+        {/* Real-time Connection Status Chip - SỬ DỤNG TRẠNG THÁI THỰC */}
         <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-border/50 px-4 py-2 rounded-xl shadow-sm">
           {isConnected ? (
             <>
@@ -246,7 +415,7 @@ export default function Dashboard() {
               <div className="relative flex h-3 w-3">
                 <span className="relative inline-flex rounded-full h-3 w-3 bg-slate-400"></span>
               </div>
-              <span className="text-sm font-medium text-muted-foreground">Mô phỏng (Simulator)</span>
+              <span className="text-sm font-medium text-muted-foreground">Chưa kết nối dữ liệu</span>
             </>
           )}
 
@@ -259,8 +428,7 @@ export default function Dashboard() {
       </motion.div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((stat, i) => (
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">        {statCards.map((stat, i) => (
           <motion.div 
             key={i} 
             initial={{ opacity: 0, y: 30 }}
@@ -283,8 +451,25 @@ export default function Dashboard() {
               <p className="text-muted-foreground text-sm font-medium">{stat.title}</p>
             </div>
 
+            {stat.isPump && (
+              <button
+                type="button"
+                onClick={togglePump}
+                disabled={pumpIsOn == null || pumpCommandPending}
+                className={cn(
+                  'mt-4 w-full rounded-lg px-3 py-2 text-sm font-semibold transition-colors',
+                  pumpIsOn
+                    ? 'bg-rose-500/10 text-rose-500 hover:bg-rose-500/20'
+                    : 'bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20',
+                  (pumpIsOn == null || pumpCommandPending) && 'cursor-not-allowed opacity-50'
+                )}
+              >
+                {pumpCommandPending ? 'Đang gửi lệnh...' : (pumpIsOn ? 'Tắt máy bơm' : 'Bật máy bơm')}
+              </button>
+            )}
+
             {/* Mini Sparkline Chart */}
-            <div className="h-10 mt-4 w-full">
+            <div className={cn("h-10 w-full", stat.isPump ? "mt-3" : "mt-4")}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={stat.data.map(val => ({ value: val }))}>
                   <Bar dataKey="value" radius={[2, 2, 0, 0]}>
@@ -329,7 +514,7 @@ export default function Dashboard() {
                     </span>
                   </h3>
                   <p className="text-muted-foreground text-sm mt-1">
-                    Độ ẩm và nhiệt độ trong nông trại đang ở ngưỡng tối ưu cho <strong>Cây dứa MD2 (Pineapple)</strong>. Dự kiến tưới nhỏ giọt bổ sung Kali lúc 14:00.
+                    Chưa có đủ dữ liệu cảm biến để tạo khuyến nghị.
                   </p>
                 </div>
               </div>
@@ -356,7 +541,7 @@ export default function Dashboard() {
                 <p className="text-xs text-muted-foreground mt-0.5">Biểu đồ nhiệt độ và độ ẩm thời gian thực</p>
               </div>
               <div className="flex bg-slate-100 dark:bg-slate-800/50 p-1 rounded-lg border border-border/50 overflow-x-auto whitespace-nowrap scrollbar-hide max-w-full">
-                {['Live', '1H', '24H', '7D'].map(tab => (
+                {['24H', '3D', '7D'].map(tab => (
                   <button 
                     key={tab}
                     onClick={() => setActiveTab(tab)}
@@ -391,8 +576,8 @@ export default function Dashboard() {
                     itemStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600 }}
                     labelStyle={{ color: 'hsl(var(--muted-foreground))', marginBottom: '4px' }}
                   />
-                  <Area type="monotone" dataKey="temp" name="Nhiệt độ (°C)" stroke="#10B981" strokeWidth={3} fillOpacity={1} fill="url(#colorTemp)" />
-                  <Area type="monotone" dataKey="hum" name="Độ ẩm (%)" stroke="#3B82F6" strokeWidth={3} fillOpacity={1} fill="url(#colorHum)" />
+                  <Area type="natural" dataKey="temp" name="Nhiệt độ (°C)" stroke="#10B981" strokeWidth={3} fillOpacity={1} fill="url(#colorTemp)" dot={false} />
+                  <Area type="natural" dataKey="hum" name="Độ ẩm (%)" stroke="#3B82F6" strokeWidth={3} fillOpacity={1} fill="url(#colorHum)" dot={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -476,48 +661,25 @@ export default function Dashboard() {
             </div>
             <div className="relative z-10">
               <div className="flex items-end gap-2 mb-6">
-                <span className="text-5xl font-black tracking-tighter">24°</span>
-                <span className="text-lg font-bold text-muted-foreground pb-1">Nắng đẹp</span>
+                <span className="text-5xl font-black tracking-tighter">--</span>
+                <span className="text-lg font-bold text-muted-foreground pb-1">Chưa có dữ liệu</span>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-white/50 dark:bg-slate-800/50 p-3 rounded-xl border border-border/50">
                   <div className="flex items-center gap-2 text-muted-foreground mb-1"><CloudRain size={14} /> <span className="text-xs font-semibold">Khả năng mưa</span></div>
-                  <div className="font-bold">5%</div>
+                  <div className="font-bold">--</div>
                 </div>
                 <div className="bg-white/50 dark:bg-slate-800/50 p-3 rounded-xl border border-border/50">
                   <div className="flex items-center gap-2 text-muted-foreground mb-1"><Wind size={14} /> <span className="text-xs font-semibold">Tốc độ gió</span></div>
-                  <div className="font-bold">10 km/h</div>
+                  <div className="font-bold">--</div>
                 </div>
                 <div className="bg-white/50 dark:bg-slate-800/50 p-3 rounded-xl border border-border/50">
                   <div className="flex items-center gap-2 text-muted-foreground mb-1"><Sun size={14} /> <span className="text-xs font-semibold">Chỉ số UV</span></div>
-                  <div className="font-bold">Trung bình (4)</div>
+                  <div className="font-bold">--</div>
                 </div>
                 <div className="bg-white/50 dark:bg-slate-800/50 p-3 rounded-xl border border-border/50">
                   <div className="flex items-center gap-2 text-muted-foreground mb-1"><Droplets size={14} /> <span className="text-xs font-semibold">Độ ẩm</span></div>
-                  <div className="font-bold">{current.hum.toFixed(0)}%</div>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Camera Feed */}
-          <motion.div 
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.4 }}
-            className="glass-card p-0 overflow-hidden group cursor-pointer"
-          >
-            <div className="p-4 border-b border-border/50 flex justify-between items-center bg-white dark:bg-slate-900 z-10 relative">
-              <h3 className="font-bold flex items-center gap-2"><Camera size={16} className="text-primary" /> Camera Khu Vườn A</h3>
-              <span className="flex items-center gap-1 text-xs font-bold text-danger bg-danger/10 px-2 py-1 rounded-md">
-                <span className="w-1.5 h-1.5 rounded-full bg-danger animate-pulse" /> TRỰC TIẾP
-              </span>
-            </div>
-            <div className="relative aspect-video bg-slate-200 dark:bg-slate-800 overflow-hidden">
-              <img src="https://images.unsplash.com/photo-1592982537447-6f296d9e18b8?q=80&w=2070&auto=format&fit=crop" alt="Farm Camera Feed" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
-              <div className="absolute top-[20%] left-[30%] w-[25%] h-[45%] border-2 border-primary bg-primary/20 rounded-sm">
-                <div className="absolute -top-6 left-[-2px] bg-primary text-white text-[10px] font-bold px-1.5 py-0.5 whitespace-nowrap rounded-sm">
-                  Sức khỏe cây: 98% (Tốt)
+                  <div className="font-bold">{current.hum == null ? '--' : `${Number(current.hum).toFixed(0)}%`}</div>
                 </div>
               </div>
             </div>

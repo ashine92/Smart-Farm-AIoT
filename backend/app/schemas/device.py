@@ -23,7 +23,36 @@ class DeviceBase(BaseModel):
 class DeviceCreate(DeviceBase):
     """Schema for registering a new device."""
 
-    farm_id: UUID
+    farm_id: Optional[UUID] = None
+    status: DeviceStatus = DeviceStatus.OFFLINE
+
+
+class ThingsBoardDeviceLookup(BaseModel):
+    """Credentials used to resolve a ThingsBoard device."""
+
+    device_id: str = Field(..., min_length=1, max_length=255)
+    access_token: str = Field(..., min_length=1)
+
+
+class ThingsBoardDeviceResponse(BaseModel):
+    """ThingsBoard device identity and activity state."""
+
+    device_id: str
+    name: str
+    online: bool
+    last_seen: Optional[datetime] = None
+
+
+class PumpControlRequest(BaseModel):
+    """Requested pump state sent to the edge device through ThingsBoard RPC."""
+
+    enabled: bool
+
+
+class PumpControlResponse(BaseModel):
+    """Acknowledgement returned after forwarding a pump command."""
+
+    enabled: bool
 
 
 class DeviceUpdate(BaseModel):

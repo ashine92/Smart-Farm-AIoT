@@ -3,17 +3,28 @@ Edge service configuration.
 """
 
 import os
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class EdgeConfig(BaseSettings):
     """Raspberry Pi edge service configuration."""
 
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=PROJECT_ROOT / ".env", env_file_encoding="utf-8", extra="ignore"
     )
 
-    # Backend API
+    # ThingsBoard direct telemetry transport
+    thingsboard_host: str = "eu.thingsboard.cloud"
+    thingsboard_port: int = 1883
+    thingsboard_device_token: str = ""
+    thingsboard_use_tls: bool = False
+    thingsboard_ca_certs: str = ""
+    thingsboard_qos: int = 1
+
+    # Backend API (used for non-telemetry edge events)
     backend_url: str = "http://localhost:8000/api/v1"
     farm_id: str = "00000000-0000-0000-0000-000000000000"
     device_id: str = "00000000-0000-0000-0000-000000000000"
@@ -48,5 +59,3 @@ class EdgeConfig(BaseSettings):
     # Polling intervals (seconds)
     sensor_poll_interval: int = 30
     device_status_interval: int = 60
-
-

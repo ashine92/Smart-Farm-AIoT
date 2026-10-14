@@ -3,17 +3,18 @@ import api from '../lib/api';
 
 const useStore = create((set, get) => ({
   telemetry: {
-    temperature: 25.0,
-    humidity: 60,
-    soilMoisture: 45,
-    light: 12000,
-    ph: 6.5,
-    n: 120,
-    p: 40,
-    k: 80,
-    co2: 400,
-    battery: 98,
-    rssi: -45,
+    temperature: null,
+    humidity: null,
+    soilMoisture: null,
+    light: null,
+    ph: null,
+    n: null,
+    p: null,
+    k: null,
+    pump: null,
+    co2: null,
+    battery: null,
+    rssi: null,
   },
   historicalData: [], // Array of telemetry objects with timestamp
   activities: [], // { id, timestamp, message, type }
@@ -41,13 +42,14 @@ const useStore = create((set, get) => ({
   // Actions
   updateTelemetry: (newData) => set((state) => {
     const timestamp = new Date().toISOString();
-    const newEntry = { ...newData, timestamp };
+    const telemetry = { ...state.telemetry, ...newData };
+    const newEntry = { ...telemetry, timestamp };
     
     // Keep last 100 historical records
     const newHistory = [...state.historicalData, newEntry].slice(-100);
     
     return {
-      telemetry: newData,
+      telemetry,
       historicalData: newHistory
     };
   }),
@@ -69,10 +71,13 @@ const useStore = create((set, get) => ({
   fetchDevices: async (farmId) => {
     set({ isLoadingDevices: true });
     try {
-      const response = await api.get(`/devices/?farm_id=${farmId}`);
-      set({ devices: response?.data || [] });
+      const response = await api.get(farmId ? `/devices/?farm_id=${farmId}` : '/devices/');
+      const devices = response?.data || [];
+      set({ devices });
+      return devices;
     } catch (error) {
       console.error('Failed to fetch devices:', error);
+      return [];
     } finally {
       set({ isLoadingDevices: false });
     }
@@ -80,7 +85,8 @@ const useStore = create((set, get) => ({
 
   addDevice: async (deviceData, farmId) => {
     try {
-      const payload = { ...deviceData, farm_id: farmId };
+      const payload = { ...deviceData };
+      if (farmId) payload.farm_id = farmId;
       const response = await api.post('/devices/', payload);
       set((state) => ({ devices: [...state.devices, response.data] }));
       return response.data;

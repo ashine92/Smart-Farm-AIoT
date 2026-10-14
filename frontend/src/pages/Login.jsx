@@ -136,7 +136,9 @@ export default function Login() {
     identifier: '',
     username: '',
     password: '',
-    full_name: ''
+    full_name: '',
+    farm_name: 'SATY Smart Farm',
+    farm_location: ''
   });
 
   const navigate = useNavigate();
@@ -152,6 +154,8 @@ export default function Login() {
 
     try {
       if (isLogin) {
+        // Never reuse the previous account's farm after switching users.
+        localStorage.removeItem('farmId');
         const data = await api.post('/auth/login', {
           username: formData.identifier,
           password: formData.password
@@ -161,6 +165,7 @@ export default function Login() {
         localStorage.setItem('accessToken', data.data.access_token);
         localStorage.setItem('refreshToken', data.data.refresh_token);
 
+<<<<<<< HEAD
         // Save user info from embedded user object in token response
         if (data.data.user) {
           localStorage.setItem('username', data.data.user.username);
@@ -177,6 +182,16 @@ export default function Login() {
             if (userProfile.data.farm_id) {
               localStorage.setItem('farmId', userProfile.data.farm_id);
             }
+=======
+        // Fetch user profile to get farm_id and username
+        const userProfile = await api.get('/auth/me');
+        if (userProfile.data) {
+          localStorage.setItem('username', userProfile.data.username);
+          if (userProfile.data.farm_id) {
+            localStorage.setItem('farmId', userProfile.data.farm_id);
+          } else {
+            throw new Error('Tài khoản chưa được gán farm. Vui lòng liên hệ quản trị viên.');
+>>>>>>> 633f7a8 (feat: update telemetry and farm platform)
           }
         }
 
@@ -187,7 +202,14 @@ export default function Login() {
           username: formData.username || formData.identifier.split('@')[0],
           password: formData.password,
           full_name: formData.full_name || 'New User',
+<<<<<<< HEAD
           role: 'FARMER',
+=======
+          farm_name: formData.farm_name,
+          farm_location: formData.farm_location || 'Chưa cập nhật',
+          is_active: true,
+          is_superuser: false,
+>>>>>>> 633f7a8 (feat: update telemetry and farm platform)
         });
 
         setIsLogin(true);
@@ -269,15 +291,27 @@ export default function Login() {
                 initial={{ opacity: 0, height: 0, marginBottom: 0 }}
                 animate={{ opacity: 1, height: 'auto', marginBottom: 16 }}
                 exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-                className="relative"
+                className="space-y-4"
               >
-                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
-                  <User size={18} />
+                <div className="relative">
+                  <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
+                    <User size={18} />
+                  </div>
+                  <input
+                    type="text" name="full_name" placeholder="Full Name" required={!isLogin}
+                    value={formData.full_name} onChange={handleInputChange}
+                    className="w-full h-12 pl-12 pr-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
+                  />
                 </div>
                 <input
-                  type="text" name="full_name" placeholder="Full Name" required={!isLogin}
-                  value={formData.full_name} onChange={handleInputChange}
-                  className="w-full h-12 pl-12 pr-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
+                  type="text" name="farm_name" placeholder="Farm name" required={!isLogin}
+                  value={formData.farm_name} onChange={handleInputChange}
+                  className="w-full h-12 px-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
+                />
+                <input
+                  type="text" name="farm_location" placeholder="Farm address / location" required={!isLogin}
+                  value={formData.farm_location} onChange={handleInputChange}
+                  className="w-full h-12 px-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
                 />
               </motion.div>
             )}

@@ -68,7 +68,11 @@ async def get_session_context() -> AsyncGenerator[AsyncSession, None]:
 async def init_db() -> None:
     """Create all database tables."""
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        tables = [
+            table for table in Base.metadata.sorted_tables
+            if table.name not in {"telemetry_raw", "telemetry_agg"}
+        ]
+        await conn.run_sync(lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables))
 
 
 async def close_db() -> None:

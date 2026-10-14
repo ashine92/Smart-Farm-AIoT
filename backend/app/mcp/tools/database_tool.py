@@ -41,7 +41,7 @@ async def query_sensors(
     hours: int = 24,
     sensor_type: Optional[str] = None,
 ) -> MCPToolResult:
-    """Query sensor data from PostgreSQL."""
+    """Query the latest ThingsBoard snapshot used by the farm chatbox."""
     try:
         target_farm_id = _enforce_farm_scope(farm_id)
     except ValueError as e:
@@ -80,6 +80,14 @@ async def query_sensors(
 
         clean_results = [{k: _serialize(v) for k, v in r.items()} for r in results]
         return MCPToolResult.json_result(clean_results)
+        from pathlib import Path
+
+        snapshot_dir = Path(get_settings().telemetry_snapshot_dir)
+        files = sorted(snapshot_dir.glob("telemetry_*.json"), reverse=True)
+        if not files:
+            return MCPToolResult.json_result([])
+        snapshot = json.loads(files[0].read_text(encoding="utf-8"))
+        return MCPToolResult.json_result(snapshot.get("telemetry", [])[:100])
     except Exception as e:
         logger.error(f"Database query error: {e}")
         return MCPToolResult.error(f"Database query failed: {str(e)}")
@@ -194,7 +202,7 @@ def register_database_tools() -> None:
     """Register database tools with the MCP tool registry."""
     tool_registry.register(
         name="database.query_sensors",
-        description="Query sensor data from the PostgreSQL database for a specific farm",
+        description="Query the latest ThingsBoard telemetry snapshot for a farm",
         handler=query_sensors,
         input_schema=ToolInputSchema(
             properties={

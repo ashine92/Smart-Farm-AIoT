@@ -44,4 +44,5 @@ class TelemetryResponse(BaseModel):
     npk_k: Optional[float] = None
     light: Optional[float] = None
     recorded_at: datetime
+    is_synced_to_tb: bool
     created_at: datetime

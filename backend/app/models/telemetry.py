@@ -5,7 +5,7 @@ Telemetry model – time-series sensor readings from edge devices.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -64,6 +64,10 @@ class Telemetry(BaseModel):
         server_default=func.now(),
         nullable=False,
         comment="Timestamp when the reading was captured at the edge",
+    )
+    is_synced_to_tb: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, index=True,
+        comment="Whether this reading has been accepted by ThingsBoard",
     )
 
     # ── Relationships ────────────────────────────────────────────────────
