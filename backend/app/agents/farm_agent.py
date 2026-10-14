@@ -13,6 +13,7 @@ Architecture (Qwen2.5 1.5B path):
 """
 
 import asyncio
+from enum import Enum
 import json
 import logging
 import re
@@ -28,6 +29,23 @@ from app.core.config import get_settings
 from app.mcp.core.tool_registry import tool_registry
 
 logger = logging.getLogger(__name__)
+
+
+class AgentState(str, Enum):
+    INIT = "INIT"
+    PLANNING = "PLANNING"
+    RETRIEVAL = "RETRIEVAL"
+    VALIDATION = "VALIDATION"
+    SYNTHESIS = "SYNTHESIS"
+    FINAL_RESPONSE = "FINAL_RESPONSE"
+    COMPLETED = "COMPLETED"
+
+    # Error and edge states
+    TOOL_ERROR = "TOOL_ERROR"
+    RETRIEVAL_EMPTY = "RETRIEVAL_EMPTY"
+    MODEL_ERROR = "MODEL_ERROR"
+    MAX_ITERATIONS_REACHED = "MAX_ITERATIONS_REACHED"
+    RESPONSE_GENERATION_FAILED = "RESPONSE_GENERATION_FAILED"
 
 
 class FarmAgent:
@@ -151,6 +169,71 @@ class FarmAgent:
     def _is_stopped(self, session_id: str) -> bool:
         event = self._stop_events.get(session_id)
         return event is not None and event.is_set()
+
+    # ------------------------------------------------------------------
+    # Observability Logging
+    # ------------------------------------------------------------------
+    def _log_observability(
+        self,
+        request_id: str,
+        provider: str,
+        model: str,
+        agent_phase: str,
+        iteration: int = 1,
+        tool_name: Optional[str] = None,
+        tool_call_id: Optional[str] = None,
+        tool_status: Optional[str] = None,
+        tool_duration_ms: Optional[float] = None,
+        retrieval_query: Optional[str] = None,
+        retrieval_candidate_count: Optional[int] = None,
+        retrieval_accepted_count: Optional[int] = None,
+        retrieval_threshold: Optional[float] = None,
+        retrieval_score_type: Optional[str] = None,
+        model_response_status: Optional[str] = None,
+        final_answer_length: Optional[int] = None,
+        stream_status: Optional[str] = None,
+        error_type: Optional[str] = None,
+        **extra: Any,
+    ) -> None:
+        """Structured observability logging for agent phases, tools, and retrievals."""
+        obs_payload: Dict[str, Any] = {
+            "timestamp": time.time(),
+            "request_id": request_id,
+            "provider": provider,
+            "model": model,
+            "agent_phase": agent_phase,
+            "iteration": iteration,
+        }
+        if tool_name is not None:
+            obs_payload["tool_name"] = tool_name
+        if tool_call_id is not None:
+            obs_payload["tool_call_id"] = tool_call_id
+        if tool_status is not None:
+            obs_payload["tool_status"] = tool_status
+        if tool_duration_ms is not None:
+            obs_payload["tool_duration_ms"] = round(tool_duration_ms, 2)
+        if retrieval_query is not None:
+            obs_payload["retrieval_query"] = retrieval_query
+        if retrieval_candidate_count is not None:
+            obs_payload["retrieval_candidate_count"] = retrieval_candidate_count
+        if retrieval_accepted_count is not None:
+            obs_payload["retrieval_accepted_count"] = retrieval_accepted_count
+        if retrieval_threshold is not None:
+            obs_payload["retrieval_threshold"] = retrieval_threshold
+        if retrieval_score_type is not None:
+            obs_payload["retrieval_score_type"] = retrieval_score_type
+        if model_response_status is not None:
+            obs_payload["model_response_status"] = model_response_status
+        if final_answer_length is not None:
+            obs_payload["final_answer_length"] = final_answer_length
+        if stream_status is not None:
+            obs_payload["stream_status"] = stream_status
+        if error_type is not None:
+            obs_payload["error_type"] = error_type
+        if extra:
+            obs_payload.update(extra)
+
+        logger.info(f"[AgentObservability] {json.dumps(obs_payload, ensure_ascii=False)}")
 
     # ------------------------------------------------------------------
     # GPT-5/Azure: Full Agentic RAG (unchanged logic)
@@ -299,8 +382,28 @@ class FarmAgent:
             # ============================================================
             # ROUTE: Choose execution path based on provider
             # ============================================================
-            from app.mcp.core.context import current_tool_context
-            token_ctx = current_tool_context.set(tool_context) if tool_context else None
+            from app.mcp.core.context import current_tool_context, ToolExecutionContext
+            from app.core.permissions import ROLE_PERMISSIONS
+            from app.models.enums import UserRole
+            import uuid as uuid_mod
+
+            if not tool_context:
+                try:
+                    u_id = uuid_mod.UUID(user_id) if user_id else uuid_mod.uuid4()
+                except Exception:
+                    u_id = uuid_mod.uuid4()
+                try:
+                    f_id = uuid_mod.UUID(farm_id) if farm_id and farm_id != "00000000-0000-0000-0000-000000000000" else None
+                except Exception:
+                    f_id = None
+                tool_context = ToolExecutionContext(
+                    user_id=u_id,
+                    user_role=UserRole.ADMIN.value,
+                    permissions=ROLE_PERMISSIONS.get(UserRole.ADMIN, set()),
+                    active_farm_id=f_id,
+                    conversation_id=session_id,
+                )
+            token_ctx = current_tool_context.set(tool_context)
             
             try:
                 if self.active_provider == "ollama":
@@ -341,7 +444,10 @@ class FarmAgent:
                         yield chunk
             finally:
                 if tool_context and token_ctx:
-                    current_tool_context.reset(token_ctx)
+                    try:
+                        current_tool_context.reset(token_ctx)
+                    except Exception:
+                        pass
 
             # Save to database
             total_duration = round(time.time() - start_time, 2)
@@ -439,6 +545,7 @@ class FarmAgent:
 
         elif route.lane == Lane.KNOWLEDGE:
             # ── KNOWLEDGE LANE: RAG → Qwen NLG ──
+            yield "\n\n⚙️ **Đang gọi: `knowledge.search`...**\n"
             t_rag_start = time.time()
             handler_result = await handlers.dispatch(
                 route=route, farm_id=farm_id, selected_doc_ids=selected_doc_ids
@@ -451,7 +558,7 @@ class FarmAgent:
                 # Feed evidence to Qwen for summarization
                 if handler_result.trace:
                     tool_names = [t["tool"] for t in handler_result.trace]
-                    yield f"\n⚙️ **Đã truy xuất: {', '.join(tool_names)}** *(⏱️ {timing['rag_retrieval_ms']}ms)*\n"
+                    yield f"✅ **Đã có kết quả từ {', '.join(tool_names)}, đang phân tích...**\n\n"
 
                 t_llm_start = time.time()
                 first_token = True
@@ -707,13 +814,15 @@ class FarmAgent:
         from app.core.database import get_session_context
 
         # LLM tự động nhận biết câu hỏi và chọn tools (loại bỏ bộ lọc từ khóa)
+        active_tools = await tool_registry.get_active_tools()
         if selected_tools:
-            tools_to_inject = [t for t in tool_registry.list_tools() if t.name in selected_tools]
+            tools_to_inject = [t for t in active_tools if t.name in selected_tools]
             # Luôn đính kèm system.request_tool_creation
-            if tool_registry.has_tool("system.request_tool_creation") and "system.request_tool_creation" not in selected_tools:
-                tools_to_inject.append(tool_registry.get_tool("system.request_tool_creation"))
+            sys_req = next((t for t in active_tools if t.name == "system.request_tool_creation"), None)
+            if sys_req and "system.request_tool_creation" not in selected_tools:
+                tools_to_inject.append(sys_req)
         else:
-            tools_to_inject = tool_registry.list_tools()
+            tools_to_inject = active_tools
             
         logger.info(f"[Azure] Injecting {len(tools_to_inject)} tools for autonomous selection: {[t.name for t in tools_to_inject]}")
 
@@ -750,11 +859,23 @@ class FarmAgent:
         # Execution settings
         exec_settings = self._get_exec_settings()
 
+        # Correlation context for Observability
+        request_id = session_id
+        current_state = AgentState.INIT
+        self._log_observability(
+            request_id=request_id,
+            provider=self.active_provider,
+            model=self._get_active_model_name(),
+            agent_phase=current_state.value,
+        )
+
         try:
-            MAX_ITERATIONS = 3
+            MAX_ITERATIONS = 4
             final_response = ""
             last_tool_call_key = None
             tool_trace: List[dict] = []
+            has_final_answer = False
+            retrieval_count = 0
 
             for iteration in range(MAX_ITERATIONS):
                 if stop_event.is_set():
@@ -763,6 +884,15 @@ class FarmAgent:
 
                 iter_start = time.time()
                 first_token_time = None
+                current_state = AgentState.PLANNING
+
+                self._log_observability(
+                    request_id=request_id,
+                    provider=self.active_provider,
+                    model=self._get_active_model_name(),
+                    agent_phase=current_state.value,
+                    iteration=iteration + 1,
+                )
 
                 try:
                     response_stream = chat_service.get_streaming_chat_message_content(
@@ -821,35 +951,35 @@ class FarmAgent:
                                 yield "<!-- heartbeat -->"
 
                 except Exception as cloud_err:
-                    if self.active_provider != "ollama":
-                        logger.error(f"Cloud LLM failed: {cloud_err}. Falling back to Ollama.")
-                        yield "\n\n⚠️ **Mất kết nối Cloud LLM. Đang chuyển sang Local AI (Ollama)...**\n\n"
-                        
-                        chat_service = self.kernel.get_service(service_id="ollama")
-                        from semantic_kernel.connectors.ai.ollama.ollama_prompt_execution_settings import OllamaPromptExecutionSettings
-                        exec_settings = OllamaPromptExecutionSettings(temperature=0.7)
-                        
-                        response_stream = chat_service.get_streaming_chat_message_content(
-                            chat_history=history,
-                            settings=exec_settings,
-                            kernel=self.kernel,
-                        )
-                        
-                        full_response = ""
-                        first_token_time = None
-                        async for chunk in response_stream:
-                            if stop_event.is_set():
-                                yield "\n\n⏹ **Đã dừng suy luận theo yêu cầu.**"
-                                break
-                            if chunk.content:
-                                if first_token_time is None:
-                                    first_token_time = time.time()
-                                    ttf = first_token_time - iter_start
-                                    yield f"\n\n*(⏱️ TTFT: {ttf:.1f}s | Vòng {iteration + 1}/{MAX_ITERATIONS}) [Local Fallback]*\n\n"
-                                full_response += chunk.content
-                                yield chunk.content
-                    else:
+                    if self.active_provider != "azure":
                         raise cloud_err
+
+                    logger.error(f"Cloud LLM failed: {cloud_err}. Falling back to Ollama.")
+                    yield "\n\n⚠️ **Mất kết nối Cloud LLM. Đang chuyển sang Local AI (Ollama)...**\n\n"
+                    
+                    chat_service = self.kernel.get_service(service_id="ollama")
+                    from semantic_kernel.connectors.ai.ollama.ollama_prompt_execution_settings import OllamaPromptExecutionSettings
+                    exec_settings = OllamaPromptExecutionSettings(temperature=0.7)
+                    
+                    response_stream = chat_service.get_streaming_chat_message_content(
+                        chat_history=history,
+                        settings=exec_settings,
+                        kernel=self.kernel,
+                    )
+                    
+                    full_response = ""
+                    first_token_time = None
+                    async for chunk in response_stream:
+                        if stop_event.is_set():
+                            yield "\n\n⏹ **Đã dừng suy luận theo yêu cầu.**"
+                            break
+                        if chunk.content:
+                            if first_token_time is None:
+                                first_token_time = time.time()
+                                ttf = first_token_time - iter_start
+                                yield f"\n\n*(⏱️ TTFT: {ttf:.1f}s | Vòng {iteration + 1}/{MAX_ITERATIONS}) [Local Fallback]*\n\n"
+                            full_response += chunk.content
+                            yield chunk.content
 
                 if stop_event.is_set():
                     final_response += full_response
@@ -858,35 +988,57 @@ class FarmAgent:
                 total_time = time.time() - iter_start
                 yield f"\n\n*(⏱️ Tổng: {total_time:.1f}s)*\n\n"
 
-                final_response += full_response
                 history.add_assistant_message(full_response)
 
                 # --- Tool Call Detection ---
                 tool_call = self._extract_tool_call(full_response)
 
                 if tool_call is None:
-                    break  # No tool call → final answer, done
+                    # Model produced direct text output without calling tools
+                    clean_check = self._clean_response_for_storage(full_response).strip()
+                    if clean_check:
+                        final_response += full_response
+                        has_final_answer = True
+                        current_state = AgentState.FINAL_RESPONSE
+                        break
+                    else:
+                        # Empty output without tool call, continue or synthesize
+                        continue
 
                 tool_name = tool_call.get("tool", "")
                 tool_args = tool_call.get("arguments", {})
 
-                # Duplicate detection
+                # Duplicate tool call detection (prevent looping on identical queries)
                 current_key = f"{tool_name}:{json.dumps(tool_args, sort_keys=True)}"
                 if current_key == last_tool_call_key:
-                    yield "\n\n⚠️ **Phát hiện lặp công cụ. Dừng suy luận.**\n"
+                    yield "\n\n⚠️ **Phát hiện lặp công cụ với cùng tham số. Dừng vòng lặp để tổng hợp.**\n"
                     history.add_system_message(
-                        "STOP: You already called this tool with the same arguments. "
-                        "Analyze the previous result and give a final answer."
+                        "DỪNG LẠI: Bạn đã gọi công cụ này với cùng tham số ở lượt trước. "
+                        "Hãy dựa trên các dữ liệu đã thu thập để đưa ra câu trả lời cuối cùng."
                     )
+                    current_state = AgentState.MAX_ITERATIONS_REACHED
                     break
                 last_tool_call_key = current_key
 
+                # Limit repeated retrieval attempts (Self-Correction constraint)
+                if tool_name == "knowledge.search":
+                    retrieval_count += 1
+                    if retrieval_count > 2:
+                        yield "\n\n⚠️ **Đã đạt giới hạn số lần tra cứu tài liệu (2 lần). Chuyển sang tổng hợp.**\n"
+                        history.add_system_message(
+                            "Đã đạt giới hạn tra cứu cơ sở tri thức. Dừng gọi công cụ và trả lời dựa trên những gì đã có, hoặc thông báo rõ ràng."
+                        )
+                        break
+
                 # Execute tool
                 if tool_registry.has_tool(tool_name):
+                    current_state = AgentState.RETRIEVAL if tool_name == "knowledge.search" else AgentState.PLANNING
+
                     if tool_name == "system.request_tool_creation":
                         task_desc = tool_args.get("task", "")
                         yield f"\n\n[ACTION_REQUIRED] {json.dumps({'type': 'tool_creation', 'task': task_desc})}\n\n"
                         final_response += f"\n[Agent requested tool creation for: {task_desc}]"
+                        has_final_answer = True
                         break
 
                     # Human-in-the-loop Tool Approval
@@ -894,6 +1046,7 @@ class FarmAgent:
                         req_json = json.dumps({"type": "tool_approval", "tool": tool_name, "args": tool_args})
                         yield f"\n\n[ACTION_REQUIRED] {req_json}\n\n"
                         final_response += f"\n[Xin phép người dùng sử dụng công cụ: {tool_name}]"
+                        has_final_answer = True
                         break
 
                     if tool_name == "knowledge.search" and selected_doc_ids:
@@ -937,6 +1090,7 @@ class FarmAgent:
                                         
                         if is_pending:
                             final_response += f"\n[Yêu cầu xác nhận hành động: {tool_name}]"
+                            has_final_answer = True
                             break
 
                         is_err = getattr(result, "isError", False)
@@ -955,6 +1109,20 @@ class FarmAgent:
                                 trace_entry["citations"] = filenames
 
                         tool_trace.append(trace_entry)
+                        current_state = AgentState.VALIDATION
+
+                        self._log_observability(
+                            request_id=request_id,
+                            provider=self.active_provider,
+                            model=self._get_active_model_name(),
+                            agent_phase=current_state.value,
+                            iteration=iteration + 1,
+                            tool_name=tool_name,
+                            tool_status="error" if is_err else "success",
+                            tool_duration_ms=tool_duration * 1000,
+                            retrieval_query=tool_args.get("query") if tool_name == "knowledge.search" else None,
+                        )
+
                     except Exception as e:
                         result_str = f"Error executing tool: {str(e)}"
                         tool_duration = round(time.time() - tool_start, 2)
@@ -963,15 +1131,36 @@ class FarmAgent:
                             "duration": tool_duration, "status": "error", "error": str(e),
                         })
                         logger.error(f"Tool execution error: {e}", exc_info=True)
+                        current_state = AgentState.TOOL_ERROR
 
-                    history.add_system_message(
-                        f"Kết quả từ công cụ [{tool_name}]:\n{result_str}\n\n"
-                        "NHIỆM VỤ TIẾP THEO:\n"
-                        "1. Phân tích kết quả dữ liệu trên bằng Tiếng Việt (Vietnamese).\n"
-                        "2. Đưa ra bảng số liệu và khuyến nghị cụ thể cho người quản lý nông trại.\n"
-                        "3. BẮT BUỘC liệt kê mục '📚 Tài liệu tham khảo' ở cuối câu trả lời.\n"
-                        "4. Nếu cần thêm dữ liệu khác, tiếp tục gọi công cụ. Nếu đã đủ, đưa ra câu trả lời hoàn chỉnh."
-                    )
+                    # Structured feedback into chat history
+                    if tool_name == "knowledge.search":
+                        feedback_prompt = (
+                            f"Kết quả từ cơ sở tri thức [{tool_name}]:\n{result_str}\n\n"
+                            "HƯỚNG DẪN XỬ LÝ (RAG-FIRST & WEB FALLBACK):\n"
+                            "1. Nếu kết quả chứa tài liệu và nội dung phù hợp, DỮ LIỆU ĐÃ ĐỦ. "
+                            "Hãy lập tức chuyển sang bước tổng hợp câu trả lời chi tiết bằng Tiếng Việt kèm mục '📚 Nguồn trích dẫn' ở cuối. TUYỆT ĐỐI KHÔNG gọi lại công cụ này và KHÔNG gọi web.search.\n"
+                            "2. NẾU kết quả thông báo KHÔNG TÌM THẤY tài liệu hoặc dưới ngưỡng threshold (below_threshold / db_no_documents / không có dữ liệu): "
+                            "Hãy GỌI CÔNG CỤ `web.search` để tra cứu thông tin liên quan trên Internet nhằm trả lời cho người dùng."
+                        )
+                    elif tool_name == "web.search":
+                        feedback_prompt = (
+                            f"Kết quả tra cứu Internet [{tool_name}]:\n{result_str}\n\n"
+                            "HƯỚNG DẪN XỬ LÝ (TỔNG HỢP KẾT QUẢ TỪ WEB SEARCH):\n"
+                            "1. Đã hoàn thành tra cứu web bổ sung cho thông tin không có trong cơ sở tri thức. "
+                            "Hãy tổng hợp câu trả lời chi tiết, khoa học bằng Tiếng Việt (Vietnamese).\n"
+                            "2. Nêu rõ thông tin này được tham khảo từ Web do cơ sở tri thức nội bộ chưa có, và trích dẫn các liên kết (URL) hoặc tiêu đề nguồn tìm kiếm ở mục '📚 Nguồn trích dẫn / Tham khảo Web' ở cuối."
+                        )
+                    else:
+                        feedback_prompt = (
+                            f"Kết quả từ công cụ [{tool_name}]:\n{result_str}\n\n"
+                            "NHIỆM VỤ TIẾP THEO:\n"
+                            "1. Phân tích kết quả dữ liệu trên bằng Tiếng Việt (Vietnamese).\n"
+                            "2. Nếu đã đủ dữ liệu, đưa ra câu trả lời hoàn chỉnh kèm khuyến nghị cụ thể. "
+                            "Nếu cần thêm công cụ khác, tiếp tục gọi công cụ."
+                        )
+
+                    history.add_system_message(feedback_prompt)
                     yield f"✅ **Đã có kết quả, đang phân tích...**\n\n"
                 else:
                     available = [t.name for t in tools_to_inject]
@@ -983,14 +1172,96 @@ class FarmAgent:
                     history.add_system_message(error_msg)
                     yield f"\n\n⚠️ **Công cụ `{tool_name}` không tìm thấy. AI đang thử lại...**\n\n"
 
-            # Yield agent trace
+            # ==========================================================
+            # GUARANTEED SYNTHESIS PHASE
+            # If loop ended after tool calls without producing a natural language answer,
+            # force a final synthesis step so the user NEVER receives a blank response.
+            # ==========================================================
+            clean_check = self._clean_response_for_storage(final_response).strip()
+            if (not has_final_answer or not clean_check) and not stop_event.is_set():
+                current_state = AgentState.SYNTHESIS
+                self._log_observability(
+                    request_id=request_id,
+                    provider=self.active_provider,
+                    model=self._get_active_model_name(),
+                    agent_phase=current_state.value,
+                )
+
+                yield "\n\n🧠 **Đang kiểm chứng & tổng hợp phản hồi hoàn chỉnh...**\n\n"
+
+                history.add_system_message(
+                    "CHỈ THỊ BẮT BUỘC (FINAL SYNTHESIS):\n"
+                    "Đã hoàn thành toàn bộ quá trình thu thập thông tin và công cụ. "
+                    "TUYỆT ĐỐI KHÔNG xuất thêm bất kỳ khối `tool_call` hay JSON công cụ nào nữa.\n"
+                    "Dựa trên tất cả các dữ liệu đã thu thập được ở trên, hãy đưa ra câu trả lời chi tiết, khoa học và hoàn chỉnh nhất cho người quản lý nông trại bằng Tiếng Việt (Vietnamese).\n"
+                    "Cấu trúc phản hồi:\n"
+                    "- 📋 Tóm tắt & Chẩn đoán / Giải thích triệu chứng kỹ thuật.\n"
+                    "- 💡 Khuyến nghị & Phác đồ xử lý cụ thể.\n"
+                    "- 📚 Nguồn trích dẫn / Tài liệu tham khảo (liệt kê tên tài liệu đã sử dụng).\n"
+                    "Nếu dữ liệu tra cứu chưa tìm thấy đầy đủ, hãy thông báo minh bạch cho người dùng, tuyệt đối không bịa đặt."
+                )
+
+                synthesis_response = ""
+                try:
+                    synth_stream = chat_service.get_streaming_chat_message_content(
+                        chat_history=history,
+                        settings=exec_settings,
+                        kernel=self.kernel,
+                    )
+                    async for chunk in synth_stream:
+                        if stop_event.is_set():
+                            break
+                        if chunk.content:
+                            content_str = chunk.content
+                            if "\\u" in content_str:
+                                try:
+                                    content_str = content_str.encode('utf-8').decode('unicode_escape')
+                                except Exception:
+                                    pass
+                            synthesis_response += content_str
+                            yield content_str
+
+                except Exception as synth_err:
+                    logger.error(f"Final synthesis streaming failed: {synth_err}", exc_info=True)
+                    current_state = AgentState.MODEL_ERROR
+
+                synth_clean = self._clean_response_for_storage(synthesis_response).strip()
+                synth_tool = self._extract_tool_call(synthesis_response)
+
+                if synth_clean and not synth_tool:
+                    final_response += ("\n\n" + synthesis_response)
+                    has_final_answer = True
+                    current_state = AgentState.FINAL_RESPONSE
+                else:
+                    # Model failed to synthesize or emitted tool syntax: use grounded fallback from tool trace
+                    current_state = AgentState.RESPONSE_GENERATION_FAILED
+                    fallback_text = self._build_grounded_fallback_from_trace(tool_trace, user_message)
+                    final_response += ("\n\n" + fallback_text)
+                    has_final_answer = True
+                    yield f"\n\n{fallback_text}\n\n"
+
+            # Yield agent trace for frontend reasoning visualization
             if tool_trace:
                 trace_json = json.dumps(tool_trace, ensure_ascii=False)
                 yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
 
-            # Save assistant response
+            # Final validation: final response must never be empty or whitespace only
             clean_response = self._clean_response_for_storage(final_response)
+            if not clean_response.strip():
+                clean_response = self._build_grounded_fallback_from_trace(tool_trace, user_message)
+                yield f"\n\n{clean_response}\n\n"
+
+            current_state = AgentState.COMPLETED
             total_duration = round(time.time() - start_time, 2)
+
+            self._log_observability(
+                request_id=request_id,
+                provider=self.active_provider,
+                model=self._get_active_model_name(),
+                agent_phase=current_state.value,
+                final_answer_length=len(clean_response),
+                stream_status="completed",
+            )
             
             try:
                 async with get_session_context() as save_session:
@@ -1006,6 +1277,7 @@ class FarmAgent:
                             "iterations": iteration + 1,
                             "provider": self.active_provider,
                             "tool_count": len(tool_trace),
+                            "final_state": current_state.value,
                         },
                         token_count=len(clean_response.split()),
                     )
@@ -1021,6 +1293,14 @@ class FarmAgent:
 
         except Exception as e:
             logger.error(f"Agent chat error: {e}", exc_info=True)
+            self._log_observability(
+                request_id=session_id,
+                provider=self.active_provider,
+                model=self._get_active_model_name(),
+                agent_phase="ERROR",
+                error_type=type(e).__name__,
+                stream_status="failed",
+            )
             yield f"\n\n❌ Lỗi: {str(e)}"
 
     # ------------------------------------------------------------------
@@ -1047,6 +1327,57 @@ class FarmAgent:
                 options={
                     "num_ctx": self.settings.ollama_num_ctx,
                 },
+            )
+
+    # ------------------------------------------------------------------
+    # Grounded Fallback Synthesizer
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _build_grounded_fallback_from_trace(tool_trace: list, user_message: str) -> str:
+        """Construct grounded, factual response from tool evidence when LLM synthesis fails or exhausts iterations."""
+        evidence_snippets = []
+        citations = set()
+
+        has_web = any(t.get("tool") == "web.search" for t in tool_trace if isinstance(t, dict))
+        has_rag = any(t.get("tool") == "knowledge.search" for t in tool_trace if isinstance(t, dict))
+
+        for t in tool_trace:
+            if not isinstance(t, dict):
+                continue
+            if t.get("citations"):
+                for c in t["citations"]:
+                    citations.add(c)
+            preview = t.get("result_preview") or ""
+            if preview and t.get("tool") == "knowledge.search":
+                cleaned_preview = preview.replace("\\n", "\n").replace('\\"', '"')
+                evidence_snippets.append(cleaned_preview)
+            elif preview and t.get("tool") == "web.search":
+                cleaned_preview = preview.replace("\\n", "\n").replace('\\"', '"')
+                evidence_snippets.append(f"[Tra cứu Web]: {cleaned_preview[:300]}")
+                web_urls = re.findall(r'https?://[^\s)\]]+', preview)
+                for u in web_urls[:2]:
+                    citations.add(u)
+            elif preview and t.get("tool") != "system.request_tool_creation":
+                evidence_snippets.append(f"[{t.get('tool')}]: {preview[:200]}")
+
+        citations_list = sorted(list(citations))
+        default_citation = "- Tìm kiếm Internet qua Web Search" if has_web and not has_rag else "- Cơ sở tri thức SATY Farm"
+        citations_md = "\n".join([f"- 📚 {c}" for c in citations_list]) if citations_list else default_citation
+
+        header_title = "### 📋 Tổng hợp thông tin từ Cơ sở Tri thức & Web Search\n\n" if has_web else "### 📋 Tổng hợp chẩn đoán & thông tin từ Cơ sở Tri thức\n\n"
+
+        if evidence_snippets:
+            body = "\n\n".join(evidence_snippets[:3])
+            return (
+                f"{header_title}"
+                f"{body}\n\n"
+                f"### 📚 Nguồn trích dẫn:\n"
+                f"{citations_md}"
+            )
+        else:
+            return (
+                "⚠️ Hệ thống đã hoàn tất quy trình tra cứu nhưng không tìm thấy đủ dữ kiện tin cậy "
+                "hoặc mô hình gặp sự cố trong quá trình tổng hợp. Vui lòng cung cấp thêm chi tiết để được hỗ trợ."
             )
 
     # ------------------------------------------------------------------

@@ -462,17 +462,25 @@ async def handle_knowledge_search(
     if selected_doc_ids:
         args["doc_ids"] = selected_doc_ids
 
-    result_text, is_error, duration, data = await _execute_tool("knowledge.search", args, timeout=60.0)
+    result_text, is_error, duration, data = await _execute_tool("knowledge.search", args, timeout=90.0)
     trace_entry = _make_trace("knowledge.search", {"query": route.raw_query}, duration, "error" if is_error else "success", result_text)
 
     # Extract citations
-    import re
-    filenames = list(set(re.findall(
-        r'([a-zA-Z0-9_\-]+\.(?:pdf|docx|md|txt))',
-        result_text, re.IGNORECASE
-    )))
-    if filenames:
-        trace_entry["citations"] = filenames
+    citations = set()
+    if isinstance(data, dict):
+        docs_list = data.get("documents") or data.get("evidence") or []
+        for d in docs_list:
+            meta = d.get("metadata", {}) if isinstance(d, dict) else {}
+            fname = meta.get("filename") or d.get("source") or meta.get("title")
+            if fname:
+                citations.add(fname)
+    if not citations:
+        import re
+        matches = re.findall(r'([a-zA-Z0-9_\-]+\.(?:pdf|docx|md|txt))', result_text, re.IGNORECASE)
+        citations.update(matches)
+
+    if citations:
+        trace_entry["citations"] = list(citations)
 
     trace = [trace_entry]
 
@@ -483,21 +491,94 @@ async def handle_knowledge_search(
             trace=trace,
         )
 
-    # Check if data indicates no results
-    if isinstance(data, dict) and data.get("message"):
-        return HandlerResult(
-            status="success",
-            response=f"⚠️ {data['message']}",
-            trace=trace,
-        )
+    # Process structured RAG results
+    if isinstance(data, dict):
+        rag_status = data.get("status")
+        docs_list = data.get("documents") or data.get("evidence") or []
 
-    # Return evidence for Qwen to summarize (needs_llm=True)
+        if rag_status == "success" or (docs_list and len(docs_list) > 0):
+            # Format clean, human-readable evidence for Qwen NLG
+            formatted_chunks = []
+            for idx, doc in enumerate(docs_list, 1):
+                title = doc.get("source") or doc.get("metadata", {}).get("title") or f"Tài liệu {idx}"
+                content = doc.get("content") or ""
+                meta = doc.get("metadata", {})
+                section = meta.get("section") or meta.get("section_path")
+                section_str = f" (Mục: {section})" if section else ""
+                score = doc.get("score")
+                score_str = f" [Độ tin cậy: {score}]" if score is not None else ""
+                formatted_chunks.append(f"### [Tài liệu {idx}]: {title}{section_str}{score_str}\n{content.strip()}")
+
+            clean_evidence = "\n\n---\n\n".join(formatted_chunks)
+
+            return HandlerResult(
+                status="success",
+                response="",
+                needs_llm=True,
+                evidence=clean_evidence,
+                trace=trace,
+                data=data,
+            )
+
+    # =========================================================================
+    # RAG FALLBACK TO WEB SEARCH:
+    # If Knowledge Base had no documents (empty, below_threshold, db_no_documents, or error),
+    # prioritize user satisfaction by searching the web as fallback.
+    # =========================================================================
+    logger.info(
+        f"[handle_knowledge_search] RAG did not find confident documents "
+        f"(status={data.get('status') if isinstance(data, dict) else 'none'}). "
+        f"Falling back to web.search for query: '{route.raw_query}'"
+    )
+
+    web_text, web_err, web_dur, web_data = await _execute_tool(
+        "web.search", {"query": route.raw_query, "max_results": 5}, timeout=25.0
+    )
+    web_trace = _make_trace(
+        "web.search",
+        {"query": route.raw_query},
+        web_dur,
+        "error" if web_err else "success",
+        web_text,
+    )
+    trace.append(web_trace)
+
+    if not web_err and isinstance(web_data, dict):
+        web_results = web_data.get("results", [])
+        if web_results:
+            formatted_web = []
+            for idx, r in enumerate(web_results[:5], 1):
+                w_title = r.get("title", "N/A")
+                w_snippet = r.get("snippet", "")
+                w_url = r.get("url", "")
+                formatted_web.append(f"### [Nguồn Web {idx}]: {w_title} ({w_url})\n{w_snippet}")
+
+            web_evidence = (
+                "THÔNG BÁO TÌM KIẾM BỔ SUNG (WEB SEARCH FALLBACK):\n"
+                "- Cơ sở tri thức nội bộ chưa có tài liệu phù hợp cho câu hỏi này.\n"
+                "- Dưới đây là thông tin tra cứu bổ sung từ Internet qua công cụ Web Search:\n\n"
+                + "\n\n---\n\n".join(formatted_web)
+            )
+
+            return HandlerResult(
+                status="success",
+                response="",
+                needs_llm=True,
+                evidence=web_evidence,
+                trace=trace,
+                data=web_data,
+            )
+
+    # Both RAG and Web Search failed or returned nothing
     return HandlerResult(
         status="success",
-        response="",
-        needs_llm=True,
-        evidence=result_text,
+        response=(
+            "⚠️ Cơ sở tri thức nông trại chưa có tài liệu về câu hỏi này, "
+            "và tìm kiếm Internet qua Web Search cũng không tìm thấy kết quả phù hợp. "
+            "Vui lòng thử diễn đạt lại câu hỏi hoặc bổ sung thêm thông tin chi tiết."
+        ),
         trace=trace,
+        data=data if isinstance(data, dict) else {},
     )
 
 

@@ -62,6 +62,9 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "kb.delete",
         "ai.assistant.use",
         "ai.web_search.use",
+        # MCP Administration
+        "mcp.manage",
+        "mcp.audit",
     },
     UserRole.FARM_MANAGER: {
         # Farm operations (scoped to assigned farms)

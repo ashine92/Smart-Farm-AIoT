@@ -42,7 +42,7 @@ class MCPToolResult(BaseModel):
     @classmethod
     def json_result(cls, data: Any) -> "MCPToolResult":
         import json
-        return cls(content=[{"type": "text", "text": json.dumps(data, default=str)}])
+        return cls(content=[{"type": "text", "text": json.dumps(data, ensure_ascii=False, default=str)}])
 
     @classmethod
     def error(cls, message: str) -> "MCPToolResult":

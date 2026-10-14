@@ -22,7 +22,7 @@ def create_mcp_server() -> Server:
     async def list_tools() -> list[Tool]:
         """List all available tools."""
         tools = []
-        for mcp_tool in tool_registry.list_tools():
+        for mcp_tool in await tool_registry.get_active_tools():
             tools.append(Tool(
                 name=mcp_tool.name,
                 description=mcp_tool.description,

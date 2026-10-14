@@ -36,6 +36,30 @@ async def lifespan(app: FastAPI):
     register_all_tools()
     
     await init_db()
+    
+    # Sync tools to DB
+    from app.core.database import get_session_context
+    from app.services.mcp_tool_service import McpToolService
+    from app.mcp.core.tool_registry import tool_registry
+    import logging
+    log = logging.getLogger("app.mcp_sync")
+    
+    try:
+        async with get_session_context() as db:
+            service = McpToolService(db)
+            tools_data = []
+            for t in tool_registry.list_tools():
+                tools_data.append({
+                    "name": t.name,
+                    "description": t.description,
+                    "inputSchema": t.inputSchema.model_dump()
+                })
+            await service.sync_tools(tools_data)
+            await db.commit()
+            log.info(f"Synced {len(tools_data)} MCP tools to database.")
+    except Exception as e:
+        log.error(f"Failed to sync MCP tools: {e}")
+
     await ws_manager.start()
     await recommendation_worker.start()
     

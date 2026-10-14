@@ -133,7 +133,12 @@ class KnowledgeRetriever:
 
         # Step 6: Relevance Thresholding
         t_filter = time.perf_counter()
-        filtered_candidates = [c for c in candidate_pool if c.score >= settings.relevance_threshold]
+        if settings.reranker_enabled:
+            filtered_candidates = [c for c in candidate_pool if c.score >= settings.relevance_threshold]
+        else:
+            # Raw RRF scores are in range [0.001, 0.02]. Only filter out near-zero noise if threshold is high.
+            eff_thresh = settings.relevance_threshold if settings.relevance_threshold <= 0.02 else 0.001
+            filtered_candidates = [c for c in candidate_pool if c.score >= eff_thresh]
         retrieval_meta["latencies_ms"]["relevance_filtering"] = round((time.perf_counter() - t_filter) * 1000, 2)
         retrieval_meta["candidates_filtered"] = len(candidate_pool) - len(filtered_candidates)
 

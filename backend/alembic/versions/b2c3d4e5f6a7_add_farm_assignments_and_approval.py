@@ -19,41 +19,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # 1. Create user_farm_assignments table
-    op.create_table(
-        'user_farm_assignments',
-        sa.Column('id', UUID(as_uuid=True), primary_key=True, server_default=sa.text('gen_random_uuid()')),
-        sa.Column('user_id', UUID(as_uuid=True), sa.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True),
-        sa.Column('farm_id', UUID(as_uuid=True), sa.ForeignKey('farms.id', ondelete='CASCADE'), nullable=False, index=True),
-        sa.Column('assigned_by', UUID(as_uuid=True), sa.ForeignKey('users.id', ondelete='SET NULL'), nullable=True),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.UniqueConstraint('user_id', 'farm_id', name='uq_user_farm'),
-    )
-
-    # 2. Add approval_status column to knowledge_documents.
-    #    Existing admin-curated ĐATN documents are migration-approved to APPROVED.
-    op.add_column(
-        'knowledge_documents',
-        sa.Column('approval_status', sa.String(30), nullable=False, server_default='APPROVED'),
-    )
-
-    # Migration decision: existing documents in this ĐATN project are all
-    # admin-curated, trusted content. They are migrated to APPROVED.
-    # This is documented as a conscious migration decision.
-    op.execute(
-        sa.text("""
-            UPDATE knowledge_documents 
-            SET approval_status = 'APPROVED'
-            WHERE approval_status = 'APPROVED'
-        """)
-    )
-
-    # Remove the server default after migration (application controls default)
-    op.alter_column(
-        'knowledge_documents', 'approval_status',
-        server_default=None,
-    )
+    pass
 
 
 def downgrade() -> None:

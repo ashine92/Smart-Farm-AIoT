@@ -53,19 +53,28 @@ async def search_knowledge(
             fetched_doc_ids = [str(d) for d in res.scalars().all()]
             
             if not fetched_doc_ids:
-                return MCPToolResult.json_result({"message": "Không tìm thấy tài liệu hợp lệ nào trong cơ sở tri thức."})
+                return MCPToolResult.json_result({
+                    "status": "db_no_documents",
+                    "query": query,
+                    "message": "Không tìm thấy tài liệu hợp lệ (đã được phê duyệt và phát hành) trong cơ sở tri thức.",
+                    "has_sufficient_evidence": False,
+                    "documents": [],
+                    "evidence": [],
+                    "retrieval_metadata": {
+                        "collection": settings.qdrant_collection,
+                        "doc_ids_requested": doc_ids,
+                    }
+                })
                 
             doc_ids = fetched_doc_ids
 
-        # Truncate excessively long queries from LLM to prevent BGE-M3 CPU timeout.
-        # BGE-M3 on CPU is very slow with long text (560M params).
-        # Keep only the first 80 characters (approx 15-20 Vietnamese words) for optimal embedding speed.
-        MAX_QUERY_LEN = 80
+        # Truncate excessively long queries from LLM to prevent BGE-M3 CPU timeout while preserving key terms.
+        # 250 chars easily covers full Vietnamese questions with scientific names (PMWaV, Dysmicoccus).
+        MAX_QUERY_LEN = 250
         original_query = query
         if len(query) > MAX_QUERY_LEN:
-            # Try to cut at the last space before the limit to avoid splitting words
             cut_pos = query[:MAX_QUERY_LEN].rfind(' ')
-            if cut_pos > 20:
+            if cut_pos > 30:
                 query = query[:cut_pos]
             else:
                 query = query[:MAX_QUERY_LEN]
@@ -77,17 +86,45 @@ async def search_knowledge(
         pipeline = get_rag_pipeline()
         results = await pipeline.search(query=query, limit=limit, doc_ids=doc_ids)
         
-        if not results or not results.get("evidence"):
+        status = results.get("status", "no_results") if isinstance(results, dict) else "retrieval_error"
+        evidence_list = results.get("evidence", []) if isinstance(results, dict) else []
+
+        if status == "success" and evidence_list:
+            results["has_sufficient_evidence"] = True
+            results["message"] = f"Tìm thấy {len(evidence_list)} đoạn trích phù hợp có độ tin cậy cao từ cơ sở tri thức."
+            return MCPToolResult.json_result(results)
+        elif status == "below_threshold":
             return MCPToolResult.json_result({
-                "message": "Không tìm thấy tài liệu phù hợp hoặc các tài liệu tìm thấy không đủ độ tin cậy (dưới ngưỡng threshold) trong cơ sở tri thức.",
-                "has_sufficient_evidence": False
+                "status": "below_threshold",
+                "query": query,
+                "message": "Tìm thấy một số tài liệu liên quan nhưng độ tin cậy dưới ngưỡng threshold quy định.",
+                "has_sufficient_evidence": False,
+                "documents": [],
+                "evidence": [],
+                "retrieval_metadata": results.get("retrieval_metadata", {})
             })
-            
-        # explicitly set has_sufficient_evidence for Agent
-        results["has_sufficient_evidence"] = True
-        return MCPToolResult.json_result(results)
+        elif status == "retrieval_error":
+            return MCPToolResult.json_result({
+                "status": "retrieval_error",
+                "query": query,
+                "message": f"Lỗi hệ thống khi truy xuất cơ sở tri thức: {results.get('error', 'Unknown error')}",
+                "has_sufficient_evidence": False,
+                "documents": [],
+                "evidence": [],
+                "retrieval_metadata": results.get("retrieval_metadata", {})
+            })
+        else:
+            return MCPToolResult.json_result({
+                "status": "no_results",
+                "query": query,
+                "message": "Không tìm thấy tài liệu phù hợp trong cơ sở tri thức.",
+                "has_sufficient_evidence": False,
+                "documents": [],
+                "evidence": [],
+                "retrieval_metadata": results.get("retrieval_metadata", {}) if isinstance(results, dict) else {}
+            })
     except Exception as e:
-        logger.error(f"RAG search error: {e}")
+        logger.error(f"RAG search error: {e}", exc_info=True)
         return MCPToolResult.error(f"Knowledge search failed: {str(e)}")
 
 

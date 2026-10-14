@@ -48,6 +48,7 @@ function cleanAssistantContent(raw) {
   // Ẩn các marker trạng thái suy luận (hiển thị qua reasoning timeline thay thế)
   text = text.replace(/<!-- heartbeat -->/g, '');
   text = text.replace(/⚙️\s*\*\*Đang gọi:.*?\*\*/g, '');
+  text = text.replace(/⚙️\s*\*\*Đã truy xuất:.*?\*\*/g, '');
   text = text.replace(/✅\s*\*\*Đã có kết quả.*?\*\*/g, '');
   text = text.replace(/⚠️\s*\*\*Công cụ.*?thử lại\.\.\.\*\*/g, '');
   text = text.replace(/⚠️\s*\*\*Phát hiện lặp.*?suy luận\.\*\*/g, '');
@@ -78,6 +79,14 @@ function extractCitationsFromTrace(trace) {
     if (t.citations && Array.isArray(t.citations)) {
       t.citations.forEach(c => citations.add(c));
     }
+    if (t.documents && Array.isArray(t.documents)) {
+      t.documents.forEach(d => {
+        if (d && d.source) {
+          const cleanName = d.source.toLowerCase().startsWith('fallback_') ? d.source.substring(9) : d.source;
+          citations.add(cleanName);
+        }
+      });
+    }
     if (t.tool === 'knowledge.search' || t.tool === 'vision.detect_disease') {
       if (t.args?.doc_ids && Array.isArray(t.args.doc_ids)) {
         t.args.doc_ids.forEach(id => citations.add(id));
@@ -104,12 +113,13 @@ const TOOL_DISPLAY_NAMES = {
   'database.query_sensors': '🗄️ Truy vấn cảm biến DB',
   'database.get_devices': '🗄️ Truy vấn thiết bị DB',
   'database.get_alarms': '🚨 Lịch sử cảnh báo',
-  'knowledge.search': '📚 RAG Tra cứu tri thức (PMWaV/Dứa)',
+  'knowledge.search': '📚 Tìm kiếm kiến thức (RAG)',
   'vision.detect_disease': '🔬 Chẩn đoán sâu bệnh (Pineapple Wilt)',
   'notification.send': '📧 Gửi thông báo',
   'filesystem.write_report': '📝 Viết báo cáo',
   'filesystem.read_file': '📂 Đọc tệp',
   'filesystem.list_reports': '📂 Danh sách báo cáo',
+  'web.search': '🔍 Tìm kiếm web',
   'web_search.search': '🔍 Tìm kiếm web',
 };
 
@@ -120,10 +130,16 @@ function detectStatusMessage(chunk) {
     if (toolName === 'knowledge.search') {
       return { statusText: '📚 Đang truy xuất dữ liệu từ các tài liệu được chọn...', phase: 2, icon: '📚', tool: toolName };
     }
+    if (toolName === 'web.search') {
+      return { statusText: '🔍 Đang tra cứu thông tin trên Internet qua Web Search...', phase: 2, icon: '🔍', tool: toolName };
+    }
     if (toolName === 'vision.detect_disease') {
       return { statusText: '🔬 Đang giám định triệu chứng bệnh héo Wilt (PMWaV)...', phase: 2, icon: '🔬', tool: toolName };
     }
     return { statusText: `🔄 Đang lấy dữ liệu từ ${TOOL_DISPLAY_NAMES[toolName] || toolName}...`, phase: 2, icon: '🔄', tool: toolName };
+  }
+  if (/⚙️\s*\*\*Đã truy xuất/.test(chunk)) {
+    return { statusText: '📚 Đang truy xuất dữ liệu từ các tài liệu được chọn...', phase: 2, icon: '📚' };
   }
   if (/✅\s*\*\*Đã có kết quả/.test(chunk)) {
     return { statusText: '🧠 Đang kiểm chứng dữ kiện (Self-Check) & tổng hợp phản hồi...', phase: 3, icon: '🧠' };
@@ -705,17 +721,28 @@ export default function Chat() {
       const { content: finalContent, trace: finalTrace } = extractTraceFromContent(rawAccumulator);
       const citations = extractCitationsFromTrace(finalTrace);
 
+      const hasValidContent = Boolean(finalContent && finalContent.trim().length > 0);
+
       // Finalize: mark all steps done, add completion step
       reasoningSteps.forEach(s => { if (s.status === 'active') s.status = 'done'; });
-      reasoningSteps.push({ text: '✅ Hoàn thành phản hồi', phase: 4, ts: Date.now(), status: 'done' });
+      if (hasValidContent) {
+        reasoningSteps.push({ text: '✅ Hoàn thành phản hồi', phase: 4, ts: Date.now(), status: 'done' });
+      } else {
+        reasoningSteps.push({ text: '⚠️ Không có phản hồi cuối cùng từ mô hình', phase: 4, ts: Date.now(), status: 'error' });
+      }
 
       setMessages(prev => {
         const newMsgs = [...prev];
         const lastIdx = newMsgs.length - 1;
         if (newMsgs[lastIdx]?.role === 'assistant') {
+          const fallbackContent = hasValidContent
+            ? finalContent
+            : (newMsgs[lastIdx].content && newMsgs[lastIdx].content.trim().length > 0
+                ? newMsgs[lastIdx].content
+                : '⚠️ Mô hình đã hoàn tất tra cứu nhưng không tạo được nội dung trả lời cuối cùng. Vui lòng thử lại.');
           newMsgs[lastIdx] = { 
             ...newMsgs[lastIdx], 
-            content: finalContent || newMsgs[lastIdx].content, 
+            content: fallbackContent, 
             trace: finalTrace || newMsgs[lastIdx].trace,
             citations: citations.length > 0 ? citations : (selectedDocIds.length > 0 ? selectedDocIds : []),
             reasoningSteps: [...reasoningSteps],

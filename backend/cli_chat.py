@@ -7,25 +7,36 @@ import os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from app.agents.farm_agent import FarmAgent
-from app.core.database import SessionLocal
-from app.repositories.chat_history_repository import ChatHistoryRepository
+from app.mcp.tools import register_all_tools
+from app.core.database import get_session_context
+from app.models.user import User
+from sqlalchemy import select
 
 async def main():
+    if sys.platform == 'win32':
+        sys.stdout.reconfigure(encoding='utf-8')
+
     print("=" * 60)
     print("🤖 FARM AI AGENT (QWEN 1.5B) - CLI TESTER")
     print("=" * 60)
-    print("Khởi tạo Agent...")
+    print("Khởi tạo Agent & Nạp MCP Tools...")
     
+    register_all_tools()
     agent = FarmAgent()
     # Force Ollama provider
     agent.active_provider = "ollama"
     
     session_id = str(uuid.uuid4())
-    user_id = str(uuid.uuid4())
-    farm_id = str(uuid.uuid4())
     
-    print(f"\n[+] Đã sẵn sàng! (Gõ 'exit' hoặc 'quit' để thoát)")
-    print(f"[+] Session ID: {session_id}\n")
+    # Lấy user hợp lệ trong database
+    async with get_session_context() as db:
+        res = await db.execute(select(User).limit(1))
+        user = res.scalars().first()
+        user_id = str(user.id) if user else str(uuid.uuid4())
+        farm_id = str(user.farm_id) if user and user.farm_id else "00000000-0000-0000-0000-000000000000"
+    
+    print(f"\n[+] Đã sẵn sàng! (User: {user.username if user else 'Guest'}, Farm ID: {farm_id})")
+    print(f"[+] Session ID: {session_id} (Gõ 'exit' hoặc 'quit' để thoát)\n")
     
     while True:
         try:

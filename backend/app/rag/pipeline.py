@@ -143,10 +143,10 @@ class RAGPipeline:
         return len(payloads)
 
     # Similarity score thresholds for tiered confidence
-    # RRF scores are much smaller than cosine similarity (max ~0.03-0.04).
+    # RRF scores are in range [0.001, 0.02] (theoretical max ~0.01639 * boosts).
     # These thresholds are calibrated for the RRF scoring used in hybrid_search.
-    SCORE_THRESHOLD_HIGH = 0.015   # High confidence — reliable context
-    SCORE_THRESHOLD_MEDIUM = 0.005 # Medium — use with caution
+    SCORE_THRESHOLD_HIGH = 0.012   # High confidence — reliable context (top hybrid match)
+    SCORE_THRESHOLD_MEDIUM = 0.004 # Medium — reliable single-modality or secondary match
     # Below MEDIUM → LOW — filtered out, not sent to LLM
 
     async def search(
@@ -158,7 +158,7 @@ class RAGPipeline:
         """
         Executes hybrid retrieval, parent expansion, and aggregation.
         Applies similarity threshold filtering to prevent noisy context.
-        Returns backward-compatible dictionary items enriched with provenance.
+        Returns standardized and backward-compatible dictionary items enriched with provenance.
         """
         try:
             rag_context: RAGContext = await self.retriever.retrieve(
@@ -180,7 +180,7 @@ class RAGPipeline:
                     # LOW confidence — skip this result to avoid feeding noisy context to LLM
                     filtered_count += 1
                     logger.debug(
-                        "Filtered low-confidence result (score=%.4f, threshold=%.2f): %s",
+                        "Filtered low-confidence result (score=%.4f, threshold=%.4f): %s",
                         ev.score, self.SCORE_THRESHOLD_MEDIUM, ev.title,
                     )
                     continue
@@ -203,13 +203,13 @@ class RAGPipeline:
                         **(ev.metadata or {})
                     },
                     "distance": round(1.0 - max(0.0, min(1.0, ev.score)), 4),
-                    "score": ev.score,
+                    "score": round(ev.score, 6),
                     "source_title": ev.title or f"Tài liệu: {ev.filename}"
                 })
 
             if filtered_count > 0:
                 logger.info(
-                    "RAG similarity filter: kept %d, filtered %d low-confidence results (threshold=%.2f)",
+                    "RAG similarity filter: kept %d, filtered %d low-confidence results (threshold=%.4f)",
                     len(formatted_results), filtered_count, self.SCORE_THRESHOLD_MEDIUM,
                 )
 
@@ -224,32 +224,97 @@ class RAGPipeline:
                     "evidence_b_source": c.evidence_b.get("doc")
                 })
 
+            status = "success" if formatted_results else ("below_threshold" if filtered_count > 0 else "no_results")
+
             return {
-                "evidence": formatted_results,
+                "status": status,
+                "query": query,
+                "documents": [
+                    {
+                        "id": r["metadata"]["doc_id"],
+                        "chunk_id": r["metadata"]["chunk_id"],
+                        "content": r["content"],
+                        "source": r["source_title"],
+                        "score": r["score"],
+                        "score_type": rag_context.retrieval_metadata.get("score_type", "hybrid_rrf"),
+                        "metadata": r["metadata"]
+                    }
+                    for r in formatted_results
+                ],
+                "evidence": formatted_results,  # backward compatibility
                 "conflicts_detected": formatted_conflicts,
                 "sub_queries": [sq.query for sq in rag_context.sub_queries],
                 "filtered_low_confidence": filtered_count,
+                "retrieval_metadata": {
+                    "collection": settings.qdrant_collection,
+                    "embedding_model": settings.embedding_model,
+                    "top_k": limit,
+                    "threshold": self.SCORE_THRESHOLD_MEDIUM,
+                    "score_type": "hybrid_rrf",
+                    **(rag_context.retrieval_metadata or {})
+                }
             }
 
         except Exception as e:
             logger.error("RAG search failed: %s", str(e), exc_info=True)
             # Fallback to local file scan
             try:
-                fallback_results = await self.retriever.fallback_search.search(query, limit=limit)
+                fallback_results = await self.retriever.fallback_search.search(query, limit=limit, eligible_doc_ids=doc_ids)
+                fb_docs = [
+                    {
+                        "content": r.text,
+                        "metadata": {
+                            "doc_id": r.doc_id,
+                            "chunk_id": r.chunk_id,
+                            "title": r.title,
+                            "filename": r.filename,
+                            "source_title": r.title,
+                            **(r.metadata or {})
+                        },
+                        "distance": round(1.0 - r.score, 4),
+                        "score": round(r.score, 6),
+                        "source_title": r.title
+                    }
+                    for r in fallback_results
+                ]
                 return {
-                    "evidence": [
+                    "status": "success" if fb_docs else "no_results",
+                    "query": query,
+                    "documents": [
                         {
-                            "content": r.text,
-                            "metadata": r.metadata,
-                            "distance": round(1.0 - r.score, 4),
-                            "score": r.score,
-                            "source_title": r.title
+                            "id": r["metadata"]["doc_id"],
+                            "chunk_id": r["metadata"]["chunk_id"],
+                            "content": r["content"],
+                            "source": r["source_title"],
+                            "score": r["score"],
+                            "score_type": "keyword_fallback",
+                            "metadata": r["metadata"]
                         }
-                        for r in fallback_results
+                        for r in fb_docs
                     ],
+                    "evidence": fb_docs,
                     "conflicts_detected": [],
-                    "sub_queries": []
+                    "sub_queries": [],
+                    "filtered_low_confidence": 0,
+                    "retrieval_metadata": {
+                        "collection": "fallback_local_markdown",
+                        "embedding_model": "keyword",
+                        "top_k": limit,
+                        "threshold": 0.0,
+                        "fallback_used": True
+                    }
                 }
             except Exception as fe:
                 logger.error("Fallback search failed: %s", fe)
-                return []
+                return {
+                    "status": "retrieval_error",
+                    "query": query,
+                    "error": str(e),
+                    "documents": [],
+                    "evidence": [],
+                    "conflicts_detected": [],
+                    "sub_queries": [],
+                    "filtered_low_confidence": 0,
+                    "retrieval_metadata": {"error": str(fe)}
+                }
+

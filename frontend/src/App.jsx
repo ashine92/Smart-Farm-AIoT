@@ -17,6 +17,9 @@ import Staff from './pages/Staff.jsx';
 import FarmManagement from './pages/FarmManagement.jsx';
 import Reports from './pages/Reports.jsx';
 import PublicTraceability from './pages/PublicTraceability.jsx';
+import McpTools from './pages/McpTools.jsx';
+import McpServers from './pages/McpServers.jsx';
+import ToolExecutions from './pages/ToolExecutions.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
@@ -58,6 +61,9 @@ export default function App() {
             <Route path="staff" element={<Staff />} />
             <Route path="farms" element={<FarmManagement />} />
             <Route path="reports" element={<Reports />} />
+            <Route path="mcp-servers" element={<McpServers />} />
+            <Route path="mcp-tools" element={<McpTools />} />
+            <Route path="mcp-executions" element={<ToolExecutions />} />
           </Route>
 
           {/* Legacy redirects for old paths */}

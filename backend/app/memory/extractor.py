@@ -45,7 +45,7 @@ RULES FOR EXTRACTION:
         }}
     ]
 }}
-If no stable facts are found, return {"memories": []}.
+If no stable facts are found, return {{"memories": []}}.
 """
 
 

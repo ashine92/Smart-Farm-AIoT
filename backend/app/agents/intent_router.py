@@ -249,13 +249,15 @@ class IntentRouter:
 
         # ── Knowledge / RAG ──
         (re.compile(
-            r'(?:bệnh|wilt|triệu\s*chứng|phòng\s*trị|rệp\s*sáp|fusarium'
-            r'|tài\s*liệu|hướng\s*dẫn|kỹ\s*thuật|quy\s*trình|quy\s*định'
-            r'|vietgap|globalgap|canh\s*tác|trồng\s*(?:dứa|cây)'
-            r'|phân\s*bón|sinh\s*trưởng|điều\s*kiện\s*(?:trồng|sinh\s*trưởng)'
-            r'|khoảng\s*cách\s*trồng|mật\s*độ\s*trồng'
-            r'|cách\s*(?:phòng|trị|chữa|xử\s*lý|bón|tưới|trồng)'
-            r'|kiến\s*thức|làm\s*sao)',
+            r'(?:bệnh|sâu|rệp|nấm|virus|vi\s*khuẩn|héo|thối|cháy\s*lá|đốm|wilt|fusarium|pmwav'
+            r'|tài\s*liệu|hướng\s*dẫn|kỹ\s*thuật|quy\s*trình|quy\s*định|tiêu\s*chuẩn|vietgap|globalgap'
+            r'|canh\s*tác|trồng|chăm\s*sóc|thu\s*hoạch|thời\s*vụ|mùa\s*vụ|xuất\s*khẩu'
+            r'|bón\s*phân|phân\s*bón|phân\s*hữu\s*cơ|tưới\s*nước|làm\s*đất|đất\s*trồng|độ\s*ph'
+            r'|sinh\s*trưởng|phát\s*triển|năng\s*suất|đặc\s*điểm|nguồn\s*gốc|công\s*dụng|tác\s*dụng'
+            r'|khoảng\s*cách|mật\s*độ|giống'
+            r'|dứa|khóm|thơm|pineapple|md2|queen|cayenne'
+            r'|cách\s*(?:phòng|trị|chữa|xử\s*lý|bón|tưới|trồng|chăm|thu\s*hoạch)'
+            r'|kiến\s*thức|làm\s*sao|làm\s*thế\s*nào)',
             re.IGNORECASE
         ), Intent.KNOWLEDGE_SEARCH, None),
     ]

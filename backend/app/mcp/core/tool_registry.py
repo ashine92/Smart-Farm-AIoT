@@ -6,6 +6,9 @@ import asyncio
 import logging
 from typing import Any, Callable, Coroutine, Dict, List, Optional
 
+import time
+import uuid
+
 from app.mcp.core.types import MCPTool, MCPToolResult, ToolInputSchema
 
 logger = logging.getLogger(__name__)
@@ -52,6 +55,24 @@ class ToolRegistry:
         """List all registered tools."""
         return list(self._tools.values())
 
+    async def get_active_tools(self) -> List[MCPTool]:
+        """Get all tools that are enabled in the database."""
+        from app.core.database import get_session_context
+        from app.models.mcp_tool import McpTool
+        from sqlalchemy import select
+        
+        try:
+            async with get_session_context() as db:
+                stmt = select(McpTool).where(McpTool.enabled == True)
+                result = await db.execute(stmt)
+                db_tools = result.scalars().all()
+                active_names = {t.name for t in db_tools}
+                return [t for t in self.list_tools() if t.name in active_names]
+        except Exception as e:
+            logger.error(f"Error fetching active tools from DB: {e}")
+            # Fallback to returning all tools if DB fails
+            return self.list_tools()
+
     def _validate_and_sanitize(self, tool: MCPTool, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """Validate required arguments and sanitize types according to schema."""
         if not isinstance(arguments, dict):
@@ -87,6 +108,104 @@ class ToolRegistry:
 
         return sanitized
 
+
+    async def _execute_with_logging(self, name: str, arguments: Dict[str, Any], timeout: float, context: Optional[Dict[str, Any]]) -> MCPToolResult:
+        from app.core.database import get_session_context
+        from app.models.mcp_tool import McpTool, ToolExecution
+        from sqlalchemy import select
+        import traceback
+        
+        exec_id = str(uuid.uuid4())
+        start_time = time.time()
+        
+        # Get context
+        from app.mcp.core.context import current_tool_context
+        exec_context = current_tool_context.get()
+        c_user = str(exec_context.user_id) if exec_context else None
+        c_farm = str(exec_context.active_farm_id) if (exec_context and exec_context.active_farm_id) else None
+        
+        async with get_session_context() as db:
+            # Check DB status
+            stmt = select(McpTool).where(McpTool.name == name)
+            db_tool = (await db.execute(stmt)).scalar_one_or_none()
+            if db_tool and not db_tool.enabled:
+                return MCPToolResult.error(f"Công cụ '{name}' đã bị vô hiệu hóa.")
+            
+            tool_id = str(db_tool.id) if db_tool else None
+            
+            # Redact sensitive arguments
+            safe_args = self._redact_sensitive(arguments)
+            
+            # Log pending execution
+            execution = ToolExecution(
+                execution_id=exec_id,
+                tool_id=tool_id,
+                tool_name=name,
+                status="RUNNING",
+                started_at=start_time,
+                input_data=safe_args,
+                user_id=c_user,
+                farm_id=c_farm
+            )
+            db.add(execution)
+            await db.commit()
+            
+            # Execute
+            try:
+                result = await self._execute_internal(name, arguments, timeout, context, exec_context)
+                
+                # Update success
+                execution.status = "SUCCESS" if not result.isError else "FAILED"
+                execution.completed_at = time.time()
+                execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                
+                # Extract text for logging output
+                out_text = "\\n".join([item.get("text", "") for item in result.content if item.get("type") == "text"])
+                if len(out_text) > 2000:
+                    out_text = out_text[:2000] + "...(truncated)"
+                execution.output_data = {"result": out_text}
+                
+                if result.isError:
+                    execution.error_message = out_text
+                    
+            except asyncio.TimeoutError:
+                execution.status = "TIMEOUT"
+                execution.completed_at = time.time()
+                execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                execution.error_message = f"Timeout ({timeout}s)"
+                result = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
+                
+            except Exception as e:
+                execution.status = "FAILED"
+                execution.completed_at = time.time()
+                execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                execution.error_message = str(e)
+                logger.error(f"Execution error for {name}: {traceback.format_exc()}")
+                result = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(e)}")
+                
+            finally:
+                db.add(execution)
+                await db.commit()
+                
+            return result
+
+    def _redact_sensitive(self, args: Any) -> Any:
+        """Redact sensitive keys from tool arguments."""
+        sensitive = {"password", "token", "access_token", "refresh_token", "api_key", "apikey", "authorization", "secret", "client_secret"}
+        
+        if isinstance(args, dict):
+            safe_args = {}
+            for k, v in args.items():
+                if str(k).lower() in sensitive:
+                    safe_args[k] = "***REDACTED***"
+                else:
+                    safe_args[k] = self._redact_sensitive(v)
+            return safe_args
+        elif isinstance(args, list):
+            return [self._redact_sensitive(item) for item in args]
+        else:
+            return args
+
     async def execute(
         self,
         name: str,
@@ -94,7 +213,35 @@ class ToolRegistry:
         timeout: float = DEFAULT_TOOL_TIMEOUT_SECONDS,
         context: Optional[Dict[str, Any]] = None,
     ) -> MCPToolResult:
+        """Wrapper for execute that calls _execute_with_logging."""
+        return await self._execute_with_logging(name, arguments, timeout, context)
+
+    async def _execute_internal(
+        self,
+        name: str,
+        arguments: Dict[str, Any],
+        timeout: float,
+        context: Optional[Dict[str, Any]],
+        exec_context: Any,
+    ) -> MCPToolResult:
         """Execute a tool by name with timeout guard and schema validation."""
+        
+        # We need the db_tool to know if it's INTERNAL or EXTERNAL
+        from app.core.database import get_session_context
+        from app.models.mcp_tool import McpTool
+        from sqlalchemy import select
+        
+        async with get_session_context() as db:
+            stmt = select(McpTool).where(McpTool.name == name)
+            db_tool = (await db.execute(stmt)).scalar_one_or_none()
+            
+        if not db_tool:
+            return MCPToolResult.error(f"Không tìm thấy cấu hình công cụ '{name}' trong cơ sở dữ liệu.")
+
+        if db_tool.source_type == "EXTERNAL":
+            return await self._execute_external(db_tool, arguments, timeout, context, exec_context)
+            
+        # Internal execution flow
         handler = self._handlers.get(name)
         tool = self._tools.get(name)
 
@@ -112,66 +259,91 @@ class ToolRegistry:
                 f"Không tìm thấy công cụ '{name}'. Danh sách công cụ khả dụng: {', '.join(available)}"
             )
 
-        try:
-            # Get execution context
-            from app.mcp.core.context import current_tool_context
-            exec_context = current_tool_context.get()
-            
+        # Validate Permissions
+        if tool.required_permission:
             if not exec_context:
                 return MCPToolResult.error("Security Error: ToolExecutionContext is missing. Cannot execute tool.")
+            if tool.required_permission not in exec_context.permissions:
+                return MCPToolResult.error(f"Authorization Error: User lacks permission '{tool.required_permission}' to execute tool '{name}'.")
 
-            # Validate Permissions
-            if tool.required_permission:
-                if tool.required_permission not in exec_context.permissions:
-                    return MCPToolResult.error(f"Authorization Error: User lacks permission '{tool.required_permission}' to execute tool '{name}'.")
+        # Validate and sanitize inputs
+        sanitized_args = self._validate_and_sanitize(tool, arguments)
 
-            # Validate and sanitize inputs
-            sanitized_args = self._validate_and_sanitize(tool, arguments)
+        # Inject context if the handler expects it
+        import inspect
+        sig = inspect.signature(handler)
+        if "context" in sig.parameters and context is not None:
+            sanitized_args["context"] = context
 
-            # Inject context if the handler expects it
-            import inspect
-            sig = inspect.signature(handler)
-            if "context" in sig.parameters and context is not None:
-                sanitized_args["context"] = context
+        # Check confirmation if required (Interceptor Pattern)
+        if tool.requires_confirmation:
+            if not context or not context.get("is_confirmed"):
+                from app.core.action_confirmation import create_pending_action
+                
+                c_user = str(exec_context.user_id) if exec_context else None
+                c_farm = str(exec_context.active_farm_id) if exec_context and exec_context.active_farm_id else None
+                
+                action_id = create_pending_action(name, sanitized_args, c_user, c_farm)
+                return MCPToolResult.json_result({
+                    "status": "pending_confirmation",
+                    "action_id": action_id,
+                    "tool": name,
+                    "arguments": sanitized_args,
+                    "message": "Hành động này cần được xác nhận trước khi thực hiện."
+                })
 
-            # Check confirmation if required (Interceptor Pattern)
-            if tool.requires_confirmation:
-                if not context or not context.get("is_confirmed"):
-                    from app.core.action_confirmation import create_pending_action
-                    
-                    c_user = str(exec_context.user_id)
-                    c_farm = str(exec_context.active_farm_id) if exec_context.active_farm_id else None
-                    
-                    action_id = create_pending_action(name, sanitized_args, c_user, c_farm)
-                    return MCPToolResult.json_result({
-                        "status": "pending_confirmation",
-                        "action_id": action_id,
-                        "tool": name,
-                        "arguments": sanitized_args,
-                        "message": "Hành động này cần được xác nhận trước khi thực hiện."
-                    })
+        # Execute with timeout guardrail
+        result = await asyncio.wait_for(
+            handler(**sanitized_args),
+            timeout=timeout,
+        )
 
-            # Execute with timeout guardrail
-            result = await asyncio.wait_for(
-                handler(**sanitized_args),
-                timeout=timeout,
+        if isinstance(result, MCPToolResult):
+            return result
+        return MCPToolResult.json_result(result)
+
+    async def _execute_external(
+        self,
+        db_tool: Any, # McpTool
+        arguments: Dict[str, Any],
+        timeout: float,
+        context: Optional[Dict[str, Any]],
+        exec_context: Any,
+    ) -> MCPToolResult:
+        """Execute an external tool via McpClientManager."""
+        from app.mcp.core.client_manager import mcp_client_manager
+        
+        if not db_tool.server_id or not db_tool.remote_tool_name:
+            return MCPToolResult.error(f"Công cụ ngoại vi '{db_tool.name}' thiếu cấu hình server_id hoặc remote_tool_name.")
+            
+        # We don't have python Tool object for external tools, so we rely on DB metadata for permissions
+        # For now, let's assume no special permissions unless implemented later in DB
+        
+        try:
+            result = await mcp_client_manager.call_tool(
+                server_id=db_tool.server_id,
+                tool_name=db_tool.remote_tool_name,
+                arguments=arguments,
+                timeout=timeout
             )
-
-            if isinstance(result, MCPToolResult):
-                return result
-            return MCPToolResult.json_result(result)
-
-        except asyncio.TimeoutError:
-            logger.error(f"Tool execution timeout ({timeout}s) for '{name}'")
-            return MCPToolResult.error(
-                f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'. Dịch vụ phản hồi quá chậm."
+            
+            # Convert CallToolResult to MCPToolResult
+            contents = []
+            for c in result.content:
+                if c.type == "text":
+                    contents.append({"type": "text", "text": c.text})
+                # Add other types like image if needed
+                
+            return MCPToolResult(
+                content=contents,
+                isError=result.isError
             )
-        except ValueError as ve:
-            logger.warning(f"Tool validation error for '{name}': {ve}")
-            return MCPToolResult.error(f"Lỗi tham số: {str(ve)}")
+            
+        except ValueError as e:
+            return MCPToolResult.error(str(e))
         except Exception as e:
-            logger.error(f"Error executing tool '{name}': {e}", exc_info=True)
-            return MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(e)}")
+            logger.error(f"External tool execution failed for {db_tool.name}: {e}")
+            return MCPToolResult.error(f"Lỗi thực thi công cụ ngoại vi: {str(e)}")
 
     async def confirm_and_execute(self, action_id: str, action: str) -> MCPToolResult:
         """Handle confirmation lifecycle and execute if valid."""

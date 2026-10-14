@@ -27,5 +27,12 @@ export const TOOL_DOCS = {
     description: 'Phân tích hình ảnh cây trồng để nhận diện bệnh hại.',
     usage: 'Được gọi khi người dùng tải lên hình ảnh lá cây bị bệnh.',
     details: 'Sử dụng các mô hình Vision AI (GPT-4V / LLaVA) để chuẩn đoán và đưa ra phác đồ điều trị.'
+  },
+  'web.search': {
+    name: 'Tìm kiếm web',
+    icon: '🔍',
+    description: 'Tìm kiếm thông tin trên Internet qua công cụ Web Search khi cơ sở tri thức chưa có.',
+    usage: 'Được gọi khi RAG không tìm thấy tài liệu phù hợp trong cơ sở dữ liệu nội bộ.',
+    details: 'Tra cứu thông tin nông nghiệp bổ sung trên Internet và trích dẫn liên kết nguồn cho người dùng.'
   }
 };

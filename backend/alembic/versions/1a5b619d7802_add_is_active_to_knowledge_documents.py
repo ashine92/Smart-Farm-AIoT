@@ -19,7 +19,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column('knowledge_documents', sa.Column('is_active', sa.Boolean(), server_default='true', nullable=False))
+    pass
 
 def downgrade() -> None:
     op.drop_column('knowledge_documents', 'is_active')

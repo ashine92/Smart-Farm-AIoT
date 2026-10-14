@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map, FileCheck, FileText
+  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map, FileCheck, FileText, Wrench, ListChecks, Server
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
@@ -142,6 +142,9 @@ export default function Layout() {
     { path: '/app/farms', label: t.farmManagement, icon: Map, show: isAdmin || isManager || isFarmer },
     { path: '/app/users', label: t.userManagement, icon: Users, show: isAdmin },
     { path: '/app/staff', label: t.staffManagement, icon: Users, show: isManager || isAdmin },
+    { path: '/app/mcp-servers', label: "MCP Servers", icon: Server, show: isAdmin },
+    { path: '/app/mcp-tools', label: "MCP Tools", icon: Wrench, show: isAdmin },
+    { path: '/app/mcp-executions', label: "Tool Executions", icon: ListChecks, show: isAdmin },
   ].filter(item => item.show);
 
   const pageTitle = navItems.find(i => i.path === location.pathname)?.label || t.appTitle;

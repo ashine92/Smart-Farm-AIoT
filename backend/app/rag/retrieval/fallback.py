@@ -20,9 +20,16 @@ class LocalFallbackSearch:
 
     def __init__(self, normalized_dir: Optional[Path] = None):
         if normalized_dir:
-            self.normalized_dir = normalized_dir
+            self.normalized_dir = Path(normalized_dir)
         else:
-            self.normalized_dir = Path("knowledge_base/documents")
+            from app.core.config import settings
+            candidates = [
+                Path(settings.knowledge_base_dir) / "documents",
+                Path(__file__).resolve().parent.parent.parent.parent.parent / "knowledge_base" / "documents",
+                Path("knowledge_base/documents"),
+                Path("../knowledge_base/documents"),
+            ]
+            self.normalized_dir = next((c for c in candidates if c.exists()), candidates[0])
 
     def _tokenize(self, text: str) -> List[str]:
         """Simple whitespace/punctuation tokenizer for fallback search."""
