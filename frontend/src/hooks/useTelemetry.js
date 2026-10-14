@@ -41,8 +41,32 @@ export function useTelemetryWebSocket(farmId) {
       ws.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data);
-          if (payload && (payload.data || payload.temperature !== undefined)) {
-            const telemetryData = payload.data || payload;
+          const rawData = payload?.data || payload;
+          if (rawData && (
+            rawData.temperature !== undefined
+            || rawData.humidity !== undefined
+            || rawData.sht_temp !== undefined
+            || rawData.sht_hum !== undefined
+            || rawData.moisture !== undefined
+            || rawData.pH !== undefined
+            || rawData.nitrogen !== undefined
+            || rawData.phosphorus !== undefined
+            || rawData.potassium !== undefined
+            || rawData.pump !== undefined
+          )) {
+            const telemetryData = {
+              ...rawData,
+              temperature: rawData.temperature ?? rawData.sht_temp,
+              humidity: rawData.humidity ?? rawData.sht_hum,
+              soilMoisture: rawData.soilMoisture ?? rawData.soil_moisture ?? rawData.moisture,
+              light: rawData.light ?? rawData.light_level,
+              ph: rawData.ph ?? rawData.pH,
+              ec: rawData.ec ?? rawData.conductivity,
+              n: rawData.n ?? rawData.npk_n ?? rawData.nitrogen,
+              p: rawData.p ?? rawData.npk_p ?? rawData.phosphorus,
+              k: rawData.k ?? rawData.npk_k ?? rawData.potassium,
+              pump: rawData.pump == null ? undefined : Number(rawData.pump),
+            };
             updateTelemetry(telemetryData);
             setLastUpdated(new Date());
           }

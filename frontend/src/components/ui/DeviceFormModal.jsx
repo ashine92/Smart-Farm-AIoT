@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Save, Server, Cpu, Wifi, Radio } from 'lucide-react';
+import { X, Save, Server, Radio } from 'lucide-react';
 
 export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }) {
   const [formData, setFormData] = useState({
@@ -8,20 +8,27 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
     device_type: 'sensor',
     protocol: 'MQTT',
     zone: 'Zone A',
-    status: 'offline',
-    is_active: true
+    thingsboard_id: '',
+    thingsboard_access_token: ''
   });
 
   useEffect(() => {
     if (initialData) {
-      setFormData(initialData);
+      setFormData({
+        ...initialData,
+        protocol: initialData.metadata?.protocol || 'MQTT',
+        zone: initialData.metadata?.zone || 'Zone A',
+        thingsboard_id: initialData.metadata?.thingsboard_id || '',
+        thingsboard_access_token: initialData.metadata?.thingsboard_access_token || ''
+      });
     } else {
       setFormData({
         name: '',
         device_type: 'sensor_node',
         protocol: 'MQTT',
         zone: 'Zone A',
-        status: 'offline'
+        thingsboard_id: '',
+        thingsboard_access_token: ''
       });
     }
   }, [initialData, isOpen]);
@@ -56,12 +63,12 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
               </h3>
               <div className="grid grid-cols-1 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-muted-foreground mb-1">Device Name</label>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">Tên hiển thị</label>
                   <input 
                     type="text" 
                     value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                    placeholder="e.g. Pump 1"
+                    placeholder="Sẽ tự lấy từ ThingsBoard nếu để trống"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
@@ -109,7 +116,26 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
                     <option>Modbus</option>
                   </select>
                 </div>
-
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">ThingsBoard Device ID</label>
+                  <input
+                    type="text"
+                    value={formData.thingsboard_id}
+                    onChange={e => setFormData({...formData, thingsboard_id: e.target.value})}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    placeholder="UUID của device"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">ThingsBoard Access Token</label>
+                <input
+                  type="password"
+                  value={formData.thingsboard_access_token}
+                  onChange={e => setFormData({...formData, thingsboard_access_token: e.target.value})}
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="Access token của device"
+                />
               </div>
             </div>
             
@@ -136,18 +162,21 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData }
               className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-lg hover:bg-primary/90 flex items-center gap-2 transition-colors"
               onClick={() => {
                 const payload = {
-                  name: formData.name,
+                  name: formData.name || formData.thingsboard_id,
                   device_type: formData.device_type,
                   thingsboard_id: formData.thingsboard_id,
+                  thingsboard_access_token: formData.thingsboard_access_token,
                   metadata: {
                     protocol: formData.protocol,
-                    zone: formData.zone
+                    zone: formData.zone,
+                    thingsboard_id: formData.thingsboard_id,
+                    thingsboard_access_token: formData.thingsboard_access_token
                   }
                 };
                 onSave(payload);
                 onClose();
               }}
-              disabled={!formData.name}
+              disabled={!formData.thingsboard_id || !formData.thingsboard_access_token}
             >
               <Save size={16} /> Save Device
             </button>

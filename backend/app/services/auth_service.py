@@ -20,6 +20,7 @@ from app.core.security import (
     verify_refresh_token,
 )
 from app.models.user import User
+from app.models.farm import Farm
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import TokenResponse, UserCreate, UserResponse
 
@@ -44,12 +45,20 @@ class AuthService:
         if existing_email:
             raise AlreadyExistsException("User", "email", user_data.email)
 
+        farm = Farm(
+            name=user_data.farm_name,
+            location=user_data.farm_location,
+        )
+        self.db.add(farm)
+        await self.db.flush()
+
         user = User(
             username=user_data.username,
             email=user_data.email,
             full_name=user_data.full_name,
             hashed_password=hash_password(user_data.password),
             role=user_data.role,
+            farm_id=farm.id,
         )
         user = await self.user_repo.create(user)
         logger.info("User registered", username=user.username)
