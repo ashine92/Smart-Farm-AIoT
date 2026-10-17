@@ -14,3 +14,4 @@ class ToolExecutionContext(BaseModel):
 
 # Context variable for tool execution
 current_tool_context = contextvars.ContextVar("current_tool_context", default=None)
+ToolContext = ToolExecutionContext

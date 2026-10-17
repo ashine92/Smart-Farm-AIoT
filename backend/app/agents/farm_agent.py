@@ -398,8 +398,8 @@ class FarmAgent:
                     f_id = None
                 tool_context = ToolExecutionContext(
                     user_id=u_id,
-                    user_role=UserRole.ADMIN.value,
-                    permissions=ROLE_PERMISSIONS.get(UserRole.ADMIN, set()),
+                    user_role=UserRole.VIEWER.value,
+                    permissions=ROLE_PERMISSIONS.get(UserRole.VIEWER, set()),
                     active_farm_id=f_id,
                     conversation_id=session_id,
                 )
@@ -487,8 +487,22 @@ class FarmAgent:
         from app.repositories.chat_history_repository import ChatHistoryRepository
         from app.core.database import get_session_context
 
-        # 1. Deterministic Routing (no LLM call)
+        # 1. Deterministic Skill Routing & Progressive Disclosure (AUDIT-003, AUDIT-004)
         route_start = time.time()
+        from app.agents.skill_router import SkillRouter
+        from app.agents.skill_loader import SkillLoader
+        from app.agents.skill_registry import skill_registry
+
+        # Execute SkillRouter to select skill and trigger intent classification
+        skill_decision = SkillRouter.route_query(user_message, active_farm_id=farm_id)
+        primary_skill = SkillLoader.load_skill(skill_decision.selected_skill, load_references=True)
+        auxiliary_skills = []
+        for aux_name in skill_decision.auxiliary_skills:
+            aux_loaded = SkillLoader.load_skill(aux_name, load_references=False)
+            if aux_loaded:
+                auxiliary_skills.append(aux_loaded)
+
+        skill_instructions = primary_skill.instructions if primary_skill else ""
 
         # If image is provided, force IMAGE_ANALYSIS intent (text router can't detect images)
         if image_data:
@@ -502,17 +516,14 @@ class FarmAgent:
             )
             logger.info(f"[Ollama] Image detected → forced IMAGE_ANALYSIS intent")
         else:
-            route = IntentRouter.route(user_message)
+            route = skill_decision.route_result
 
         route_duration = round(time.time() - route_start, 4)
 
         logger.info(
-            f"[Ollama] Route: '{user_message[:50]}' → {route.intent.value} "
+            f"[Ollama] Skill: '{skill_decision.selected_skill}' | Route: '{user_message[:50]}' → {route.intent.value} "
             f"(lane={route.lane.value}, entities={route.entities}, {route_duration}s)"
         )
-
-        # Tắt hiển thị Intent theo yêu cầu của user
-        # yield f"\n\n🔀 **Intent:** `{route.intent.value}` | **Lane:** `{route.lane.value}` *(⏱️ {route_duration}s)*\n"
 
         tool_trace: List[dict] = []
         final_response = ""
@@ -575,6 +586,19 @@ class FarmAgent:
                     final_response += chunk
                     yield chunk
                 timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+
+                # AUDIT-015: Enforce terminal response invariant
+                # If LLM stream was empty despite tool success and evidence, provide deterministic verified fallback!
+                if not final_response.strip() and handler_result.evidence:
+                    logger.warning("[FarmAgent] LLM stream produced empty output after tool success. Emitting deterministic evidence fallback.")
+                    evidence_clean = handler_result.evidence.strip()
+                    fallback_text = (
+                        f"📚 **Kết quả trích xuất từ cơ sở tri thức:**\n\n"
+                        f"{evidence_clean}\n\n"
+                        f"*(Lưu ý: Phản hồi được trích xuất trực tiếp từ tài liệu đã kiểm chứng)*"
+                    )
+                    final_response = fallback_text
+                    yield fallback_text
             else:
                 # RAG returned direct answer (no results, or error)
                 final_response = handler_result.response
@@ -618,6 +642,11 @@ class FarmAgent:
                 final_response += chunk
                 yield chunk
             timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+
+        # Invariant: Ensure final_response is never completely blank
+        if not final_response.strip():
+            final_response = "Đã hoàn thành xử lý nhưng hệ thống không nhận được nội dung phản hồi. Vui lòng thử lại."
+            yield final_response
             
         # Log timing info instead of appending to trace to prevent breaking frontend parser
         if timing["llm_total_ms"] > 0 or timing["tool_execution_ms"] > 0 or timing["rag_retrieval_ms"] > 0:
@@ -633,6 +662,8 @@ class FarmAgent:
             async with get_session_context() as db_session:
                 repo = ChatHistoryRepository(db_session)
                 clean_response = self._clean_response_for_storage(final_response)
+                if not clean_response.strip():
+                    clean_response = final_response.strip() or "Phản hồi đã xử lý thành công."
                 total_duration = round(time.time() - start_time, 2)
                 await repo.add_message(
                     session_id=session_id,
@@ -642,6 +673,7 @@ class FarmAgent:
                     trace_data=tool_trace if tool_trace else None,
                     metrics={
                         "total_duration_seconds": total_duration,
+                        "selected_skill": skill_decision.selected_skill,
                         "intent": route.intent.value,
                         "lane": route.lane.value,
                         "provider": "ollama",

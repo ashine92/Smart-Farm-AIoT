@@ -47,12 +47,17 @@ class PumpControlRequest(BaseModel):
     """Requested pump state sent to the edge device through ThingsBoard RPC."""
 
     enabled: bool
+    device_id: Optional[str] = None
+    action_id: Optional[str] = None
 
 
 class PumpControlResponse(BaseModel):
     """Acknowledgement returned after forwarding a pump command."""
 
     enabled: bool
+    status: str = "executed"
+    action_id: Optional[str] = None
+    message: Optional[str] = None
 
 
 class DeviceUpdate(BaseModel):

@@ -47,8 +47,12 @@ api.interceptors.response.use(
     const originalRequest = error.config;
 
     if (error.response) {
-      // Handle 401 Unauthorized: try to refresh before logging out
-      if (error.response.status === 401 && !originalRequest._retry) {
+      const isAuthEndpoint = originalRequest?.url?.includes('/auth/login') ||
+                             originalRequest?.url?.includes('/auth/register') ||
+                             originalRequest?.url?.includes('/auth/refresh');
+
+      // Handle 401 Unauthorized: try to refresh before logging out (skip for auth endpoints)
+      if (error.response.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
         const refreshToken = localStorage.getItem('refreshToken');
 
         // No refresh token available → go to login

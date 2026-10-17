@@ -11,7 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.core.dependencies import get_current_user, get_db
+from app.core.dependencies import get_current_user, get_db, require_farm_access
+from app.core.permissions import require_permission
 from app.models.user import User, UserRole
 from app.models.farm import Farm
 from app.models.device import Device
@@ -35,45 +36,19 @@ router = APIRouter(prefix="/devices", tags=["Devices"])
 @router.post("/pump", response_model=ApiResponse[PumpControlResponse])
 async def control_pump(
     command: PumpControlRequest,
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[PumpControlResponse]:
-    """Forward a pump command to the edge device through ThingsBoard RPC."""
-    del current_user
-    settings = get_settings()
-    if not settings.thingsboard_device_id:
-        raise HTTPException(status_code=503, detail="Chưa cấu hình ThingsBoard device")
+    """
+    Safely execute pump command through centralized DeviceCommandService.
+    Enforces RBAC authorization (device.control), farm scope, 2-step confirmation,
+    and agronomic safety interlocks.
+    """
+    from app.services.device_command_service import DeviceCommandService
 
-    tb_token = await get_tb_token()
-    if not tb_token:
-        raise HTTPException(status_code=502, detail="Không thể đăng nhập ThingsBoard")
-
-    url = (
-        f"{settings.thingsboard_url.rstrip('/')}/api/plugins/rpc/twoway/"
-        f"{settings.thingsboard_device_id}"
-    )
-    payload = {
-        "method": "set_coil",
-        "params": {"coil_name": "pump", "value": command.enabled},
-        "timeout": 10_000,
-    }
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            response = await client.post(
-                url,
-                json=payload,
-                headers={"X-Authorization": f"******"},
-            )
-            response.raise_for_status()
-    except (httpx.HTTPError, OSError) as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="Không thể gửi lệnh máy bơm tới ThingsBoard",
-        ) from exc
-
-    result = response.json()
-    if isinstance(result, dict) and result.get("status") in {"failed", "error"}:
-        raise HTTPException(status_code=502, detail="Thiết bị không thực hiện lệnh máy bơm")
-    return ApiResponse(data=PumpControlResponse(enabled=command.enabled))
+    service = DeviceCommandService(db)
+    result = await service.execute_pump_command(command, current_user)
+    return ApiResponse(data=result, message=result.message or "Lệnh điều khiển máy bơm đã được xử lý.")
 
 
 @router.post("/thingsboard/lookup", response_model=ApiResponse[ThingsBoardDeviceResponse])
@@ -127,14 +102,6 @@ async def lookup_thingsboard_device(
     ))
 
 
-def check_farm_access(user: User, farm_id: UUID):
-    if user.role != UserRole.ADMIN and user.farm_id != farm_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions for this farm",
-        )
-
-
 @router.post("/", response_model=ApiResponse[DeviceResponse], status_code=status.HTTP_201_CREATED)
 async def create_device(
     device_in: DeviceCreate,
@@ -143,7 +110,7 @@ async def create_device(
 ) -> ApiResponse[DeviceResponse]:
     """Create new device."""
     repo = DeviceRepository(db)
-    farm_id = current_user.farm_id
+    farm_id = device_in.farm_id or current_user.farm_id
     if not farm_id:
         farm = Farm(
             name=f"Farm của {current_user.username}",
@@ -154,6 +121,7 @@ async def create_device(
         current_user.farm_id = farm.id
         farm_id = farm.id
 
+    await require_farm_access(farm_id, current_user, db)
     payload = device_in.model_dump(exclude={"farm_id"})
     device = await repo.create(Device(farm_id=farm_id, **payload))
     await db.commit()
@@ -170,12 +138,12 @@ async def list_devices(
     current_user: User = Depends(require_permission("device.view")),
 ) -> ApiResponse[List[DeviceResponse]]:
     """List devices by farm."""
-    farm_id = current_user.farm_id
-    if not farm_id:
+    target_farm_id = farm_id or current_user.farm_id
+    if not target_farm_id:
         return ApiResponse(data=[])
-    check_farm_access(current_user, farm_id)
+    await require_farm_access(target_farm_id, current_user, db)
     repo = DeviceRepository(db)
-    devices = await repo.get_by_farm(farm_id, offset=skip, limit=limit)
+    devices = await repo.get_by_farm(target_farm_id, offset=skip, limit=limit)
     return ApiResponse(data=devices)
 
 

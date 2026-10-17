@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 import { 
   Thermometer, Droplets, Sun, Activity, AlertTriangle, Cpu, Zap, 
   Wind, CloudRain, ShieldCheck, Play, Power,
   MoreVertical, CheckCircle2, Clock, Loader2, RefreshCw, Sparkles, HeartPulse,
-  Leaf
+  Leaf, ChevronRight, Server
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import api from '../lib/api';
@@ -13,13 +14,17 @@ import { useTelemetryWebSocket } from '../hooks/useTelemetry';
 import useStore from '../store/useStore';
 
 export default function Dashboard() {
-  const farmId = localStorage.getItem('farmId') || '';
+  const navigate = useNavigate();
+  const defaultFarmId = localStorage.getItem('farmId') || '';
   const username = localStorage.getItem('username') || 'Farm Manager';
   const userRole = localStorage.getItem('userRole') || 'FARMER';
   
   const [farms, setFarms] = useState([]);
   const [activeFarm, setActiveFarm] = useState(null);
   const [farmUsers, setFarmUsers] = useState([]);
+
+  const devices = useStore(state => state.devices);
+  const fetchDevices = useStore(state => state.fetchDevices);
 
   // Fetch farms that the user has access to
   useEffect(() => {
@@ -47,6 +52,13 @@ export default function Dashboard() {
   }, [activeFarm, userRole]);
 
   const farmId = activeFarm?.id || defaultFarmId;
+
+  // Fetch devices for the active farm
+  useEffect(() => {
+    if (farmId) {
+      fetchDevices(farmId);
+    }
+  }, [farmId, fetchDevices]);
   
   const [realChartData, setRealChartData] = useState([]);
   const [historyLatest, setHistoryLatest] = useState(null);
@@ -592,7 +604,10 @@ export default function Dashboard() {
           >
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-lg font-bold">Thiết bị Trạm IoT</h3>
-              <button className="text-sm font-medium text-primary hover:text-primary-hover transition-colors flex items-center">
+              <button 
+                onClick={() => navigate('/app/devices')}
+                className="text-sm font-medium text-primary hover:text-primary-hover transition-colors flex items-center gap-1 cursor-pointer"
+              >
                 Xem tất cả <ChevronRight size={16} />
               </button>
             </div>

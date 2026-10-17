@@ -53,22 +53,89 @@ async def chat_ws(
 ) -> None:
     """
     WebSocket endpoint for real-time bidirectional chat with AI assistant.
+    Requires server-side token authentication.
     Supports streaming response chunks, tool trace events, and stop signals.
     """
     from app.agents.farm_agent import FarmAgent
+    from app.core.security import decode_token
+    from app.core.database import get_session_context
+    from app.repositories.user_repository import UserRepository
+    from app.models.enums import UserRole
+    from app.core.permissions import ROLE_PERMISSIONS
+    from app.mcp.core.context import ToolContext
 
-    user_id = None
-    if token:
-        try:
-            from app.core.security import decode_token
-            payload = decode_token(token)
-            user_id = payload.get("sub")
-        except Exception:
-            logger.warning("Invalid token provided in WebSocket chat connection")
+    # 1. Mandatory WebSocket Authentication
+    auth_token = token
+    if not auth_token and websocket.headers:
+        auth_header = websocket.headers.get("authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            auth_token = auth_header.split(" ", 1)[1]
 
-    effective_user_id = user_id or f"anon_{uuid_mod.uuid4().hex[:8]}"
-    channel = f"chat:{effective_user_id}"
-    await ws_manager.connect(websocket, channel, user_id=effective_user_id)
+    if not auth_token:
+        logger.warning("Rejected unauthenticated WebSocket connection to /ws/chat")
+        await websocket.close(code=1008, reason="Authentication required")
+        return
+
+    # 2. Validate token credential
+    try:
+        payload = decode_token(auth_token)
+        if payload.get("type") != "access":
+            await websocket.close(code=1008, reason="Invalid token type")
+            return
+        user_id = payload.get("sub")
+        if not user_id:
+            await websocket.close(code=1008, reason="Invalid token subject")
+            return
+        token_role = payload.get("role")
+    except Exception as e:
+        logger.warning("Invalid or expired credential in WebSocket chat connection", error=str(e))
+        await websocket.close(code=1008, reason="Invalid or expired credential")
+        return
+
+    # 3. Load role, permissions, and farm scope from server-side context
+    user_role = token_role or UserRole.VIEWER.value
+    allowed_farm_id = None
+
+    try:
+        async with get_session_context() as db_session:
+            user_repo = UserRepository(db_session)
+            db_user = await user_repo.get_by_id(user_id)
+            if db_user:
+                if not db_user.is_active:
+                    await websocket.close(code=1008, reason="Account deactivated")
+                    return
+                user_role = db_user.role
+                allowed_farm_id = str(db_user.farm_id) if db_user.farm_id else None
+    except Exception as db_err:
+        logger.warning("Could not fetch user details from DB for WS, falling back to verified token claims", error=str(db_err))
+
+    try:
+        role_enum = UserRole(user_role)
+    except Exception:
+        role_enum = UserRole.VIEWER
+
+    user_permissions = set(ROLE_PERMISSIONS.get(role_enum, set()))
+
+    try:
+        user_uuid = UUID(str(user_id))
+    except Exception:
+        user_uuid = uuid_mod.uuid4()
+
+    try:
+        farm_uuid = UUID(str(allowed_farm_id)) if allowed_farm_id else None
+    except Exception:
+        farm_uuid = None
+
+    tool_context = ToolExecutionContext(
+        user_id=user_uuid,
+        user_role=role_enum.value,
+        permissions=user_permissions,
+        active_farm_id=farm_uuid,
+        allowed_farm_ids={farm_uuid} if farm_uuid else None,
+    )
+
+    channel = f"chat:{user_id}"
+    await ws_manager.connect(websocket, channel, user_id=user_id)
 
     # Initialize agent for this session connection
     agent = FarmAgent()
@@ -83,7 +150,18 @@ async def chat_ws(
 
             msg_type = msg_payload.get("type", "message")
             session_id = msg_payload.get("session_id") or str(uuid_mod.uuid4())
-            farm_id = msg_payload.get("farm_id") or "00000000-0000-0000-0000-000000000000"
+            requested_farm_id = msg_payload.get("farm_id")
+
+            # Tenant isolation / farm scope check
+            target_farm_id = allowed_farm_id or requested_farm_id
+            if allowed_farm_id and requested_farm_id and requested_farm_id != allowed_farm_id and role_enum != UserRole.ADMIN:
+                logger.warning("Tenant violation: User attempted to access unauthorized farm scope", user_id=user_id, requested_farm=requested_farm_id, allowed_farm=allowed_farm_id)
+                await websocket.send_json({
+                    "type": "error",
+                    "session_id": session_id,
+                    "error": "Forbidden: Farm scope unauthorized",
+                })
+                continue
 
             # Handle Stop Generation Signal
             if msg_type == "stop":
@@ -105,7 +183,7 @@ async def chat_ws(
             if not user_message.strip() and not msg_payload.get("image_data"):
                 continue
 
-            # Extract optional fields from payload
+            # Extract optional fields from payload (client-provided roles are ignored)
             image_data = msg_payload.get("image_data")
             selected_doc_ids = msg_payload.get("selected_doc_ids")
             selected_tools = msg_payload.get("selected_tools")
@@ -118,15 +196,16 @@ async def chat_ws(
             })
 
             try:
-                # Stream responses from FarmAgent
+                # Stream responses from FarmAgent with server-side verified tool_context
                 async for chunk in agent.chat(
                     user_message=user_message,
                     session_id=session_id,
-                    user_id=effective_user_id,
-                    farm_id=farm_id,
+                    user_id=user_id,
+                    farm_id=target_farm_id or "00000000-0000-0000-0000-000000000000",
                     selected_doc_ids=selected_doc_ids,
                     selected_tools=selected_tools,
                     image_data=image_data,
+                    tool_context=tool_context,
                 ):
                     await websocket.send_json({
                         "type": "chunk",
@@ -155,10 +234,10 @@ async def chat_ws(
                 })
 
     except WebSocketDisconnect:
-        ws_manager.disconnect(websocket, channel, user_id=effective_user_id)
+        ws_manager.disconnect(websocket, channel, user_id=user_id)
     except Exception as e:
         logger.error("Chat WS connection error", error=str(e))
-        ws_manager.disconnect(websocket, channel, user_id=effective_user_id)
+        ws_manager.disconnect(websocket, channel, user_id=user_id)
 
 
 @ws_router.websocket("/ws/alerts")

@@ -43,6 +43,8 @@ class Intent(str, Enum):
     YIELD_FORECAST = "YIELD_FORECAST"
     ENV_FORECAST = "ENV_FORECAST"
 
+    IRRIGATION_ANALYSIS = "IRRIGATION_ANALYSIS"
+
     GENERATE_QR = "GENERATE_QR"
     GENERATE_REPORT = "GENERATE_REPORT"
 
@@ -78,6 +80,7 @@ SIMPLE_INTENTS = {
     Intent.GENERATE_REPORT,
     Intent.YIELD_FORECAST,
     Intent.ENV_FORECAST,
+    Intent.IRRIGATION_ANALYSIS,
     Intent.IMAGE_ANALYSIS,
     Intent.NOTIFICATION,
     Intent.WEB_SEARCH,
@@ -163,6 +166,23 @@ def _extract_qr_entity(query: str) -> Dict[str, Any]:
     return entities
 
 
+def _extract_irrigation_entity(query: str) -> Dict[str, Any]:
+    """Extract plot/zone and parameters for irrigation analysis."""
+    entities: Dict[str, Any] = {}
+    q = query.lower()
+
+    # Zone or plot extraction: "khu a", "khu 1", "lô a", "lô 1", "zone 1"
+    zone_match = re.search(r'(?:khu|lô|vùng|zone|plot)\s*([a-zA-Z0-9_-]+)', q)
+    if zone_match:
+        zone_val = zone_match.group(1).upper()
+        entities["plot_id"] = f"MD2_ZONE_{zone_val}"
+    else:
+        entities["plot_id"] = "MD2_ZONE_01"
+
+    return entities
+
+
+
 # ---------------------------------------------------------------------------
 # Intent Router
 # ---------------------------------------------------------------------------
@@ -202,15 +222,15 @@ class IntentRouter:
         # ── Device State (specific device query) ──
         (re.compile(
             r'(?:trạng\s*thái|tình\s*trạng|status|đang\s*(?:bật|tắt|on|off|hoạt\s*động))'
-            r'.*?(?:bơm|quạt|đèn|van|pump|fan|light|valve)'
-            r'|(?:bơm|quạt|đèn|van|pump|fan|light|valve).*?'
+            r'.*?(?:máy\s*)?(?:bơm|quạt|đèn|van|pump|fan|light|valve)'
+            r'|(?:máy\s*)?(?:bơm|quạt|đèn|van|pump|fan|light|valve).*?'
             r'(?:trạng\s*thái|tình\s*trạng|status|đang\s*(?:bật|tắt|on|off)|bật\s*(?:hay|không)|tắt\s*(?:hay|không))',
             re.IGNORECASE
         ), Intent.DEVICE_STATE, _extract_device_entity),
 
         # ── Device Control (action) ──
         (re.compile(
-            r'(?:bật|tắt|mở|đóng|turn\s*on|turn\s*off)\s*(?:bơm|quạt|đèn|van|pump|fan|light|valve)',
+            r'(?:bật|tắt|mở|đóng|turn\s*on|turn\s*off)\s*(?:máy\s*)?(?:bơm|quạt|đèn|van|pump|fan|light|valve)',
             re.IGNORECASE
         ), Intent.DEVICE_CONTROL, _extract_device_entity),
 
@@ -246,6 +266,15 @@ class IntentRouter:
             r'(?:cảm\s*biến|sensor|(?:nhiệt\s*độ|độ\s*ẩm)\s*(?:hiện\s*tại|nông\s*trại|trong\s*nhà))',
             re.IGNORECASE
         ), Intent.LATEST_TELEMETRY, None),
+
+        # ── FAO-56 Irrigation Decision Analysis ──
+        (re.compile(
+            r'(?:có\s*cần\s*tưới|cần\s*tưới\s*(?:không|nước|cho\s*dứa)|tư\s*vấn\s*tưới|khuyến\s*nghị\s*tưới'
+            r'|nhu\s*cầu\s*tưới|lập\s*lịch\s*tưới|lượng\s*nước\s*tưới|tưới\s*bao\s*nhiêu'
+            r'|khi\s*nào\s*(?:thì\s*)?tưới|cây\s*(?:dứa\s*)?có\s*(?:bị\s*)?thiếu\s*nước|vườn\s*(?:dứa\s*)?.*có\s*cần\s*tưới'
+            r'|thiếu\s*nước|cân\s*bằng\s*nước|fao\s*-?\s*56|pyfao56|irrigation|water\s*balance)',
+            re.IGNORECASE
+        ), Intent.IRRIGATION_ANALYSIS, _extract_irrigation_entity),
 
         # ── Knowledge / RAG ──
         (re.compile(

@@ -150,6 +150,16 @@ CAPABILITIES: Dict[str, Capability] = {
         output_format="table",
     ),
 
+    # ── FAO-56 Irrigation Decision Support ──
+    "irrigation.analyze": Capability(
+        name="irrigation.analyze",
+        description="Phân tích nhu cầu tưới tiêu cho dứa MD2 theo mô hình cân bằng nước FAO-56",
+        status=CapabilityStatus.ACTIVE,
+        tools=["irrigation.analyze_need"],
+        optional_inputs=["farm_id", "plot_id", "date", "irrigated_area_m2", "flow_rate_m3_h"],
+        output_format="table",
+    ),
+
     # ── Vision ──
     "vision.disease_detection": Capability(
         name="vision.disease_detection",

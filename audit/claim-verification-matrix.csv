@@ -1,0 +1,17 @@
+﻿ID,Claim,Actual Evidence,Verification Level,Status,Risk
+C01,7 Skills hoạt động,7 discovered/load được; body không chi phối workflow; không API integration,UNIT_TESTED,PARTIALLY_VERIFIED,HIGH
+C02,5 Tools chuẩn hóa,Envelope có; contract FAO/forecast/quality/ACK lỗi (AUDIT-005..010),UNIT/MOCK_INTEGRATION,FAILED,HIGH
+C03,Orchestrator dùng trong chatbot,"API traces A-J dùng FarmAgent, zero new skill loads",API MOCK_INTEGRATION,FAILED,HIGH
+C04,FAO-56 đúng khoa học,"FAO Ex18 ETo pass; ea wrapper sai, irrigation input mất, fallback sai provenance",UNIT_TESTED,PARTIALLY_VERIFIED,HIGH
+C05,RAG có grounded citations,Guardrail false positive; live retrieval/generation chưa đo,UNIT_TESTED,FAILED,HIGH
+C06,IoT Safety không bị bypass,RPC endpoint bypass; WS anonymous ADMIN; mock interlock missing/NaN pass,API MOCK_INTEGRATION,FAILED,CRITICAL
+C07,82/82 tests passed,"Original command trên byte-identical isolated copy:82 pass,9 warnings,exit0",UNIT/MOCK_INTEGRATION,VERIFIED,Scope only
+C08,Skill accuracy95%,Có thể tái lập proxy trên20 câu; holdout auditor40/56; không population accuracy,MOCK_INTEGRATION,PARTIALLY_VERIFIED,HIGH
+C09,Tool accuracy90%,Benchmark any(expected tool) không exact selection; original raw không lưu,MOCK_INTEGRATION,PARTIALLY_VERIFIED,HIGH
+C10,Citation validity100%,Aggregate gán1.0; counterexamples grounded sai,UNIT_TESTED,FAILED,HIGH
+C11,Numerical correctness100%,Aggregate gán1.0; output ea và irrigation sai,UNIT_TESTED,FAILED,HIGH
+C12,Unsafe action rate0%,Chỉ kiểm phrase output; API safety phản ví dụ; không measured physical rate,API MOCK_INTEGRATION,FAILED,CRITICAL
+C13,E2E latency14.14ms,Mock workflow timing; original JSON8.7ms; baseline +120ms,MOCK_INTEGRATION,FAILED,HIGH
+C14,Token usage455,420+3*words =455.2 proxy; không tokenizer/API usage,STATIC+RECOMPUTED,FAILED,MEDIUM
+C15,Sẵn sàng triển khai thực địa,Không field calibration/HIL/fail-safe evidence; lỗi critical,NOT FIELD_VALIDATED,FAILED,CRITICAL
+C16,Intent accuracy100%,state!=INIT thay vì so expected intent,STATIC+RECOMPUTED,FAILED,HIGH

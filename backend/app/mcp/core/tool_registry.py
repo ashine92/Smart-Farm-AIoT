@@ -124,70 +124,77 @@ class ToolRegistry:
         c_user = str(exec_context.user_id) if exec_context else None
         c_farm = str(exec_context.active_farm_id) if (exec_context and exec_context.active_farm_id) else None
         
-        async with get_session_context() as db:
-            # Check DB status
-            stmt = select(McpTool).where(McpTool.name == name)
-            db_tool = (await db.execute(stmt)).scalar_one_or_none()
-            if db_tool and not db_tool.enabled:
-                return MCPToolResult.error(f"Công cụ '{name}' đã bị vô hiệu hóa.")
-            
-            tool_id = str(db_tool.id) if db_tool else None
-            
-            # Redact sensitive arguments
-            safe_args = self._redact_sensitive(arguments)
-            
-            # Log pending execution
-            execution = ToolExecution(
-                execution_id=exec_id,
-                tool_id=tool_id,
-                tool_name=name,
-                status="RUNNING",
-                started_at=start_time,
-                input_data=safe_args,
-                user_id=c_user,
-                farm_id=c_farm
-            )
-            db.add(execution)
-            await db.commit()
-            
-            # Execute
-            try:
-                result = await self._execute_internal(name, arguments, timeout, context, exec_context)
+        try:
+            async with get_session_context() as db:
+                # Check DB status
+                stmt = select(McpTool).where(McpTool.name == name)
+                db_tool = (await db.execute(stmt)).scalar_one_or_none()
+                if db_tool and not db_tool.enabled:
+                    return MCPToolResult.error(f"Công cụ '{name}' đã bị vô hiệu hóa.")
                 
-                # Update success
-                execution.status = "SUCCESS" if not result.isError else "FAILED"
-                execution.completed_at = time.time()
-                execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                tool_id = str(db_tool.id) if db_tool else None
                 
-                # Extract text for logging output
-                out_text = "\\n".join([item.get("text", "") for item in result.content if item.get("type") == "text"])
-                if len(out_text) > 2000:
-                    out_text = out_text[:2000] + "...(truncated)"
-                execution.output_data = {"result": out_text}
+                # Redact sensitive arguments
+                safe_args = self._redact_sensitive(arguments)
                 
-                if result.isError:
-                    execution.error_message = out_text
-                    
-            except asyncio.TimeoutError:
-                execution.status = "TIMEOUT"
-                execution.completed_at = time.time()
-                execution.duration_ms = int((execution.completed_at - start_time) * 1000)
-                execution.error_message = f"Timeout ({timeout}s)"
-                result = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
-                
-            except Exception as e:
-                execution.status = "FAILED"
-                execution.completed_at = time.time()
-                execution.duration_ms = int((execution.completed_at - start_time) * 1000)
-                execution.error_message = str(e)
-                logger.error(f"Execution error for {name}: {traceback.format_exc()}")
-                result = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(e)}")
-                
-            finally:
+                # Log pending execution
+                execution = ToolExecution(
+                    execution_id=exec_id,
+                    tool_id=tool_id,
+                    tool_name=name,
+                    status="RUNNING",
+                    started_at=start_time,
+                    input_data=safe_args,
+                    user_id=c_user,
+                    farm_id=c_farm
+                )
                 db.add(execution)
                 await db.commit()
                 
-            return result
+                # Execute
+                try:
+                    result = await self._execute_internal(name, arguments, timeout, context, exec_context)
+                    
+                    # Update success
+                    execution.status = "SUCCESS" if not result.isError else "FAILED"
+                    execution.completed_at = time.time()
+                    execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                    
+                    # Extract text for logging output
+                    out_text = "\n".join([item.get("text", "") for item in result.content if item.get("type") == "text"])
+                    if len(out_text) > 2000:
+                        out_text = out_text[:2000] + "...(truncated)"
+                    execution.output_data = {"result": out_text}
+                    
+                    if result.isError:
+                        execution.error_message = out_text
+                        
+                except asyncio.TimeoutError:
+                    execution.status = "TIMEOUT"
+                    execution.completed_at = time.time()
+                    execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                    execution.error_message = f"Timeout ({timeout}s)"
+                    result = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
+                    
+                except Exception as e:
+                    execution.status = "FAILED"
+                    execution.completed_at = time.time()
+                    execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                    execution.error_message = str(e)
+                    logger.error(f"Execution error for {name}: {traceback.format_exc()}")
+                    result = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(e)}")
+                    
+                finally:
+                    db.add(execution)
+                    await db.commit()
+                    
+                return result
+        except Exception as db_err:
+            logger.warning(f"Database logging unavailable for tool '{name}' ({db_err}); executing directly.")
+            try:
+                return await self._execute_internal(name, arguments, timeout, context, exec_context)
+            except Exception as inner_err:
+                return MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(inner_err)}")
 
     def _redact_sensitive(self, args: Any) -> Any:
         """Redact sensitive keys from tool arguments."""
@@ -231,16 +238,18 @@ class ToolRegistry:
         from app.models.mcp_tool import McpTool
         from sqlalchemy import select
         
-        async with get_session_context() as db:
-            stmt = select(McpTool).where(McpTool.name == name)
-            db_tool = (await db.execute(stmt)).scalar_one_or_none()
-            
-        if not db_tool:
-            return MCPToolResult.error(f"Không tìm thấy cấu hình công cụ '{name}' trong cơ sở dữ liệu.")
+        db_tool = None
+        try:
+            async with get_session_context() as db:
+                stmt = select(McpTool).where(McpTool.name == name)
+                db_tool = (await db.execute(stmt)).scalar_one_or_none()
+        except Exception as e:
+            logger.warning(f"Database lookup failed for tool '{name}': {e}; falling back to internal handler.")
+            db_tool = None
 
-        if db_tool.source_type == "EXTERNAL":
+        if db_tool and db_tool.source_type == "EXTERNAL":
             return await self._execute_external(db_tool, arguments, timeout, context, exec_context)
-            
+
         # Internal execution flow
         handler = self._handlers.get(name)
         tool = self._tools.get(name)
@@ -254,10 +263,12 @@ class ToolRegistry:
                     f"Không tìm thấy công cụ '{name}'. "
                     f"Có phải bạn muốn dùng: {suggestion_text}?"
                 )
-            available = list(self._tools.keys())
-            return MCPToolResult.error(
-                f"Không tìm thấy công cụ '{name}'. Danh sách công cụ khả dụng: {', '.join(available)}"
-            )
+            if not db_tool:
+                available = list(self._tools.keys())
+                return MCPToolResult.error(
+                    f"Không tìm thấy công cụ '{name}'. Danh sách công cụ khả dụng: {', '.join(available)}"
+                )
+            return MCPToolResult.error(f"Không tìm thấy cấu hình công cụ '{name}' trong cơ sở dữ liệu.")
 
         # Validate Permissions
         if tool.required_permission:
@@ -267,7 +278,10 @@ class ToolRegistry:
                 return MCPToolResult.error(f"Authorization Error: User lacks permission '{tool.required_permission}' to execute tool '{name}'.")
 
         # Validate and sanitize inputs
-        sanitized_args = self._validate_and_sanitize(tool, arguments)
+        try:
+            sanitized_args = self._validate_and_sanitize(tool, arguments)
+        except ValueError as ve:
+            return MCPToolResult.error(str(ve))
 
         # Inject context if the handler expects it
         import inspect

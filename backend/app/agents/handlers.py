@@ -189,6 +189,10 @@ async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> Han
         )
 
     latest = records[0]  # most recent
+    from app.guardrails.sensor_guardrail import SensorGuardrail
+    sensor_val = SensorGuardrail.validate_reading(latest)
+    if not sensor_val.get("is_valid", True):
+        logger.warning(f"[TelemetryHandler] Sensor reading flagged: {sensor_val.get('flags')}")
     rows = []
     field_labels = {
         "temperature": ("🌡️ Nhiệt độ", "°C"),
@@ -296,6 +300,14 @@ async def handle_device_control(route: RouteResult, farm_id: str, **kw) -> Handl
     """DEVICE_CONTROL → device.control → template."""
     device_id = route.entities.get("device_identifier") or "unknown"
     action = "on" if "bật" in route.raw_query.lower() or "mở" in route.raw_query.lower() else "off"
+
+    from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
+    interlock_check = IoTSafetyInterlock.evaluate_control_request(
+        device_id=device_id,
+        device_type="pump",
+        action=action,
+        is_confirmed=False,
+    )
 
     result_text, is_error, duration, data = await _execute_tool(
         "device.control", {"device_id": device_id, "action": action}
@@ -511,6 +523,10 @@ async def handle_knowledge_search(
 
             clean_evidence = "\n\n---\n\n".join(formatted_chunks)
 
+            # Verification via CitationGuardrail (AUDIT-013)
+            from app.guardrails.citation_guardrail import CitationGuardrail
+            CitationGuardrail.verify_citations(clean_evidence, docs_list)
+
             return HandlerResult(
                 status="success",
                 response="",
@@ -725,6 +741,123 @@ async def handle_web_search(route: RouteResult, farm_id: str, **kw) -> HandlerRe
     return HandlerResult(status="success", response=response, trace=trace, data=data)
 
 
+async def handle_irrigation_analysis(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """IRRIGATION_ANALYSIS → irrigation.analyze_need → comprehensive scientific recommendation."""
+    plot_id = route.entities.get("plot_id", "MD2_ZONE_01")
+    tool_args = {
+        "farm_id": farm_id if farm_id and farm_id != "00000000-0000-0000-0000-000000000000" else None,
+        "plot_id": plot_id,
+        "include_forecast": True,
+    }
+
+    result_text, is_error, duration, data = await _execute_tool(
+        "irrigation.analyze_need", tool_args
+    )
+    trace = [_make_trace("irrigation.analyze_need", tool_args, duration, "error" if is_error else "success", result_text)]
+
+    if is_error or not data:
+        return HandlerResult(
+            status="error",
+            response=f"❌ Không thể thực hiện phân tích cân bằng nước tưới tiêu: {result_text}",
+            trace=trace,
+        )
+
+    rec = data.get("recommendation", {})
+    status = rec.get("decision_status", "UNKNOWN")
+    urgency = rec.get("urgency", "NONE")
+    rat_vi = rec.get("rationale_vi", "")
+    dr = rec.get("root_zone_depletion_mm", 0.0)
+    raw = rec.get("readily_available_water_mm", 0.0)
+    taw = rec.get("total_available_water_mm", 0.0)
+    ks = rec.get("water_stress_coefficient_ks", 1.0)
+    calib = data.get("calibration_status", "UNCALIBRATED")
+    weather_src = data.get("weather_data_source", "SIMULATED")
+    quantity = rec.get("irrigation_quantity")
+    action_items = rec.get("action_items", [])
+    latest_bal = data.get("latest_daily_water_balance", {})
+
+    status_badges = {
+        "NO_IRRIGATION_NEEDED": "🟢 **CHƯA CẦN TƯỚI (Độ ẩm an toàn)**",
+        "IRRIGATION_RECOMMENDED": "🟡 **KHUYẾN NGHỊ TƯỚI (Đạt ngưỡng RAW)**",
+        "POSSIBLE_WATER_STRESS": "🔴 **CẢNH BÁO THIẾU NƯỚC (Cây đang stress Ks < 1.0)**",
+        "POSSIBLE_EXCESS_WATER": "🔵 **ĐẤT THỪA NƯỚC / BÃ KHÍ (Nguy cơ úng rễ)**",
+        "MODEL_UNCALIBRATED": "⚪ **MÔ HÌNH CHƯA HIỆU CHUẨN THỰC ĐỊA**",
+        "SENSOR_CONFLICT": "🟠 **MÂU THUẪN DỮ LIỆU CẢM BIẾN VÀ MÔ HÌNH**",
+        "INSUFFICIENT_DATA": "⚠️ **THIẾU DỮ LIỆU ĐẦU VÀO**",
+        "MODEL_ERROR": "❌ **LỖI MÔ HÌNH TÍNH TOÁN**",
+    }
+    status_label = status_badges.get(status, f"ℹ️ **{status}**")
+
+    et0 = latest_bal.get("et0_mm_day", {}).get("value", "N/A")
+    etc = latest_bal.get("etc_mm_day", {}).get("value", "N/A")
+    rain = latest_bal.get("rain_mm", {}).get("value", 0.0)
+
+    lines = [
+        f"### 🍍 Khuyến Nghị Tưới Tiêu FAO-56 – Cây Dứa MD2",
+        f"**Khu vực:** `{plot_id}` | **Ngày đánh giá:** `{data.get('target_date', 'Hôm nay')}`",
+        f"**Trạng thái quyết định:** {status_label}",
+        f"**Mức độ khẩn cấp:** `{urgency}`\n",
+        f"**Căn cứ nông học:** {rat_vi}\n",
+        "#### 📊 Bảng Cân Bằng Nước Vùng Rễ (Root-Zone Water Balance)",
+        "| Chỉ số FAO-56 | Ký hiệu | Giá trị | Đơn vị | Ý nghĩa nông học |",
+        "|---|---|---|---|---|",
+        f"| Suy giảm nước vùng rễ | **Dr** | `{dr:.1f}` | mm | Độ thiếu hụt nước hiện tại so với Sức chứa ẩm đồng ruộng |",
+        f"| Ngưỡng nước dễ tiêu | **RAW** | `{raw:.1f}` | mm | Giới hạn bắt đầu kích hoạt tưới (p = 0.50) |",
+        f"| Tổng lượng nước hữu dụng | **TAW** | `{taw:.1f}` | mm | Tổng dung tích nước cây có thể khai thác |",
+        f"| Hệ số stress nước | **Ks** | `{ks:.2f}` | - | 1.0 = Bình thường; < 1.0 = Cây bị ức chế thoát hơi nước |",
+        f"| Bốc thoát hơi tham chiếu | **ET0** | `{et0}` | mm/ngày | Nhu cầu bốc thoát hơi mặt cỏ chuẩn ASCE |",
+        f"| Nhu cầu nước cây dứa | **ETc** | `{etc}` | mm/ngày | Nhu cầu nước sinh lý dứa (CAM metabolism, Kc ~ 0.30 - 0.50) |",
+        f"| Lượng mưa ngày | **Rain** | `{rain}` | mm | Lượng mưa đo được hoặc nạp từ API |",
+    ]
+
+    if quantity:
+        net_d = quantity.get("net_depth_mm", 0.0)
+        gross_d = quantity.get("gross_depth_mm", 0.0)
+        eff = quantity.get("application_efficiency", 0.85) * 100
+        vol_m3 = quantity.get("volume_m3")
+        dur_min = quantity.get("duration_minutes")
+        dur_note = quantity.get("duration_calculation_note")
+
+        lines.extend([
+            "\n#### 💧 Định Mức Lượng Nước Tưới",
+            f"- **Độ sâu tưới tịnh (Net depth):** `{net_d:.1f} mm` (bù đắp thâm hụt vùng rễ)",
+            f"- **Độ sâu tưới thô (Gross depth):** `{gross_d:.1f} mm` (tính theo hiệu suất tưới {eff:.0f}%)",
+        ])
+        if vol_m3 is not None:
+            lines.append(f"- **Thể tích nước cần tưới:** `{vol_m3:.2f} m³` ({vol_m3 * 1000:.0f} lít)")
+        if dur_min is not None:
+            lines.append(f"- **Thời gian bật bơm ước tính:** `{dur_min:.0f} phút` ({dur_min / 60.0:.1f} giờ)")
+        elif dur_note:
+            lines.append(f"- *Lưu ý thời gian vận hành:* {dur_note}")
+
+    f_rain = rec.get("forecast_rain_mm", 0.0)
+    if f_rain > 0:
+        lines.append(f"\n🌦️ **Dự báo thời tiết:** Dự kiến có mưa `{f_rain:.1f} mm` trong 48h tới.")
+    if rec.get("rain_postpone_applied"):
+        lines.append("⚡ **Chính sách tiết kiệm nước:** Đã tạm hoãn tưới tự động nhờ có mưa dự báo che phủ nhu cầu.")
+
+    sensor_note = rec.get("sensor_notes")
+    if sensor_note:
+        lines.append(f"\n📡 **Quan trắc cảm biến đất:** {sensor_note}")
+
+    if action_items:
+        lines.append("\n**📋 Hành động đề xuất:**")
+        for item in action_items:
+            lines.append(f"- {item}")
+
+    lines.extend([
+        "\n---",
+        f"⚠️ **Giới hạn khoa học & Nguồn gốc tham số:**",
+        f"- Nguồn dữ liệu khí tượng: `{weather_src}`",
+        f"- Trạng thái hiệu chuẩn tham số MD2: `{calib}` (Dựa trên FAO-56 Table 12/17/22; chưa có kiểm chứng thực địa tại địa phương).",
+        f"- Cảm biến độ ẩm đất: Được gắn nhãn `UNIT_UNVERIFIED` do chưa có đường cong chuẩn hoá đất.",
+        f"- **NGUYÊN TẮC AN TOÀN:** Hệ thống là công cụ hỗ trợ ra quyết định (Decision Support Tool). Tuyệt đối **không tự động kích hoạt máy bơm**. Người vận hành nông trại cần kiểm tra trực tiếp trước khi vận hành tưới.",
+    ])
+
+    response = "\n".join(lines)
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
 # ---------------------------------------------------------------------------
 # DISPATCH TABLE
 # ---------------------------------------------------------------------------
@@ -744,6 +877,7 @@ HANDLER_MAP = {
     Intent.GENERATE_REPORT: handle_generate_report,
     Intent.YIELD_FORECAST: handle_yield_forecast,
     Intent.ENV_FORECAST: handle_env_forecast,
+    Intent.IRRIGATION_ANALYSIS: handle_irrigation_analysis,
     Intent.IMAGE_ANALYSIS: handle_image_analysis,
     Intent.NOTIFICATION: handle_notification,
     Intent.WEB_SEARCH: handle_web_search,

@@ -115,11 +115,25 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "ai.assistant.use",
         "ai.web_search.use",
     },
+    UserRole.VIEWER: {
+        "farm.view",
+        "device.view",
+        "telemetry.view",
+        "alarm.view",
+        "recommendation.view",
+        "farm_log.view",
+        "ai.assistant.use",
+    },
 }
 
 
-def has_permission(role: UserRole, permission: str) -> bool:
+def has_permission(role: Any, permission: str) -> bool:
     """Check whether a role has a specific permission."""
+    if isinstance(role, str):
+        try:
+            role = UserRole(role.upper())
+        except Exception:
+            return False
     return permission in ROLE_PERMISSIONS.get(role, set())
 
 

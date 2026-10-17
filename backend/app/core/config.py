@@ -189,6 +189,13 @@ class Settings(BaseSettings):
     weather_latitude: float = 10.8231
     weather_longitude: float = 106.6297
 
+    # FAO-56 Irrigation Decision Support
+    irrigation_elevation_m: float = 10.0
+    irrigation_default_efficiency: float = 0.85
+    irrigation_default_fw: float = 1.0
+    irrigation_default_flow_rate_m3_h: float = 5.0
+    irrigation_default_area_m2: float = 1000.0
+
     # JWT
     jwt_secret_key: Optional[str] = None
     jwt_algorithm: str = "HS256"

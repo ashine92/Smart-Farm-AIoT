@@ -147,78 +147,71 @@ export default function Login() {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const performLogin = async (username, password) => {
     setLoading(true);
     setError('');
 
     try {
-      if (isLogin) {
-        // Never reuse the previous account's farm after switching users.
-        localStorage.removeItem('farmId');
-        const data = await api.post('/auth/login', {
-          username: formData.identifier,
-          password: formData.password
-        });
+      localStorage.removeItem('farmId');
+      const data = await api.post('/auth/login', {
+        username,
+        password
+      });
 
-        // Save tokens
-        localStorage.setItem('accessToken', data.data.access_token);
-        localStorage.setItem('refreshToken', data.data.refresh_token);
+      // Save tokens
+      localStorage.setItem('accessToken', data.data.access_token);
+      localStorage.setItem('refreshToken', data.data.refresh_token);
 
-<<<<<<< HEAD
-        // Save user info from embedded user object in token response
-        if (data.data.user) {
-          localStorage.setItem('username', data.data.user.username);
-          localStorage.setItem('userRole', data.data.user.role);
-          if (data.data.user.farm_id) {
-            localStorage.setItem('farmId', data.data.user.farm_id);
-          }
-        } else {
-          // Fallback: fetch user profile
-          const userProfile = await api.get('/auth/me');
-          if (userProfile.data) {
-            localStorage.setItem('username', userProfile.data.username);
-            localStorage.setItem('userRole', userProfile.data.role);
-            if (userProfile.data.farm_id) {
-              localStorage.setItem('farmId', userProfile.data.farm_id);
-            }
-=======
-        // Fetch user profile to get farm_id and username
+      // Save user info from embedded user object in token response
+      if (data.data.user) {
+        localStorage.setItem('username', data.data.user.username);
+        localStorage.setItem('userRole', data.data.user.role);
+        if (data.data.user.farm_id) {
+          localStorage.setItem('farmId', data.data.user.farm_id);
+        }
+      } else {
+        // Fallback: fetch user profile
         const userProfile = await api.get('/auth/me');
         if (userProfile.data) {
           localStorage.setItem('username', userProfile.data.username);
+          localStorage.setItem('userRole', userProfile.data.role);
           if (userProfile.data.farm_id) {
             localStorage.setItem('farmId', userProfile.data.farm_id);
-          } else {
-            throw new Error('Tài khoản chưa được gán farm. Vui lòng liên hệ quản trị viên.');
->>>>>>> 633f7a8 (feat: update telemetry and farm platform)
           }
         }
+      }
 
-        navigate('/app/dashboard');
-      } else {
+      navigate('/app/dashboard');
+    } catch (err) {
+      setError(err.message || 'Tài khoản hoặc mật khẩu không chính xác');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (isLogin) {
+      await performLogin(formData.identifier, formData.password);
+    } else {
+      setLoading(true);
+      setError('');
+      try {
         await api.post('/auth/register', {
           email: formData.identifier.includes('@') ? formData.identifier : `${formData.identifier}@smartfarm.com`,
           username: formData.username || formData.identifier.split('@')[0],
           password: formData.password,
           full_name: formData.full_name || 'New User',
-<<<<<<< HEAD
           role: 'FARMER',
-=======
-          farm_name: formData.farm_name,
-          farm_location: formData.farm_location || 'Chưa cập nhật',
-          is_active: true,
-          is_superuser: false,
->>>>>>> 633f7a8 (feat: update telemetry and farm platform)
         });
 
         setIsLogin(true);
         setError('Đăng ký thành công! Hãy đăng nhập lại.');
+      } catch (err) {
+        setError(err.message || 'Lỗi đăng ký tài khoản');
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setError(err.message || 'Lỗi không xác định');
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -384,16 +377,48 @@ export default function Login() {
           Continue with Google
         </button>
 
+        {/* Quick Demo Accounts */}
+        {isLogin && (
+          <div className="mt-4 p-3 rounded-xl bg-slate-900/60 border border-white/10 text-xs">
+            <div className="text-slate-400 font-medium mb-2">
+              <span>Tài khoản mẫu hệ thống:</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => performLogin('admin', 'Password123!')}
+                className="py-1.5 px-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/20 transition-all text-center disabled:opacity-50"
+              >
+                👑 Admin
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => performLogin('manager', 'Password123!')}
+                className="py-1.5 px-2 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/20 transition-all text-center disabled:opacity-50"
+              >
+                👔 Manager
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => performLogin('farmer', 'Password123!')}
+                className="py-1.5 px-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-semibold border border-amber-500/20 transition-all text-center disabled:opacity-50"
+              >
+                👨‍🌾 Farmer
+              </button>
+            </div>
+          </div>
+        )}
+
         <button
           type="button"
-          onClick={() => {
-            localStorage.setItem('accessToken', 'demo-token-12345');
-            localStorage.setItem('username', 'Demo Visitor');
-            navigate('/app/dashboard');
-          }}
+          disabled={loading}
+          onClick={() => performLogin('admin', 'Password123!')}
           className="mt-4 w-full h-12 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 rounded-xl font-medium text-emerald-400 transition-all flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-[0.98]"
         >
-          🌱 Trải nghiệm Demo
+          {loading ? <Loader2 size={18} className="animate-spin" /> : <>🌱 Trải nghiệm Demo (Admin)</>}
         </button>
 
         <div className="mt-8 text-center text-sm font-medium">
