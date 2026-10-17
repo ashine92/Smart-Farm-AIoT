@@ -20,10 +20,10 @@
   - [Cách 2: Triển khai môi trường phát triển cục bộ (Local Dev)](#cách-2-triển-khai-môi-trường-phát-triển-cục-bộ-local-dev)
   - [Cấu hình biến môi trường cốt lõi (.env)](#cấu-hình-biến-môi-trường-cốt-lõi-env)
 - [4. Hướng Dẫn Sử Dụng (Usage Guide)](#4-hướng-dẫn-sử-dụng-usage-guide)
-  - [Giao diện Bảng điều khiển (Web Dashboard)](#giao-diện-bảng-điều-khiển-web-dashboard)
+  - [Giao diện Bảng điều khiển & Tài khoản Mẫu](#giao-diện-bảng-điều-khiển--tài-khoản-mẫu)
   - [Tài liệu API tương tác (Swagger / OpenAPI)](#tài-liệu-api-tương-tác-swagger--openapi)
   - [Trợ lý AI Hỗ trợ Quyết định (FarmAgent & FAO-56 DSS)](#trợ-lý-ai-hỗ-trợ-quyết-định-farmagent--fao-56-dss)
-  - [Quy trình Nạp Tri thức & RAG Pipeline (document_pipeline.py)](#quy-trình-nạp-tri-thức--rag-pipeline-document_pipelinepy)
+  - [Quy trình Nạp Tri thức & RAG Pipeline (Dashboard & CLI)](#quy-trình-nạp-tri-thức--rag-pipeline-dashboard--cli)
   - [Tầng Cận Biên & Dữ liệu Cảm biến (Edge Service)](#tầng-cận-biên--dữ-liệu-cảm-biến-edge-service)
 - [5. Kiểm Thử Hệ Thống (Automated Testing)](#5-kiểm-thử-hệ-thống-automated-testing)
 - [6. Giấy Phép (License)](#6-giấy-phép-license)
@@ -153,8 +153,9 @@ pip install -r requirements.txt
 # Chạy migration cơ sở dữ liệu
 alembic upgrade head
 
-# (Tùy chọn) Nạp dữ liệu mẫu ban đầu
+# (Tùy chọn) Nạp dữ liệu nông trại mẫu và tài khoản người dùng
 python seed.py
+python scripts/seed_users.py
 
 # Khởi chạy server API chế độ reload
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -196,17 +197,24 @@ Tệp `.env` tại thư mục gốc quản lý toàn bộ tham số hoạt độ
 
 ## 4. Hướng Dẫn Sử Dụng (Usage Guide)
 
-### Giao diện Bảng điều khiển (Web Dashboard)
+### Giao diện Bảng điều khiển & Tài khoản Mẫu
+
 1. Truy cập vào ứng dụng tại `http://localhost:3000` (Docker) hoặc `http://localhost:5173` (Local Dev).
-2. Đăng nhập với tài khoản quản trị hệ thống:
-   - **Tài khoản**: `admin@smartfarm.com`
-   - **Mật khẩu**: `admin123` *(hoặc thông tin tạo qua lệnh `seed.py`)*
+2. Hệ thống hỗ trợ phân quyền người dùng (RBAC) chi tiết qua script `backend/scripts/seed_users.py`. Bạn có thể đăng nhập bằng một trong các tài khoản mặc định sau:
+
+| Email Đăng Nhập | Mật Khẩu | Vai Trò (Role) | Chức Năng Chính |
+|---|---|---|---|
+| `admin@smartfarm.com` | `Password123!` | `ADMIN` | Quản trị toàn hệ thống, cấu hình thiết bị & phân quyền |
+| `manager@smartfarm.com` | `Password123!` | `FARM_MANAGER` | Quản lý lô dứa, nhân sự và báo cáo canh tác |
+| `farmer@smartfarm.com` | `Password123!` | `FARMER` | Xem vi khí hậu, giám sát tưới tiêu & trò chuyện với AI |
+| `expert@smartfarm.com` | `Password123!` | `AGRICULTURAL_EXPERT` | Chuyên gia nông học, kiểm duyệt tri thức tại **Review Queue** |
+
 3. Các tính năng chính trên thanh điều hướng:
-   - **Tổng quan (Dashboard)**: Giám sát trực quan vi khí hậu, độ ẩm đất, biểu đồ thời gian thực.
-   - **Trợ lý AI (Farm Chat)**: Hỏi đáp khuyến nghị tưới, tra cứu bệnh hại, kích hoạt tác vụ.
-   - **Thiết bị (Devices)**: Theo dõi trạng thái, cấu hình và gửi lệnh điều khiển an toàn.
-   - **Truy xuất nguồn gốc (Traceability)**: Quản lý mã QR lô thu hoạch, tem dán tiêu chuẩn VietGAP.
-   - **Kho tri thức (Knowledge Base)**: Quản lý và duyệt tài liệu kỹ thuật nông nghiệp.
+   - **Tổng quan (Dashboard)**: Giám sát vi khí hậu thời gian thực, độ ẩm đất, biểu đồ lịch sử từ ThingsBoard.
+   - **Trợ lý AI (Farm Chat)**: Hỏi đáp khuyến nghị tưới, chẩn đoán sâu bệnh, kích hoạt lệnh điều khiển có guardrail.
+   - **Thiết bị (Devices)**: Theo dõi cảm biến Modbus, máy bơm, van tưới và lịch sử kích hoạt an toàn.
+   - **Truy xuất nguồn gốc (Traceability)**: Quản lý vòng đời lô dứa MD2, xuất tem mã QR tiêu chuẩn VietGAP.
+   - **Kho tri thức & Kiểm duyệt (Knowledge Base & Review Queue)**: Nạp, rà soát và đồng bộ tài liệu nông học RAG.
 
 ### Tài liệu API tương tác (Swagger / OpenAPI)
 Hệ thống cung cấp đầy đủ tài liệu API theo chuẩn OpenAPI. Truy cập:
@@ -231,9 +239,21 @@ FarmAgent tự động thực thi chu trình khép kín:
 4. **Kiểm soát an toàn (Safety Interlock)**: Từ chối bật bơm nếu phát hiện độ ẩm quá bão hòa hoặc sắp có mưa lớn hiệu quả.
 5. **Tổng hợp phản hồi**: Xuất bảng cân bằng nước chi tiết kèm nguồn tài liệu minh chứng.
 
-### Quy trình Nạp Tri thức & RAG Pipeline (document_pipeline.py)
-Để nạp tài liệu kỹ thuật canh tác (PDF, DOCX) vào hệ thống Vector DB:
+### Quy trình Nạp Tri thức & RAG Pipeline (Dashboard & CLI)
 
+Hệ thống cung cấp hai phương thức linh hoạt để nạp tài liệu kỹ thuật canh tác (PDF, DOCX) vào cơ sở tri thức vector Qdrant:
+
+#### Cách 1: Nạp & Kiểm duyệt Trực quan trên Web Dashboard (Khuyên dùng)
+Giao diện trực quan phù hợp cho người dùng và chuyên gia nông nghiệp:
+1. **Tải lên tài liệu**: Truy cập mục **Cơ sở Tri thức (Knowledge Base)** $\rightarrow$ chọn Chuyên mục nông học $\rightarrow$ bấm nút **"Tải lên tài liệu" (Upload Document)** để nạp file (PDF, DOCX, TXT) và gán nhãn 6D taxonomy.
+2. **Đồng bộ kho tệp có sẵn**: Bấm nút **"Đồng bộ tri thức" (Sync Knowledge)** trên giao diện để hệ thống tự động quét và nạp các tệp tài liệu trong thư mục `/knowledge_base`.
+3. **Quy trình kiểm duyệt chuyên gia (Review Queue)**:
+   - Đăng nhập với tài khoản chuyên gia (`expert@smartfarm.com`).
+   - Vào mục **Hàng đợi duyệt (Review Queue)** để xem trước văn bản Markdown đã được bóc tách và chuẩn hóa qua OCR.
+   - Chuyên gia có thể trực tiếp chỉnh sửa văn bản nếu có sai lệch và bấm **Phê duyệt (Approve)** hoặc **Từ chối (Reject)** trước khi hệ thống băm đoạn và lưu vào Qdrant.
+
+#### Cách 2: Nạp Tự Động qua Dòng Lệnh CLI (document_pipeline.py)
+Phù hợp khi triển khai CI/CD hoặc nạp dữ liệu hàng loạt từ máy chủ:
 ```bash
 # 1. Nạp và tự động gán nhãn theo 6 chiều Taxonomy bằng AI
 python backend/document_pipeline.py ingest --input "tai_lieu_md2.pdf" --auto-tag
