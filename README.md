@@ -36,41 +36,41 @@ Hệ thống được thiết kế theo mô hình phân tầng độc lập từ
 
 ```mermaid
 graph TD
-    subgraph Layer 1: Thiết Bị Cận Biên (Edge Farm Layer)
-        Sensors[Cảm biến Đất & Khí tượng\npH, EC, NPK, Nhiệt/Ẩm] -->|RS485 / Modbus| EdgeDev[Raspberry Pi / Edge Service]
-        Cam[Camera Vườn Dứa] -->|Frame Ingestion| YOLO[YOLOv8 ONNX\nNhận diện bệnh héo rũ]
+    subgraph L1 ["Layer 1: Thiết Bị Cận Biên (Edge Farm Layer)"]
+        Sensors["Cảm biến Đất & Khí tượng<br/>pH, EC, NPK, Nhiệt/Ẩm"] -->|RS485 / Modbus| EdgeDev["Raspberry Pi / Edge Service"]
+        Cam["Camera Vườn Dứa"] -->|Frame Ingestion| YOLO["YOLOv8 ONNX<br/>Nhận diện bệnh héo rũ"]
         YOLO --> EdgeDev
-        EdgeDev -->|MQTT Telemetry| TB_Broker[ThingsBoard Cloud / Broker]
+        EdgeDev -->|MQTT Telemetry| TB_Broker["ThingsBoard Cloud / Broker"]
     end
 
-    subgraph Layer 2: Nền Tảng Lưu Trữ & IoT (Platform Layer)
-        TB_Broker --> FastIngest[Snapshot Telemetry]
-        PG[(PostgreSQL 16\nDữ liệu Nông trại, RBAC, Lô dứa)]
-        RD[(Redis 7\nCache, PubSub, Task Queue)]
-        Qdrant[(Qdrant Vector DB\nHybrid Dense + Sparse BGE-M3)]
+    subgraph L2 ["Layer 2: Nền Tảng Lưu Trữ & IoT (Platform Layer)"]
+        TB_Broker --> FastIngest["Snapshot Telemetry"]
+        PG[("PostgreSQL 16<br/>Dữ liệu Nông trại, RBAC, Lô dứa")]
+        RD[("Redis 7<br/>Cache, PubSub, Task Queue")]
+        Qdrant[("Qdrant Vector DB<br/>Hybrid Dense + Sparse BGE-M3")]
     end
 
-    subgraph Layer 3: Máy Chủ Trung Tâm (FastAPI Central Backend)
-        FastIngest --> BackendAPI[FastAPI Backend\nREST API & WebSockets]
+    subgraph L3 ["Layer 3: Máy Chủ Trung Tâm (FastAPI Central Backend)"]
+        FastIngest --> BackendAPI["FastAPI Backend<br/>REST API & WebSockets"]
         BackendAPI <--> PG
         BackendAPI <--> RD
-        BackendAPI <--> Orch[FarmAgent Orchestrator]
+        BackendAPI <--> Orch["FarmAgent Orchestrator"]
     end
 
-    subgraph Layer 4: Trí Tuệ Nhân Tạo (Agentic AI & Skills Layer)
-        Orch --> Guard[Safety Interlocks & Guardrails\nKhóa tưới khi úng/sắp mưa, Chống Hallucination]
-        Orch --> Router[Skill Router\nChuẩn agentskills.io]
-        Router --> S_Irrig[irrigation-advisor\nĐộng cơ FAO-56 Penman-Monteith]
-        Router --> S_Disease[disease-advisor\nChẩn đoán & phòng trừ sâu bệnh]
-        Router --> S_RAG[rag-evidence\nTruy xuất tài liệu có trích dẫn]
-        Router --> S_Sensor[sensor-validation\nKiểm định dữ liệu cảm biến]
+    subgraph L4 ["Layer 4: Trí Tuệ Nhân Tạo (Agentic AI & Skills Layer)"]
+        Orch --> Guard["Safety Interlocks & Guardrails<br/>Khóa tưới khi úng/sắp mưa, Chống Hallucination"]
+        Orch --> Router["Skill Router<br/>Chuẩn agentskills.io"]
+        Router --> S_Irrig["irrigation-advisor<br/>Động cơ FAO-56 Penman-Monteith"]
+        Router --> S_Disease["disease-advisor<br/>Chẩn đoán & phòng trừ sâu bệnh"]
+        Router --> S_RAG["rag-evidence<br/>Truy xuất tài liệu có trích dẫn"]
+        Router --> S_Sensor["sensor-validation<br/>Kiểm định dữ liệu cảm biến"]
         
         S_RAG <--> Qdrant
-        Orch <--> LLM[LLM Engine: Local Qwen2.5 / Azure OpenAI GPT-5]
+        Orch <--> LLM["LLM Engine: Local Qwen2.5 / Azure OpenAI GPT-5"]
     end
 
-    subgraph Layer 5: Giao Diện Người Dùng (Frontend Application)
-        UI[React 18 + Vite Dashboard\nBento-grid, Telemetry Charts, AI Chatbot] <-->|REST / WS| BackendAPI
+    subgraph L5 ["Layer 5: Giao Diện Người Dùng (Frontend Application)"]
+        UI["React 18 + Vite Dashboard<br/>Bento-grid, Telemetry Charts, AI Chatbot"] <-->|REST / WS| BackendAPI
     end
 ```
 
