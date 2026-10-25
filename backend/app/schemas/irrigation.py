@@ -134,3 +134,68 @@ class CropParametersResponse(BaseModel):
     parameters: Dict[str, Any]
     soil_parameters: Dict[str, Any]
     limitations: List[str]
+
+
+class SingleScenarioResult(BaseModel):
+    """Simulation outcome for a single irrigation scenario."""
+    scenario_id: str
+    title: str
+    description: str
+    applied_water_mm: float
+    applied_water_liters: Optional[float] = None
+    etc_mm: float
+    effective_rain_mm: float
+    final_depletion_dr_mm: float
+    depletion_fraction: float
+    water_stress_ks: float
+    deep_percolation_mm: float
+    status_label: str
+    status_color: str
+    warning: Optional[str] = None
+
+
+class IrrigationScenarioComparisonResponse(BaseModel):
+    """Comparative results across 3 scenarios: No irrigation, FAO-56, and Custom."""
+    farm_id: UUID
+    calculation_id: str
+    target_date: date
+    et0_mm_day: float
+    etc_mm_day: float
+    raw_mm: float
+    taw_mm: float
+    initial_dr_mm: float
+    scenarios: List[SingleScenarioResult]
+    disclaimer: str = (
+        "Đây là mô phỏng minh họa dựa trên mô hình cân bằng nước, "
+        "không phải mô hình thủy động lực học hoặc dự báo chính xác phân bố nước ba chiều trong đất."
+    )
+
+
+class IrrigationScenarioRunRequest(BaseModel):
+    """Input parameters for scenario simulation."""
+    farm_id: UUID
+    custom_water_depth_mm: Optional[float] = Field(None, ge=0, le=100)
+    custom_duration_minutes: Optional[float] = Field(None, ge=0, le=1440)
+
+
+class DashboardIrrigationRecommendationResponse(BaseModel):
+    """Normalized recommendation response for the Farm AIoT Dashboard."""
+    et0_mm_day: float
+    etc_mm_day: float
+    soil_water_deficit_mm: float
+    effective_rainfall_mm: float
+    net_irrigation_mm: float
+    gross_irrigation_mm: float
+    recommended_irrigation_liters: Optional[float] = None
+    estimated_duration_minutes: Optional[float] = None
+    recommendation_status: str
+    urgency: str
+    rationale_vi: str
+    input_quality: float
+    warnings: List[str] = []
+    data_sources: Dict[str, str] = {}
+    calculation_timestamp: str
+    calculation_id: str
+    soil_moisture_sensor_pct: Optional[float] = None
+    sensor_notes: Optional[str] = None
+    has_coordinates: bool = True

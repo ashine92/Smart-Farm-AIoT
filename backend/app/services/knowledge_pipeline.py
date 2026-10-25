@@ -20,9 +20,9 @@ logger = logging.getLogger(__name__)
 
 
 class KnowledgePipelineService:
-    def __init__(self):
+    def __init__(self, rag_pipeline: Optional[RAGPipeline] = None):
         self.doc_processor = DocumentProcessor()
-        self.rag_pipeline = RAGPipeline()
+        self.rag_pipeline = rag_pipeline or RAGPipeline()
         self.normalizer = VietnameseTextNormalizer()
 
     async def process_uploaded_document(
@@ -210,6 +210,10 @@ class KnowledgePipelineService:
             qdrant_ok = False
             doc.error_code = "QDRANT_DELETE_FAILED"
             doc.error_message = str(e)
+            doc.embedding_status = EmbeddingStatus.FAILED
+            metadata = dict(doc.metadata_ or {})
+            metadata["cleanup_failed"] = True
+            doc.metadata_ = metadata
             await db.commit()
 
         # 3. Delete from Local Fallback Index
@@ -233,6 +237,11 @@ class KnowledgePipelineService:
         try:
             storage.remove_review_artifacts(str(doc.id))
             storage.remove_shared_artifacts(str(doc.id))
+            for path_attr in (doc.original_file_path, doc.normalized_markdown_path, doc.file_path):
+                if path_attr:
+                    p = Path(path_attr)
+                    if p.exists() and p.is_file():
+                        p.unlink(missing_ok=True)
         except Exception as e:
             logger.error(f"Filesystem cleanup failed during hard delete of {document_id}: {e}")
             files_ok = False

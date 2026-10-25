@@ -109,7 +109,7 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative w-full max-w-2xl bg-[#0B1120] border border-blue-500/20 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          className="relative w-full max-w-2xl bg-card border border-blue-500/20 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         >
           {/* Header */}
           <div className="flex items-center justify-between px-6 py-4 border-b border-white/5 bg-white/5">
@@ -132,7 +132,7 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
               
               {/* Section 1: Thông tin bắt buộc */}
               <div className="space-y-4">
-                <h3 className="text-sm font-medium text-slate-400 uppercase tracking-wider">Thông tin bắt buộc</h3>
+                <h3 className="text-sm font-medium text-slate-400">Thông tin bắt buộc</h3>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2 space-y-1">
@@ -141,7 +141,7 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
                       type="text" 
                       value={title} 
                       onChange={e => setTitle(e.target.value)}
-                      className={`w-full bg-[#111827] border ${errors.title ? 'border-red-500/50' : 'border-white/10'} rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-all`}
+                      className={`w-full bg-slate-900 border ${errors.title ? 'border-red-500/50' : 'border-white/10'} rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-colors`}
                       placeholder="VD: Quy trình trồng lúa nước..."
                     />
                     {errors.title && <p className="text-xs text-red-400 mt-1">{errors.title}</p>}
@@ -153,7 +153,7 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
                       type="text" 
                       value={author} 
                       onChange={e => setAuthor(e.target.value)}
-                      className={`w-full bg-[#111827] border ${errors.author ? 'border-red-500/50' : 'border-white/10'} rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500/50 transition-all`}
+                      className={`w-full bg-slate-900 border ${errors.author ? 'border-red-500/50' : 'border-white/10'} rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500/50 transition-colors`}
                       placeholder="VD: Bộ Nông nghiệp, Nguyễn Văn A..."
                     />
                     {errors.author && <p className="text-xs text-red-400 mt-1">{errors.author}</p>}
@@ -165,7 +165,7 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
                       type="date" 
                       value={pubDate} 
                       onChange={e => setPubDate(e.target.value)}
-                      className={`w-full bg-[#111827] border ${errors.pubDate ? 'border-red-500/50' : 'border-white/10'} rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-all color-scheme-dark`}
+                      className={`w-full bg-slate-900 border ${errors.pubDate ? 'border-red-500/50' : 'border-white/10'} rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-colors color-scheme-dark`}
                       style={{ colorScheme: 'dark' }}
                     />
                     {errors.pubDate && <p className="text-xs text-red-400 mt-1">{errors.pubDate}</p>}
@@ -176,7 +176,7 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
                     <select 
                       value={docType}
                       onChange={e => setDocType(e.target.value)}
-                      className={`w-full bg-[#111827] border ${errors.docType ? 'border-red-500/50' : 'border-white/10'} rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-all`}
+                      className={`w-full bg-slate-900 border ${errors.docType ? 'border-red-500/50' : 'border-white/10'} rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-colors`}
                     >
                       {DOCUMENT_TYPES.map(t => (
                         <option key={t.value} value={t.value}>{t.label}</option>
@@ -188,11 +188,11 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
 
               {/* Section 2: File Upload */}
               <div className="space-y-4">
-                <h3 className="text-sm font-medium text-slate-400 uppercase tracking-wider">Tệp đính kèm <span className="text-red-400">*</span></h3>
+                <h3 className="text-sm font-medium text-slate-400">Tệp đính kèm <span className="text-red-400">*</span></h3>
                 
                 <div 
                   onClick={() => !isUploading && fileInputRef.current?.click()}
-                  className={`border-2 border-dashed ${errors.file ? 'border-red-500/50 bg-red-500/5' : 'border-slate-700 hover:border-blue-500/50 hover:bg-blue-500/5'} rounded-2xl p-8 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-3`}
+                  className={`border-2 border-dashed ${errors.file ? 'border-red-500/50 bg-red-500/5' : 'border-slate-700 hover:border-blue-500/50 hover:bg-blue-500/5'} rounded-2xl p-8 text-center cursor-pointer transition-colors flex flex-col items-center justify-center gap-3`}
                 >
                   <input 
                     type="file" 
@@ -251,34 +251,34 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
                             value={description} 
                             onChange={e => setDescription(e.target.value)}
                             rows={2}
-                            className="w-full bg-[#111827] border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500/50 transition-all"
+                            className="w-full bg-slate-900 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500/50 transition-colors"
                             placeholder="Tóm tắt nội dung chính..."
                           />
                         </div>
                         
                         <div className="space-y-1">
                           <label className="text-sm font-medium text-slate-300">Nhà xuất bản</label>
-                          <input type="text" value={publisher} onChange={e => setPublisher(e.target.value)} className="w-full bg-[#111827] border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-all" />
+                          <input type="text" value={publisher} onChange={e => setPublisher(e.target.value)} className="w-full bg-slate-900 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-colors" />
                         </div>
                         
                         <div className="space-y-1">
                           <label className="text-sm font-medium text-slate-300">Số hiệu tài liệu</label>
-                          <input type="text" value={docNumber} onChange={e => setDocNumber(e.target.value)} className="w-full bg-[#111827] border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-all" />
+                          <input type="text" value={docNumber} onChange={e => setDocNumber(e.target.value)} className="w-full bg-slate-900 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-colors" />
                         </div>
 
                         <div className="space-y-1">
                           <label className="text-sm font-medium text-slate-300">Phiên bản</label>
-                          <input type="text" value={version} onChange={e => setVersion(e.target.value)} className="w-full bg-[#111827] border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-all" />
+                          <input type="text" value={version} onChange={e => setVersion(e.target.value)} className="w-full bg-slate-900 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-colors" />
                         </div>
 
                         <div className="space-y-1">
                           <label className="text-sm font-medium text-slate-300">Ngôn ngữ</label>
-                          <input type="text" value={language} onChange={e => setLanguage(e.target.value)} placeholder="VD: vi, en" className="w-full bg-[#111827] border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-all" />
+                          <input type="text" value={language} onChange={e => setLanguage(e.target.value)} placeholder="VD: vi, en" className="w-full bg-slate-900 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-colors" />
                         </div>
 
                         <div className="md:col-span-2 space-y-1">
                           <label className="text-sm font-medium text-slate-300">Nguồn gốc (URL)</label>
-                          <input type="url" value={sourceUrl} onChange={e => setSourceUrl(e.target.value)} placeholder="https://..." className="w-full bg-[#111827] border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-all" />
+                          <input type="url" value={sourceUrl} onChange={e => setSourceUrl(e.target.value)} placeholder="https://..." className="w-full bg-slate-900 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-blue-500/50 transition-colors" />
                         </div>
                       </div>
                     </motion.div>
@@ -289,7 +289,7 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
           </div>
 
           {/* Footer Actions */}
-          <div className="p-6 border-t border-white/5 bg-[#080C17] flex justify-end gap-3">
+          <div className="p-6 border-t border-white/5 bg-slate-950 flex justify-end gap-3">
             <button 
               type="button"
               onClick={onClose}
@@ -306,8 +306,8 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
             >
               {isUploading ? (
                 <>
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Đang tải lên...
+                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full motion-safe:animate-spin" />
+                  Đang tải lên…
                 </>
               ) : (
                 <>

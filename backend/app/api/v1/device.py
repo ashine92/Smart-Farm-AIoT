@@ -16,6 +16,7 @@ from app.core.permissions import require_permission
 from app.models.user import User, UserRole
 from app.models.farm import Farm
 from app.models.device import Device
+from app.models.enums import DeviceStatus
 from app.schemas.common import ApiResponse
 from app.core.config import get_settings
 from app.core.tb_auth import get_tb_token
@@ -59,46 +60,87 @@ async def lookup_thingsboard_device(
     """Resolve a ThingsBoard name and infer activity from recent telemetry."""
     del current_user
     settings = get_settings()
-    telemetry_url = f"{settings.thingsboard_url.rstrip('/')}/api/v1/{lookup.access_token}/telemetry"
-    device_url = f"{settings.thingsboard_url.rstrip('/')}/api/device/{lookup.device_id}"
+    attr_url = f"{settings.thingsboard_url.rstrip('/')}/api/v1/{lookup.access_token}/attributes"
+    
+    online = False
+    last_seen = None
+    device_name = None
+    name_from_tb = False
 
     async with httpx.AsyncClient(timeout=10.0) as client:
-        telemetry_response = await client.get(telemetry_url)
-        if telemetry_response.status_code != 200:
-            if telemetry_response.status_code in (401, 403):
+        # 1. Validate device access token via attributes endpoint
+        try:
+            attr_response = await client.get(attr_url)
+            if attr_response.status_code in (401, 403):
                 raise HTTPException(status_code=400, detail="ThingsBoard Access Token không hợp lệ hoặc đã hết hạn")
-            if telemetry_response.status_code == 404:
-                raise HTTPException(status_code=400, detail="ThingsBoard Device ID không tồn tại")
-            raise HTTPException(status_code=502, detail="Không thể đọc telemetry từ ThingsBoard")
+            if attr_response.status_code == 404:
+                raise HTTPException(status_code=400, detail="Endpoint thiết bị không tồn tại trên ThingsBoard")
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403):
+                raise HTTPException(status_code=400, detail="ThingsBoard Access Token không hợp lệ hoặc đã hết hạn")
+            raise HTTPException(status_code=502, detail=f"Lỗi kiểm tra ThingsBoard: {e}")
+        except httpx.RequestError as e:
+            raise HTTPException(status_code=502, detail=f"Không thể kết nối đến máy chủ ThingsBoard: {e}")
 
+        # 2. Check State and lastActivityTime from ThingsBoard SERVER_SCOPE
         tb_token = await get_tb_token()
-        if not tb_token:
-            raise HTTPException(status_code=502, detail="Không thể đăng nhập ThingsBoard để lấy tên device")
+        is_sending_data = False
+        if tb_token:
+            try:
+                state_url = (
+                    f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
+                    f"{lookup.device_id}/values/attributes/SERVER_SCOPE"
+                )
+                state_resp = await client.get(
+                    state_url,
+                    params={"keys": "active,lastActivityTime"},
+                    headers={"X-Authorization": f"Bearer {tb_token}"},
+                )
+                if state_resp.status_code == 200:
+                    state_data = state_resp.json()
+                    for item in state_data:
+                        if item.get("key") == "lastActivityTime":
+                            lat = item.get("value")
+                            if lat and isinstance(lat, (int, float)) and lat > 0:
+                                last_seen = datetime.fromtimestamp(lat / 1000, tz=timezone.utc)
+            except Exception:
+                pass
 
-        device_response = await client.get(
-            device_url,
-            headers={"X-Authorization": f"Bearer {tb_token}"},
-        )
-        if device_response.status_code != 200:
-            raise HTTPException(status_code=502, detail="Không thể lấy thông tin device từ ThingsBoard")
+            # 3. Strictly verify whether the device is currently transmitting telemetry data
+            try:
+                ts_url = (
+                    f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
+                    f"{lookup.device_id}/values/timeseries"
+                )
+                ts_response = await client.get(
+                    ts_url,
+                    params={"keys": "temperature,sht_temp,humidity,sht_hum,soil_moisture,moisture,ph,pH,light,pump,ec,conductivity,npk_n,npk_p,npk_k", "limit": 1},
+                    headers={"X-Authorization": f"Bearer {tb_token}"},
+                )
+                if ts_response.status_code == 200:
+                    ts_data = ts_response.json()
+                    latest_ts = 0
+                    for points in ts_data.values():
+                        if isinstance(points, list) and points:
+                            latest_ts = max(latest_ts, int(points[0].get("ts", 0)))
+                    if latest_ts > 0:
+                        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+                        # Device is actively transmitting if fresh telemetry arrived within 5 minutes
+                        is_sending_data = (now_ms - latest_ts) <= 5 * 60 * 1000
+                        last_seen = datetime.fromtimestamp(latest_ts / 1000, tz=timezone.utc)
+            except Exception:
+                pass
 
-    telemetry: dict[str, Any] = telemetry_response.json()
-    timestamps = [
-        int(point.get("ts", 0))
-        for points in telemetry.values()
-        if isinstance(points, list)
-        for point in points
-        if point.get("ts")
-    ]
-    latest_timestamp = max(timestamps, default=0)
-    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-    online = latest_timestamp > 0 and now_ms - latest_timestamp <= 5 * 60 * 1000
+        # Online ONLY if the device is actively sending telemetry data
+        online = bool(is_sending_data)
 
     return ApiResponse(data=ThingsBoardDeviceResponse(
         device_id=lookup.device_id,
-        name=device_response.json().get("name", lookup.device_id),
+        name=device_name,
+        name_from_tb=name_from_tb,
         online=online,
-        last_seen=datetime.fromtimestamp(latest_timestamp / 1000, tz=timezone.utc) if latest_timestamp else None,
+        is_sending_data=is_sending_data,
+        last_seen=last_seen,
     ))
 
 
@@ -123,10 +165,13 @@ async def create_device(
 
     await require_farm_access(farm_id, current_user, db)
     payload = device_in.model_dump(exclude={"farm_id"})
-    device = await repo.create(Device(farm_id=farm_id, **payload))
+    is_active = payload.pop("is_active", False)
+    device = Device(farm_id=farm_id, **payload)
+    device.is_active = is_active
+    created = await repo.create(device)
     await db.commit()
-    await db.refresh(device)
-    return ApiResponse(data=device)
+    await db.refresh(created)
+    return ApiResponse(data=created)
 
 
 @router.get("/", response_model=ApiResponse[List[DeviceResponse]])
@@ -171,14 +216,29 @@ async def update_device(
     current_user: User = Depends(require_permission("device.manage")),
 ) -> ApiResponse[DeviceResponse]:
     """Update device."""
+    from sqlalchemy.orm.attributes import flag_modified
+
     repo = DeviceRepository(db)
     device = await repo.get_by_id(device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
         
     await require_farm_access(device.farm_id, current_user, db)
-    
-    updated = await repo.update(device, device_in.model_dump(exclude_unset=True))
+
+    update_dict = device_in.model_dump(exclude_unset=True)
+
+    # Handle is_active via the property setter (stored inside metadata_ JSONB)
+    if "is_active" in update_dict:
+        new_active = update_dict.pop("is_active")
+        device.is_active = new_active
+        if not new_active:
+            update_dict["status"] = DeviceStatus.OFFLINE.value
+        flag_modified(device, "metadata_")
+
+    if "status" in update_dict and hasattr(update_dict["status"], "value"):
+        update_dict["status"] = update_dict["status"].value
+
+    updated = await repo.update(device, update_dict)
     await db.commit()
     await db.refresh(updated)
     return ApiResponse(data=updated)

@@ -353,7 +353,7 @@ async def test_concurrency_contextvars():
     assert all(results)
 
 @pytest.mark.asyncio
-async def test_context_reset_on_exception():
+async def test_context_reset_on_exception(clear_context):
     """Agent/tool raises exception -> current_tool_context is reset."""
     from app.mcp.core.context import current_tool_context
     user_id = uuid.uuid4()

@@ -4,6 +4,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import select
@@ -11,21 +12,155 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.database import get_session_context
 from app.models.device import Device
+from app.models.enums import DeviceStatus
 from app.core.tb_auth import get_tb_token
 
 logger = logging.getLogger(__name__)
-SENSOR_FIELDS = ("temperature", "humidity", "soil_moisture", "ph", "ec", "npk_n", "npk_p", "npk_k", "light", "pump")
+VIETNAM_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+SENSOR_FIELDS = ("temperature", "humidity", "soil_moisture", "soil_temperature", "ph", "ec", "npk_n", "npk_p", "npk_k", "light", "pump")
+
+
+def _metadata_value(payload: dict | None, *keys: str):
+    """Return the first non-empty metadata value from a set of candidate keys."""
+    if not isinstance(payload, dict):
+        return None
+    for key in keys:
+        if key in payload and payload.get(key) not in (None, ""):
+            return payload.get(key)
+        alt_candidates = (key, key.lower(), key.upper(), key.replace("_", ""), key.replace("_", "").lower())
+        for alt in alt_candidates:
+            if alt in payload and payload.get(alt) not in (None, ""):
+                return payload.get(alt)
+    return None
+
+
+def _device_status_is_online(device: Device) -> bool:
+    """Return whether the device is in an online state from either the SQL status field or metadata."""
+    status = getattr(device, "status", None)
+    if status is not None:
+        status_value = str(status).lower()
+        if status_value in {"online", "active", "connected"}:
+            return True
+        if status_value in {"offline", "inactive", "disconnected"}:
+            return False
+
+    metadata = device.metadata_ if isinstance(device.metadata_, dict) else {}
+    for key in ("status", "device_status", "online", "is_online", "active"):
+        value = metadata.get(key)
+        if value is None:
+            continue
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            status_value = value.lower()
+            if status_value in {"online", "active", "connected"}:
+                return True
+            if status_value in {"offline", "inactive", "disconnected"}:
+                return False
+    return bool(device.is_active)
+
+
+async def _thingsboard_device_is_active(device_id: str, token: str | None = None) -> bool:
+    """Check if the ThingsBoard device has transmitted telemetry recently (within 5 minutes)."""
+    if not device_id:
+        return False
+    settings = get_settings()
+    if token is None:
+        token = await get_tb_token()
+    if not token:
+        return False
+
+    try:
+        async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
+            ts_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{device_id}/values/timeseries"
+            ts_resp = await client.get(
+                ts_url,
+                params={"keys": "temperature,sht_temp,humidity,sht_hum,soil_moisture,moisture,ph,pH,light,pump,ec,conductivity,npk_n,npk_p,npk_k", "limit": 1},
+                headers={"X-Authorization": f"Bearer {token}"},
+            )
+            if ts_resp.status_code == 200:
+                ts_data = ts_resp.json()
+                latest_ts = 0
+
+                # Case 1: List format (e.g. mock or attributes list [{"key": "active", "value": True}])
+                if isinstance(ts_data, list):
+                    for item in ts_data:
+                        if isinstance(item, dict):
+                            if item.get("key") == "active":
+                                return bool(item.get("value"))
+                            if "ts" in item:
+                                latest_ts = max(latest_ts, int(item.get("ts", 0)))
+
+                # Case 2: Dict format (standard ThingsBoard timeseries response)
+                elif isinstance(ts_data, dict):
+                    if "active" in ts_data:
+                        active_val = ts_data["active"]
+                        if isinstance(active_val, bool):
+                            return active_val
+                        if isinstance(active_val, list) and active_val and isinstance(active_val[0], dict):
+                            return bool(active_val[0].get("value"))
+                    for points in ts_data.values():
+                        if isinstance(points, list) and points and isinstance(points[0], dict):
+                            latest_ts = max(latest_ts, int(points[0].get("ts", 0)))
+
+                if latest_ts > 0:
+                    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+                    return (now_ms - latest_ts) <= 5 * 60 * 1000
+            return False
+    except (httpx.HTTPError, OSError):
+        return False
+
+
+async def resolve_active_thingsboard_device(db=None, farm_id: UUID | None = None) -> dict | None:
+    """Prefer the active device entry stored in the database over the global env default.
+    Startup telemetry must only use ThingsBoard devices whose `active` flag is true.
+    """
+    if db is None:
+        async with get_session_context() as db_session:
+            return await resolve_active_thingsboard_device(db_session, farm_id)
+
+    query = select(Device)
+    if farm_id:
+        query = query.where(Device.farm_id == farm_id)
+
+    result = await db.execute(query)
+    devices = result.scalars().all()
+
+    token = await get_tb_token()
+    online_candidates = []
+    fallback_candidates = []
+
+    for device in devices:
+        if not device.is_active:
+            continue
+        metadata = device.metadata_ if isinstance(device.metadata_, dict) else {}
+        device_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
+        if not device_id:
+            continue
+        access_token = _metadata_value(metadata, "access_token", "thingsboard_access_token", "device_access_token", "tb_access_token", "token")
+        entry = {
+            "device_id": str(device_id),
+            "access_token": str(access_token) if access_token else None,
+            "name": device.name,
+        }
+        if token and await _thingsboard_device_is_active(str(device_id), token):
+            online_candidates.append(entry)
+
+    return online_candidates[0] if online_candidates else None
+
+
 SENSOR_ALIASES = {
-    "temperature": ("temperature", "sht_temp", "air_temp", "temp"),
-    "humidity": ("humidity", "sht_hum", "air_hum", "hum"),
+    "temperature": ("temperature", "sht_temp", "air_temp", "air_temperature", "Temperature", "temp"),
+    "humidity": ("humidity", "sht_hum", "air_hum", "air_humidity", "Humidity", "hum"),
     "soil_moisture": ("soil_moisture", "moisture", "soilMoisture", "soil_hum"),
-    "ph": ("ph", "pH"),
-    "ec": ("ec", "conductivity", "EC"),
-    "npk_n": ("npk_n", "nitrogen", "N", "n"),
-    "npk_p": ("npk_p", "phosphorus", "P", "p"),
-    "npk_k": ("npk_k", "potassium", "K", "k"),
-    "light": ("light", "light_level"),
-    "pump": ("pump",),
+    "soil_temperature": ("soil_temperature", "soil_temp", "soilTemp", "soilTemperature", "temperature_soil", "soil_temperature_c"),
+    "ph": ("ph", "pH", "soil_ph"),
+    "ec": ("ec", "conductivity", "EC", "soil_ec", "soil_ec_value"),
+    "npk_n": ("npk_n", "nitrogen", "soil_nitrogen", "N", "n"),
+    "npk_p": ("npk_p", "phosphorus", "soil_phosphorus", "P", "p"),
+    "npk_k": ("npk_k", "potassium", "soil_potassium", "K", "k"),
+    "light": ("light", "light_level", "Light"),
+    "pump": ("pump", "pump_status"),
 }
 
 
@@ -54,10 +189,11 @@ def _recorded_at(payload: dict) -> datetime:
     return datetime.fromtimestamp(value, timezone.utc)
 
 
-async def _thingsboard_history(start: datetime, end: datetime, limit: int) -> list[dict] | None:
-    """Return normalized TB history, or None when TB cannot be reached."""
+async def _thingsboard_history(start: datetime, end: datetime, limit: int, device_id: str | None = None) -> list[dict] | None:
+    """Return normalized TB history for the selected device or the shared default config."""
     settings = get_settings()
-    if not settings.thingsboard_device_id:
+    target_device_id = (device_id or settings.thingsboard_device_id or "").strip()
+    if not target_device_id:
         return None
     try:
         token = await get_tb_token()
@@ -65,7 +201,7 @@ async def _thingsboard_history(start: datetime, end: datetime, limit: int) -> li
             return None
         url = (
             f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
-            f"{settings.thingsboard_device_id}/values/timeseries"
+            f"{target_device_id}/values/timeseries"
         )
         async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
             response = await client.get(
@@ -93,7 +229,189 @@ async def _thingsboard_history(start: datetime, end: datetime, limit: int) -> li
 
 
 async def get_hardware_history(db, start: datetime, end: datetime, limit: int, farm_id: UUID | None) -> dict:
-    tb_items = await _thingsboard_history(start, end, limit)
-    if tb_items is None:
-        raise RuntimeError("ThingsBoard telemetry is unavailable")
-    return {"source": "thingsboard", "items": tb_items}
+    """
+    Retrieve telemetry history from ThingsBoard for devices belonging to the specified farm.
+    If multiple devices exist for the farm:
+      - Only active devices (is_active == True) are queried.
+      - Telemetry is aligned by timestamp.
+      - If at timestamp T, Device A reported data but Device B did not,
+        Device B's fields are None (rendered as '--' on frontend).
+      - Timestamps are formatted as 'DD-MM-YYYY HH:mm:ss'.
+    """
+    settings = get_settings()
+    active_device = await resolve_active_thingsboard_device(db, farm_id)
+    token = await get_tb_token()
+    if not token:
+        logger.warning("ThingsBoard token could not be obtained for hardware history.")
+        fallback_device_id = active_device["device_id"] if active_device else settings.thingsboard_device_id
+        if fallback_device_id:
+            tb_items = await _thingsboard_history(start, end, limit, device_id=fallback_device_id)
+            return {"source": "thingsboard", "items": tb_items or [], "devices": []}
+        return {"source": "thingsboard", "items": [], "devices": []}
+
+    # Query the relevant farm devices and filter active ones in Python,
+    # because the is_active flag is stored in JSON metadata rather than a SQL column.
+    query = select(Device)
+    if farm_id:
+        query = query.where(Device.farm_id == farm_id)
+
+    result = await db.execute(query)
+    devices = result.scalars().all()
+
+    # Only fetch telemetry for devices that are started (is_active) AND transmitting data to ThingsBoard
+    online_tb_devices = []
+    token = await get_tb_token()
+
+    for d in devices:
+        if not d.is_active:
+            continue
+        metadata = d.metadata_ if isinstance(d.metadata_, dict) else {}
+        tb_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
+        if not tb_id:
+            continue
+        item = (d, str(tb_id))
+        if token and await _thingsboard_device_is_active(str(tb_id), token):
+            online_tb_devices.append(item)
+
+    active_tb_devices = online_tb_devices
+
+    if not active_tb_devices:
+        return {
+            "source": "thingsboard",
+            "farm_id": str(farm_id) if farm_id else None,
+            "items": [],
+            "devices": [],
+            "is_device_active": False,
+            "message": "Không có thiết bị ThingsBoard nào đang hoạt động và gửi dữ liệu cho trang trại này."
+        }
+
+    all_keys = list(dict.fromkeys(alias for aliases in SENSOR_ALIASES.values() for alias in aliases))
+    keys_param = ",".join(all_keys)
+    start_ts = int(start.timestamp() * 1000)
+    end_ts = int(end.timestamp() * 1000)
+
+    # Dictionary: timestamp -> { field: value, devices_reported: set() }
+    points_by_ts: dict[int, dict] = {}
+
+    async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
+        for dev, tb_id in active_tb_devices:
+            url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
+            try:
+                resp = await client.get(
+                    url,
+                    params={
+                        "keys": keys_param,
+                        "startTs": start_ts,
+                        "endTs": end_ts,
+                        "limit": limit,
+                    },
+                    headers={"X-Authorization": f"Bearer {token}"},
+                )
+                if resp.status_code != 200:
+                    continue
+                series = resp.json()
+
+                for field, aliases in SENSOR_ALIASES.items():
+                    for alias in aliases:
+                        for pt in series.get(alias, []):
+                            ts = int(pt["ts"])
+                            if ts not in points_by_ts:
+                                dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
+                                points_by_ts[ts] = {
+                                    "timestamp": ts,
+                                    "recorded_at": dt.strftime("%d-%m-%Y %H:%M:%S"),
+                                    "iso_timestamp": dt.isoformat(),
+                                    "devices_reported": set()
+                                }
+                            raw_val = pt.get("value")
+                            if field == "pump":
+                                points_by_ts[ts][field] = 1.0 if str(raw_val).lower() in ("true", "1") else 0.0
+                            else:
+                                try:
+                                    points_by_ts[ts][field] = float(raw_val)
+                                except (TypeError, ValueError):
+                                    pass
+                            points_by_ts[ts]["devices_reported"].add(dev.name)
+            except Exception as e:
+                logger.error("Error querying telemetry for device %s (%s): %s", dev.name, tb_id, e)
+
+    # Convert to sorted list (descending by timestamp)
+    items = []
+    for ts in sorted(points_by_ts.keys(), reverse=True)[:limit]:
+        pt = points_by_ts[ts]
+        pt["devices_reported"] = list(pt["devices_reported"])
+        # Ensure standard fields exist (None if not reported at this timestamp)
+        for std_field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "ph", "ec", "npk_n", "npk_p", "npk_k", "light", "pump"):
+            if std_field not in pt:
+                pt[std_field] = None
+        items.append(pt)
+
+    # Compute latest merged state across active devices so all sensors display concurrently
+    latest_merged = {
+        "temperature": None,
+        "humidity": None,
+        "soil_moisture": None,
+        "soil_temperature": None,
+        "ph": None,
+        "ec": None,
+        "npk_n": None,
+        "npk_p": None,
+        "npk_k": None,
+        "light": None,
+        "pump": None,
+        "recorded_at": None,
+        "timestamp": None,
+    }
+    for pt in items:
+        for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "ph", "ec", "npk_n", "npk_p", "npk_k", "light", "pump"):
+            if latest_merged[field] is None and pt.get(field) is not None:
+                latest_merged[field] = pt[field]
+        if latest_merged["recorded_at"] is None and pt.get("recorded_at"):
+            latest_merged["recorded_at"] = pt["recorded_at"]
+            latest_merged["timestamp"] = pt.get("timestamp")
+
+    # If pump or any other active sensor wasn't reported inside the time window, query its latest single value
+    async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
+        for dev, tb_id in active_tb_devices:
+            needed = (str(dev.device_type).lower() in ("actuator", "pump", "relay") and latest_merged["pump"] is None) or \
+                     (str(dev.device_type).lower() in ("sensor", "sensor_node") and (latest_merged["temperature"] is None or latest_merged["soil_moisture"] is None))
+            if needed:
+                try:
+                    url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
+                    resp = await client.get(
+                        url,
+                        params={"keys": keys_param, "limit": 1},
+                        headers={"X-Authorization": f"Bearer {token}"},
+                    )
+                    if resp.status_code == 200:
+                        series = resp.json()
+                        for field, aliases in SENSOR_ALIASES.items():
+                            if latest_merged[field] is not None:
+                                continue
+                            for alias in aliases:
+                                pts = series.get(alias, [])
+                                if pts:
+                                    raw_val = pts[0].get("value")
+                                    if field == "pump":
+                                        latest_merged[field] = 1.0 if str(raw_val).lower() in ("true", "1") else 0.0
+                                    else:
+                                        try:
+                                            latest_merged[field] = float(raw_val)
+                                        except (TypeError, ValueError):
+                                            pass
+                                    if latest_merged["recorded_at"] is None and pts[0].get("ts"):
+                                        dt = datetime.fromtimestamp(int(pts[0]["ts"]) / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
+                                        latest_merged["recorded_at"] = dt.strftime("%d-%m-%Y %H:%M:%S")
+                                        latest_merged["timestamp"] = int(pts[0]["ts"])
+                                    break
+                except Exception:
+                    pass
+
+    return {
+        "source": "thingsboard",
+        "farm_id": str(farm_id) if farm_id else None,
+        "items": items,
+        "latest": latest_merged,
+        "devices": [{"id": str(d.id), "name": d.name, "tb_id": tb_id} for d, tb_id in active_tb_devices],
+        "is_device_active": True,
+    }

@@ -161,7 +161,7 @@ export default function ReviewQueue() {
                       className="flex items-center gap-1.5 font-medium text-sm bg-primary text-white hover:bg-primary/90 px-3 py-1.5 rounded transition-colors"
                       disabled={isSavingMarkdown}
                     >
-                      {isSavingMarkdown ? <Clock size={16} className="animate-spin" /> : <Save size={16} />} 
+                      {isSavingMarkdown ? <Clock size={16} className="motion-safe:animate-spin" /> : <Save size={16} />} 
                       {isSavingMarkdown ? 'Đang lưu...' : 'Lưu lại'}
                     </button>
                   </div>
@@ -263,7 +263,7 @@ export default function ReviewQueue() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
-              <thead className="text-xs text-muted-foreground bg-slate-50 dark:bg-slate-800/50 uppercase border-b border-border">
+              <thead className="text-xs text-muted-foreground bg-slate-50 dark:bg-slate-800/50 border-b border-border">
                 <tr>
                   <th className="px-6 py-4 font-medium">Tên tài liệu</th>
                   <th className="px-6 py-4 font-medium">Bản gốc</th>

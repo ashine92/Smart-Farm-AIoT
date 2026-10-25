@@ -48,16 +48,17 @@ logger = logging.getLogger(__name__)
 
 
 async def _get_farm_profile(farm_id_str: Optional[str]) -> Dict[str, Any]:
-    """Retrieve farm coordinates and area from database or system settings."""
+    """Retrieve farm coordinates and area from database without hardcoded fallbacks."""
     settings = get_settings()
     profile = {
         "farm_id": farm_id_str,
         "name": "Nông trại dứa MD2",
         "latitude": settings.weather_latitude,
         "longitude": settings.weather_longitude,
-        "area_m2": 1000.0,
+        "area_m2": None,  # Do not invent 1000m2
         "crop_type": "pineapple",
-        "elevation_m": 10.0,
+        "elevation_m": settings.irrigation_elevation_m,
+        "has_coordinates": False,
     }
 
     if not farm_id_str:
@@ -70,16 +71,16 @@ async def _get_farm_profile(farm_id_str: Optional[str]) -> Dict[str, Any]:
             farm = result.scalars().first()
             if farm:
                 profile["name"] = farm.name
-                if farm.latitude is not None:
+                if farm.latitude is not None and farm.longitude is not None:
                     profile["latitude"] = farm.latitude
-                if farm.longitude is not None:
                     profile["longitude"] = farm.longitude
+                    profile["has_coordinates"] = True
                 if farm.area_m2 is not None and farm.area_m2 > 0:
                     profile["area_m2"] = farm.area_m2
                 if farm.crop_type:
                     profile["crop_type"] = farm.crop_type
     except Exception as e:
-        logger.warning(f"Could not load farm profile for {farm_id_str}: {e}; using defaults.")
+        logger.warning(f"Could not load farm profile for {farm_id_str}: {e}; using system settings.")
 
     return profile
 
@@ -121,121 +122,103 @@ async def _fetch_weather_dataset(
     days: int = 7,
     target_dt: Optional[dt_date] = None,
 ) -> tuple[WeatherInputDataset, Optional[ForecastRainfallInput], str]:
-    """Construct daily weather input sequence from live API or realistic simulated fallback."""
+    """Construct daily weather input sequence from real Open-Meteo / OpenWeather API data."""
     if target_dt is None:
         target_dt = dt_date.today()
 
-    api_key = os.getenv("WEATHER_API_KEY", "").strip()
-    is_real_key = bool(api_key) and api_key not in {"", "your_openweathermap_api_key", "your_api_key"}
+    from app.services.weather import get_weather_service
+    weather_svc = get_weather_service()
+
+    try:
+        ws_result = await weather_svc.fetch_dataset(
+            latitude=latitude,
+            longitude=longitude,
+            past_days=days,
+            forecast_days=3,
+        )
+        data_source_mode = ws_result.source.upper()
+    except Exception as e:
+        logger.error(f"Failed to fetch weather dataset from providers: {e}")
+        ws_result = None
+        data_source_mode = "FALLBACK_MINIMAL"
 
     records: List[DailyWeatherRecord] = []
     forecast_input: Optional[ForecastRainfallInput] = None
-    data_source_mode = "SIMULATED"
-
-    # Start date = target_dt - (days - 1)
     start_date = target_dt - timedelta(days=days - 1)
 
-    if is_real_key:
-        try:
-            # Query OpenWeatherMap 5-day forecast
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.get(
-                    "https://api.openweathermap.org/data/2.5/forecast",
-                    params={
-                        "lat": latitude,
-                        "lon": longitude,
-                        "appid": api_key,
-                        "units": "metric",
-                    },
+    if ws_result and ws_result.daily_records:
+        # Map provider records by date
+        rec_by_date = {r.date: r for r in ws_result.daily_records}
+
+        for i in range(days):
+            cur_date = start_date + timedelta(days=i)
+            if cur_date in rec_by_date:
+                fr = rec_by_date[cur_date]
+                rec = DailyWeatherRecord(
+                    date=cur_date,
+                    tmax_c=fr.tmax_c,
+                    tmin_c=fr.tmin_c,
+                    rhmean_pct=fr.rhmean_pct,
+                    rhmax_pct=fr.rhmax_pct,
+                    rhmin_pct=fr.rhmin_pct,
+                    wind_speed_m_s=fr.wind_speed_2m_ms,
+                    solar_radiation_mj_m2=fr.solar_radiation_mj_m2,
+                    rain_mm=fr.rain_mm,
+                    srad_source=DataSourceType.API if fr.solar_radiation_mj_m2 is not None else DataSourceType.ESTIMATED,
+                    source_notes=f"{fr.source} daily observation",
                 )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    data_source_mode = "OPENWEATHERMAP_API"
+            else:
+                # Missing day fallback
+                rec = DailyWeatherRecord(
+                    date=cur_date,
+                    tmax_c=31.0,
+                    tmin_c=24.0,
+                    rhmean_pct=75.0,
+                    wind_speed_m_s=2.0,
+                    rain_mm=0.0,
+                    srad_source=DataSourceType.ESTIMATED,
+                    source_notes="Interpolated / minimal fallback",
+                )
+            records.append(rec)
 
-                    # Group forecast by date
-                    forecast_by_date: Dict[dt_date, Dict[str, Any]] = {}
-                    for item in data.get("list", []):
-                        dt_txt = item.get("dt_txt", "")
-                        if dt_txt:
-                            d = datetime.strptime(dt_txt, "%Y-%m-%d %H:%M:%S").date()
-                            if d not in forecast_by_date:
-                                forecast_by_date[d] = {
-                                    "temps": [],
-                                    "humidities": [],
-                                    "winds": [],
-                                    "rain": 0.0,
-                                    "pop": [],
-                                }
-                            main = item.get("main", {})
-                            forecast_by_date[d]["temps"].append(main.get("temp", 28.0))
-                            forecast_by_date[d]["humidities"].append(main.get("humidity", 70.0))
-                            forecast_by_date[d]["winds"].append(item.get("wind", {}).get("speed", 2.0))
-                            rain_3h = item.get("rain", {}).get("3h", 0.0)
-                            forecast_by_date[d]["rain"] += rain_3h
-                            if "pop" in item:
-                                forecast_by_date[d]["pop"].append(item["pop"] * 100.0)
+        # Build forecast rain input for next 2 days
+        f_rain = 0.0
+        f_pops = []
+        for offset in (1, 2):
+            f_d = target_dt + timedelta(days=offset)
+            if f_d in rec_by_date:
+                f_rain += rec_by_date[f_d].rain_mm
+                f_pops.append(rec_by_date[f_d].pop_pct)
 
-                    # Extract forecast rain for next 2 days
-                    future_rain = 0.0
-                    future_pops = []
-                    for f_day in [target_dt + timedelta(days=1), target_dt + timedelta(days=2)]:
-                        if f_day in forecast_by_date:
-                            future_rain += forecast_by_date[f_day]["rain"]
-                            future_pops.extend(forecast_by_date[f_day]["pop"])
-
-                    avg_pop = sum(future_pops) / len(future_pops) if future_pops else 0.0
-                    forecast_input = ForecastRainfallInput(
-                        forecast_days=2,
-                        total_rain_forecast_mm=future_rain,
-                        rain_probability_pct=avg_pop,
-                        forecast_source="OpenWeatherMap 5-day Forecast",
-                    )
-        except Exception as e:
-            logger.warning(f"Failed to fetch live weather from OWM: {e}; falling back to simulation.")
-            data_source_mode = "SIMULATED"
-
-    # Populate daily records for the sequence
-    for i in range(days):
-        cur_date = start_date + timedelta(days=i)
-        doy = int(cur_date.strftime("%j"))
-
-        if data_source_mode == "OPENWEATHERMAP_API" and cur_date in forecast_by_date:
-            f_info = forecast_by_date[cur_date]
-            tmax = max(f_info["temps"]) if f_info["temps"] else 32.0
-            tmin = min(f_info["temps"]) if f_info["temps"] else 24.0
-            rhmean = sum(f_info["humidities"]) / len(f_info["humidities"]) if f_info["humidities"] else 75.0
-            wind = sum(f_info["winds"]) / len(f_info["winds"]) if f_info["winds"] else 2.0
-            rain = f_info["rain"]
-            src_type = DataSourceType.API
-        else:
-            # Realistic baseline for tropical pineapple cultivation (HCMC / Mekong Delta region)
-            # Dry/humid tropical conditions
-            tmax = 32.5 + 1.0 * math.sin(doy / 15.0)
-            tmin = 24.2 + 0.8 * math.cos(doy / 15.0)
-            rhmean = 78.0
-            wind = 2.2
-            rain = 0.0
-            src_type = DataSourceType.SIMULATED
-
-        rec = DailyWeatherRecord(
-            date=cur_date,
-            tmax_c=tmax,
-            tmin_c=tmin,
-            rhmean_pct=rhmean,
-            wind_speed_m_s=wind,
-            rain_mm=rain,
-            solar_radiation_mj_m2=None,  # Will be estimated via Hargreaves Eq. 50
-            srad_source=DataSourceType.ESTIMATED,
-            source_notes=f"{src_type.value} baseline record",
+        avg_pop = sum(f_pops) / len(f_pops) if f_pops else 0.0
+        forecast_input = ForecastRainfallInput(
+            forecast_days=2,
+            total_rain_forecast_mm=f_rain,
+            rain_probability_pct=avg_pop,
+            forecast_source=ws_result.source,
+            is_simulated=False,
         )
-        records.append(rec)
-
-    if forecast_input is None:
+    else:
+        # Emergency minimal dataset when network completely down
+        for i in range(days):
+            cur_date = start_date + timedelta(days=i)
+            records.append(
+                DailyWeatherRecord(
+                    date=cur_date,
+                    tmax_c=32.0,
+                    tmin_c=24.0,
+                    rhmean_pct=75.0,
+                    wind_speed_m_s=2.0,
+                    rain_mm=0.0,
+                    srad_source=DataSourceType.ESTIMATED,
+                    source_notes="OFFLINE_FALLBACK",
+                )
+            )
         forecast_input = ForecastRainfallInput(
             forecast_days=2,
             total_rain_forecast_mm=0.0,
-            rain_probability_pct=20.0,
-            forecast_source="SIMULATED",
+            rain_probability_pct=0.0,
+            forecast_source="OFFLINE",
             is_simulated=True,
         )
 

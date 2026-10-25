@@ -192,9 +192,9 @@ function FarmModal({ isOpen, onClose, farm, onSuccess }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-5 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground shadow-sm hover:opacity-90 transition-all flex items-center gap-2 disabled:opacity-50"
+                className="px-5 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground shadow-sm hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50"
               >
-                {submitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                {submitting ? <Loader2 size={16} className="motion-safe:animate-spin" /> : <Save size={16} />}
                 {isEdit ? 'Lưu thay đổi' : 'Tạo Nông trại'}
               </button>
             </div>
@@ -273,7 +273,7 @@ function ErrorState({ code, message, onRetry }) {
       <p className="font-medium text-lg mb-1">{is403 ? 'Không có quyền truy cập' : 'Đã xảy ra lỗi'}</p>
       <p className="text-sm mb-4">{message || (is403 ? 'Bạn không được phép truy cập trang này.' : 'Vui lòng thử lại sau.')}</p>
       {onRetry && (
-        <button onClick={onRetry} className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-all">
+        <button onClick={onRetry} className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity">
           Thử lại
         </button>
       )}
@@ -374,7 +374,7 @@ export default function FarmManagement() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setShowAddModal(true)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium shadow-sm hover:opacity-90 transition-all active:scale-[0.98]"
+              className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium shadow-sm hover:opacity-90 transition-opacity active:opacity-95"
             >
               <Plus size={16} />
               Thêm Nông trại

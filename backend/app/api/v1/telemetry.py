@@ -3,7 +3,7 @@ Telemetry API routes.
 """
 
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -88,6 +88,7 @@ async def get_hardware_history_api(
     from_: datetime = Query(..., alias="from"),
     to_: datetime = Query(..., alias="to"),
     limit: int = Query(..., ge=1, le=10000),
+    farm_id: Optional[UUID] = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -97,5 +98,7 @@ async def get_hardware_history_api(
         from_ = from_.replace(tzinfo=timezone.utc)
     if to_.tzinfo is None:
         to_ = to_.replace(tzinfo=timezone.utc)
-    farm_id = None if current_user.role == UserRole.ADMIN else current_user.farm_id
-    return ApiResponse(data=await get_hardware_history(db, from_, to_, limit, farm_id))
+    target_farm_id = farm_id or current_user.farm_id
+    if target_farm_id and current_user.role != UserRole.ADMIN:
+        await require_farm_access(target_farm_id, current_user, db)
+    return ApiResponse(data=await get_hardware_history(db, from_, to_, limit, target_farm_id))

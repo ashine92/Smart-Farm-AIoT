@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Lock, Mail, Loader2, ArrowRight, Github, Sun, Moon, Monitor, Activity, Droplets, Thermometer, Zap, Camera, Bot, Sparkles } from 'lucide-react';
+import { User, Lock, Mail, Loader2, ArrowRight, Github, Sun, Moon, Monitor, Activity, Droplets, Thermometer, Zap, Camera, Bot, Sparkles, Sprout } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '../lib/utils';
 import { useTheme } from '../context/ThemeContext';
@@ -10,16 +10,9 @@ import api from '../lib/api';
 const FloatingWidgets = () => {
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none select-none z-0">
-      {/* Animated Gradient Background */}
+      {/* Background Layer */}
       <div className="absolute inset-0 bg-slate-950" />
-      <motion.div
-        animate={{
-          backgroundPosition: ['0% 0%', '100% 100%', '0% 0%'],
-        }}
-        transition={{ duration: 20, ease: "linear", repeat: Infinity }}
-        className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_50%_50%,_rgba(16,185,129,0.15),_rgba(59,130,246,0.1)_50%,_transparent_100%)]"
-        style={{ backgroundSize: '200% 200%' }}
-      />
+      <div className="absolute inset-0 opacity-40 bg-slate-900" />
 
       {/* Widget 1: Temp & Humidity (Top Left) */}
       <motion.div
@@ -29,7 +22,7 @@ const FloatingWidgets = () => {
         <div className="flex items-center gap-3 mb-4">
           <div className="p-2 bg-emerald-500/20 rounded-lg text-emerald-400"><Thermometer size={20} /></div>
           <div>
-            <div className="text-xs text-slate-400 font-medium uppercase tracking-wider">Zone A Temp</div>
+            <div className="text-xs text-slate-400 font-medium">Zone A Temp</div>
             <div className="text-2xl font-bold text-white">24.8°C</div>
           </div>
         </div>
@@ -53,17 +46,17 @@ const FloatingWidgets = () => {
         <div className="flex items-center gap-3 mb-4">
           <div className="relative">
             <div className="p-2 bg-blue-500/20 rounded-lg text-blue-400"><Bot size={20} /></div>
-            <span className="absolute -top-1 -right-1 w-2 h-2 bg-blue-400 rounded-full animate-ping" />
+            <span className="absolute -top-1 -right-1 w-2 h-2 bg-blue-400 rounded-full motion-safe:animate-ping" />
           </div>
           <div>
             <div className="text-sm font-bold text-white flex items-center gap-2">Farm AI Agent <Sparkles size={12} className="text-blue-400" /></div>
-            <div className="text-xs text-blue-400 animate-pulse">Processing telemetry...</div>
+            <div className="text-xs text-blue-400 motion-safe:animate-pulse">Processing telemetry…</div>
           </div>
         </div>
         <div className="space-y-2 text-xs font-mono text-slate-300">
           <div className="flex items-center gap-2"><span className="text-emerald-400">✓</span> Visual scan completed</div>
           <div className="flex items-center gap-2"><span className="text-emerald-400">✓</span> Irrigation optimized</div>
-          <div className="flex items-center gap-2 opacity-50">⟳ Calculating yield prediction...</div>
+          <div className="flex items-center gap-2 opacity-50">⟳ Calculating yield prediction…</div>
         </div>
       </motion.div>
 
@@ -74,9 +67,9 @@ const FloatingWidgets = () => {
       >
         <div className="flex justify-between items-start mb-4">
           <div className="p-2 bg-cyan-500/20 rounded-lg text-cyan-400"><Droplets size={20} /></div>
-          <div className="px-2 py-1 bg-cyan-500/20 text-cyan-400 text-[10px] font-bold rounded-md uppercase">Normal</div>
+          <div className="px-2 py-1 bg-cyan-500/20 text-cyan-400 text-[10px] font-medium rounded-md">Normal</div>
         </div>
-        <div className="text-xs text-slate-400 font-medium uppercase tracking-wider mb-1">Soil Moisture</div>
+        <div className="text-xs text-slate-400 font-medium mb-1">Soil Moisture</div>
         <div className="text-3xl font-bold text-white mb-2">56%</div>
         <div className="w-full bg-slate-800 rounded-full h-1.5">
           <div className="bg-cyan-400 h-1.5 rounded-full w-[56%]" />
@@ -100,7 +93,7 @@ const FloatingWidgets = () => {
           <motion.div
             animate={{ top: ['0%', '100%', '0%'] }}
             transition={{ duration: 4, ease: "linear", repeat: Infinity }}
-            className="absolute left-0 right-0 h-0.5 bg-amber-400 shadow-[0_0_15px_rgba(251,191,36,1)] z-10"
+            className="absolute left-0 right-0 h-0.5 bg-amber-400 shadow-sm z-10"
           />
 
           {/* Fake Bounding Boxes */}
@@ -223,23 +216,23 @@ export default function Login() {
 
       {/* Theme Toggle Top Right */}
       <div className="absolute top-6 right-6 z-50 flex bg-white/5 backdrop-blur-xl border border-white/10 rounded-full p-1 shadow-lg">
-        <button onClick={() => setTheme('light')} className={cn("p-2 rounded-full transition-all", theme === 'light' ? "bg-white/20 shadow-sm text-white" : "text-slate-400 hover:text-white")}>
+        <button onClick={() => setTheme('light')} className={cn("p-2 rounded-full transition-colors", theme === 'light' ? "bg-white/20 shadow-sm text-white" : "text-slate-400 hover:text-white")}>
           <Sun size={16} />
         </button>
-        <button onClick={() => setTheme('system')} className={cn("p-2 rounded-full transition-all", theme === 'system' ? "bg-white/20 shadow-sm text-white" : "text-slate-400 hover:text-white")}>
+        <button onClick={() => setTheme('system')} className={cn("p-2 rounded-full transition-colors", theme === 'system' ? "bg-white/20 shadow-sm text-white" : "text-slate-400 hover:text-white")}>
           <Monitor size={16} />
         </button>
-        <button onClick={() => setTheme('dark')} className={cn("p-2 rounded-full transition-all", theme === 'dark' ? "bg-white/20 shadow-sm text-white" : "text-slate-400 hover:text-white")}>
+        <button onClick={() => setTheme('dark')} className={cn("p-2 rounded-full transition-colors", theme === 'dark' ? "bg-white/20 shadow-sm text-white" : "text-slate-400 hover:text-white")}>
           <Moon size={16} />
         </button>
       </div>
 
-      {/* Center Login Modal (Apple Vision / Arc Browser Style) */}
+      {/* Center Login Modal */}
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.23, 1, 0.32, 1] }}
-        className="relative z-10 w-full max-w-[420px] p-6 md:p-10 mx-4 bg-slate-900/60 dark:bg-slate-950/60 backdrop-blur-3xl border border-white/10 rounded-[32px] shadow-[0_0_80px_rgba(0,0,0,0.5)]"
+        className="relative z-10 w-full max-w-[420px] p-6 md:p-10 mx-4 bg-slate-900/60 dark:bg-slate-950/60 backdrop-blur-3xl border border-white/10 rounded-[32px] shadow-2xl"
       >
         {/* Abstract Inner Glow */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[80%] h-1 bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent rounded-t-full opacity-50" />
@@ -249,7 +242,7 @@ export default function Login() {
             initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.2, type: "spring" }}
             className="w-16 h-16 mx-auto bg-gradient-to-br from-emerald-400 to-blue-500 rounded-2xl flex items-center justify-center shadow-lg shadow-emerald-500/20 mb-6"
           >
-            <span className="text-3xl filter drop-shadow-md">🌱</span>
+            <Sprout size={32} className="text-white" />
           </motion.div>
           <h2 className="text-2xl font-bold tracking-tight text-white mb-2">
             {isLogin ? 'Welcome to SATY Smart Farm' : 'Join SATY Smart Farm'}
@@ -293,18 +286,18 @@ export default function Login() {
                   <input
                     type="text" name="full_name" placeholder="Full Name" required={!isLogin}
                     value={formData.full_name} onChange={handleInputChange}
-                    className="w-full h-12 pl-12 pr-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
+                    className="w-full h-12 pl-12 pr-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-colors text-white placeholder:text-slate-500"
                   />
                 </div>
                 <input
                   type="text" name="farm_name" placeholder="Farm name" required={!isLogin}
                   value={formData.farm_name} onChange={handleInputChange}
-                  className="w-full h-12 px-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
+                  className="w-full h-12 px-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-colors text-white placeholder:text-slate-500"
                 />
                 <input
                   type="text" name="farm_location" placeholder="Farm address / location" required={!isLogin}
                   value={formData.farm_location} onChange={handleInputChange}
-                  className="w-full h-12 px-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
+                  className="w-full h-12 px-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-colors text-white placeholder:text-slate-500"
                 />
               </motion.div>
             )}
@@ -317,7 +310,7 @@ export default function Login() {
             <input
               type="text" name="identifier" placeholder="Username or Email" required
               value={formData.identifier} onChange={handleInputChange}
-              className="w-full h-12 pl-12 pr-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
+              className="w-full h-12 pl-12 pr-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-colors text-white placeholder:text-slate-500"
             />
           </div>
 
@@ -328,7 +321,7 @@ export default function Login() {
             <input
               type="password" name="password" placeholder="Password" required
               value={formData.password} onChange={handleInputChange}
-              className="w-full h-12 pl-12 pr-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all text-white placeholder:text-slate-500"
+              className="w-full h-12 pl-12 pr-4 bg-slate-900/50 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-colors text-white placeholder:text-slate-500"
             />
           </div>
 
@@ -346,10 +339,10 @@ export default function Login() {
 
           <button
             type="submit" disabled={loading}
-            className="w-full h-12 mt-6 bg-white text-slate-900 font-bold rounded-xl shadow-lg hover:shadow-xl hover:bg-slate-100 transition-all flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98]"
+            className="w-full h-12 mt-6 bg-white text-slate-900 font-bold rounded-xl shadow-lg hover:shadow-xl hover:bg-slate-100 transition-colors flex items-center justify-center gap-2 active:opacity-95"
           >
             {loading ? (
-              <Loader2 size={18} className="animate-spin" />
+              <Loader2 size={18} className="motion-safe:animate-spin" />
             ) : (
               <>
                 {isLogin ? 'Sign In' : 'Create Account'}
@@ -361,12 +354,12 @@ export default function Login() {
 
         <div className="mt-6 flex items-center justify-between">
           <div className="h-px w-full bg-white/10" />
-          <span className="px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Or</span>
+          <span className="px-4 text-xs font-semibold text-slate-500">Or</span>
           <div className="h-px w-full bg-white/10" />
         </div>
 
-        <button className="mt-6 w-full h-12 bg-slate-900/50 hover:bg-slate-800 border border-white/10 rounded-xl font-medium text-white transition-all flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-[0.98]">
-          <svg viewBox="0 0 24 24" width="20" height="20" xmlns="http://www.w3.org/2000/svg">
+        <button className="mt-6 w-full h-12 bg-slate-900/50 hover:bg-slate-800 border border-white/10 rounded-xl font-medium text-white transition-colors flex items-center justify-center gap-3 active:opacity-95">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" xmlns="http://www.w3.org/2000/svg">
             <g transform="matrix(1, 0, 0, 1, 27.009001, -39.238998)">
               <path fill="#4285F4" d="M -3.264 51.509 C -3.264 50.719 -3.334 49.969 -3.454 49.239 L -14.754 49.239 L -14.754 53.749 L -8.284 53.749 C -8.574 55.229 -9.424 56.479 -10.684 57.329 L -10.684 60.329 L -6.824 60.329 C -4.564 58.239 -3.264 55.159 -3.264 51.509 Z" />
               <path fill="#34A853" d="M -14.754 63.239 C -11.514 63.239 -8.804 62.159 -6.824 60.329 L -10.684 57.329 C -11.764 58.049 -13.134 58.489 -14.754 58.489 C -17.884 58.489 -20.534 56.379 -21.484 53.529 L -25.464 53.529 L -25.464 56.619 C -23.494 60.539 -19.444 63.239 -14.754 63.239 Z" />
@@ -388,25 +381,25 @@ export default function Login() {
                 type="button"
                 disabled={loading}
                 onClick={() => performLogin('admin', 'Password123!')}
-                className="py-1.5 px-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/20 transition-all text-center disabled:opacity-50"
+                className="py-1.5 px-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/20 transition-colors text-center disabled:opacity-50"
               >
-                👑 Admin
+                Admin
               </button>
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => performLogin('manager', 'Password123!')}
-                className="py-1.5 px-2 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/20 transition-all text-center disabled:opacity-50"
+                className="py-1.5 px-2 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/20 transition-colors text-center disabled:opacity-50"
               >
-                👔 Manager
+                Manager
               </button>
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => performLogin('farmer', 'Password123!')}
-                className="py-1.5 px-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-semibold border border-amber-500/20 transition-all text-center disabled:opacity-50"
+                className="py-1.5 px-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-semibold border border-amber-500/20 transition-colors text-center disabled:opacity-50"
               >
-                👨‍🌾 Farmer
+                Farmer
               </button>
             </div>
           </div>
@@ -416,9 +409,9 @@ export default function Login() {
           type="button"
           disabled={loading}
           onClick={() => performLogin('admin', 'Password123!')}
-          className="mt-4 w-full h-12 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 rounded-xl font-medium text-emerald-400 transition-all flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-[0.98]"
+          className="mt-4 w-full h-12 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 rounded-xl font-medium text-emerald-400 transition-colors flex items-center justify-center gap-3 active:opacity-95"
         >
-          {loading ? <Loader2 size={18} className="animate-spin" /> : <>🌱 Trải nghiệm Demo (Admin)</>}
+          {loading ? <Loader2 size={18} className="motion-safe:animate-spin" /> : <>Trải nghiệm Demo (Admin)</>}
         </button>
 
         <div className="mt-8 text-center text-sm font-medium">

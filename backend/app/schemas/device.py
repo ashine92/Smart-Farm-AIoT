@@ -25,6 +25,7 @@ class DeviceCreate(DeviceBase):
 
     farm_id: Optional[UUID] = None
     status: DeviceStatus = DeviceStatus.OFFLINE
+    is_active: bool = False
 
 
 class ThingsBoardDeviceLookup(BaseModel):
@@ -38,8 +39,10 @@ class ThingsBoardDeviceResponse(BaseModel):
     """ThingsBoard device identity and activity state."""
 
     device_id: str
-    name: str
-    online: bool
+    name: Optional[str] = None
+    name_from_tb: bool = False
+    online: bool = False
+    is_sending_data: bool = False
     last_seen: Optional[datetime] = None
 
 
@@ -67,6 +70,8 @@ class DeviceUpdate(BaseModel):
     device_type: Optional[DeviceType] = None
     modbus_slave_id: Optional[int] = Field(None, ge=1, le=247)
     status: Optional[DeviceStatus] = None
+    is_active: Optional[bool] = None
+    farm_id: Optional[UUID] = None
     metadata_: Optional[Dict[str, Any]] = Field(None, validation_alias=AliasChoices("metadata_", "metadata"), serialization_alias="metadata")
 
 
@@ -81,6 +86,7 @@ class DeviceResponse(BaseModel):
     device_type: str
     modbus_slave_id: Optional[int] = None
     status: str
+    is_active: bool = False
     last_seen: Optional[datetime] = None
     metadata_: Dict[str, Any] = Field(default_factory=dict, validation_alias=AliasChoices("metadata_", "metadata"), serialization_alias="metadata")
     created_at: datetime

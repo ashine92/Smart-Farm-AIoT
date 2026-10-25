@@ -17,7 +17,12 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=PROJECT_ROOT / ".env",
+        env_file=(
+            PROJECT_ROOT / ".env",
+            Path(__file__).resolve().parents[2] / ".env",
+            Path("/app/.env"),
+            ".env",
+        ),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -183,6 +188,20 @@ class Settings(BaseSettings):
     thingsboard_snapshot_limit: int = 1000
     telemetry_snapshot_dir: str = "knowledge_base/telemetry"
 
+    # Knowledge Base Storage
+    # KNOWLEDGE_REVIEW_DIR: staging area for uploaded / unreviewed documents.
+    # KNOWLEDGE_BASE_DIR: canonical shared knowledge after Expert approval.
+    knowledge_review_dir: str = "storage/knowledge/review"
+    knowledge_base_dir: str = (
+        "/knowledge_base"
+        if Path("/knowledge_base").is_dir()
+        else (
+            str(PROJECT_ROOT / "knowledge_base")
+            if (PROJECT_ROOT / "knowledge_base").is_dir()
+            else "knowledge_base"
+        )
+    )
+
     # Weather
     weather_api_key: str = "your_openweathermap_api_key"
     weather_api_url: str = "https://api.openweathermap.org/data/2.5"
@@ -213,6 +232,11 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from_email: str = "smartfarm@example.com"
     webhook_url: str = ""
+
+    # Edge Impulse Disease Inference
+    edge_impulse_api_key: Optional[str] = None
+    edge_impulse_inference_url: str = "http://pineapple-disease-inference:1337"
+    edge_impulse_timeout_seconds: float = 15.0
 
 
 @lru_cache()

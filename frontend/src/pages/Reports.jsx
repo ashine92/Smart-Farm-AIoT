@@ -123,7 +123,7 @@ export default function Reports() {
               <select 
                 value={reportType}
                 onChange={e => setReportType(e.target.value)}
-                className="w-full h-12 px-4 bg-slate-50 dark:bg-slate-900/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-all"
+                className="w-full h-12 px-4 bg-slate-50 dark:bg-slate-900/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-colors"
               >
                 <option value="FARM_OVERVIEW">Tổng quan Nông trại</option>
                 <option value="CULTIVATION_ACTIVITY">Hoạt động Canh tác (Nhật ký)</option>
@@ -138,7 +138,7 @@ export default function Reports() {
               <select 
                 value={format}
                 onChange={e => setFormat(e.target.value)}
-                className="w-full h-12 px-4 bg-slate-50 dark:bg-slate-900/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-all"
+                className="w-full h-12 px-4 bg-slate-50 dark:bg-slate-900/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-colors"
               >
                 <option value="PDF">PDF Document (.pdf)</option>
                 <option value="CSV">Excel / CSV (.csv)</option>
@@ -155,7 +155,7 @@ export default function Reports() {
                 value={fromDate}
                 onChange={e => setFromDate(e.target.value)}
                 required
-                className="w-full h-12 px-4 bg-slate-50 dark:bg-slate-900/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-all"
+                className="w-full h-12 px-4 bg-slate-50 dark:bg-slate-900/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-colors"
               />
             </div>
             
@@ -168,7 +168,7 @@ export default function Reports() {
                 value={toDate}
                 onChange={e => setToDate(e.target.value)}
                 required
-                className="w-full h-12 px-4 bg-slate-50 dark:bg-slate-900/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-all"
+                className="w-full h-12 px-4 bg-slate-50 dark:bg-slate-900/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-colors"
               />
             </div>
           </div>
@@ -177,12 +177,12 @@ export default function Reports() {
             <button 
               type="submit"
               disabled={isExporting}
-              className="bg-primary hover:bg-primary-hover disabled:bg-primary/50 text-white px-8 py-3 rounded-xl shadow-md shadow-primary/20 transition-all flex items-center gap-2 font-medium"
+              className="bg-primary hover:bg-primary-hover disabled:bg-primary/50 text-white px-8 py-3 rounded-xl shadow-md shadow-primary/20 transition-colors flex items-center gap-2 font-medium"
             >
               {isExporting ? (
                 <>
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Đang tạo file...
+                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full motion-safe:animate-spin" />
+                  Đang tạo file…
                 </>
               ) : (
                 <>

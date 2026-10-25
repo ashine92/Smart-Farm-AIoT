@@ -8,6 +8,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
         outfit: ['Outfit', 'sans-serif'],
       },
       colors: {

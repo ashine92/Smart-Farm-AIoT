@@ -26,7 +26,8 @@ from app.models.user import User
 from app.models.knowledge import KnowledgeProject, KnowledgeDocument
 from app.models.knowledge_chunk import KnowledgeChunk
 from app.schemas.knowledge import (
-    KnowledgeProjectOut, KnowledgeDocumentOut, KnowledgeChunkOut,
+    KnowledgeProjectOut, KnowledgeProjectCreate, KnowledgeProjectUpdate,
+    KnowledgeDocumentOut, KnowledgeChunkOut,
     KnowledgeDocumentUpdate, KnowledgeSearchRequest, KnowledgeSearchResult, KnowledgeSearchEvidence
 )
 from app.models.enums import KnowledgeSourceType, EmbeddingStatus, ApprovalStatus
@@ -438,6 +439,115 @@ async def get_project(
     return project
 
 
+@router.post("/projects", response_model=KnowledgeProjectOut, status_code=status.HTTP_201_CREATED)
+async def create_project(
+    body: KnowledgeProjectCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.create")),
+) -> Any:
+    """Create a new knowledge category folder."""
+    name_clean = body.name.strip()
+    if not name_clean:
+        raise HTTPException(status_code=400, detail="Tên thư mục không được để trống.")
+
+    stmt = select(KnowledgeProject).where(KnowledgeProject.name == name_clean)
+    existing = (await db.execute(stmt)).scalars().first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Thư mục '{name_clean}' đã tồn tại."
+        )
+
+    project = KnowledgeProject(
+        name=name_clean,
+        description=body.description.strip() if body.description else None,
+        tags=body.tags or ["agriculture"],
+        created_by=current_user.id,
+    )
+    db.add(project)
+    await db.commit()
+    await db.refresh(project)
+    return project
+
+
+@router.patch("/projects/{project_id}", response_model=KnowledgeProjectOut)
+async def update_project(
+    project_id: uuid.UUID,
+    body: KnowledgeProjectUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.update")),
+) -> Any:
+    """Update a knowledge category folder."""
+    project = await db.get(KnowledgeProject, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Thư mục không tồn tại.")
+
+    if body.name is not None:
+        name_clean = body.name.strip()
+        if not name_clean:
+            raise HTTPException(status_code=400, detail="Tên thư mục không được để trống.")
+        if name_clean != project.name:
+            stmt = select(KnowledgeProject).where(
+                KnowledgeProject.name == name_clean,
+                KnowledgeProject.id != project_id
+            )
+            existing = (await db.execute(stmt)).scalars().first()
+            if existing:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Thư mục '{name_clean}' đã tồn tại."
+                )
+            project.name = name_clean
+
+    if body.description is not None:
+        project.description = body.description.strip() if body.description else None
+    if body.tags is not None:
+        project.tags = body.tags
+
+    await db.commit()
+    await db.refresh(project)
+    return project
+
+
+@router.delete("/projects/{project_id}")
+async def delete_project(
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.delete")),
+) -> Any:
+    """Delete a knowledge category folder and hard-delete all documents contained within."""
+    result = await db.execute(
+        select(KnowledgeProject)
+        .options(selectinload(KnowledgeProject.documents))
+        .filter(KnowledgeProject.id == project_id)
+    )
+    project = result.scalars().first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Thư mục không tồn tại.")
+
+    from app.services.knowledge_pipeline import KnowledgePipelineService
+    pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
+
+    doc_ids = [doc.id for doc in project.documents]
+    failed_docs = []
+    for doc_id in doc_ids:
+        try:
+            await pipeline_svc.hard_delete_document(db, doc_id)
+        except Exception as e:
+            logger.error("Failed to delete document %s during project deletion: %s", doc_id, e)
+            failed_docs.append(str(doc_id))
+
+    await db.delete(project)
+    await db.commit()
+
+    if failed_docs:
+        return {
+            "status": "partial_success",
+            "message": f"Đã xóa thư mục, nhưng có {len(failed_docs)} tài liệu dọn dẹp chưa hoàn tất.",
+        }
+    return {"status": "success", "message": "Đã xóa thư mục và tất cả tài liệu liên quan thành công."}
+
+
 @router.post("/search", response_model=KnowledgeSearchResult)
 async def search_knowledge(
     request: KnowledgeSearchRequest,
@@ -499,7 +609,7 @@ async def _run_processing_phase_1(
 ):
     try:
         from app.services.knowledge_pipeline import KnowledgePipelineService
-        pipeline_svc = KnowledgePipelineService()
+        pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
         async with get_session_context() as db:
             await pipeline_svc.process_uploaded_document(db, document_id)
     except Exception as outer_e:
@@ -624,6 +734,9 @@ async def update_document(
     if body.description is not None:
         doc.description = body.description
     if body.project_id is not None:
+        target_project = await db.get(KnowledgeProject, body.project_id)
+        if not target_project:
+            raise HTTPException(status_code=404, detail="Thư mục phân loại đích không tồn tại.")
         doc.project_id = body.project_id
     if body.author_or_organization is not None:
         doc.author_or_organization = body.author_or_organization
@@ -666,7 +779,7 @@ async def delete_document(
         
     # Call the KnowledgePipelineService for robust hard delete
     from app.services.knowledge_pipeline import KnowledgePipelineService
-    pipeline_svc = KnowledgePipelineService()
+    pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
     
     try:
         await pipeline_svc.hard_delete_document(db, document_id)
@@ -676,7 +789,7 @@ async def delete_document(
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
-        logger.error(f"Unexpected error during hard delete of {document_id}: {e}")
+        logger.error(f"Unexpected error during hard delete of {document_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server error during document deletion.")
 
 
@@ -716,7 +829,7 @@ class ApprovalRequest(BaseModel):
 async def _run_publishing_phase_2(document_id: uuid.UUID):
     try:
         from app.services.knowledge_pipeline import KnowledgePipelineService
-        pipeline_svc = KnowledgePipelineService()
+        pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
         async with get_session_context() as db:
             await pipeline_svc.publish_approved_document(db, document_id)
     except Exception as e:

@@ -2,9 +2,11 @@
 API Routes for MCP Tool Management & Monitoring.
 """
 
-from typing import Optional
+from typing import Any, Dict, List, Optional
+import time
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_db
@@ -229,3 +231,80 @@ async def get_tool_execution(
     service = McpToolService(db)
     exec = await service.get_execution(execution_id)
     return ApiResponse(data=ToolExecutionResponse.model_validate(exec))
+
+
+# --- Tool Execution Console Endpoint ---
+
+class ToolExecuteRequest(BaseModel):
+    arguments: Dict[str, Any] = Field(default_factory=dict)
+    farm_id: Optional[str] = None
+
+
+class ToolExecuteResult(BaseModel):
+    tool_name: str
+    status: str
+    is_error: bool
+    content: List[Dict[str, Any]]
+    duration_ms: float
+    message: Optional[str] = None
+
+
+@router.post(
+    "/tools/{tool_name}/execute",
+    response_model=ApiResponse[ToolExecuteResult],
+    summary="Execute tool via MCP Console",
+)
+async def execute_tool_from_console(
+    tool_name: str,
+    payload: ToolExecuteRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[ToolExecuteResult]:
+    """
+    Execute tool from MCP Management Console.
+    Requires 'mcp.manage' permission.
+    Sets ToolExecutionContext and enforces safety checks.
+    """
+    from app.mcp.core.context import ToolExecutionContext, current_tool_context
+    from app.core.permissions import ROLE_PERMISSIONS
+    from app.mcp.core.tool_registry import tool_registry
+    import uuid as uuid_mod
+
+    tool_def = tool_registry.get_tool(tool_name)
+    if not tool_def:
+        raise HTTPException(status_code=404, detail=f"Công cụ '{tool_name}' không tồn tại trong registry.")
+
+    active_farm = None
+    if payload.farm_id:
+        try:
+            active_farm = uuid_mod.UUID(payload.farm_id)
+        except ValueError:
+            pass
+    elif current_user.farm_id:
+        active_farm = current_user.farm_id
+
+    ctx = ToolExecutionContext(
+        user_id=current_user.id,
+        user_role=current_user.role,
+        permissions=ROLE_PERMISSIONS.get(current_user.role, set()),
+        active_farm_id=active_farm,
+        allowed_farm_ids={active_farm} if active_farm else None,
+        conversation_id="mcp-console-execution",
+    )
+    token = current_tool_context.set(ctx)
+
+    start_time = time.time()
+    try:
+        result = await tool_registry.execute(tool_name, payload.arguments, timeout=20.0)
+        duration_ms = round((time.time() - start_time) * 1000, 2)
+        resp = ToolExecuteResult(
+            tool_name=tool_name,
+            status="SUCCESS" if not result.isError else "FAILED",
+            is_error=result.isError,
+            content=result.content,
+            duration_ms=duration_ms,
+            message="Thực thi hoàn tất." if not result.isError else "Thực thi thất bại.",
+        )
+        return ApiResponse(data=resp, message="Tool executed successfully")
+    finally:
+        current_tool_context.reset(token)

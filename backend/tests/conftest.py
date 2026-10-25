@@ -16,19 +16,11 @@ from app.main import app
 from app.core.dependencies import get_db
 
 
-# Use SQLite for tests
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
+# Use SQLite in /tmp for tests to avoid volume locking contention
+TEST_DATABASE_URL = "sqlite+aiosqlite:////tmp/test_pytest.db"
 
 engine = create_async_engine(TEST_DATABASE_URL, echo=False)
 TestSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
-
-
-@pytest.fixture(scope="session")
-def event_loop() -> Generator:
-    """Create event loop for the test session."""
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
 
 
 @pytest_asyncio.fixture(scope="function")

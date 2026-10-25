@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { 
-  Send, Bot, User, Sparkles, Plus, Trash2, Square, MessageSquare, 
-  Clock, X, Menu, Paperclip, Mic, MicOff, Image as ImageIcon, 
+import {
+  Send, Bot, User, Sparkles, Plus, Trash2, Square, MessageSquare,
+  Clock, X, Menu, Paperclip, Mic, MicOff, Image as ImageIcon,
   CheckCircle2, ChevronRight, ChevronDown, Zap, Activity, AlertTriangle,
-  Database, FileText, UploadCloud, Settings2, Sliders, Layers, Box, 
+  Database, FileText, UploadCloud, Settings2, Sliders, Layers, Box,
   Save, FolderOpen, Filter, Check, BookOpen, ExternalLink, RefreshCw,
-  FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench, ShieldCheck
+  FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench, ShieldCheck,
+  PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -16,12 +17,14 @@ import ChatToolInfoPopover from '../components/ChatToolInfoPopover';
 
 const WELCOME_MESSAGE = {
   role: 'assistant',
-  content: `Xin chào! Tôi là **Farm AI Agent** - Trợ lý Nông trại Dứa Thông Minh được trang bị hệ thống **Agentic RAG 4 giai đoạn** (Decompose, Retrieval, Self-Correction & Citations).
+  content: `Xin chào! Tôi là **Farm AI Agent** - Trợ lý AI hỗ trợ giám sát, phân tích dữ liệu và ra quyết định trong canh tác nông nghiệp thông minh.
 
 ### 🍍 Tôi có thể hỗ trợ bạn:
-* 🩺 **Chẩn đoán chuyên sâu Bệnh Héo Wilt Dứa (PMWaV):** Phát hiện triệu chứng héo đỏ đầu lá, suy thoái rễ do rệp sáp *Dysmicoccus brevipes* gây ra và hướng dẫn phác đồ điều trị GlobalGAP.
-* 📚 **Tra cứu Cơ sở Tri thức có Trích dẫn (RAG):** Tìm kiếm quy trình canh tác dứa MD2/Queen và cẩm nang sâu bệnh từ các tài liệu bạn đã chọn.
-* ⚙️ **Điều khiển & Giám sát IoT:** Đọc dữ liệu cảm biến đất/nhiệt độ và điều khiển bơm tưới nhỏ giọt tự động.
+* 🌱 **Tư vấn canh tác & sâu bệnh:** Hỗ trợ nhận diện triệu chứng, phân tích nguy cơ sâu bệnh và đề xuất biện pháp chăm sóc cây
+* 📚 **Tra cứu tri thức chuyên ngành:** Tìm kiếm, tổng hợp và giải đáp câu hỏi từ tài liệu trong Cơ sở Tri thức, kèm trích dẫn nguồn tham khảo.
+* 📊 **Giám sát dữ liệu IoT:** Truy xuất và phân tích dữ liệu cảm biến về độ ẩm đất, nhiệt độ, pH, EC, dinh dưỡng và trạng thái thiết bị.
+* ⚙️ **Quản lý thiết bị:** Kiểm tra trạng thái và hỗ trợ điều khiển hệ thống tưới trong phạm vi quyền được cấp và các điều kiện an toàn.
+* 💧 **Hỗ trợ quyết định tưới:** Kết hợp dữ liệu cảm biến, thời tiết và mô hình FAO-56 để đánh giá nhu cầu nước, tính toán lượng tưới và đề xuất lịch tưới khi có đủ dữ liệu.
 
 *(Mẹo: Bạn có thể quản lý Thư mục/Project và chọn tài liệu linh hoạt ở Tab "Cơ sở Tri thức" bên trên).*`,
   agent: 'farm_agent'
@@ -107,20 +110,26 @@ function extractCitationsFromTrace(trace) {
 }
 
 const TOOL_DISPLAY_NAMES = {
-  'weather.get_current': '🌤️ Thời tiết hiện tại',
-  'weather.get_forecast': '📅 Dự báo thời tiết',
-
-  'database.query_sensors': '🗄️ Truy vấn cảm biến DB',
-  'database.get_devices': '🗄️ Truy vấn thiết bị DB',
-  'database.get_alarms': '🚨 Lịch sử cảnh báo',
-  'knowledge.search': '📚 Tìm kiếm kiến thức (RAG)',
-  'vision.detect_disease': '🔬 Chẩn đoán sâu bệnh (Pineapple Wilt)',
-  'notification.send': '📧 Gửi thông báo',
-  'filesystem.write_report': '📝 Viết báo cáo',
-  'filesystem.read_file': '📂 Đọc tệp',
-  'filesystem.list_reports': '📂 Danh sách báo cáo',
-  'web.search': '🔍 Tìm kiếm web',
-  'web_search.search': '🔍 Tìm kiếm web',
+  'irrigation.analyze_need': 'Phân tích nhu cầu tưới FAO-56',
+  'classify_pineapple_disease': 'Phân loại bệnh dứa Edge Impulse (4 lớp)',
+  'vision.detect_disease': 'Chẩn đoán bệnh dứa (Vision Legacy)',
+  'database.query_sensors': 'Truy vấn cảm biến ThingsBoard',
+  'database.get_devices': 'Truy vấn thiết bị IoT',
+  'database.get_alarms': 'Truy xuất cảnh báo vi khí hậu',
+  'device.control': 'Điều khiển thiết bị tưới',
+  'knowledge.search': 'Tìm kiếm kiến thức nông học (RAG)',
+  'weather.get_current': 'Thời tiết hiện tại',
+  'weather.get_forecast': 'Dự báo thời tiết 3-7 ngày',
+  'notification.send': 'Gửi thông báo nông trường',
+  'filesystem.write_report': 'Xuất báo cáo canh tác',
+  'filesystem.read_file': 'Đọc tệp dữ liệu',
+  'filesystem.list_reports': 'Danh sách báo cáo',
+  'web.search': 'Tìm kiếm thông tin Web',
+  'web_search.search': 'Tìm kiếm thông tin Web',
+  'forecast.predict_yield': 'Dự báo sản lượng dứa (XGBoost)',
+  'forecast.predict_environment': 'Dự báo vi khí hậu nhà màng (LSTM)',
+  'qr.generate': 'Tạo mã QR truy xuất',
+  'system.request_tool_creation': 'Yêu cầu mở rộng công cụ',
 };
 
 function detectStatusMessage(chunk) {
@@ -128,34 +137,37 @@ function detectStatusMessage(chunk) {
     const match = chunk.match(/`([^`]+)`/);
     const toolName = match ? match[1] : '';
     if (toolName === 'knowledge.search') {
-      return { statusText: '📚 Đang truy xuất dữ liệu từ các tài liệu được chọn...', phase: 2, icon: '📚', tool: toolName };
+      return { statusText: 'Đang truy xuất dữ liệu từ các tài liệu được chọn...', phase: 2, tool: toolName };
     }
     if (toolName === 'web.search') {
-      return { statusText: '🔍 Đang tra cứu thông tin trên Internet qua Web Search...', phase: 2, icon: '🔍', tool: toolName };
+      return { statusText: 'Đang tra cứu thông tin trên Internet qua Web Search...', phase: 2, tool: toolName };
     }
-    if (toolName === 'vision.detect_disease') {
-      return { statusText: '🔬 Đang giám định triệu chứng bệnh héo Wilt (PMWaV)...', phase: 2, icon: '🔬', tool: toolName };
+    if (toolName === 'classify_pineapple_disease' || toolName === 'vision.detect_disease') {
+      return { statusText: 'Đang chạy mô hình Edge Impulse Docker (Fusarium, Healthy, Leaf Blight, Mealybug Wilt)...', phase: 2, tool: toolName };
     }
-    return { statusText: `🔄 Đang lấy dữ liệu từ ${TOOL_DISPLAY_NAMES[toolName] || toolName}...`, phase: 2, icon: '🔄', tool: toolName };
+    if (toolName === 'irrigation.analyze_need') {
+      return { statusText: 'Đang tính toán cân bằng nước vùng rễ theo chuẩn FAO-56...', phase: 2, tool: toolName };
+    }
+    return { statusText: `Đang lấy dữ liệu từ ${TOOL_DISPLAY_NAMES[toolName] || toolName}...`, phase: 2, tool: toolName };
   }
   if (/⚙️\s*\*\*Đã truy xuất/.test(chunk)) {
-    return { statusText: '📚 Đang truy xuất dữ liệu từ các tài liệu được chọn...', phase: 2, icon: '📚' };
+    return { statusText: 'Đang truy xuất dữ liệu từ các tài liệu được chọn...', phase: 2 };
   }
   if (/✅\s*\*\*Đã có kết quả/.test(chunk)) {
-    return { statusText: '🧠 Đang kiểm chứng dữ kiện (Self-Check) & tổng hợp phản hồi...', phase: 3, icon: '🧠' };
+    return { statusText: 'Đang kiểm chứng dữ kiện (Self-Check) & tổng hợp phản hồi...', phase: 3 };
   }
   if (/⚠️\s*\*\*Công cụ/.test(chunk)) {
-    return { statusText: '⚠️ Đang điều chỉnh kế hoạch truy vấn...', phase: 2, icon: '⚠️' };
+    return { statusText: 'Đang điều chỉnh kế hoạch truy vấn...', phase: 2 };
   }
   return null;
 }
 
 // Phase display config
 const PHASE_CONFIG = {
-  1: { label: 'Phân rã câu hỏi', icon: '🎯', color: 'text-blue-600 dark:text-blue-400' },
-  2: { label: 'Truy xuất dữ liệu', icon: '📚', color: 'text-amber-600 dark:text-amber-400' },
-  3: { label: 'Kiểm chứng & Tổng hợp', icon: '🧠', color: 'text-emerald-600 dark:text-emerald-400' },
-  4: { label: 'Hoàn thành', icon: '✅', color: 'text-green-600 dark:text-green-400' },
+  1: { label: 'Phân rã câu hỏi', color: 'text-blue-600 dark:text-blue-400' },
+  2: { label: 'Truy xuất dữ liệu', color: 'text-amber-600 dark:text-amber-400' },
+  3: { label: 'Kiểm chứng & Tổng hợp', color: 'text-emerald-600 dark:text-emerald-400' },
+  4: { label: 'Hoàn thành', color: 'text-green-600 dark:text-green-400' },
 };
 
 function stripUnclosedToolBlocks(text) {
@@ -185,11 +197,175 @@ function stripUnclosedToolBlocks(text) {
 // Main Consolidated Component
 // ---------------------------------------------------------------------------
 
+// Helper to extract Edge Impulse disease inference results
+function extractDiseaseData(msg) {
+  if (!msg) return null;
+  if (msg.trace && Array.isArray(msg.trace)) {
+    for (const t of msg.trace) {
+      if (t.tool === 'classify_pineapple_disease' || t.tool === 'vision.detect_disease') {
+        try {
+          const raw = typeof t.result === 'string' ? JSON.parse(t.result) : (t.result || {});
+          if (raw.scores) return raw;
+        } catch { }
+      }
+    }
+  }
+  if (msg.content && msg.content.includes("Kết quả Chẩn đoán Bệnh Cây Dứa")) {
+    const scores = {};
+    const matches = msg.content.match(/\|\s*\*\*(Fusarium|Healthy|Leaf Blight|Mealybug Wilt)\*\*\s*\|\s*`[^`]+`\s*\*\*([\d\.]+)%\*\*/g);
+    if (matches) {
+      matches.forEach(line => {
+        const m = line.match(/\*\*(Fusarium|Healthy|Leaf Blight|Mealybug Wilt)\*\*.*?([\d\.]+)%/);
+        if (m) scores[m[1]] = parseFloat(m[2]) / 100;
+      });
+    }
+    const topMatch = msg.content.match(/\*\*Dự đoán hàng đầu \(Top Prediction\):\*\*\s*`([^`]+)`/);
+    const confMatch = msg.content.match(/\*\*Độ tin cậy \(Confidence\):\*\*\s*\*\*([\d\.]+)%\*\*/);
+    const isUncertain = msg.content.includes("CẢNH BÁO MỨC ĐỘ KHÔNG CHẮC CHẮN");
+    if (Object.keys(scores).length > 0) {
+      return {
+        predicted_class: topMatch ? topMatch[1] : Object.keys(scores)[0],
+        confidence: confMatch ? parseFloat(confMatch[1]) / 100 : 0.8,
+        scores: scores,
+        is_uncertain: isUncertain,
+      };
+    }
+  }
+  return null;
+}
+
+function DiseaseInferenceCard({ diseaseData, onRetry }) {
+  if (!diseaseData) return null;
+  const { predicted_class, confidence, scores, is_uncertain, uncertainty_reason, timing } = diseaseData;
+  const topPct = (confidence * 100).toFixed(1);
+
+  const getStatusColor = (cls) => {
+    switch (cls) {
+      case 'Healthy':
+        return { bg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30', bar: 'bg-emerald-500' };
+      case 'Mealybug Wilt':
+        return { bg: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30', bar: 'bg-rose-500' };
+      case 'Fusarium':
+        return { bg: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30', bar: 'bg-amber-500' };
+      case 'Leaf Blight':
+        return { bg: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/30', bar: 'bg-orange-500' };
+      default:
+        return { bg: 'bg-primary/10 text-primary border-primary/30', bar: 'bg-primary' };
+    }
+  };
+
+  const topColor = getStatusColor(predicted_class);
+
+  return (
+    <div className="rounded-2xl border border-border/80 bg-gradient-to-b from-slate-50/90 to-white dark:from-slate-900/90 dark:to-slate-800/80 p-4 shadow-sm space-y-3.5 my-3">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-2.5">
+        <div className="flex items-center gap-2">
+          <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 motion-safe:animate-pulse" />
+          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">
+            Edge Impulse Docker Inference (Port 1337)
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-bold border", topColor.bg)}>
+            {predicted_class} ({topPct}%)
+          </span>
+        </div>
+      </div>
+
+      {/* Uncertainty Alert */}
+      {is_uncertain && (
+        <div className="flex items-start gap-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-xs text-amber-800 dark:text-amber-300">
+          <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <span className="font-bold">Mức độ không chắc chắn (Uncertainty):</span>
+            <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-300/90">
+              {uncertainty_reason || 'Độ tin cậy chưa đạt ngưỡng tuyệt đối. Khuyến nghị lấy thêm mẫu lá kiểm định thực địa.'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* 4-Class Breakdown */}
+      <div className="space-y-2">
+        <div className="text-[11px] font-semibold text-muted-foreground flex items-center justify-between">
+          <span>Phân bố xác suất 4 lớp (Exact Model Scores):</span>
+          <span className="text-[10px] font-mono text-muted-foreground">Chuẩn hóa 100%</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {['Fusarium', 'Healthy', 'Leaf Blight', 'Mealybug Wilt'].map((cls) => {
+            const score = scores ? (scores[cls] || 0) : 0;
+            const pct = (score * 100).toFixed(1);
+            const isTop = (cls === predicted_class);
+            const style = getStatusColor(cls);
+
+            return (
+              <div
+                key={cls}
+                className={cn(
+                  "p-2.5 rounded-xl border transition-all text-xs space-y-1.5",
+                  isTop
+                    ? "border-primary/40 bg-primary/5 dark:bg-primary/10 shadow-xs"
+                    : "border-border/50 bg-background/60"
+                )}
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className={cn("font-medium", isTop ? "font-bold text-foreground" : "text-muted-foreground")}>
+                    {cls}
+                  </span>
+                  <span className="font-mono font-semibold">{pct}%</span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                  <div
+                    className={cn("h-full rounded-full transition-all duration-500", style.bar)}
+                    style={{ width: `${Math.max(2, score * 100)}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Latency & Actions footer */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/40 text-[10px] text-muted-foreground">
+        <div className="flex items-center gap-3 font-mono">
+          <span>DSP: {timing?.dsp || 2}ms</span>
+          <span>•</span>
+          <span>Suy luận nơ-ron: {timing?.classification || 15}ms</span>
+          {timing?.network_latency_ms && (
+            <>
+              <span>•</span>
+              <span>Độ trễ mạng: {timing.network_latency_ms}ms</span>
+            </>
+          )}
+        </div>
+        {onRetry && (
+          <button
+            onClick={onRetry}
+            className="flex items-center gap-1 text-primary hover:text-primary-hover font-medium underline"
+          >
+            <RefreshCw size={11} />
+            <span>Chẩn đoán ảnh khác</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Chat() {
-  const [activeMainTab, setActiveMainTab] = useState('chat'); // 'chat' | 'knowledge' | 'config'
+  const [activeMainTab, setActiveMainTab] = useState('chat'); // 'chat' | 'knowledge'
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try {
+      const saved = localStorage.getItem('chat_sidebar_open');
+      if (saved !== null) return saved === 'true';
+    } catch { }
+    return typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
+  });
+  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024);
   const [loadingSessions, setLoadingSessions] = useState(true);
 
   // Chat State
@@ -202,6 +378,12 @@ export default function Chat() {
   const [toolStatus, setToolStatus] = useState('');
   const [currentPhase, setCurrentPhase] = useState(1);
   const [isListening, setIsListening] = useState(false);
+  // Speech-to-Text Workflow State (WS-04)
+  // States: 'idle' | 'permission_requested' | 'recording' | 'processing' | 'transcript_ready' | 'error'
+  const [speechState, setSpeechState] = useState('idle');
+  const [speechTranscript, setSpeechTranscript] = useState('');
+  const [speechError, setSpeechError] = useState('');
+  const [speechDuration, setSpeechDuration] = useState(0);
 
   // Selective RAG Documents
   const [availableDocs, setAvailableDocs] = useState([]);
@@ -213,7 +395,6 @@ export default function Chat() {
   const [selectedTools, setSelectedTools] = useState([]); // empty = auto
   const [showToolSelector, setShowToolSelector] = useState(false);
 
-  
   // Knowledge Base & Project State
   const [projects, setProjects] = useState([]);
   const [loadingProjects, setLoadingProjects] = useState(false);
@@ -221,18 +402,6 @@ export default function Chat() {
 
   // Knowledge Base Sync State
   const [isSyncingKnowledge, setIsSyncingKnowledge] = useState(false);
-
-  // RAG Engine Configuration State
-  const [ragConfig, setRagConfig] = useState({
-    embeddingModel: 'BAAI/bge-m3',
-    chunkSize: 800,
-    chunkOverlap: 150,
-    topK: 5,
-    temperature: 0.3,
-    llm: 'qwen2.5:1.5b',
-    ragMode: 'hybrid',
-    vectorDb: 'qdrant'
-  });
 
   const messagesEndRef = useRef(null);
   const readerRef = useRef(null);
@@ -252,6 +421,34 @@ export default function Chat() {
 
   useEffect(() => { scrollToBottom(); }, [messages.length, scrollToBottom]);
   useEffect(() => { scrollToBottom(); }, [scrollTick, scrollToBottom]);
+
+  // Sidebar persistence
+  useEffect(() => {
+    try {
+      localStorage.setItem('chat_sidebar_open', String(sidebarOpen));
+    } catch { }
+  }, [sidebarOpen]);
+
+  // Responsive resize
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 1024);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // Keyboard shortcut (Ctrl+B / Cmd+B) to toggle sidebar
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setSidebarOpen(prev => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Fetch LLM Status
   const fetchLLMStatus = useCallback(async () => {
@@ -281,6 +478,14 @@ export default function Chat() {
     fetchAvailableTools();
     const handleLlmSwitch = (e) => setLlmStatus(prev => ({ ...prev, provider: e.detail.provider, model: e.detail.model }));
     window.addEventListener('llm_switched', handleLlmSwitch);
+
+    // Support pre-filled prompt from Farm Analytics or other tabs
+    const initialPrompt = localStorage.getItem('initial_chat_prompt');
+    if (initialPrompt) {
+      setInput(initialPrompt);
+      localStorage.removeItem('initial_chat_prompt');
+    }
+
     return () => window.removeEventListener('llm_switched', handleLlmSwitch);
   }, [fetchLLMStatus, fetchAvailableTools]);
 
@@ -292,7 +497,7 @@ export default function Chat() {
       if (res.ok) {
         const data = await res.json();
         setProjects(data || []);
-        
+
         // Extract flat document list
         const docs = [];
         (data || []).forEach(p => {
@@ -382,7 +587,7 @@ export default function Chat() {
         await fetchSessions();
         toast.success("Đã mở cuộc trò chuyện mới!");
       }
-    } catch (e) { 
+    } catch (e) {
       toast.error("Không thể tạo phiên hội thoại mới.");
     }
   }, [fetchSessions]);
@@ -425,10 +630,6 @@ export default function Chat() {
     }
   };
 
-  const handleSaveRagConfig = () => {
-    toast.success("Cấu hình RAG Engine & Model đã được lưu thành công!");
-  };
-
   const toggleDocSelection = (docTitle) => {
     setSelectedDocIds(prev => {
       if (prev.includes(docTitle)) {
@@ -443,45 +644,120 @@ export default function Chat() {
     setSelectedDocIds([]);
   };
 
-  // Speech to Text
-  const toggleSpeechRecognition = useCallback(() => {
-    if (isListening) {
-      if (recognitionRef.current) recognitionRef.current.stop();
-      setIsListening(false);
-      return;
+  // Speech-to-Text Workflow Handlers (WS-04)
+  useEffect(() => {
+    let timer;
+    if (speechState === 'recording') {
+      timer = setInterval(() => {
+        setSpeechDuration(prev => prev + 1);
+      }, 1000);
+    } else {
+      setSpeechDuration(0);
     }
+    return () => clearInterval(timer);
+  }, [speechState]);
 
+  const startSpeechRecognition = useCallback(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
       toast.error("Trình duyệt không hỗ trợ Web Speech API. Vui lòng dùng Chrome hoặc Edge.");
+      setSpeechState('error');
+      setSpeechError('Trình duyệt không hỗ trợ Web Speech API.');
       return;
     }
 
     try {
+      setSpeechState('permission_requested');
+      setSpeechError('');
+      setSpeechTranscript('');
+
       const recognition = new SpeechRecognition();
       recognition.lang = 'vi-VN';
       recognition.continuous = false;
       recognition.interimResults = true;
 
-      recognition.onstart = () => setIsListening(true);
+      recognition.onstart = () => {
+        setSpeechState('recording');
+        setIsListening(true);
+      };
+
       recognition.onresult = (event) => {
         let transcript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
+        for (let i = 0; i < event.results.length; i++) {
           transcript += event.results[i][0].transcript;
         }
         if (transcript) {
-          setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+          setSpeechTranscript(transcript);
         }
       };
-      recognition.onerror = () => setIsListening(false);
-      recognition.onend = () => setIsListening(false);
+
+      recognition.onspeechend = () => {
+        setSpeechState('processing');
+      };
+
+      recognition.onerror = (event) => {
+        setIsListening(false);
+        setSpeechState('error');
+        const errMap = {
+          'not-allowed': 'Bạn đã từ chối quyền truy cập Microphone.',
+          'no-speech': 'Không nhận diện được giọng nói. Vui lòng nói to và rõ hơn.',
+          'network': 'Lỗi kết nối mạng trong quá trình nhận diện.',
+        };
+        setSpeechError(errMap[event.error] || `Lỗi nhận diện âm thanh (${event.error})`);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        setSpeechState(prev => {
+          if (prev === 'recording' || prev === 'processing') {
+            return 'transcript_ready';
+          }
+          return prev;
+        });
+      };
 
       recognitionRef.current = recognition;
       recognition.start();
     } catch (err) {
       setIsListening(false);
+      setSpeechState('error');
+      setSpeechError(err.message || 'Không thể khởi động micro.');
     }
-  }, [isListening]);
+  }, []);
+
+  const stopSpeechRecognition = useCallback(() => {
+    if (recognitionRef.current) {
+      setSpeechState('processing');
+      recognitionRef.current.stop();
+    }
+  }, []);
+
+  const cancelSpeechRecognition = useCallback(() => {
+    if (recognitionRef.current) {
+      try { recognitionRef.current.abort(); } catch {}
+    }
+    setIsListening(false);
+    setSpeechState('idle');
+    setSpeechTranscript('');
+    setSpeechError('');
+  }, []);
+
+  const confirmSpeechTranscript = useCallback(() => {
+    if (speechTranscript.trim()) {
+      setInput(prev => (prev ? `${prev} ${speechTranscript.trim()}` : speechTranscript.trim()));
+      toast.success("Đã nạp văn bản nhận diện giọng nói!");
+    }
+    setSpeechState('idle');
+    setSpeechTranscript('');
+  }, [speechTranscript]);
+
+  const toggleSpeechRecognition = useCallback(() => {
+    if (speechState === 'recording') {
+      stopSpeechRecognition();
+    } else if (speechState === 'idle' || speechState === 'error' || speechState === 'transcript_ready') {
+      startSpeechRecognition();
+    }
+  }, [speechState, stopSpeechRecognition, startSpeechRecognition]);
 
   const handleImageUpload = (e) => {
     const file = e.target.files[0];
@@ -502,7 +778,7 @@ export default function Chat() {
 
   const handleStop = async () => {
     if (readerRef.current) {
-      try { await readerRef.current.cancel(); } catch {}
+      try { await readerRef.current.cancel(); } catch { }
       readerRef.current = null;
     }
     if (activeSessionId) {
@@ -512,7 +788,7 @@ export default function Chat() {
           headers: authHeaders,
           body: JSON.stringify({ session_id: activeSessionId }),
         });
-      } catch {}
+      } catch { }
     }
     setIsStreaming(false);
     setIsTyping(false);
@@ -523,16 +799,20 @@ export default function Chat() {
     const textToSend = typeof overrideInput === 'string' ? overrideInput : input;
     if (!textToSend.trim() && !imageBase64 && !isStreaming) return;
     if (isStreaming) return;
-    
+
     const toolsToSend = overrideTools !== null ? overrideTools : selectedTools;
-    
-    const userMsg = { role: 'user', content: textToSend };
-    
+
+    const userMsg = {
+      role: 'user',
+      content: textToSend,
+      image: imageBase64,
+    };
+
     // Only add user message to UI if it's a new message (not a resend)
     if (typeof overrideInput !== 'string') {
       setMessages(prev => [...prev, userMsg]);
     }
-    
+
     setInput('');
     setImageFile(null);
     setImageBase64(null);
@@ -558,12 +838,12 @@ export default function Chat() {
           setActiveSessionId(sessionId);
           fetchSessions();
         }
-      } catch {}
+      } catch { }
     }
 
     try {
       if (!token) { window.location.href = '/login'; return; }
-      
+
       const payload = {
         message: userMsg.content,
         content: userMsg.content,
@@ -598,7 +878,7 @@ export default function Chat() {
               // Gửi lại request ban đầu với token mới
               return handleSend(overrideInput, overrideTools);
             }
-          } catch {}
+          } catch { }
         }
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
@@ -643,8 +923,8 @@ export default function Chat() {
           try {
             const data = JSON.parse(dataStr);
             if (data.error) {
-              setMessages(prev => [...prev, { 
-                role: 'assistant', 
+              setMessages(prev => [...prev, {
+                role: 'assistant',
                 content: `❌ Lỗi: ${data.error}`,
                 agent: 'farm_agent',
                 isProcessing: false
@@ -668,12 +948,12 @@ export default function Chat() {
                 }
               }
               const status = detectStatusMessage(data.content);
-              if (status) { 
-                setToolStatus(status.statusText); 
+              if (status) {
+                setToolStatus(status.statusText);
                 if (status.phase) setCurrentPhase(status.phase);
                 reasoningSteps.forEach(s => { if (s.status === 'active') s.status = 'done'; });
                 reasoningSteps.push({ text: status.statusText, phase: status.phase, ts: Date.now(), status: 'active' });
-                setIsTyping(true); 
+                setIsTyping(true);
               }
 
               rawAccumulator += data.content;
@@ -682,9 +962,9 @@ export default function Chat() {
 
               if (!assistantAdded) {
                 assistantAdded = true;
-                setMessages(prev => [...prev, { 
-                  role: 'assistant', 
-                  content: displayContent || '', 
+                setMessages(prev => [...prev, {
+                  role: 'assistant',
+                  content: displayContent || '',
                   agent: 'farm_agent',
                   citations: selectedDocIds.length > 0 ? selectedDocIds : [],
                   reasoningSteps: [...reasoningSteps],
@@ -738,11 +1018,11 @@ export default function Chat() {
           const fallbackContent = hasValidContent
             ? finalContent
             : (newMsgs[lastIdx].content && newMsgs[lastIdx].content.trim().length > 0
-                ? newMsgs[lastIdx].content
-                : '⚠️ Mô hình đã hoàn tất tra cứu nhưng không tạo được nội dung trả lời cuối cùng. Vui lòng thử lại.');
-          newMsgs[lastIdx] = { 
-            ...newMsgs[lastIdx], 
-            content: fallbackContent, 
+              ? newMsgs[lastIdx].content
+              : '⚠️ Mô hình đã hoàn tất tra cứu nhưng không tạo được nội dung trả lời cuối cùng. Vui lòng thử lại.');
+          newMsgs[lastIdx] = {
+            ...newMsgs[lastIdx],
+            content: fallbackContent,
             trace: finalTrace || newMsgs[lastIdx].trace,
             citations: citations.length > 0 ? citations : (selectedDocIds.length > 0 ? selectedDocIds : []),
             reasoningSteps: [...reasoningSteps],
@@ -766,92 +1046,126 @@ export default function Chat() {
 
   return (
     <div className="flex h-[calc(100vh-72px)] overflow-hidden w-full max-w-[1600px] mx-auto bg-background">
-      
+
+      {/* Mobile Drawer Backdrop */}
+      {isMobile && sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 bg-black/40 backdrop-blur-xs z-30 lg:hidden"
+          aria-hidden="true"
+        />
+      )}
+
       {/* ---------------- Sidebar: Lịch sử hội thoại ---------------- */}
       <AnimatePresence initial={false}>
         {sidebarOpen && (
-          <motion.div
+          <motion.aside
             initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 280, opacity: 1 }}
+            animate={{ width: isMobile ? 300 : 280, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
-            transition={{ type: "spring", bounce: 0, duration: 0.3 }}
-            className="h-full border-r border-border/50 bg-slate-50 dark:bg-slate-900/90 flex flex-col flex-shrink-0"
+            transition={{ type: "spring", bounce: 0, duration: 0.25 }}
+            className={cn(
+              "h-full border-r border-border/50 bg-slate-50 dark:bg-slate-900/95 flex flex-col flex-shrink-0 z-40",
+              isMobile ? "fixed inset-y-0 left-0 shadow-2xl" : "relative"
+            )}
+            aria-label="Lịch sử hội thoại"
           >
-            <div className="p-3">
+            {/* Sidebar Top: Header + Collapse Button + New Chat */}
+            <div className="p-3 border-b border-border/40 space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold text-muted-foreground">Hội thoại</span>
+                <button
+                  onClick={() => setSidebarOpen(false)}
+                  title="Thu gọn lịch sử (Ctrl+B)"
+                  aria-expanded="true"
+                  aria-label="Thu gọn thanh lịch sử"
+                  className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <PanelLeftClose size={16} />
+                </button>
+              </div>
+
               <button
                 onClick={createNewSession}
-                className="w-full flex items-center justify-between p-2.5 rounded-xl bg-primary text-white hover:bg-primary-hover transition-all shadow-md shadow-primary/20 font-medium text-sm"
+                className="w-full flex items-center justify-between p-2.5 rounded-xl bg-primary text-white hover:bg-primary-hover transition-colors shadow-md shadow-primary/20 font-medium text-sm"
               >
-                <div className="flex items-center gap-2"><Plus size={16} /> New Chat</div>
+                <div className="flex items-center gap-2"><Plus size={16} /> Cuộc trò chuyện mới</div>
                 <div className="w-5 h-5 rounded flex items-center justify-center bg-white/20 text-white"><MessageSquare size={12} /></div>
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-4 custom-scrollbar">
-              <div>
-                <div className="text-xs font-semibold text-muted-foreground px-2 mb-2 uppercase tracking-wider">Lịch sử hội thoại</div>
-                {loadingSessions ? (
-                  <div className="px-2 py-4 text-xs text-muted-foreground text-center">Đang tải lịch sử...</div>
-                ) : sessions.length === 0 ? (
-                  <div className="px-2 py-4 text-xs text-muted-foreground text-center">Chưa có hội thoại nào</div>
-                ) : (
-                  sessions.map(session => (
-                    <div
-                      key={session.id}
-                      onClick={() => loadSession(session.id)}
-                      className={cn(
-                        "group flex items-center justify-between p-2.5 rounded-xl cursor-pointer transition-all text-sm mb-1",
-                        activeSessionId === session.id 
-                          ? "bg-slate-200 dark:bg-slate-800 font-semibold text-primary border border-primary/20" 
-                          : "hover:bg-slate-100 dark:hover:bg-slate-800/50 text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      <div className="truncate pr-2 flex items-center gap-2">
-                        <MessageSquare size={14} className="shrink-0 opacity-70" />
-                        <span className="truncate">{session.title || 'Cuộc trò chuyện mới'}</span>
-                      </div>
-                      <button
-                        onClick={(e) => deleteSession(session.id, e)}
-                        className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-danger rounded transition-opacity"
-                        title="Xóa phiên"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+            <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1 custom-scrollbar">
+              {loadingSessions ? (
+                <div className="px-2 py-4 text-xs text-muted-foreground text-center">Đang tải lịch sử...</div>
+              ) : sessions.length === 0 ? (
+                <div className="px-2 py-4 text-xs text-muted-foreground text-center">Chưa có hội thoại nào</div>
+              ) : (
+                sessions.map(session => (
+                  <div
+                    key={session.id}
+                    onClick={() => {
+                      loadSession(session.id);
+                      if (isMobile) setSidebarOpen(false);
+                    }}
+                    className={cn(
+                      "group flex items-center justify-between p-2.5 rounded-xl cursor-pointer transition-colors text-sm mb-1",
+                      activeSessionId === session.id
+                        ? "bg-slate-200 dark:bg-slate-800 font-semibold text-primary border border-primary/20"
+                        : "hover:bg-slate-100 dark:hover:bg-slate-800/50 text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <div className="truncate pr-2 flex items-center gap-2">
+                      <MessageSquare size={14} className="shrink-0 opacity-70" />
+                      <span className="truncate">{session.title || 'Cuộc trò chuyện mới'}</span>
                     </div>
-                  ))
-                )}
-              </div>
+                    <button
+                      onClick={(e) => deleteSession(session.id, e)}
+                      className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-danger rounded transition-opacity"
+                      title="Xóa phiên"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
-            
+
             {/* Quick Status Bottom */}
             <div className="p-3 border-t border-border/50 bg-slate-100/50 dark:bg-slate-900/60 text-xs font-medium text-muted-foreground flex items-center justify-between">
               <span className="flex items-center gap-1.5"><Sparkles size={14} className={providerColor} /> {providerLabel}</span>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold">RAG v4.2</span>
             </div>
-          </motion.div>
+          </motion.aside>
         )}
       </AnimatePresence>
 
       {/* ---------------- Main Area: Tabs Container ---------------- */}
       <div className="flex-1 flex flex-col min-w-0 relative bg-background">
-        
+
         {/* Navigation Tab Header */}
         <div className="h-14 shrink-0 border-b border-border/50 flex items-center px-4 bg-background/90 backdrop-blur-md sticky top-0 z-20 relative">
-          <div className="absolute left-4 flex items-center z-10">
+          <div className="flex items-center gap-2 z-10">
             {!sidebarOpen && (
-              <button onClick={() => setSidebarOpen(true)} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-muted-foreground bg-background shadow-sm border border-border/50">
-                <Menu size={18} />
+              <button
+                onClick={() => setSidebarOpen(true)}
+                title="Mở rộng lịch sử hội thoại (Ctrl+B)"
+                aria-expanded="false"
+                aria-label="Mở rộng thanh lịch sử"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-muted-foreground hover:text-foreground bg-background shadow-xs border border-border/50 text-xs font-medium transition-colors"
+              >
+                <PanelLeftOpen size={16} />
+                <span className="hidden sm:inline">Lịch sử</span>
               </button>
             )}
           </div>
-          
+
           {/* Navigation Tabs Centered */}
           <div className="flex-1 flex justify-center items-center w-full">
             <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-border/50 text-xs font-medium overflow-x-auto hide-scrollbar max-w-full">
               <button
                 onClick={() => setActiveMainTab('chat')}
                 className={cn(
-                  "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap",
+                  "flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-colors whitespace-nowrap",
                   activeMainTab === 'chat' ? "bg-white dark:bg-slate-700 text-primary shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -860,20 +1174,11 @@ export default function Chat() {
               <button
                 onClick={() => setActiveMainTab('knowledge')}
                 className={cn(
-                  "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap",
+                  "flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-colors whitespace-nowrap",
                   activeMainTab === 'knowledge' ? "bg-white dark:bg-slate-700 text-primary shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 <Database size={15} /> Cơ sở Tri thức ({availableDocs.length})
-              </button>
-              <button
-                onClick={() => setActiveMainTab('config')}
-                className={cn(
-                  "flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all whitespace-nowrap",
-                  activeMainTab === 'config' ? "bg-white dark:bg-slate-700 text-primary shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <Sliders size={15} /> Cấu hình RAG Engine
               </button>
             </div>
           </div>
@@ -882,7 +1187,7 @@ export default function Chat() {
         {/* ---------------- TAB 1: TRÒ CHUYỆN AI AGENT ---------------- */}
         {activeMainTab === 'chat' && (
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
-            
+
             {/* Messages Scroll Area */}
             <div className="flex-1 overflow-y-auto w-full scroll-smooth custom-scrollbar p-4">
               <div className="max-w-4xl mx-auto w-full flex flex-col gap-6 pt-2">
@@ -892,8 +1197,8 @@ export default function Chat() {
                     const isUser = msg.role === 'user';
 
                     return (
-                      <motion.div 
-                        key={i} 
+                      <motion.div
+                        key={i}
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         className={cn(
@@ -917,9 +1222,20 @@ export default function Chat() {
                         {/* Content */}
                         <div className="flex-1 min-w-0 space-y-3">
                           <div className={cn("font-semibold text-xs text-muted-foreground flex items-center gap-2", isUser ? "justify-end" : "")}>
-                            <span>{isUser ? 'Bạn' : 'Farm AI Agent (Chuyên gia Nông trại Dứa)'}</span>
+                            <span>{isUser ? 'Bạn' : 'Farm AI Agent'}</span>
                             {!isUser && <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">4-Phase Agentic RAG</span>}
                           </div>
+
+                          {/* Uploaded Image Thumbnail Preview in User Bubble */}
+                          {isUser && msg.image && (
+                            <div className="flex justify-end mb-2">
+                              <img
+                                src={msg.image}
+                                alt="Ảnh lá dứa tải lên"
+                                className="max-h-48 max-w-xs object-cover rounded-xl border border-primary/20 shadow-sm"
+                              />
+                            </div>
+                          )}
 
                           {/* Real-time Reasoning Timeline */}
                           {!isUser && msg.reasoningSteps && msg.reasoningSteps.length > 0 && (
@@ -929,7 +1245,7 @@ export default function Chat() {
                                 <span className="text-[11px] font-bold text-muted-foreground">Quá trình suy luận Agentic RAG</span>
                                 {msg.isProcessing && (
                                   <span className="ml-auto flex items-center gap-1.5 text-[10px] text-primary font-medium">
-                                    <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                                    <span className="w-2 h-2 rounded-full bg-primary motion-safe:animate-pulse" />
                                     Đang xử lý
                                   </span>
                                 )}
@@ -945,16 +1261,16 @@ export default function Chat() {
                                       {/* Timeline connector */}
                                       <div className="flex flex-col items-center">
                                         <div className={cn(
-                                          "w-5 h-5 rounded-full flex items-center justify-center text-[10px] border-2 transition-all shrink-0",
-                                          isActive ? "border-primary bg-primary/10 animate-pulse" : isDone ? "border-green-500 bg-green-50 dark:bg-green-900/30" : "border-border bg-background"
+                                          "w-5 h-5 rounded-full flex items-center justify-center text-[10px] border-2 transition-colors shrink-0",
+                                          isActive ? "border-primary bg-primary/10 motion-safe:animate-pulse" : isDone ? "border-green-500 bg-green-50 dark:bg-green-900/30" : "border-border bg-background"
                                         )}>
-                                          {isDone ? '✓' : isActive ? <span className="w-2 h-2 rounded-full bg-primary animate-ping" /> : (sIdx + 1)}
+                                          {isDone ? '✓' : isActive ? <span className="w-2 h-2 rounded-full bg-primary motion-safe:animate-ping" /> : (sIdx + 1)}
                                         </div>
-                                        {!isLast && <div className={cn("w-0.5 h-4 transition-all", isDone ? "bg-green-400/50" : "bg-border/50")} />}
+                                        {!isLast && <div className={cn("w-0.5 h-4 transition-colors", isDone ? "bg-green-400/50" : "bg-border/50")} />}
                                       </div>
                                       {/* Step text */}
                                       <div className={cn(
-                                        "text-xs pb-1 pt-0.5 transition-all font-medium",
+                                        "text-xs pb-1 pt-0.5 transition-colors font-medium",
                                         isActive ? "text-foreground" : "text-muted-foreground"
                                       )}>
                                         {step.text}
@@ -965,11 +1281,26 @@ export default function Chat() {
                               </div>
                             </div>
                           )}
-                          
+
+                          {/* Edge Impulse Disease Inference Visual Card */}
+                          {!isUser && (() => {
+                            const diseaseData = extractDiseaseData(msg);
+                            if (!diseaseData) return null;
+                            return (
+                              <DiseaseInferenceCard
+                                diseaseData={diseaseData}
+                                onRetry={() => {
+                                  const fileInput = document.getElementById('chat-image-file-input');
+                                  if (fileInput) fileInput.click();
+                                }}
+                              />
+                            );
+                          })()}
+
                           {msg.content && msg.content.trim().length > 0 && (
-                          <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                          </div>
+                            <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
+                              <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                            </div>
                           )}
 
                           {/* Citations (Nguồn trích dẫn) */}
@@ -1013,12 +1344,12 @@ export default function Chat() {
                               )}
 
                               {/* Trace Details Accordion */}
-                              <details className="group border border-border/60 bg-slate-50/70 dark:bg-slate-900/60 rounded-xl shadow-xs relative z-10 transition-all">
+                              <details className="group border border-border/60 bg-slate-50/70 dark:bg-slate-900/60 rounded-xl shadow-xs relative z-10 transition-colors">
                                 <summary className="cursor-pointer text-xs font-semibold text-muted-foreground p-2.5 hover:bg-slate-100 dark:hover:bg-slate-800/60 flex items-center justify-between outline-none rounded-xl">
                                   <div className="flex items-center gap-2">
                                     <ChevronRight size={14} className="group-open:rotate-90 transition-transform text-muted-foreground" />
                                     <Sparkles size={13} className="text-primary" />
-                                    <span>Vết thực thi Agentic RAG (Workflow Trace)</span>
+                                    <span>Workflow Trace</span>
                                     {msg.trace && msg.trace.length > 0 && (
                                       <span className="px-1.5 py-0.2 rounded-full bg-primary/10 text-primary text-[10px] font-bold">
                                         {msg.trace.length} bước gọi công cụ
@@ -1047,8 +1378,8 @@ export default function Chat() {
                                           </div>
                                           <div className="flex items-center gap-2">
                                             {t.duration !== undefined && (
-                                              <span className="text-[10px] text-muted-foreground font-mono bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded">
-                                                ⏱️ {typeof t.duration === 'number' ? `${(t.duration * 1000).toFixed(0)}ms` : t.duration}
+                                              <span className="text-[10px] text-muted-foreground font-mono bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                                <Clock size={10} /> {typeof t.duration === 'number' ? `${(t.duration * 1000).toFixed(0)}ms` : t.duration}
                                               </span>
                                             )}
                                             {t.status === 'error' ? (
@@ -1092,19 +1423,19 @@ export default function Chat() {
 
                   {/* Typing Indicator - only shows before first message bubble appears */}
                   {(isTyping || toolStatus) && !messages.some(m => m.role === 'assistant' && m.isProcessing) && (
-                    <motion.div 
+                    <motion.div
                       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                       className="flex gap-4 p-4 w-full max-w-[85%] mr-auto rounded-[24px] shadow-sm bg-white dark:bg-slate-800 border border-border/50"
                     >
                       <div className="flex-shrink-0 mt-1">
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-sm animate-pulse">
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-sm motion-safe:animate-pulse">
                           <Bot size={18} />
                         </div>
                       </div>
                       <div className="flex-1 min-w-0 space-y-2">
                         <div className="font-semibold text-xs text-muted-foreground">Farm AI Agent đang xử lý...</div>
                         <div className="flex items-center gap-3 text-xs text-foreground font-medium bg-slate-50 dark:bg-slate-900 border border-border/50 w-fit px-4 py-2 rounded-full shadow-xs">
-                          <div className="w-3.5 h-3.5 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+                          <div className="w-3.5 h-3.5 rounded-full border-2 border-primary border-t-transparent motion-safe:animate-spin" />
                           <span>{toolStatus || 'Đang lập kế hoạch truy xuất...'}</span>
                         </div>
                       </div>
@@ -1122,7 +1453,7 @@ export default function Chat() {
                           AI cần sử dụng công cụ <strong>{actionRequired.tool}</strong> để xử lý yêu cầu nhưng chưa được cấp phép. Bạn có đồng ý cấp phép sử dụng công cụ này không?
                         </p>
                         <div className="flex gap-3">
-                          <button 
+                          <button
                             onClick={() => {
                               const newTools = [...selectedTools, actionRequired.tool];
                               setSelectedTools(newTools);
@@ -1134,22 +1465,22 @@ export default function Chat() {
                                 handleSend(lastUser.content, newTools);
                               }
                             }}
-                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors shadow-sm"
+                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors shadow-sm flex items-center gap-1.5"
                           >
-                            ✅ Cho phép
+                            <Check size={14} /> Cho phép
                           </button>
-                          <button 
+                          <button
                             onClick={() => {
                               setActionRequired(null);
                               setMessages(prev => {
                                 const msgs = [...prev];
-                                msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: "❌ Người dùng đã từ chối cấp phép công cụ." };
+                                msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: "Người dùng đã từ chối cấp phép công cụ." };
                                 return msgs;
                               });
-                            }} 
-                            className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors"
+                            }}
+                            className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5"
                           >
-                            ❌ Từ chối
+                            <X size={14} /> Từ chối
                           </button>
                         </div>
                       </>
@@ -1166,7 +1497,7 @@ export default function Chat() {
                           {JSON.stringify(actionRequired.args, null, 2)}
                         </div>
                         <div className="flex gap-3">
-                          <button 
+                          <button
                             onClick={async () => {
                               try {
                                 const token = localStorage.getItem('token');
@@ -1179,18 +1510,18 @@ export default function Chat() {
                                 setActionRequired(null);
                                 setMessages(prev => {
                                   const msgs = [...prev];
-                                  msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: `✅ Đã xác nhận hành động: ${actionRequired.tool}` };
+                                  msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: `Đã xác nhận hành động: ${actionRequired.tool}` };
                                   return msgs;
                                 });
                               } catch (err) {
                                 alert(err.message);
                               }
                             }}
-                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors shadow-sm"
+                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors shadow-sm flex items-center gap-1.5"
                           >
-                            ✅ Xác nhận
+                            <Check size={14} /> Xác nhận
                           </button>
-                          <button 
+                          <button
                             onClick={async () => {
                               try {
                                 const token = localStorage.getItem('token');
@@ -1202,16 +1533,16 @@ export default function Chat() {
                                 setActionRequired(null);
                                 setMessages(prev => {
                                   const msgs = [...prev];
-                                  msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: `❌ Đã hủy hành động: ${actionRequired.tool}` };
+                                  msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: `Đã hủy hành động: ${actionRequired.tool}` };
                                   return msgs;
                                 });
                               } catch (err) {
                                 alert("Lỗi khi hủy");
                               }
-                            }} 
-                            className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors"
+                            }}
+                            className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5"
                           >
-                            ❌ Hủy
+                            <X size={14} /> Hủy
                           </button>
                         </div>
                       </>
@@ -1229,7 +1560,7 @@ export default function Chat() {
                     )}
                   </div>
                 )}
-                
+
                 {/* Quick Actions (displayed at beginning) */}
                 {messages.length <= 1 && !actionRequired && (
                   <div className="space-y-3 pt-2">
@@ -1238,7 +1569,7 @@ export default function Chat() {
                       {quickActions.map((action, i) => (
                         <button
                           key={i}
-                          className="text-left p-3 bg-white dark:bg-slate-800/80 border border-border/80 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-primary/5 transition-all shadow-xs"
+                          className="text-left p-3 bg-white dark:bg-slate-800/80 border border-border/80 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-primary/5 transition-colors shadow-xs"
                           onClick={() => setInput(action.full)}
                         >
                           <div className="font-semibold text-foreground mb-1">{action.text}</div>
@@ -1248,7 +1579,7 @@ export default function Chat() {
                     </div>
                   </div>
                 )}
-                
+
                 <div ref={messagesEndRef} className="h-4 shrink-0" />
               </div>
             </div>
@@ -1266,9 +1597,9 @@ export default function Chat() {
                     <button
                       onClick={() => setShowDocSelector(!showDocSelector)}
                       className={cn(
-                        "px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 font-medium",
-                        selectedDocIds.length === 0 
-                          ? "bg-primary/10 text-primary border-primary/30" 
+                        "px-2.5 py-1 rounded-full border transition-colors flex items-center gap-1.5 font-medium",
+                        selectedDocIds.length === 0
+                          ? "bg-primary/10 text-primary border-primary/30"
                           : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
                       )}
                     >
@@ -1277,7 +1608,7 @@ export default function Chat() {
                       </span>
                       <ChevronDown size={12} />
                     </button>
-                    
+
                     {/* TOOL SELECTOR BUTTON */}
                     <span className="text-muted-foreground font-medium flex items-center gap-1 ml-4">
                       <Wrench size={13} className="text-blue-500" /> Công cụ AI:
@@ -1285,9 +1616,9 @@ export default function Chat() {
                     <button
                       onClick={() => setShowToolSelector(!showToolSelector)}
                       className={cn(
-                        "px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 font-medium",
-                        selectedTools.length === 0 
-                          ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30" 
+                        "px-2.5 py-1 rounded-full border transition-colors flex items-center gap-1.5 font-medium",
+                        selectedTools.length === 0
+                          ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
                           : "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30"
                       )}
                     >
@@ -1300,7 +1631,7 @@ export default function Chat() {
 
                   <div className="flex gap-3">
                     {selectedDocIds.length > 0 && (
-                      <button 
+                      <button
                         onClick={selectAllDocs}
                         className="text-[11px] text-muted-foreground hover:text-primary underline"
                       >
@@ -1308,7 +1639,7 @@ export default function Chat() {
                       </button>
                     )}
                     {selectedTools.length > 0 && (
-                      <button 
+                      <button
                         onClick={() => setSelectedTools([])}
                         className="text-[11px] text-muted-foreground hover:text-blue-500 underline"
                       >
@@ -1332,7 +1663,7 @@ export default function Chat() {
                       </div>
                       <div className="max-h-48 overflow-y-auto space-y-1.5 pr-2 custom-scrollbar">
                         {availableTools.map(tool => (
-                          <div 
+                          <div
                             key={tool.name}
                             onClick={() => {
                               if (selectedTools.includes(tool.name)) {
@@ -1343,8 +1674,8 @@ export default function Chat() {
                             }}
                             className={cn(
                               "flex items-start gap-2 p-2 rounded-lg cursor-pointer transition-colors border",
-                              selectedTools.includes(tool.name) 
-                                ? "bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800" 
+                              selectedTools.includes(tool.name)
+                                ? "bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800"
                                 : "hover:bg-slate-50 dark:hover:bg-slate-800/50 border-transparent"
                             )}
                           >
@@ -1388,7 +1719,7 @@ export default function Chat() {
                           <button onClick={() => setShowDocSelector(false)} className="text-[11px] text-muted-foreground hover:text-foreground">Đóng</button>
                         </div>
                       </div>
-                      
+
                       <div className="max-h-40 overflow-y-auto space-y-1.5 custom-scrollbar">
                         {availableDocs.length > 0 ? (
                           availableDocs.map(doc => {
@@ -1430,10 +1761,137 @@ export default function Chat() {
                   </div>
                 )}
 
+                {/* Speech-to-Text State Review Banner (WS-04) */}
+                <AnimatePresence>
+                  {speechState !== 'idle' && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 10, scale: 0.98 }}
+                      className="mb-3 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-primary/20 shadow-lg relative overflow-hidden"
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <div className={cn(
+                            "p-1.5 rounded-lg flex items-center justify-center",
+                            speechState === 'recording' ? "bg-danger text-white animate-pulse" :
+                            speechState === 'processing' ? "bg-amber-500 text-white" :
+                            speechState === 'transcript_ready' ? "bg-emerald-500 text-white" :
+                            speechState === 'error' ? "bg-destructive text-white" : "bg-primary text-white"
+                          )}>
+                            <Mic size={16} />
+                          </div>
+                          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            {speechState === 'permission_requested' && 'Đang xin quyền truy cập Micro...'}
+                            {speechState === 'recording' && `Đang lắng nghe tiếng Việt (${Math.floor(speechDuration / 60)}:${(speechDuration % 60).toString().padStart(2, '0')})`}
+                            {speechState === 'processing' && 'Đang phân tích âm thanh...'}
+                            {speechState === 'transcript_ready' && 'Bản ghi nhận diện giọng nói (Chờ xác nhận)'}
+                            {speechState === 'error' && 'Lỗi thu âm giọng nói'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={cancelSpeechRecognition}
+                          className="text-muted-foreground hover:text-foreground p-1 rounded-md"
+                          title="Đóng / Hủy"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+
+                      {speechState === 'recording' && (
+                        <div className="space-y-2">
+                          <div className="text-sm italic text-foreground/80 min-h-[32px] p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-border">
+                            {speechTranscript || 'Đang thu âm... Hãy nói câu hỏi hoặc yêu cầu canh tác của bạn.'}
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-danger animate-ping inline-block" />
+                              Nói rõ ràng bằng tiếng Việt (giọng Bắc, Trung, Nam)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={stopSpeechRecognition}
+                              className="px-3 py-1.5 bg-danger hover:bg-danger/90 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm"
+                            >
+                              <Square size={13} fill="currentColor" /> Dừng thu âm
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {speechState === 'processing' && (
+                        <div className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
+                          <RefreshCw size={15} className="animate-spin text-primary" /> Đang hoàn tất chuyển giọng nói thành văn bản...
+                        </div>
+                      )}
+
+                      {speechState === 'transcript_ready' && (
+                        <div className="space-y-2.5">
+                          <textarea
+                            value={speechTranscript}
+                            onChange={(e) => setSpeechTranscript(e.target.value)}
+                            placeholder="Chưa có nội dung nhận diện..."
+                            className="w-full text-sm p-2.5 rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                            rows={2}
+                          />
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] text-muted-foreground">
+                              💡 Bạn có thể trực tiếp sửa văn bản phía trên trước khi nạp vào câu hỏi.
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={startSpeechRecognition}
+                                className="px-3 py-1.5 text-xs text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                              >
+                                Nói lại
+                              </button>
+                              <button
+                                type="button"
+                                onClick={confirmSpeechTranscript}
+                                disabled={!speechTranscript.trim()}
+                                className="px-3 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors flex items-center gap-1 shadow-sm disabled:opacity-50"
+                              >
+                                <Check size={13} /> Xác nhận nạp vào chat
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {speechState === 'error' && (
+                        <div className="space-y-2">
+                          <div className="text-sm text-destructive bg-destructive/10 p-2.5 rounded-xl border border-destructive/20 flex items-center gap-2">
+                            <AlertTriangle size={15} className="shrink-0" />
+                            <span>{speechError || 'Không thể thu âm giọng nói.'}</span>
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={cancelSpeechRecognition}
+                              className="px-3 py-1 text-xs text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="button"
+                              onClick={startSpeechRecognition}
+                              className="px-3 py-1 text-xs font-medium bg-primary text-white rounded-lg hover:bg-primary/90"
+                            >
+                              Thử lại
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
                 {/* Main Input Box */}
-                <div className="bg-white dark:bg-slate-900 border border-border/80 rounded-[24px] shadow-lg shadow-black/5 p-2 flex items-end gap-2 focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 transition-all">
+                <div className="bg-white dark:bg-slate-900 border border-border/80 rounded-[24px] shadow-lg shadow-black/5 p-2 flex items-end gap-2 focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 transition-colors">
                   <div className="flex gap-1 pb-1 pl-2">
-                    <button 
+                    <button
                       type="button"
                       onClick={() => openUploadModal(null)}
                       title="Tải tài liệu PDF/Docx bổ sung vào RAG"
@@ -1441,36 +1899,36 @@ export default function Chat() {
                     >
                       <Paperclip size={18} />
                     </button>
-                    
-                    <label 
-                      title="Gửi ảnh để chẩn đoán bệnh"
+
+                    <label
+                      title="Gửi ảnh để chẩn đoán bệnh dứa qua Edge Impulse"
                       className="p-2 text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
                     >
                       <ImageIcon size={18} />
-                      <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                      <input id="chat-image-file-input" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
                     </label>
-                    
+
                     <button
                       type="button"
                       onClick={toggleSpeechRecognition}
                       title={isListening ? "Dừng ghi âm" : "Nói để nhập văn bản (Tiếng Việt)"}
                       className={cn(
-                        "p-2 rounded-full transition-all relative",
+                        "p-2 rounded-full transition-colors relative",
                         isListening
-                          ? "bg-danger text-white animate-pulse shadow-md shadow-danger/30"
+                          ? "bg-danger text-white motion-safe:animate-pulse shadow-md shadow-danger/30"
                           : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
                       )}
                     >
                       {isListening ? <MicOff size={18} /> : <Mic size={18} />}
                       {isListening && (
                         <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-danger opacity-75"></span>
+                          <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-danger opacity-75"></span>
                           <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-danger"></span>
                         </span>
                       )}
                     </button>
                   </div>
-                  
+
                   <textarea
                     className="flex-1 max-h-48 min-h-[44px] bg-transparent border-0 resize-none py-3 px-2 text-[14px] focus:outline-none focus:ring-0 custom-scrollbar leading-relaxed"
                     placeholder="Hỏi về triệu chứng bệnh Wilt, độ ẩm đất, lịch tưới, quy trình dứa MD2..."
@@ -1493,13 +1951,13 @@ export default function Chat() {
                         <Square size={16} fill="currentColor" />
                       </button>
                     ) : (
-                      <button onClick={handleSend} disabled={!input.trim() && !imageBase64} className={cn("p-2.5 rounded-full transition-all", (input.trim() || imageBase64) ? "bg-primary text-white shadow-md hover:scale-105" : "bg-slate-100 dark:bg-slate-800 text-muted-foreground")} title="Gửi câu hỏi">
+                      <button onClick={handleSend} disabled={!input.trim() && !imageBase64} className={cn("p-2.5 rounded-full transition-colors", (input.trim() || imageBase64) ? "bg-primary text-white shadow-md hover:bg-primary-hover" : "bg-slate-100 dark:bg-slate-800 text-muted-foreground")} title="Gửi câu hỏi">
                         <Send size={16} className={(input.trim() || imageBase64) ? "ml-0.5" : ""} />
                       </button>
                     )}
                   </div>
                 </div>
-                
+
                 <div className="text-center text-[11px] text-muted-foreground">
                   Farm AI Agent cung cấp khuyến nghị dựa trên cẩm nang nông học chuyên sâu.
                 </div>
@@ -1512,7 +1970,7 @@ export default function Chat() {
         {/* ---------------- TAB 2: CƠ SỞ TRI THỨC (KNOWLEDGE BASE) ---------------- */}
         {activeMainTab === 'knowledge' && (
           <div className="flex-1 overflow-y-auto p-6 max-w-6xl mx-auto w-full custom-scrollbar space-y-6">
-            
+
             {/* Header Action Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-card p-6 rounded-2xl bg-white dark:bg-slate-900 border border-border/50 shadow-sm">
               <div>
@@ -1532,35 +1990,23 @@ export default function Chat() {
                   </h2>
                 </div>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {selectedProjectDetail 
+                  {selectedProjectDetail
                     ? (selectedProjectDetail.description || 'Xem các tệp tài liệu trong chuyên mục này.')
                     : 'Tài liệu được quản lý tập trung và tự động nạp từ thư mục /knowledge_base trong mã nguồn dự án.'}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                {/* NÚT ĐỒNG BỘ TỪ SOURCE CODE */}
-                <button
-                  onClick={handleSyncKnowledge}
-                  disabled={isSyncingKnowledge}
-                  className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2.5 rounded-xl font-medium transition-all shadow-sm shadow-primary/20 text-sm disabled:opacity-60"
-                  title="Quét lại thư mục /knowledge_base và đồng bộ vào Qdrant Hybrid Vector Store"
-                >
-                  <RefreshCw size={16} className={cn(isSyncingKnowledge && "animate-spin")} />
-                  <span>{isSyncingKnowledge ? 'Đang đồng bộ...' : 'Đồng bộ từ Source Code'}</span>
-                </button>
-              </div>
             </div>
 
-            {/* Thông báo hướng dẫn quản lý tài liệu qua Source Code */}
-            <div className="p-4 rounded-2xl bg-primary/5 border border-primary/20 flex items-start gap-3.5">
-              <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
+            {/* Thông báo quy trình kiểm duyệt tri thức */}
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-3.5">
+              <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
                 <BookOpen size={18} />
               </div>
               <div className="text-xs space-y-1">
-                <p className="font-semibold text-foreground">Quản lý Tài liệu RAG qua Source Code:</p>
+                <p className="font-semibold text-foreground">Quy trình kiểm duyệt cơ sở tri thức:</p>
                 <p className="text-muted-foreground leading-relaxed">
-                  Toàn bộ tài liệu tri thức RAG được đặt tại thư mục <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-primary font-bold">knowledge_base/</code> trong source code (bao gồm: <code className="font-mono">diseases/</code>, <code className="font-mono">fertilizer/</code>, <code className="font-mono">irrigation/</code>, <code className="font-mono">lettuce_cultivation/</code>, <code className="font-mono">pest_management/</code>, <code className="font-mono">regulations/</code>, <code className="font-mono">cultivation/</code>). Bạn chỉ cần thêm hoặc sửa file Markdown (<code className="font-mono">.md</code>), PDF hoặc TXT trực tiếp trong code rồi nhấn nút <strong>"Đồng bộ từ Source Code"</strong>.
+                  Tài liệu upload sẽ được chuyên gia xem xét và phê duyệt trước khi được lập chỉ mục và kích hoạt phục vụ AI Assistant.
                 </p>
               </div>
             </div>
@@ -1571,7 +2017,7 @@ export default function Chat() {
                 {/* Breadcrumb & Folder Info Bar */}
                 <div className="flex items-center justify-between p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-800/60 border border-border/60">
                   <div className="flex items-center gap-2 text-xs font-medium">
-                    <button 
+                    <button
                       onClick={() => setSelectedProjectDetail(null)}
                       className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-1"
                     >
@@ -1593,7 +2039,7 @@ export default function Chat() {
                 <div className="bg-white dark:bg-slate-900 border border-border/50 rounded-2xl overflow-hidden shadow-sm">
                   <div className="p-4 border-b border-border/50 font-semibold text-sm flex items-center justify-between">
                     <span className="flex items-center gap-2">
-                      <FileText size={16} className="text-primary" /> 
+                      <FileText size={16} className="text-primary" />
                       Danh sách tệp trong thư mục "<strong>{selectedProjectDetail.name}</strong>"
                     </span>
                     <span className="text-xs text-muted-foreground font-normal">
@@ -1622,13 +2068,13 @@ export default function Chat() {
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <button 
+                            <button
                               onClick={() => {
                                 toggleDocSelection(doc.title);
                                 toast.success(`Đã cập nhật trạng thái chọn tài liệu: ${doc.title}`);
                               }}
                               className={cn(
-                                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-all",
+                                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors",
                                 selectedDocIds.includes(doc.title)
                                   ? "bg-primary text-white border-primary"
                                   : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
@@ -1652,7 +2098,7 @@ export default function Chat() {
             ) : (
               /* ---------------- CHẾ ĐỘ XEM TỔNG HỢP TẤT CẢ THƯ MỤC ---------------- */
               <div className="space-y-6">
-                
+
                 {/* Lưới các Thư mục / Projects */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
@@ -1665,17 +2111,17 @@ export default function Chat() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {projects.map((proj) => (
-                      <div 
-                        key={proj.id} 
+                      <div
+                        key={proj.id}
                         onClick={() => setSelectedProjectDetail(proj)}
-                        className="group p-5 rounded-2xl bg-white dark:bg-slate-900 border border-border/60 shadow-xs hover:border-primary/60 hover:shadow-md transition-all flex flex-col justify-between cursor-pointer relative"
+                        className="group p-5 rounded-2xl bg-white dark:bg-slate-900 border border-border/60 shadow-xs hover:border-primary/60 hover:shadow-md transition-colors flex flex-col justify-between cursor-pointer relative"
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2 mb-2">
                             <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                               <Folder size={20} />
                             </div>
-                            
+
                             <div className="flex items-center gap-1.5">
                               <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-muted-foreground font-semibold">
                                 {(proj.documents || []).length} tệp
@@ -1699,7 +2145,7 @@ export default function Chat() {
                               </span>
                             ))}
                           </div>
-                          
+
                           <div className="flex items-center gap-1 text-primary font-medium text-xs">
                             <span>Xem tệp</span>
                             <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
@@ -1740,13 +2186,13 @@ export default function Chat() {
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <button 
+                            <button
                               onClick={() => {
                                 toggleDocSelection(doc.title);
                                 toast.success(`Đã cập nhật trạng thái chọn tài liệu: ${doc.title}`);
                               }}
                               className={cn(
-                                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-all",
+                                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors",
                                 selectedDocIds.includes(doc.title)
                                   ? "bg-primary text-white border-primary"
                                   : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
@@ -1770,137 +2216,6 @@ export default function Chat() {
               </div>
             )}
 
-          </div>
-        )}
-
-        {/* ---------------- TAB 3: CẤU HÌNH RAG ENGINE ---------------- */}
-        {activeMainTab === 'config' && (
-          <div className="flex-1 overflow-y-auto p-6 max-w-5xl mx-auto w-full custom-scrollbar space-y-6">
-            <div className="glass-card p-6 bg-white dark:bg-slate-900 border border-border/50 rounded-2xl shadow-sm space-y-6">
-              <div>
-                <h2 className="text-lg font-bold flex items-center gap-2">
-                  <Sliders size={20} className="text-primary" />
-                  Cấu hình Tham số RAG Engine & Embedding
-                </h2>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Tinh chỉnh kích thước đoạn văn bản (chunking), thuật toán truy xuất và mô hình sinh câu trả lời.
-                </p>
-              </div>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4 border-t border-border/40">
-                {/* Embeddings & Processing */}
-                <div className="space-y-4">
-                  <h3 className="font-semibold text-sm flex items-center gap-2 text-muted-foreground">
-                    <Layers size={16} /> Xử lý & Phân đoạn Văn bản (Chunking)
-                  </h3>
-                  
-                  <div>
-                    <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Mô hình Embedding</label>
-                    <select 
-                      value={ragConfig.embeddingModel} 
-                      onChange={e => setRagConfig({...ragConfig, embeddingModel: e.target.value})} 
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none"
-                    >
-                      <option value="BAAI/bge-m3">BAAI/bge-m3 (Dense 1024 + Learned Sparse)</option>
-                      <option value="text-embedding-3-small">OpenAI - text-embedding-3-small</option>
-                    </select>
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Chunk Size (ký tự)</label>
-                      <input 
-                        type="number" 
-                        value={ragConfig.chunkSize} 
-                        onChange={e => setRagConfig({...ragConfig, chunkSize: Number(e.target.value)})} 
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none" 
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Chunk Overlap</label>
-                      <input 
-                        type="number" 
-                        value={ragConfig.chunkOverlap} 
-                        onChange={e => setRagConfig({...ragConfig, chunkOverlap: Number(e.target.value)})} 
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none" 
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Cơ sở dữ liệu Vector</label>
-                    <select 
-                      value={ragConfig.vectorDb} 
-                      onChange={e => setRagConfig({...ragConfig, vectorDb: e.target.value})} 
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none"
-                    >
-                      <option value="qdrant">Qdrant (Hybrid Dense + Sparse)</option>
-                      <option value="pgvector">PostgreSQL with pgvector</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Retrieval & Generation */}
-                <div className="space-y-4">
-                  <h3 className="font-semibold text-sm flex items-center gap-2 text-muted-foreground">
-                    <Box size={16} /> Cơ chế Truy xuất & Tự kiểm chứng (Agentic Loop)
-                  </h3>
-                  
-                  <div>
-                    <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Chế độ RAG</label>
-                    <select 
-                      value={ragConfig.ragMode} 
-                      onChange={e => setRagConfig({...ragConfig, ragMode: e.target.value})} 
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none font-semibold text-primary"
-                    >
-                      <option value="agentic_4phase">Agentic RAG 4 Giai đoạn (Decompose & Grounding)</option>
-                      <option value="standard">Standard RAG (Direct Vector Search)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-muted-foreground mb-1.5 flex justify-between">
-                      <span>Top-K Chunks (Số đoạn văn bản lấy ra)</span> 
-                      <span className="font-bold text-primary">{ragConfig.topK}</span>
-                    </label>
-                    <input 
-                      type="range" 
-                      min="1" 
-                      max="10" 
-                      value={ragConfig.topK} 
-                      onChange={e => setRagConfig({...ragConfig, topK: Number(e.target.value)})} 
-                      className="w-full accent-primary" 
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-muted-foreground mb-1.5 flex justify-between">
-                      <span>Độ sáng tạo (Temperature)</span> 
-                      <span className="font-bold text-primary">{ragConfig.temperature}</span>
-                    </label>
-                    <input 
-                      type="range" 
-                      min="0" 
-                      max="1" 
-                      step="0.05" 
-                      value={ragConfig.temperature} 
-                      onChange={e => setRagConfig({...ragConfig, temperature: Number(e.target.value)})} 
-                      className="w-full accent-primary" 
-                    />
-                    <p className="text-[10px] text-muted-foreground mt-1">0.1 - 0.3 khuyến nghị để đảm bảo trích dẫn chính xác tuyệt đối theo cẩm nang.</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-border/50 flex justify-end">
-                <button 
-                  onClick={handleSaveRagConfig} 
-                  className="bg-primary hover:bg-primary-hover text-white px-6 py-2.5 rounded-xl font-medium shadow-md shadow-primary/20 transition-all flex items-center gap-2 text-sm"
-                >
-                  <Save size={16} /> Lưu Cấu hình RAG
-                </button>
-              </div>
-            </div>
           </div>
         )}
 

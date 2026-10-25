@@ -17,9 +17,7 @@ import Staff from './pages/Staff.jsx';
 import FarmManagement from './pages/FarmManagement.jsx';
 import Reports from './pages/Reports.jsx';
 import PublicTraceability from './pages/PublicTraceability.jsx';
-import McpTools from './pages/McpTools.jsx';
-import McpServers from './pages/McpServers.jsx';
-import ToolExecutions from './pages/ToolExecutions.jsx';
+import McpWorkspace from './pages/McpWorkspace.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
@@ -50,8 +48,8 @@ export default function App() {
             <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="chat" element={<Chat />} />
             <Route path="dashboard" element={<Dashboard />} />
-            <Route path="devices" element={<DeviceManagement />} />
-            <Route path="analytics" element={<FarmAnalytics />} />
+            <Route path="devices" element={<Navigate to="/app/dashboard?tab=devices" replace />} />
+            <Route path="analytics" element={<Navigate to="/app/dashboard?tab=analytics" replace />} />
             <Route path="docs" element={<Documentation />} />
             <Route path="knowledge" element={<KnowledgeBase />} />
             <Route path="review-queue" element={<ReviewQueue />} />
@@ -61,16 +59,17 @@ export default function App() {
             <Route path="staff" element={<Staff />} />
             <Route path="farms" element={<FarmManagement />} />
             <Route path="reports" element={<Reports />} />
-            <Route path="mcp-servers" element={<McpServers />} />
-            <Route path="mcp-tools" element={<McpTools />} />
-            <Route path="mcp-executions" element={<ToolExecutions />} />
+            <Route path="mcp-workspace" element={<McpWorkspace />} />
+            <Route path="mcp-servers" element={<Navigate to="/app/mcp-workspace" replace />} />
+            <Route path="mcp-tools" element={<Navigate to="/app/mcp-workspace" replace />} />
+            <Route path="mcp-executions" element={<Navigate to="/app/mcp-workspace" replace />} />
           </Route>
 
           {/* Legacy redirects for old paths */}
           <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
           <Route path="/chat" element={<Navigate to="/app/chat" replace />} />
-          <Route path="/devices" element={<Navigate to="/app/devices" replace />} />
-          <Route path="/analytics" element={<Navigate to="/app/analytics" replace />} />
+          <Route path="/devices" element={<Navigate to="/app/dashboard?tab=devices" replace />} />
+          <Route path="/analytics" element={<Navigate to="/app/dashboard?tab=analytics" replace />} />
           <Route path="/docs" element={<Navigate to="/app/docs" replace />} />
           <Route path="/knowledge" element={<Navigate to="/app/knowledge" replace />} />
           

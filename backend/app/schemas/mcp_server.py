@@ -2,7 +2,8 @@
 MCP Server Schemas.
 """
 
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Union
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 
@@ -38,7 +39,7 @@ class McpServerUpdate(BaseModel):
 
 
 class McpServerResponse(McpServerBase):
-    id: str
+    id: Union[UUID, str]
     connection_status: str
     last_connected_at: Optional[datetime] = None
     last_discovered_at: Optional[datetime] = None

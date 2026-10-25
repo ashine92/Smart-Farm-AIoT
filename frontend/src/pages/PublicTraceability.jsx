@@ -52,15 +52,15 @@ export default function PublicTraceability() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0F172A] flex items-center justify-center p-4">
-        <div className="w-10 h-10 border-4 border-primary/30 border-t-primary rounded-full animate-spin"></div>
+      <div className="min-h-screen bg-slate-50 dark:bg-background flex items-center justify-center p-4">
+        <div className="w-10 h-10 border-4 border-primary/30 border-t-primary rounded-full motion-safe:animate-spin"></div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0F172A] flex flex-col items-center justify-center p-4 text-center">
+      <div className="min-h-screen bg-slate-50 dark:bg-background flex flex-col items-center justify-center p-4 text-center">
         <div className="w-20 h-20 bg-red-100 dark:bg-red-900/20 text-red-500 rounded-full flex items-center justify-center mb-6 shadow-sm">
           <Activity size={32} />
         </div>
@@ -68,7 +68,7 @@ export default function PublicTraceability() {
         <p className="text-muted-foreground max-w-md mb-8">{error}</p>
         <button 
           onClick={() => navigate('/')}
-          className="bg-primary text-white px-6 py-2.5 rounded-xl font-medium shadow-md shadow-primary/20 hover:bg-primary-hover transition-colors"
+          className="bg-primary text-white px-6 py-2.5 rounded-xl font-medium shadow-md shadow-primary/20 hover:bg-primary-hover active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           Trở về Trang chủ
         </button>
@@ -77,20 +77,20 @@ export default function PublicTraceability() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0F172A] overflow-hidden relative">
+    <div className="min-h-screen bg-slate-50 dark:bg-background overflow-hidden relative">
       <div className="noise-overlay" />
       
       {/* Header */}
       <header className="h-[72px] flex items-center justify-between px-6 bg-transparent border-b border-border/50 backdrop-blur-xl sticky top-0 z-30">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-soft">
-            <span className="text-xl">🌱</span>
+          <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center text-white shadow-soft">
+            <Sprout size={20} className="text-white" />
           </div>
           <span className="font-bold text-lg tracking-tight text-foreground">SATY Smart Farm</span>
         </div>
         <button 
           onClick={() => navigate('/login')}
-          className="text-sm font-medium text-primary hover:text-primary-hover transition-colors"
+          className="text-sm font-medium text-primary hover:text-primary-hover active:opacity-90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           Đăng nhập Quản trị
         </button>
@@ -102,14 +102,14 @@ export default function PublicTraceability() {
           animate={{ opacity: 1, y: 0 }}
           className="glass-card p-6 md:p-8 relative overflow-hidden"
         >
-          <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl -z-10 -translate-y-1/2 translate-x-1/3"></div>
-          
           <div className="flex flex-col md:flex-row gap-8">
             <div className="flex-1">
-              <span className="inline-block px-3 py-1 text-xs font-bold rounded-full bg-primary/10 text-primary border border-primary/20 mb-4 tracking-wider uppercase">
-                Xác thực Nguồn gốc
-              </span>
-              <h1 className="text-3xl font-bold mb-2 tracking-tight text-foreground">{batch.name}</h1>
+              <div className="flex items-center gap-3 mb-2">
+                <h1 className="text-3xl font-bold tracking-tight text-foreground">{batch.name}</h1>
+                <span className="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-primary/10 text-primary border border-primary/20">
+                  Xác thực nguồn gốc
+                </span>
+              </div>
               <p className="text-muted-foreground text-lg mb-6">Mã lô hàng: <strong className="text-foreground">{batch.batch_code}</strong></p>
               
               <div className="grid grid-cols-2 gap-4 mb-8">
@@ -166,13 +166,13 @@ export default function PublicTraceability() {
                   return (
                     <div key={item.id} className="relative pl-8 md:pl-10">
                       <div className={cn(
-                        "absolute -left-[17px] top-1 w-8 h-8 rounded-full flex items-center justify-center ring-4 ring-slate-50 dark:ring-[#0F172A] z-10 shadow-sm",
+                        "absolute -left-[17px] top-1 w-8 h-8 rounded-full flex items-center justify-center ring-4 ring-slate-50 dark:ring-background z-10 shadow-sm",
                         item.is_completed ? "bg-primary text-white" : "bg-slate-200 dark:bg-slate-800 text-muted-foreground"
                       )}>
                         <IconComponent size={16} />
                       </div>
                       
-                      <div className="bg-white dark:bg-slate-800/60 p-5 rounded-xl border border-border/50 shadow-sm hover:shadow-md hover:border-primary/30 transition-all">
+                      <div className="bg-white dark:bg-slate-800/60 p-5 rounded-xl border border-border/50 shadow-sm hover:shadow-md hover:border-primary/30 transition-colors transition-shadow">
                         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-3">
                           <h3 className="font-bold text-foreground text-lg flex items-center gap-2">
                             {item.step}

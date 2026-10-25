@@ -149,8 +149,8 @@ function UserFormModal({ isOpen, onClose, onSubmit, user, isLoading }) {
               <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                 Hủy
               </button>
-              <button type="submit" disabled={isLoading} className="px-5 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground shadow-sm hover:opacity-90 transition-all flex items-center gap-2 disabled:opacity-50">
-                {isLoading && <Loader2 size={14} className="animate-spin" />}
+              <button type="submit" disabled={isLoading} className="px-5 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground shadow-sm hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50">
+                {isLoading && <Loader2 size={14} className="motion-safe:animate-spin" />}
                 {isEdit ? 'Cập nhật' : 'Tạo'}
               </button>
             </div>
@@ -194,7 +194,7 @@ function RoleChangeModal({ isOpen, onClose, user, onSubmit, isLoading }) {
                 key={r.value}
                 onClick={() => setSelectedRole(r.value)}
                 className={cn(
-                  "w-full flex items-center justify-between px-4 py-3 rounded-lg border text-sm font-medium transition-all",
+                  "w-full flex items-center justify-between px-4 py-3 rounded-lg border text-sm font-medium transition-colors",
                   selectedRole === r.value
                     ? "border-primary bg-primary/5 text-primary"
                     : "border-border hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -215,9 +215,9 @@ function RoleChangeModal({ isOpen, onClose, user, onSubmit, isLoading }) {
             <button
               onClick={() => onSubmit(selectedRole)}
               disabled={isLoading || selectedRole === user.role}
-              className="px-5 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground shadow-sm hover:opacity-90 transition-all flex items-center gap-2 disabled:opacity-50"
+              className="px-5 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground shadow-sm hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50"
             >
-              {isLoading && <Loader2 size={14} className="animate-spin" />}
+              {isLoading && <Loader2 size={14} className="motion-safe:animate-spin" />}
               Xác nhận
             </button>
           </div>
@@ -284,7 +284,7 @@ function FarmAssignmentModal({ isOpen, onClose, user, farms, isLoading, onSubmit
                   key={f.id}
                   onClick={() => toggleFarm(f.id)}
                   className={cn(
-                    "w-full flex items-center justify-between px-4 py-3 rounded-lg border text-sm font-medium transition-all",
+                    "w-full flex items-center justify-between px-4 py-3 rounded-lg border text-sm font-medium transition-colors",
                     selectedFarms.includes(f.id)
                       ? "border-primary bg-primary/5 text-primary"
                       : "border-border hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -306,9 +306,9 @@ function FarmAssignmentModal({ isOpen, onClose, user, farms, isLoading, onSubmit
             <button
               onClick={handleSubmit}
               disabled={isLoading || loading}
-              className="px-5 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground shadow-sm hover:opacity-90 transition-all flex items-center gap-2 disabled:opacity-50"
+              className="px-5 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground shadow-sm hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50"
             >
-              {isLoading && <Loader2 size={14} className="animate-spin" />}
+              {isLoading && <Loader2 size={14} className="motion-safe:animate-spin" />}
               Xác nhận
             </button>
           </div>
@@ -467,7 +467,7 @@ export default function UserManagement() {
         </div>
         <button
           onClick={() => { setEditUser(null); setShowForm(true); }}
-          className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium shadow-sm hover:opacity-90 transition-all active:scale-[0.98]"
+          className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium shadow-sm hover:opacity-90 transition-opacity active:opacity-95"
         >
           <Plus size={16} />
           Thêm người dùng
@@ -541,8 +541,8 @@ export default function UserManagement() {
                     >
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold uppercase">
-                            {u.username?.slice(0, 2)}
+                          <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">
+                            {u.username?.slice(0, 2)?.toUpperCase()}
                           </div>
                           <div>
                             <div className="font-medium">{u.full_name}</div>

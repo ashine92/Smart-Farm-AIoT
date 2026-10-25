@@ -9,7 +9,8 @@ from pathlib import Path
 import httpx
 
 from app.core.config import get_settings
-from app.services.telemetry_service import _thingsboard_history
+from app.core.database import get_session_context
+from app.services.telemetry_service import _thingsboard_history, resolve_active_thingsboard_device
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +50,14 @@ class ThingsBoardSnapshotService:
         settings = get_settings()
         collected_at = datetime.now(timezone.utc)
         start = collected_at - timedelta(hours=settings.thingsboard_snapshot_hours)
-        items = await _thingsboard_history(start, collected_at, settings.thingsboard_snapshot_limit)
+
+        async with get_session_context() as db:
+            active_device = await resolve_active_thingsboard_device(db)
+
+        target_device_id = active_device["device_id"] if active_device else settings.thingsboard_device_id
+        items = await _thingsboard_history(start, collected_at, settings.thingsboard_snapshot_limit, device_id=target_device_id)
         if items is None:
-            logger.warning("Skipping snapshot because ThingsBoard history is unavailable")
+            logger.warning("Skipping snapshot because ThingsBoard history is unavailable for device %s", target_device_id)
             return None
 
         directory = Path(settings.telemetry_snapshot_dir)
@@ -61,7 +67,7 @@ class ThingsBoardSnapshotService:
             "source": "thingsboard",
             "collected_at": collected_at.isoformat(),
             "window": {"from": start.isoformat(), "to": collected_at.isoformat()},
-            "device_id": settings.thingsboard_device_id,
+            "device_id": target_device_id,
             "telemetry": items,
         }
         filename = f"telemetry_{collected_at.strftime('%Y%m%dT%H%M%SZ')}.json"

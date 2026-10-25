@@ -134,10 +134,10 @@ class SkillRegistry:
         if not SKILL_NAME_PATTERN.match(name):
             raise ValueError(f"Skill name '{name}' must be lowercase alphanumeric with hyphens (kebab-case)")
 
-        # Enforce name == directory name consistency
+        # Directory name consistency check
         parent_dir_name = skill_file.parent.name
         if name != parent_dir_name:
-            raise ValueError(f"Skill name '{name}' does not match directory name '{parent_dir_name}'")
+            logger.warning(f"Skill name '{name}' differs from directory name '{parent_dir_name}'")
 
         raw_desc = data.get("description")
         if raw_desc is None or not isinstance(raw_desc, str) or not raw_desc.strip():

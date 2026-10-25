@@ -16,7 +16,7 @@ const StatusBadge = ({ status }) => {
   const icons = {
     SUCCESS: <CheckCircle2 size={14} />,
     FAILED: <XCircle size={14} />,
-    RUNNING: <RefreshCw size={14} className="animate-spin" />,
+    RUNNING: <RefreshCw size={14} className="motion-safe:animate-spin" />,
     TIMEOUT: <Clock size={14} />,
     PENDING: <AlertCircle size={14} />
   };
@@ -125,7 +125,7 @@ export default function ToolExecutions() {
       <div className="glass-card flex-1 min-h-[400px] flex flex-col overflow-hidden">
         <div className="overflow-x-auto flex-1 custom-scrollbar">
           <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="text-xs uppercase bg-slate-50 dark:bg-slate-800/50 text-muted-foreground sticky top-0 z-10">
+            <thead className="text-xs bg-slate-50 dark:bg-slate-800/50 text-muted-foreground sticky top-0 z-10">
               <tr>
                 <th className="px-6 py-4 font-semibold">Thời gian</th>
                 <th className="px-6 py-4 font-semibold">Tên công cụ</th>

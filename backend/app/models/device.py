@@ -45,6 +45,19 @@ class Device(BaseModel):
         comment="Arbitrary key-value metadata (firmware version, hw revision, …)",
     )
 
+    @property
+    def is_active(self) -> bool:
+        """User-controlled execution state (Start/Stop)."""
+        if self.metadata_ and isinstance(self.metadata_, dict):
+            return bool(self.metadata_.get("is_active", False))
+        return False
+
+    @is_active.setter
+    def is_active(self, val: bool) -> None:
+        meta = dict(self.metadata_ or {})
+        meta["is_active"] = bool(val)
+        self.metadata_ = meta
+
     # ── Relationships ────────────────────────────────────────────────────
     farm = relationship("Farm", back_populates="devices")
     telemetry_records = relationship(

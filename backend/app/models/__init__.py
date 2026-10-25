@@ -40,7 +40,14 @@ from app.models.chat_history import ChatSession, ChatMessage  # noqa: F401
 from app.models.knowledge import KnowledgeProject, KnowledgeDocument  # noqa: F401
 from app.models.knowledge_chunk import KnowledgeChunk  # noqa: F401
 from app.models.batch import FarmBatch, BatchTimelineEvent  # noqa: F401
+from app.models.notification import Notification, NotificationDelivery  # noqa: F401
 from app.memory.models import AgentMemory, SessionSummary  # noqa: F401
 from app.models.mcp_tool import McpTool, ToolExecution  # noqa: F401
 from app.models.mcp_server import McpServer  # noqa: F401
+from app.models.pricing import (  # noqa: F401
+    MarketPriceObservation,
+    PriceRecommendation,
+    PriceApprovalAudit,
+)
+
 

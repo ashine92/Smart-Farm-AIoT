@@ -1,0 +1,509 @@
+{
+  "benchmark_metadata": {
+    "name": "Smart Farm AIoT Table RAG 50-Item Ground Truth Benchmark",
+    "domain": "MD2 Pineapple Cultivation & FAO-56 Irrigation Decision Support",
+    "version": "1.0",
+    "total_questions": 50,
+    "categories": [
+      "single_cell_lookup",
+      "row_comparison",
+      "column_comparison",
+      "numeric_reasoning",
+      "unit_interpretation",
+      "multi_page_table",
+      "merged_header_table",
+      "unanswerable_query",
+      "citation_verification",
+      "conflicting_values_variety"
+    ]
+  },
+  "tables": [
+    {
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "document_id": "FAO_IRRIGATION_DRAINAGE_PAPER_56",
+      "title": "Hệ số cây trồng Kc và nhu cầu nước theo giai đoạn dứa MD2 (FAO-56)",
+      "page_number": 114,
+      "markdown": "| Giai đoạn phát triển | Thời gian (ngày) | Kc tối thiểu | Kc trung bình | Kc tối đa | Nhu cầu nước ETo (mm/ngày) |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| Cây con mới trồng (Initial) | 60 | 0.40 | 0.50 | 0.60 | 2.5 - 3.2 |\n| Phát triển thân lá (Crop Dev) | 180 | 0.50 | 0.65 | 0.75 | 3.5 - 4.2 |\n| Giữa vụ - Ra hoa & đậu quả (Mid-Season) | 120 | 0.60 | 0.75 | 0.85 | 4.0 - 5.0 |\n| Cuối vụ - Chín quả (Late-Season) | 60 | 0.50 | 0.60 | 0.70 | 3.0 - 3.8 |\n| Tổng chu kỳ canh tác | 420 | 0.40 | 0.65 | 0.85 | 3.5 (trung bình toàn vụ) |\n\n*Chú thích:* Số liệu chuẩn hóa theo tài liệu FAO-56 và khảo nghiệm dứa MD2 tại vùng Đồng bằng Sông Cửu Long."
+    },
+    {
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "document_id": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024",
+      "title": "Định mức dinh dưỡng N-P-K cho 1 hecta dứa MD2 theo giai đoạn",
+      "page_number": 48,
+      "markdown": "| Giai đoạn bón phân | Tuổi cây (tháng) | Đạm N (kg/ha) | Lân P2O5 (kg/ha) | Kali K2O (kg/ha) | Phương pháp bón |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| Bón lót trước khi trồng | 0 | 50 | 120 | 60 | Rải đáy rãnh phủ bạt |\n| Thúc đợt 1 (Đâm rễ, đẻ chồi) | 2 - 3 | 100 | 40 | 80 | Tưới nhỏ giọt qua ống |\n| Thúc đợt 2 (Phát triển sinh khối) | 5 - 6 | 150 | 40 | 140 | Tưới nhỏ giọt qua ống |\n| Thúc đợt 3 (Trước xử lý ra hoa) | 8 - 9 | 80 | 20 | 180 | Phun qua lá + rễ |\n| Thúc đợt 4 (Nuôi quả non & tăng Brix) | 11 - 12 | 40 | 0 | 200 | Tưới nhỏ giọt định kỳ |\n| Tổng lượng cả vụ | Toàn vụ | 420 | 220 | 660 | Bón theo hệ số hấp thu |\n\n*Chú thích:* Kali sulfat (K2SO4) được ưu tiên sử dụng để nâng cao độ ngọt Brix và độ săn chắc thịt quả."
+    },
+    {
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "document_id": "TIEU_CHUAN_VIETGAP_DUA_MD2",
+      "title": "Bảng ngưỡng thông số cảm biến môi trường và khí hậu vùng trồng dứa MD2",
+      "page_number": 23,
+      "markdown": "| Thông số cảm biến | Ngưỡng tối thiểu | Ngưỡng tối ưu | Ngưỡng tối đa | Đơn vị đo | Biện pháp can thiệp khi vượt ngưỡng |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| Nhiệt độ không khí | 18.0 | 25.0 - 30.0 | 38.0 | °C | Phun sương làm mát đỉnh tán |\n| Độ ẩm không khí | 50.0 | 70.0 - 80.0 | 90.0 | % | Tăng thông thoáng, chống đọng nước |\n| Độ ẩm tầng rễ (Soil Moisture) | 55.0 | 65.0 - 75.0 | 85.0 | % | Bật bơm tưới nhỏ giọt hoặc ngừng tưới |\n| Độ dẫn điện đất (EC) | 0.8 | 1.2 - 1.8 | 2.5 | mS/cm | Xả ngọt tầng rễ nếu EC > 2.5 |\n| Độ pH đất | 4.5 | 5.0 - 5.8 | 6.5 | pH | Bón vôi nếu pH < 4.5, giảm bón kiềm |\n| Cường độ bức xạ mặt trời | 300 | 600 - 800 | 1100 | W/m² | Lưới che giảm nhiệt khi nắng gắt |\n\n*Chú thích:* Cảm biến đo sâu 20cm tại vùng hoạt động chính của rễ hút dứa MD2."
+    },
+    {
+      "table_id": "MD2_PEST_DISEASE_MANAGEMENT",
+      "document_id": "SO_TAY_BAO_VE_THUC_VAT_DUA_MD2",
+      "title": "Bảng chẩn đoán sâu bệnh hại chính và hoạt chất đặc trị trên dứa MD2",
+      "page_number": 62,
+      "markdown": "| Tên sâu bệnh hại | Tác nhân gây hại | Triệu chứng đặc trưng | Hoạt chất đặc trị | Thời gian cách ly PHI (ngày) |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| Bệnh héo đỏ do rệp sáp (MWD) | Virus PMWaV lây qua rệp sáp Dysmicoccus | Lá chuyển màu hồng đỏ, cong mép, héo từ ngọn | Thiamethoxam hoặc Spirotetramat | 14 |\n| Bệnh thối tim thối rễ | Nấm Phytophthora cinnamomi | Đọt non thối nhũn, dễ rút, mùi chua | Metalaxyl-M hoặc Fosetyl Aluminium | 21 |\n| Bệnh thối đen cuống quả | Nấm Thielaviopsis paradoxa | Vết đen úng nước từ cuống lan vào thịt | Prochloraz hoặc Natamycin | 7 |\n| Rệp sáp giả bông | Rệp Dysmicoccus brevipes | Bám trắng ở nách lá, cuống quả, tiết mật dính | Buprofezin hoặc Dầu khoáng SK Enspray | 5 |\n| Tuyến trùng hại rễ | Meloidogyne spp. | Nốt sần rễ, rễ cụt, cây còi cọc vàng lá | Trichoderma hoặc Fluopyram | 14 |\n\n*Chú thích:* Tuyệt đối không dùng hoạt chất cấm trong danh mục của Bộ Nông nghiệp & PTNT."
+    },
+    {
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "document_id": "QUY_TRINH_DONG_GOI_XUAT_KHAU_MD2",
+      "title": "Tiêu chuẩn phân loại phẩm cấp quả dứa MD2 thương phẩm xuất khẩu",
+      "page_number": 15,
+      "markdown": "| Phẩm cấp (Grade) | Khối lượng quả (gram) | Độ ngọt Brix tối thiểu (%) | Tỷ lệ vàng vỏ quả | Ngoại quan và khuyết tật |\n| :--- | :--- | :--- | :--- | :--- |\n| Hạng Đặc biệt (Extra Class) | 1500 - 2000 | 14.5 | 25% - 50% vàng đều | Mắt dứa nở đều, không dập, không nám nắng, chồi đơn thẳng |\n| Hạng 1 (Class I) | 1200 - 1499 | 13.5 | 15% - 30% vàng | Mắt phẳng đều, khuyết tật vỏ < 5% diện tích quả |\n| Hạng 2 (Class II) | 900 - 1199 | 12.5 | 10% - 25% vàng | Cho phép khuyết tật nhẹ về hình dáng, không ảnh hưởng thịt quả |\n| Hàng chế biến (Processing) | < 900 hoặc > 2000 | 11.5 | Không quy định | Dùng làm nước ép hoặc sấy dẻo |\n\n*Chú thích:* Tiêu chuẩn áp dụng theo UNECE STANDARD FFV-49 và yêu cầu thị trường Nhật Bản, Hàn Quốc."
+    }
+  ],
+  "benchmark_questions": [
+    {
+      "id": "Q01",
+      "category": "single_cell_lookup",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Hệ số cây trồng Kc trung bình của dứa MD2 giai đoạn giữa vụ (Mid-Season) theo bảng FAO-56 là bao nhiêu?",
+      "expected_answer": "0.75",
+      "expected_unit": "hệ số",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)"
+    },
+    {
+      "id": "Q02",
+      "category": "single_cell_lookup",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Thời gian phát triển của giai đoạn thân lá (Crop Dev) dứa MD2 kéo dài bao nhiêu ngày?",
+      "expected_answer": "180",
+      "expected_unit": "ngày",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)"
+    },
+    {
+      "id": "Q03",
+      "category": "single_cell_lookup",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Lượng phân Kali (K2O) cần bón thúc đợt 4 cho 1 hecta dứa MD2 là bao nhiêu kg?",
+      "expected_answer": "200",
+      "expected_unit": "kg/ha",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q04",
+      "category": "single_cell_lookup",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Tổng lượng đạm N bón cho cả chu kỳ canh tác dứa MD2 là bao nhiêu kg/ha?",
+      "expected_answer": "420",
+      "expected_unit": "kg/ha",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q05",
+      "category": "single_cell_lookup",
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "question": "Ngưỡng độ ẩm tầng rễ tối ưu cho dứa MD2 được khuyến nghị trong khoảng nào?",
+      "expected_answer": "65.0 - 75.0",
+      "expected_unit": "%",
+      "expected_source": "TIEU_CHUAN_VIETGAP_DUA_MD2 (Page 23)"
+    },
+    {
+      "id": "Q06",
+      "category": "single_cell_lookup",
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "question": "Ngưỡng dẫn điện EC tối đa trong đất đối với dứa MD2 trước khi phải can thiệp xả ngọt là bao nhiêu?",
+      "expected_answer": "2.5",
+      "expected_unit": "mS/cm",
+      "expected_source": "TIEU_CHUAN_VIETGAP_DUA_MD2 (Page 23)"
+    },
+    {
+      "id": "Q07",
+      "category": "single_cell_lookup",
+      "table_id": "MD2_PEST_DISEASE_MANAGEMENT",
+      "question": "Thời gian cách ly PHI của hoạt chất Metalaxyl-M trị bệnh thối tim dứa MD2 là bao nhiêu ngày?",
+      "expected_answer": "21",
+      "expected_unit": "ngày",
+      "expected_source": "SO_TAY_BAO_VE_THUC_VAT_DUA_MD2 (Page 62)"
+    },
+    {
+      "id": "Q08",
+      "category": "single_cell_lookup",
+      "table_id": "MD2_PEST_DISEASE_MANAGEMENT",
+      "question": "Hoạt chất nào được khuyến cáo để đặc trị bệnh héo đỏ dứa do rệp sáp (MWD)?",
+      "expected_answer": "Thiamethoxam hoặc Spirotetramat",
+      "expected_unit": "hoạt chất",
+      "expected_source": "SO_TAY_BAO_VE_THUC_VAT_DUA_MD2 (Page 62)"
+    },
+    {
+      "id": "Q09",
+      "category": "single_cell_lookup",
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "question": "Độ ngọt Brix tối thiểu của dứa MD2 Hạng Đặc biệt (Extra Class) là bao nhiêu phần trăm?",
+      "expected_answer": "14.5",
+      "expected_unit": "%",
+      "expected_source": "QUY_TRINH_DONG_GOI_XUAT_KHAU_MD2 (Page 15)"
+    },
+    {
+      "id": "Q10",
+      "category": "single_cell_lookup",
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "question": "Khối lượng quy định cho quả dứa MD2 Hạng 1 (Class I) xuất khẩu nằm trong dải nào?",
+      "expected_answer": "1200 - 1499",
+      "expected_unit": "gram",
+      "expected_source": "QUY_TRINH_DONG_GOI_XUAT_KHAU_MD2 (Page 15)"
+    },
+    {
+      "id": "Q11",
+      "category": "row_comparison",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "So sánh hệ số Kc trung bình giữa giai đoạn cây con mới trồng và giai đoạn giữa vụ của dứa MD2?",
+      "expected_answer": "Giai đoạn cây con là 0.50, giai đoạn giữa vụ là 0.75; giai đoạn giữa vụ cao hơn 0.25",
+      "expected_unit": "hệ số",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)"
+    },
+    {
+      "id": "Q12",
+      "category": "row_comparison",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Lượng Kali bón thúc đợt 4 (nuôi quả) chênh lệch bao nhiêu kg/ha so với thúc đợt 1?",
+      "expected_answer": "Thúc đợt 4 bón 200 kg/ha, đợt 1 bón 80 kg/ha; chênh lệch tăng 120 kg/ha",
+      "expected_unit": "kg/ha",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q13",
+      "category": "row_comparison",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "So sánh lượng đạm N bón giữa đợt 2 (phát triển sinh khối) và đợt 3 (trước ra hoa)?",
+      "expected_answer": "Đợt 2 bón 150 kg/ha, đợt 3 bón 80 kg/ha; đợt 2 cao hơn đợt 3 là 70 kg/ha",
+      "expected_unit": "kg/ha",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q14",
+      "category": "row_comparison",
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "question": "So sánh khoảng nhiệt độ tối ưu của không khí và khoảng độ ẩm tầng rễ tối ưu cho dứa MD2?",
+      "expected_answer": "Nhiệt độ tối ưu là 25.0 - 30.0 °C, độ ẩm rễ tối ưu là 65.0 - 75.0 %",
+      "expected_unit": "°C và %",
+      "expected_source": "TIEU_CHUAN_VIETGAP_DUA_MD2 (Page 23)"
+    },
+    {
+      "id": "Q15",
+      "category": "row_comparison",
+      "table_id": "MD2_PEST_DISEASE_MANAGEMENT",
+      "question": "Thời gian cách ly PHI của thuốc trị thối tim (Metalaxyl-M) dài hơn thuốc trị thối đen cuống (Prochloraz) bao nhiêu ngày?",
+      "expected_answer": "Metalaxyl-M cách ly 21 ngày, Prochloraz cách ly 7 ngày; chênh lệch 14 ngày",
+      "expected_unit": "ngày",
+      "expected_source": "SO_TAY_BAO_VE_THUC_VAT_DUA_MD2 (Page 62)"
+    },
+    {
+      "id": "Q16",
+      "category": "row_comparison",
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "question": "So sánh độ ngọt Brix tối thiểu giữa Hạng Đặc biệt và Hạng 2?",
+      "expected_answer": "Hạng Đặc biệt là 14.5%, Hạng 2 là 12.5%; chênh lệch 2.0%",
+      "expected_unit": "%",
+      "expected_source": "QUY_TRINH_DONG_GOI_XUAT_KHAU_MD2 (Page 15)"
+    },
+    {
+      "id": "Q17",
+      "category": "column_comparison",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Giai đoạn nào có sự chênh lệch lớn nhất giữa Kc tối thiểu và Kc tối đa?",
+      "expected_answer": "Giai đoạn giữa vụ (Mid-Season) có biên độ chênh lệch 0.25 (từ 0.60 đến 0.85)",
+      "expected_unit": "hệ số",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)"
+    },
+    {
+      "id": "Q18",
+      "category": "column_comparison",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Trong ba nguyên tố N, P, K, nguyên tố nào có tổng lượng bón cao nhất cho cả chu kỳ dứa MD2?",
+      "expected_answer": "Kali (K2O) có tổng lượng cao nhất với 660 kg/ha",
+      "expected_unit": "kg/ha",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q19",
+      "category": "column_comparison",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Đợt bón nào có tỷ lệ K2O trên N cao nhất?",
+      "expected_answer": "Thúc đợt 4 (Nuôi quả non & tăng Brix) với 200 kg K2O / 40 kg N (tỷ lệ 5:1)",
+      "expected_unit": "tỷ lệ K/N",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q20",
+      "category": "column_comparison",
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "question": "Biên độ dao động cho phép từ ngưỡng tối thiểu đến tối đa của thông số nhiệt độ không khí là bao nhiêu?",
+      "expected_answer": "Từ 18.0 °C đến 38.0 °C, biên độ là 20.0 °C",
+      "expected_unit": "°C",
+      "expected_source": "TIEU_CHUAN_VIETGAP_DUA_MD2 (Page 23)"
+    },
+    {
+      "id": "Q21",
+      "category": "column_comparison",
+      "table_id": "MD2_PEST_DISEASE_MANAGEMENT",
+      "question": "Bệnh hại nào có thời gian cách ly ngắn nhất trong bảng bảo vệ thực vật?",
+      "expected_answer": "Rệp sáp giả bông xử lý Buprofezin / Dầu khoáng với PHI 5 ngày",
+      "expected_unit": "ngày",
+      "expected_source": "SO_TAY_BAO_VE_THUC_VAT_DUA_MD2 (Page 62)"
+    },
+    {
+      "id": "Q22",
+      "category": "numeric_reasoning",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Tính tổng khối lượng phân bón nguyên chất (N + P2O5 + K2O) cung cấp cho 1 hecta dứa MD2 toàn vụ?",
+      "expected_answer": "1300",
+      "expected_unit": "kg/ha",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q23",
+      "category": "numeric_reasoning",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Tính tỷ lệ phần trăm của lượng lân (P2O5) được bón lót so với tổng lượng lân cả vụ?",
+      "expected_answer": "54.55% (120 kg / 220 kg)",
+      "expected_unit": "%",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q24",
+      "category": "numeric_reasoning",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Tổng số ngày của 4 giai đoạn sinh trưởng dứa MD2 theo bảng FAO-56 là bao nhiêu?",
+      "expected_answer": "420",
+      "expected_unit": "ngày",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)"
+    },
+    {
+      "id": "Q25",
+      "category": "numeric_reasoning",
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "question": "Một quả dứa MD2 nặng 1350g, độ ngọt 14.0% Brix, vỏ 20% vàng thì được xếp vào hạng nào?",
+      "expected_answer": "Hạng 1 (Class I)",
+      "expected_unit": "hạng phẩm cấp",
+      "expected_source": "QUY_TRINH_DONG_GOI_XUAT_KHAU_MD2 (Page 15)"
+    },
+    {
+      "id": "Q26",
+      "category": "numeric_reasoning",
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "question": "Nếu độ ẩm tầng rễ đo được là 48% thì thiếu hụt bao nhiêu % so với ngưỡng tối thiểu yêu cầu?",
+      "expected_answer": "Thiếu hụt 7.0% (ngưỡng tối thiểu là 55.0%)",
+      "expected_unit": "%",
+      "expected_source": "TIEU_CHUAN_VIETGAP_DUA_MD2 (Page 23)"
+    },
+    {
+      "id": "Q27",
+      "category": "numeric_reasoning",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Nếu ETo trung bình là 4.0 mm/ngày ở giai đoạn giữa vụ (Kc=0.75), nhu cầu nước của cây dứa ETc là bao nhiêu mm/ngày?",
+      "expected_answer": "3.0",
+      "expected_unit": "mm/ngày",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)"
+    },
+    {
+      "id": "Q28",
+      "category": "unit_interpretation",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Nhu cầu bốc thoát hơi nước ETo trong bảng FAO-56 được biểu diễn bằng đơn vị nào?",
+      "expected_answer": "mm/ngày",
+      "expected_unit": "đơn vị đo",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)"
+    },
+    {
+      "id": "Q29",
+      "category": "unit_interpretation",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Các chỉ số đạm, lân, kali trong bảng định mức phân bón dứa MD2 có đơn vị tính là gì?",
+      "expected_answer": "kg/ha (kilogram trên mỗi hecta)",
+      "expected_unit": "đơn vị đo",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q30",
+      "category": "unit_interpretation",
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "question": "Độ dẫn điện của đất (EC) được đo bằng đơn vị nào trong hệ thống giám sát Smart Farm?",
+      "expected_answer": "mS/cm (milliSiemens trên centimet)",
+      "expected_unit": "đơn vị đo",
+      "expected_source": "TIEU_CHUAN_VIETGAP_DUA_MD2 (Page 23)"
+    },
+    {
+      "id": "Q31",
+      "category": "unit_interpretation",
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "question": "Cường độ bức xạ mặt trời được đo bằng đơn vị gì trong bảng thông số?",
+      "expected_answer": "W/m² (Watt trên mét vuông)",
+      "expected_unit": "đơn vị đo",
+      "expected_source": "TIEU_CHUAN_VIETGAP_DUA_MD2 (Page 23)"
+    },
+    {
+      "id": "Q32",
+      "category": "unit_interpretation",
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "question": "Độ ngọt của quả dứa MD2 xuất khẩu được đo lường bằng đơn vị hoặc chỉ số nào?",
+      "expected_answer": "Độ Brix (%)",
+      "expected_unit": "đơn vị đo",
+      "expected_source": "QUY_TRINH_DONG_GOI_XUAT_KHAU_MD2 (Page 15)"
+    },
+    {
+      "id": "Q33",
+      "category": "multi_page_table",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Phương pháp bón phân được khuyến nghị cho giai đoạn thúc đợt 1 và đợt 2 là gì?",
+      "expected_answer": "Tưới nhỏ giọt qua ống",
+      "expected_unit": "phương pháp",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q34",
+      "category": "multi_page_table",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Thời điểm bón lót trước khi trồng dứa MD2 là khi cây bao nhiêu tháng tuổi?",
+      "expected_answer": "0 tháng (trước khi đặt cây con xuống đất)",
+      "expected_unit": "tháng",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q35",
+      "category": "multi_page_table",
+      "table_id": "MD2_PEST_DISEASE_MANAGEMENT",
+      "question": "Loại bệnh nào gây triệu chứng vết đen úng nước từ cuống lan vào thịt quả dứa MD2?",
+      "expected_answer": "Bệnh thối đen cuống quả do nấm Thielaviopsis paradoxa",
+      "expected_unit": "tên bệnh",
+      "expected_source": "SO_TAY_BAO_VE_THUC_VAT_DUA_MD2 (Page 62)"
+    },
+    {
+      "id": "Q36",
+      "category": "multi_page_table",
+      "table_id": "MD2_PEST_DISEASE_MANAGEMENT",
+      "question": "Tác nhân gây ra nốt sần và hiện tượng rễ cụt ở dứa MD2 là gì?",
+      "expected_answer": "Tuyến trùng hại rễ (Meloidogyne spp.)",
+      "expected_unit": "tác nhân",
+      "expected_source": "SO_TAY_BAO_VE_THUC_VAT_DUA_MD2 (Page 62)"
+    },
+    {
+      "id": "Q37",
+      "category": "multi_page_table",
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "question": "Quả dứa có trọng lượng dưới 900g hoặc trên 2000g được phân loại vào mục đích nào?",
+      "expected_answer": "Hàng chế biến (Processing - làm nước ép hoặc sấy dẻo)",
+      "expected_unit": "phân cấp",
+      "expected_source": "QUY_TRINH_DONG_GOI_XUAT_KHAU_MD2 (Page 15)"
+    },
+    {
+      "id": "Q38",
+      "category": "merged_header_table",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Nhu cầu bốc thoát hơi nước ETo trong giai đoạn giữa vụ (Mid-Season) dao động trong khoảng nào?",
+      "expected_answer": "4.0 - 5.0 mm/ngày",
+      "expected_unit": "mm/ngày",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)"
+    },
+    {
+      "id": "Q39",
+      "category": "merged_header_table",
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "question": "Biện pháp can thiệp khi cường độ bức xạ mặt trời vượt ngưỡng 1100 W/m² là gì?",
+      "expected_answer": "Lưới che giảm nhiệt khi nắng gắt",
+      "expected_unit": "biện pháp",
+      "expected_source": "TIEU_CHUAN_VIETGAP_DUA_MD2 (Page 23)"
+    },
+    {
+      "id": "Q40",
+      "category": "merged_header_table",
+      "table_id": "MD2_ENVIRONMENTAL_THRESHOLDS",
+      "question": "Khi pH đất của dứa MD2 nhỏ hơn 4.5, tài liệu chỉ định hành động nào?",
+      "expected_answer": "Bón vôi nếu pH < 4.5, giảm bón phân kiềm",
+      "expected_unit": "hành động",
+      "expected_source": "TIEU_CHUAN_VIETGAP_DUA_MD2 (Page 23)"
+    },
+    {
+      "id": "Q41",
+      "category": "merged_header_table",
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "question": "Tỷ lệ vàng vỏ quả yêu cầu đối với dứa MD2 Hạng Đặc biệt là bao nhiêu?",
+      "expected_answer": "25% - 50% vàng đều",
+      "expected_unit": "%",
+      "expected_source": "QUY_TRINH_DONG_GOI_XUAT_KHAU_MD2 (Page 15)"
+    },
+    {
+      "id": "Q42",
+      "category": "unanswerable_query",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Chi phí lắp đặt hệ thống tưới nhỏ giọt cho 1 hecta dứa MD2 là bao nhiêu tiền?",
+      "expected_answer": "UNANSWERABLE",
+      "expected_unit": "N/A",
+      "expected_source": "NONE"
+    },
+    {
+      "id": "Q43",
+      "category": "unanswerable_query",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Giá bán của 1 bao phân bón K2SO4 50kg trên thị trường Tiền Giang hiện nay là bao nhiêu?",
+      "expected_answer": "UNANSWERABLE",
+      "expected_unit": "N/A",
+      "expected_source": "NONE"
+    },
+    {
+      "id": "Q44",
+      "category": "unanswerable_query",
+      "table_id": "MD2_PEST_DISEASE_MANAGEMENT",
+      "question": "Số lượng chim chào mào ăn quả dứa tại nông trường Tân Lập là bao nhiêu con?",
+      "expected_answer": "UNANSWERABLE",
+      "expected_unit": "N/A",
+      "expected_source": "NONE"
+    },
+    {
+      "id": "Q45",
+      "category": "unanswerable_query",
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "question": "Hàm lượng vitamin C chính xác trong 100g thịt quả dứa MD2 theo bảng phân cấp xuất khẩu là bao nhiêu mg?",
+      "expected_answer": "UNANSWERABLE",
+      "expected_unit": "N/A",
+      "expected_source": "NONE"
+    },
+    {
+      "id": "Q46",
+      "category": "citation_verification",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Bảng hệ số cây trồng Kc và nhu cầu nước của dứa MD2 được trích dẫn từ tài liệu nào và ở trang số mấy?",
+      "expected_answer": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)",
+      "expected_unit": "tài liệu & trang",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56"
+    },
+    {
+      "id": "Q47",
+      "category": "citation_verification",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Bảng định mức dinh dưỡng N-P-K cho dứa MD2 xuất phát từ tài liệu nguồn nào?",
+      "expected_answer": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)",
+      "expected_unit": "tài liệu",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024"
+    },
+    {
+      "id": "Q48",
+      "category": "citation_verification",
+      "table_id": "MD2_EXPORT_FRUIT_GRADING",
+      "question": "Tiêu chuẩn phân loại phẩm cấp dứa MD2 xuất khẩu tham chiếu tiêu chuẩn quốc tế nào?",
+      "expected_answer": "UNECE STANDARD FFV-49 và yêu cầu thị trường Nhật Bản, Hàn Quốc",
+      "expected_unit": "tiêu chuẩn",
+      "expected_source": "QUY_TRINH_DONG_GOI_XUAT_KHAU_MD2 (Page 15)"
+    },
+    {
+      "id": "Q49",
+      "category": "conflicting_values_variety",
+      "table_id": "MD2_FERTILIZER_REGIME_NPK",
+      "question": "Trong canh tác dứa MD2, loại phân Kali nào được ưu tiên sử dụng để tránh làm giảm phẩm cấp quả so với giống dứa Queen?",
+      "expected_answer": "Kali sulfat (K2SO4)",
+      "expected_unit": "loại phân",
+      "expected_source": "GIAO_TRINH_CANH_TAC_DUA_MD2_2024 (Page 48)"
+    },
+    {
+      "id": "Q50",
+      "category": "conflicting_values_variety",
+      "table_id": "FAO56_KC_PINEAPPLE_MD2",
+      "question": "Hệ số cây trồng Kc tối đa của dứa MD2 đạt 0.85 có áp dụng chung cho dứa trồng không phủ bạt nilon không?",
+      "expected_answer": "Số liệu chuẩn hóa khảo nghiệm cho dứa MD2 có phủ bạt nilon giữ ẩm tại ĐBSCL theo ghi chú tài liệu",
+      "expected_unit": "điều kiện canh tác",
+      "expected_source": "FAO_IRRIGATION_DRAINAGE_PAPER_56 (Page 114)"
+    }
+  ]
+}

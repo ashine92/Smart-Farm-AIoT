@@ -47,3 +47,23 @@ class FarmResponse(FarmBase):
     id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class FarmLocationUpdate(BaseModel):
+    """Schema for updating farm geographic coordinates and location."""
+
+    latitude: float = Field(..., ge=-90.0, le=90.0, description="Latitude in decimal degrees [-90, 90]")
+    longitude: float = Field(..., ge=-180.0, le=180.0, description="Longitude in decimal degrees [-180, 180]")
+    location_name: Optional[str] = Field(None, max_length=255, description="Human readable location name or address")
+
+
+class FarmLocationResponse(BaseModel):
+    """Schema for farm location info."""
+
+    farm_id: UUID
+    name: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    location: str
+    is_configured: bool = False
+    updated_at: Optional[datetime] = None

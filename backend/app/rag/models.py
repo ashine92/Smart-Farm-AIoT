@@ -20,6 +20,8 @@ class ChunkType(str, Enum):
     SECTION = "section"
     PARENT = "parent"
     CHILD = "child"
+    TABLE = "table"
+    TABLE_ROW = "table_row"
 
 
 class SparseVector(BaseModel):
@@ -166,3 +168,7 @@ class RAGContext(BaseModel):
     citations: List[Dict[str, Any]] = Field(default_factory=list)
     retrieval_metadata: Dict[str, Any] = Field(default_factory=dict)
     conflicts: List[ConflictReport] = Field(default_factory=list)
+
+
+# Re-export evidence claim schemas for backward-compatibility with rag_eval test suites
+from app.rag.ingestion.claim_schema import ClaimType, EvidenceLevel, AgriculturalClaim

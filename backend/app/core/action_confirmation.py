@@ -71,7 +71,10 @@ def get_pending_action(action_id: str) -> Optional[PendingAction]:
         if not action:
             return None
         now = datetime.now(timezone.utc)
-        if action.status == "PENDING" and action.expires_at and now > action.expires_at:
+        expires_at = action.expires_at
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if action.status == "PENDING" and expires_at and now > expires_at:
             action.status = "EXPIRED"
         return action
 
@@ -84,7 +87,10 @@ def update_action_status(action_id: str, new_status: str) -> bool:
             return False
 
         now = datetime.now(timezone.utc)
-        if action.status == "PENDING" and action.expires_at and now > action.expires_at:
+        expires_at = action.expires_at
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if action.status == "PENDING" and expires_at and now > expires_at:
             action.status = "EXPIRED"
             return False
 

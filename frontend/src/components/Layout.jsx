@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map, FileCheck, FileText, Wrench, ListChecks, Server
+  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map, FileCheck, FileText, Wrench, ListChecks, Server, Sprout, Cloud
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
@@ -131,19 +131,15 @@ export default function Layout() {
   const navItems = [
     { path: '/app/chat', label: t.aiAssistant, icon: MessageSquare, show: true },
     { path: '/app/dashboard', label: t.tbDashboard, icon: LayoutDashboard, show: !isExpert },
-    { path: '/app/devices', label: t.deviceManagement, icon: Cpu, show: !isExpert },
-    { path: '/app/analytics', label: t.farmAnalytics, icon: Activity, show: isAdmin || isManager },
     { path: '/app/reports', label: "Báo cáo", icon: FileText, show: isAdmin || isManager || isExpert },
     { path: '/app/traceability', label: t.traceability, icon: QrCode, show: !isExpert },
     { path: '/app/knowledge', label: t.knowledgeBase, icon: Database, show: isAdmin || isExpert },
     { path: '/app/review-queue', label: "Duyệt Tri thức", icon: FileCheck, show: isExpert },
-    { path: '/app/docs', label: t.docs, icon: BookOpen, show: true },
     { path: '/app/farms', label: t.farmManagement, icon: Map, show: isAdmin || isManager || isFarmer },
     { path: '/app/users', label: t.userManagement, icon: Users, show: isAdmin },
     { path: '/app/staff', label: t.staffManagement, icon: Users, show: isManager || isAdmin },
-    { path: '/app/mcp-servers', label: "MCP Servers", icon: Server, show: isAdmin },
-    { path: '/app/mcp-tools', label: "MCP Tools", icon: Wrench, show: isAdmin },
-    { path: '/app/mcp-executions', label: "Tool Executions", icon: ListChecks, show: isAdmin },
+    { path: '/app/mcp-workspace', label: "Quản lý MCP", icon: Server, show: isAdmin },
+    { path: '/app/docs', label: t.docs, icon: BookOpen, show: true },
   ].filter(item => item.show);
 
   const pageTitle = navItems.find(i => i.path === location.pathname)?.label || t.appTitle;
@@ -226,7 +222,7 @@ export default function Layout() {
   const farmName = "Green Valley Farm";
 
   return (
-    <div className="flex h-screen bg-slate-50 dark:bg-[#0F172A] overflow-hidden relative">
+    <div className="flex h-screen bg-slate-50 dark:bg-background overflow-hidden relative">
       {/* Premium subtle noise overlay */}
       <div className="noise-overlay" />
       
@@ -255,7 +251,7 @@ export default function Layout() {
       >
         <div className="p-6 flex items-center gap-3 border-b border-border/50">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-soft">
-            <span className="text-xl">🌱</span>
+            <Sprout size={20} className="text-white" />
           </div>
           <div className="flex flex-col">
             <span className="font-bold text-lg tracking-tight text-foreground leading-none">{t.appTitle}</span>
@@ -264,7 +260,7 @@ export default function Layout() {
         </div>
 
         <nav className="flex-1 overflow-y-auto p-4 space-y-1">
-          <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-3 mb-2">{t.aiotSystem}</div>
+          <div className="text-[11px] font-semibold text-muted-foreground px-3 mb-2">{t.aiotSystem}</div>
           {navItems.map((item, i) => (
             <motion.div
               key={item.path}
@@ -275,7 +271,7 @@ export default function Layout() {
               <NavLink
                 to={item.path}
                 className={({ isActive }) => cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 active:scale-[0.98]",
+                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200 active:opacity-90",
                   isActive 
                     ? "bg-primary text-primary-foreground shadow-primary" 
                     : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-white/5 hover:text-foreground"
@@ -293,7 +289,7 @@ export default function Layout() {
 
         <div className="p-4 border-t border-border/50 space-y-1">
           <button 
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-slate-100 dark:hover:bg-white/5 hover:text-foreground transition-all active:scale-[0.98]"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-slate-100 dark:hover:bg-white/5 hover:text-foreground transition-colors active:opacity-90"
             onClick={() => { 
               setShowSettings(true); 
               if (isMobile) setSidebarOpen(false); 
@@ -312,7 +308,7 @@ export default function Layout() {
               <span className="text-xs text-muted-foreground">{isAdmin ? t.admin : (userRole || 'User')}</span>
             </div>
             <button 
-              className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-md transition-all"
+              className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-md transition-colors"
               onClick={() => {
                 localStorage.removeItem('accessToken');
                 localStorage.removeItem('refreshToken');
@@ -333,7 +329,7 @@ export default function Layout() {
         <header className="h-[72px] flex items-center justify-between px-6 bg-transparent border-b border-border/50 backdrop-blur-xl sticky top-0 z-30">
           <div className="flex items-center gap-4">
             <button
-              className="p-2 -ml-2 rounded-lg text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="p-2 -ml-2 rounded-lg text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               onClick={() => setSidebarOpen(!sidebarOpen)}
             >
               <Menu size={20} />
@@ -349,7 +345,7 @@ export default function Layout() {
                 <button
                   onClick={() => { toggleMenu('model'); setShowModelMenu(!showModelMenu); }}
                   className={cn(
-                    "flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all text-sm font-medium",
+                    "flex items-center gap-2 px-3 py-1.5 rounded-full border transition-colors text-sm font-medium",
                     llmStatus.provider === 'azure' 
                       ? "bg-primary/10 border-primary/20 text-primary hover:bg-primary/20" 
                       : "bg-amber-500/10 border-amber-500/20 text-amber-500 hover:bg-amber-500/20"
@@ -368,7 +364,7 @@ export default function Layout() {
                       exit={{ opacity: 0, y: 10, scale: 0.95 }}
                       className="absolute right-0 mt-2 w-64 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
                     >
-                      <div className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase mb-1">Mô hình AI</div>
+                      <div className="px-4 py-2 text-xs font-semibold text-muted-foreground mb-1">Mô hình AI</div>
                       
                       <button
                         onClick={() => handleLlmSwitch('azure')}
@@ -380,7 +376,7 @@ export default function Layout() {
                         )}
                       >
                         <div className="flex items-center gap-3">
-                          <span className="text-xl">☁️</span>
+                          <Cloud size={18} className="text-primary" />
                           <div className="flex flex-col items-start">
                             <span className="font-semibold">Azure OpenAI</span>
                             <span className="text-[10px] text-muted-foreground">GPT-4 Turbo</span>
@@ -399,7 +395,7 @@ export default function Layout() {
                         )}
                       >
                         <div className="flex items-center gap-3">
-                          <span className="text-xl">🖥️</span>
+                          <Cpu size={18} className="text-amber-500" />
                           <div className="flex flex-col items-start">
                             <span className="font-semibold">Ollama (Local)</span>
                             <span className="text-[10px] text-muted-foreground">Qwen 2.5</span>
@@ -414,8 +410,8 @@ export default function Layout() {
                         </div>
                       )}
                       {llmSwitching && (
-                        <div className="px-4 py-2 mt-1 mx-2 rounded bg-slate-100 dark:bg-slate-800 text-xs font-medium text-center text-muted-foreground animate-pulse">
-                          Đang chuyển đổi...
+                        <div className="px-4 py-2 mt-1 mx-2 rounded bg-slate-100 dark:bg-slate-800 text-xs font-medium text-center text-muted-foreground motion-safe:animate-pulse">
+                          Đang chuyển đổi…
                         </div>
                       )}
                     </motion.div>
@@ -439,7 +435,7 @@ export default function Layout() {
                     initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }}
                     className="absolute right-0 mt-2 w-40 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
                   >
-                    <div className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase mb-1">{t.theme}</div>
+                    <div className="px-4 py-2 text-xs font-semibold text-muted-foreground mb-1">{t.theme}</div>
                     {[
                       { id: 'light', icon: Sun, label: t.light },
                       { id: 'dark', icon: Moon, label: t.dark },
@@ -477,19 +473,19 @@ export default function Layout() {
                     initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }}
                     className="absolute right-0 mt-2 w-40 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
                   >
-                    <div className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase mb-1">{t.language}</div>
+                    <div className="px-4 py-2 text-xs font-semibold text-muted-foreground mb-1">{t.language}</div>
                     <button 
                       className={cn("w-full flex items-center justify-between px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors", lang === 'vi' && "text-primary font-medium")}
                       onClick={() => { setLang('vi'); setShowLangMenu(false); }}
                     >
-                      <div className="flex items-center gap-3"><span className="text-base leading-none">🇻🇳</span> <span>{t.vietnamese}</span></div>
+                      <div className="flex items-center gap-3"><span className="text-xs font-semibold text-primary">VN</span> <span>{t.vietnamese}</span></div>
                       {lang === 'vi' && <Check size={14} />}
                     </button>
                     <button 
                       className={cn("w-full flex items-center justify-between px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors", lang === 'en' && "text-primary font-medium")}
                       onClick={() => { setLang('en'); setShowLangMenu(false); }}
                     >
-                      <div className="flex items-center gap-3"><span className="text-base leading-none">🇬🇧</span> <span>{t.english}</span></div>
+                      <div className="flex items-center gap-3"><span className="text-xs font-semibold text-primary">EN</span> <span>{t.english}</span></div>
                       {lang === 'en' && <Check size={14} />}
                     </button>
                   </motion.div>

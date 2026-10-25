@@ -48,8 +48,8 @@ export default function FarmLogModal({ isOpen, onClose, onSave, batchId }) {
           {/* Body */}
           <div className="p-6 overflow-y-auto space-y-6">
             <div className="space-y-4">
-              <h3 className="text-sm font-semibold text-primary uppercase tracking-wider flex items-center gap-2">
-                <ClipboardList size={14} /> Thông tin Nhật ký
+              <h3 className="text-sm font-semibold text-primary flex items-center gap-2">
+                <ClipboardList size={14} /> Thông tin nhật ký
               </h3>
               
               <div className="grid grid-cols-1 gap-4">

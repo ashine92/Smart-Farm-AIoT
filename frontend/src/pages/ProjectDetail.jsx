@@ -3,7 +3,8 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ArrowLeft, FileText, CheckCircle2, 
-  Settings2, Database, Sliders, Save, Layers, Box, Upload, Loader2, Clock, Trash2, AlertTriangle, XCircle
+  Database, Upload, Loader2, Clock, Trash2, AlertTriangle, XCircle,
+  ArrowRightLeft, BookOpen, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
@@ -18,12 +19,22 @@ export default function ProjectDetail() {
   const [project, setProject] = useState(location.state?.project || {
     id: id,
     name: 'Chuyên mục Nông học',
-    description: 'Cơ sở tri thức quản lý qua source code /knowledge_base.',
+    description: 'Cơ sở tri thức chuyên môn phục vụ AI Assistant.',
     domain: 'agriculture',
     documents: []
   });
   
   const [isLoading, setIsLoading] = useState(false);
+  const [allProjects, setAllProjects] = useState([]);
+
+  const fetchAllProjects = async () => {
+    try {
+      const data = await api.get('/knowledge/projects');
+      setAllProjects(data || []);
+    } catch (err) {
+      console.error('Lỗi tải danh sách chuyên mục:', err);
+    }
+  };
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -38,8 +49,8 @@ export default function ProjectDetail() {
       }
     };
     
-    // Always fetch latest data to ensure documents are up-to-date
     fetchProject();
+    fetchAllProjects();
   }, [id]);
   
   const [activeTab, setActiveTab] = useState('documents'); // documents | config
@@ -93,6 +104,45 @@ export default function ProjectDetail() {
     }
   };
 
+  // Move document state
+  const [moveDocTarget, setMoveDocTarget] = useState(null);
+  const [selectedTargetProjectId, setSelectedTargetProjectId] = useState('');
+  const [isMoving, setIsMoving] = useState(false);
+
+  const handleOpenMoveModal = (doc) => {
+    setMoveDocTarget(doc);
+    const otherProjects = allProjects.filter(p => p.id !== project.id);
+    if (otherProjects.length > 0) {
+      setSelectedTargetProjectId(otherProjects[0].id);
+    } else {
+      setSelectedTargetProjectId('');
+    }
+  };
+
+  const handleMoveDocument = async () => {
+    if (!moveDocTarget || !selectedTargetProjectId) {
+      toast.error('Vui lòng chọn thư mục đích.');
+      return;
+    }
+    setIsMoving(true);
+    try {
+      await api.patch(`/knowledge/documents/${moveDocTarget.id}`, {
+        project_id: selectedTargetProjectId
+      });
+      const targetProj = allProjects.find(p => p.id === selectedTargetProjectId);
+      toast.success(`Đã di chuyển tài liệu sang "${targetProj?.name || 'thư mục mới'}" thành công!`);
+      setProject(prev => ({
+        ...prev,
+        documents: (prev.documents || []).filter(d => d.id !== moveDocTarget.id)
+      }));
+      setMoveDocTarget(null);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Lỗi khi di chuyển tài liệu.');
+    } finally {
+      setIsMoving(false);
+    }
+  };
+
   const getStatusBadge = (doc) => {
     if (doc.publication_status === 'PUBLISHED') {
       return <span className="flex items-center gap-1 text-green-500"><CheckCircle2 size={12} /> Đã xác minh</span>;
@@ -107,22 +157,6 @@ export default function ProjectDetail() {
       return <span className="flex items-center gap-1 text-red-500"><XCircle size={12} /> Lỗi xử lý</span>;
     }
     return <span className="flex items-center gap-1 text-yellow-500"><Clock size={12} /> Đang xử lý</span>;
-  };
-
-  // RAG Configuration State
-  const [ragConfig, setRagConfig] = useState({
-    embeddingModel: 'BAAI/bge-m3',
-    chunkSize: 800,
-    chunkOverlap: 150,
-    topK: 5,
-    temperature: 0.7,
-    llm: 'gpt-4o',
-    ragMode: 'hybrid',
-    vectorDb: 'qdrant'
-  });
-
-  const saveConfig = () => {
-    toast.success("Cấu hình RAG đã được lưu thành công.");
   };
 
   return (
@@ -148,8 +182,8 @@ export default function ProjectDetail() {
           </div>
           {activeTab === 'documents' && (
             <div className="flex flex-col items-end gap-3">
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-semibold">
-                <Database size={15} /> Source Code Managed
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 text-xs font-semibold">
+                <BookOpen size={15} /> Chuyên mục tri thức
               </div>
               <button 
                 onClick={() => setIsUploadModalOpen(true)}
@@ -168,24 +202,16 @@ export default function ProjectDetail() {
       <div className="flex gap-2 border-b border-border">
         <button 
           onClick={() => setActiveTab('documents')}
-          className={`flex items-center gap-2 px-6 py-3 font-medium text-sm transition-colors relative ${activeTab === 'documents' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+          className="flex items-center gap-2 px-6 py-3 font-medium text-sm text-primary relative"
         >
           <FileText size={16} /> Tài liệu ({project.documents?.length || 0})
-          {activeTab === 'documents' && <motion.div layoutId="tab-indicator" className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />}
-        </button>
-        <button 
-          onClick={() => setActiveTab('config')}
-          className={`flex items-center gap-2 px-6 py-3 font-medium text-sm transition-colors relative ${activeTab === 'config' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
-        >
-          <Settings2 size={16} /> Cấu hình RAG
-          {activeTab === 'config' && <motion.div layoutId="tab-indicator" className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />}
+          <motion.div layoutId="tab-indicator" className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
         </button>
       </div>
 
       {/* Tab Content */}
       <AnimatePresence mode="wait">
-        {activeTab === 'documents' ? (
-          <motion.div key="docs" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
+        <motion.div key="docs" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
             <div className="bg-white dark:bg-slate-900 border border-border/50 rounded-2xl overflow-hidden shadow-sm">
               {(project.documents && project.documents.length > 0) ? (
                 <div className="divide-y divide-border/50">
@@ -214,12 +240,21 @@ export default function ProjectDetail() {
                           </button>
                         )}
                         {canDelete && (
-                          <button
-                            onClick={() => setDeleteTarget(doc)}
-                            className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-600 hover:bg-red-500/20 font-medium transition-colors flex items-center gap-1"
-                          >
-                            <Trash2 size={12} /> Xóa
-                          </button>
+                          <>
+                            <button
+                              onClick={() => handleOpenMoveModal(doc)}
+                              title="Di chuyển sang thư mục khác"
+                              className="text-xs px-3 py-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 font-medium transition-colors flex items-center gap-1"
+                            >
+                              <ArrowRightLeft size={12} /> Di chuyển
+                            </button>
+                            <button
+                              onClick={() => setDeleteTarget(doc)}
+                              className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 text-red-600 hover:bg-red-500/20 font-medium transition-colors flex items-center gap-1"
+                            >
+                              <Trash2 size={12} /> Xóa
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -229,7 +264,7 @@ export default function ProjectDetail() {
                 <div className="p-12 text-center text-muted-foreground">
                   <FileText size={40} className="mx-auto mb-3 opacity-20" />
                   <p>Chưa có tài liệu nào trong chuyên mục này.</p>
-                  <p className="text-xs mt-1 mb-4">Thêm tệp qua thư mục source code hoặc sử dụng nút Upload.</p>
+                  <p className="text-xs mt-1 mb-4">Tài liệu upload sẽ được chuyên gia xem xét và phê duyệt trước khi kích hoạt.</p>
                   <button 
                     onClick={() => setIsUploadModalOpen(true)}
                     disabled={isUploading}
@@ -241,93 +276,6 @@ export default function ProjectDetail() {
               )}
             </div>
           </motion.div>
-        ) : (
-          <motion.div key="config" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-            <div className="glass-card p-6 bg-white dark:bg-slate-900 border border-border/50 rounded-2xl shadow-sm">
-              <h2 className="text-lg font-bold mb-6 flex items-center gap-2"><Sliders size={20} className="text-primary" /> Thông số AI & RAG</h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {/* Embeddings */}
-                <div className="space-y-4">
-                  <h3 className="font-semibold flex items-center gap-2 text-muted-foreground"><Layers size={16} /> Processing & Embeddings</h3>
-                  
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5">Embedding Model</label>
-                    <select value={ragConfig.embeddingModel} onChange={e => setRagConfig({...ragConfig, embeddingModel: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none">
-                      <option value="text-embedding-ada-002">OpenAI - text-embedding-ada-002</option>
-                      <option value="text-embedding-3-small">OpenAI - text-embedding-3-small</option>
-                      <option value="nomic-embed-text">Ollama - nomic-embed-text</option>
-                    </select>
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5">Chunk Size</label>
-                      <input type="number" value={ragConfig.chunkSize} onChange={e => setRagConfig({...ragConfig, chunkSize: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5">Chunk Overlap</label>
-                      <input type="number" value={ragConfig.chunkOverlap} onChange={e => setRagConfig({...ragConfig, chunkOverlap: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5">Vector Database</label>
-                    <select value={ragConfig.vectorDb} onChange={e => setRagConfig({...ragConfig, vectorDb: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none">
-                      <option value="qdrant">Qdrant (Hybrid Dense + Sparse BGE-M3)</option>
-                      <option value="pgvector">PostgreSQL (pgvector)</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Retrieval & Generation */}
-                <div className="space-y-4">
-                  <h3 className="font-semibold flex items-center gap-2 text-muted-foreground"><Box size={16} /> Retrieval & Generation</h3>
-                  
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5">Retrieval Mode (RAG)</label>
-                    <select value={ragConfig.ragMode} onChange={e => setRagConfig({...ragConfig, ragMode: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none">
-                      <option value="standard">Standard (Vector Search Only)</option>
-                      <option value="hybrid">Hybrid (Vector + Keyword Search)</option>
-                      <option value="graph">Knowledge Graph RAG</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 flex justify-between">
-                      Top-K (Số đoạn văn bản lấy ra) <span>{ragConfig.topK}</span>
-                    </label>
-                    <input type="range" min="1" max="20" value={ragConfig.topK} onChange={e => setRagConfig({...ragConfig, topK: e.target.value})} className="w-full accent-primary" />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5">Large Language Model (LLM)</label>
-                    <select value={ragConfig.llm} onChange={e => setRagConfig({...ragConfig, llm: e.target.value})} className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none">
-                      <option value="gpt-4-turbo">GPT-4 Turbo</option>
-                      <option value="gpt-4o">GPT-4o</option>
-                      <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
-                      <option value="llama-3">Llama 3 8B (Local)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 flex justify-between">
-                      Temperature <span>{ragConfig.temperature}</span>
-                    </label>
-                    <input type="range" min="0" max="1" step="0.1" value={ragConfig.temperature} onChange={e => setRagConfig({...ragConfig, temperature: e.target.value})} className="w-full accent-primary" />
-                    <p className="text-[10px] text-muted-foreground mt-1">0 = Chính xác tuyệt đối, 1 = Sáng tạo cao.</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-6 mt-6 border-t border-border/50 flex justify-end">
-                <button onClick={saveConfig} className="bg-primary hover:bg-primary-hover text-white px-6 py-2.5 rounded-xl font-medium shadow-md shadow-primary/20 transition-all flex items-center gap-2">
-                  <Save size={18} /> Lưu Cấu hình
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
       </AnimatePresence>
 
       {/* Delete Confirmation Modal */}
@@ -385,6 +333,100 @@ export default function ProjectDetail() {
           </motion.div>
         </div>
       )}
+
+      {/* Move Document Modal */}
+      {moveDocTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            className="bg-white dark:bg-slate-900 border border-border rounded-2xl shadow-xl w-full max-w-md overflow-hidden"
+          >
+            <div className="flex items-center justify-between p-5 border-b border-border">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                  <ArrowRightLeft size={18} />
+                </div>
+                <h3 className="font-bold text-lg">Di chuyển tài liệu</h3>
+              </div>
+              <button
+                onClick={() => setMoveDocTarget(null)}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-muted-foreground">
+                  Tài liệu cần di chuyển:
+                </label>
+                <div className="font-medium text-sm text-foreground bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl border border-border flex items-center gap-2">
+                  <FileText size={16} className="text-primary shrink-0" />
+                  <span className="truncate">{moveDocTarget.title}</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-muted-foreground">
+                  Thư mục hiện tại:
+                </label>
+                <div className="text-sm text-muted-foreground">
+                  {project.name}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-foreground">
+                  Chọn thư mục đích <span className="text-red-500">*</span>
+                </label>
+                {allProjects.filter(p => p.id !== project.id).length > 0 ? (
+                  <select
+                    value={selectedTargetProjectId}
+                    onChange={(e) => setSelectedTargetProjectId(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-border bg-slate-50 dark:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  >
+                    {allProjects
+                      .filter(p => p.id !== project.id)
+                      .map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                ) : (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-600 dark:text-amber-400">
+                    Chưa có thư mục nào khác để di chuyển. Vui lòng tạo thêm thư mục ở trang Cơ sở Tri thức.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 px-5 py-4 border-t border-border bg-slate-50 dark:bg-slate-800/50">
+              <button
+                type="button"
+                disabled={isMoving}
+                onClick={() => setMoveDocTarget(null)}
+                className="px-4 py-2 text-sm font-medium rounded-xl border border-border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isMoving || allProjects.filter(p => p.id !== project.id).length === 0}
+                onClick={handleMoveDocument}
+                className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2 text-sm font-medium rounded-xl transition-colors disabled:opacity-60"
+              >
+                {isMoving && <Loader2 size={16} className="animate-spin" />}
+                Xác nhận di chuyển
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
       {/* Upload Modal */}
       <UploadDocumentModal 
         isOpen={isUploadModalOpen}

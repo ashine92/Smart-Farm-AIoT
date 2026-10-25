@@ -133,7 +133,7 @@ export default function Traceability() {
           <p className="text-muted-foreground mt-1">Quản lý vòng đời nông sản và tạo mã QR chia sẻ.</p>
         </div>
         {!activeBatch && !isExpert && (
-          <button onClick={() => { setEditingBatch(null); setIsFormOpen(true); }} className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-xl shadow-md transition-all flex items-center gap-2 font-medium">
+          <button onClick={() => { setEditingBatch(null); setIsFormOpen(true); }} className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-xl shadow-md transition-colors flex items-center gap-2 font-medium">
             <Plus size={16} /> Tạo Lô hàng
           </button>
         )}
@@ -149,7 +149,7 @@ export default function Traceability() {
                 <input 
                   type="text" 
                   placeholder="Tìm theo mã lô hàng (VD: L01)..." 
-                  className="w-full h-12 pl-10 pr-4 bg-slate-100 dark:bg-slate-800/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-all"
+                  className="w-full h-12 pl-10 pr-4 bg-slate-100 dark:bg-slate-800/50 border border-border/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-colors"
                   value={search}
                   onChange={e => {
                     setSearch(e.target.value);
@@ -157,7 +157,7 @@ export default function Traceability() {
                   }}
                 />
               </div>
-              <button type="submit" className="bg-primary hover:bg-primary-hover text-white px-6 rounded-xl font-medium shadow-md shadow-primary/20 transition-all">
+              <button type="submit" className="bg-primary hover:bg-primary-hover text-white px-6 rounded-xl font-medium shadow-md shadow-primary/20 transition-colors">
                 Tìm kiếm
               </button>
             </form>
@@ -248,7 +248,7 @@ export default function Traceability() {
                   return (
                   <div key={item.id} className="relative pl-8 md:pl-10">
                     <div className={cn(
-                      "absolute -left-[17px] top-1 w-8 h-8 rounded-full flex items-center justify-center ring-4 ring-white dark:ring-[#0F172A] z-10 shadow-sm",
+                      "absolute -left-[17px] top-1 w-8 h-8 rounded-full flex items-center justify-center ring-4 ring-white dark:ring-background z-10 shadow-sm",
                       item.is_completed ? "bg-primary text-white" : "bg-slate-200 dark:bg-slate-800 text-muted-foreground"
                     )}>
                       <IconComponent size={16} />

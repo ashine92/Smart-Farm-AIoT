@@ -4,6 +4,7 @@ description: "Cố vấn chẩn đoán phân biệt sâu bệnh hại trên dứ
 version: "1.0.0"
 tools_required:
   - "knowledge.search"
+  - "classify_pineapple_disease"
   - "vision.detect_disease"
 tags:
   - "plant-pathology"

@@ -106,6 +106,8 @@ services:
       - OLLAMA_HOST=http://ollama:11434
       - QDRANT_URL=http://qdrant:6333
       - TELEMETRY_SNAPSHOT_DIR=/knowledge_base/telemetry
+      - KNOWLEDGE_BASE_DIR=/knowledge_base
+      - KNOWLEDGE_REVIEW_DIR=storage/knowledge/review
       - JWT_SECRET_KEY=your-super-secret-jwt-key-change-in-production
       - DEBUG=true
       - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT}
@@ -113,6 +115,7 @@ services:
       - AZURE_OPENAI_MODEL=${AZURE_OPENAI_MODEL:-gpt-5}
       - AZURE_OPENAI_API_VERSION=${AZURE_OPENAI_API_VERSION:-2024-12-01-preview}
       - DEFAULT_LLM_PROVIDER=${DEFAULT_LLM_PROVIDER:-ollama}
+      - EDGE_IMPULSE_INFERENCE_URL=${EDGE_IMPULSE_INFERENCE_URL:-http://pineapple-disease-inference:1337}
     depends_on:
       postgres:
         condition: service_healthy
@@ -122,7 +125,46 @@ services:
         condition: service_healthy
     volumes:
       - ./backend:/app
+      - ./.env:/app/.env:ro
       - ./knowledge_base:/knowledge_base
+      - ./docs:/docs
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    networks:
+      - smartfarm
+
+  # ============================================================
+  # Pineapple Disease Inference (Edge Impulse Docker Runtime)
+  # ============================================================
+  pineapple-disease-inference:
+    image: public.ecr.aws/g7a8t7v6/inference-container:09f584a9f714a40732ad79656ac006d1fc68dbc2
+    container_name: smartfarm-disease-inference
+    restart: unless-stopped
+    expose:
+      - "1337"
+    environment:
+      - EDGE_IMPULSE_API_KEY=${EDGE_IMPULSE_API_KEY:-}
+      - EDGE_IMPULSE_MODEL_FILE=/models/pineapple_disease.eim
+      - PORT=1337
+    volumes:
+      - ./models:/models
+      - ./scripts/inference_entrypoint.sh:/scripts/inference_entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/scripts/inference_entrypoint.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:1337/api/info || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2048M
+        reservations:
+          cpus: "0.2"
+          memory: 256M
     networks:
       - smartfarm
 

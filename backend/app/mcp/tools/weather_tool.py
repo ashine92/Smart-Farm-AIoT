@@ -209,7 +209,7 @@ def register_weather_tools() -> None:
     """Register weather tools."""
     tool_registry.register(
         name="weather.get_current",
-        description="Lấy dữ liệu thời tiết hiện tại tại vị trí nông trại từ OpenWeatherMap API",
+        description="Lấy dữ liệu thời tiết thực tế hiện tại tại vị trí nông trại từ dịch vụ khí tượng Open-Meteo API",
         handler=get_current_weather,
         input_schema=ToolInputSchema(
             properties={
@@ -220,7 +220,7 @@ def register_weather_tools() -> None:
     )
     tool_registry.register(
         name="weather.get_forecast",
-        description="Lấy dự báo thời tiết nhiều ngày tới từ OpenWeatherMap API",
+        description="Lấy dự báo thời tiết nhiều ngày tới tại vị trí nông trại từ dịch vụ khí tượng Open-Meteo API",
         handler=get_weather_forecast,
         input_schema=ToolInputSchema(
             properties={

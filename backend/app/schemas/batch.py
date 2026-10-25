@@ -1,11 +1,12 @@
 """
-Schemas for Traceability (Batches)
+Schemas for Traceability (Batches) & Public Consumer Verification (WS-06).
+Complies with TCVN 12850:2019 and Circular 02/2024/TT-BKHCN on traceability standards.
 """
 
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from datetime import datetime
 import uuid
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # --- Timeline Event Schemas ---
@@ -52,7 +53,11 @@ class FarmBatchBase(BaseModel):
 
 
 class FarmBatchCreate(FarmBatchBase):
-    pass
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.seed_date and self.harvest_date and self.seed_date > self.harvest_date:
+            raise ValueError("Ngày xuống giống (seed_date) phải trước hoặc cùng ngày thu hoạch (harvest_date)")
+        return self
 
 
 class FarmBatchUpdate(BaseModel):
@@ -60,6 +65,12 @@ class FarmBatchUpdate(BaseModel):
     status: Optional[str] = Field(None, max_length=50)
     seed_date: Optional[datetime] = None
     harvest_date: Optional[datetime] = None
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.seed_date and self.harvest_date and self.seed_date > self.harvest_date:
+            raise ValueError("Ngày xuống giống (seed_date) phải trước hoặc cùng ngày thu hoạch (harvest_date)")
+        return self
 
 
 class FarmBatchOut(FarmBatchBase):
@@ -70,3 +81,23 @@ class FarmBatchOut(FarmBatchBase):
 
     class Config:
         from_attributes = True
+
+
+# --- Public Consumer Verification Schema ---
+
+class PublicTraceabilityOut(BaseModel):
+    """Consumer-facing traceability profile meeting TCVN 12850:2019 standards."""
+    batch_code: str
+    product_name: str = "Dứa MD2 Thương Phẩm Xuất Khẩu"
+    variety: str = "Dứa MD2 (Pineapple MD2)"
+    producer_name: str
+    farm_location: str
+    cultivation_area_m2: Optional[float] = None
+    status: str
+    seed_date: Optional[datetime] = None
+    harvest_date: Optional[datetime] = None
+    certifications: List[str] = ["VietGAP Trồng trọt", "TCVN 12850:2019"]
+    packaging_facility: str
+    verification_url: str
+    provenance_seal: str
+    timeline: List[TimelineEventOut] = []

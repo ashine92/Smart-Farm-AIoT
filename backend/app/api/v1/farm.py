@@ -9,6 +9,7 @@ Authorization model:
     Permission = Role Permission ∩ Farm Resource Scope
 """
 
+import logging
 from typing import List
 from uuid import UUID
 
@@ -23,7 +24,13 @@ from app.models.farm import Farm
 from app.models.user import User
 from app.models.user_farm_assignment import UserFarmAssignment
 from app.schemas.common import ApiResponse
-from app.schemas.farm import FarmCreate, FarmResponse, FarmUpdate
+from app.schemas.farm import (
+    FarmCreate,
+    FarmLocationResponse,
+    FarmLocationUpdate,
+    FarmResponse,
+    FarmUpdate,
+)
 from app.schemas.user import UserCreate, UserResponse
 from app.repositories.farm_repository import FarmRepository
 from app.repositories.user_repository import UserRepository
@@ -158,6 +165,144 @@ async def update_farm(
     await db.commit()
     await db.refresh(farm)
     return ApiResponse(data=farm, message="Farm updated successfully")
+
+
+# ── Location & Weather configuration ─────────────────────────────────────
+
+@router.get("/{farm_id}/location", response_model=ApiResponse[FarmLocationResponse])
+async def get_farm_location(
+    farm_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("farm.view")),
+) -> ApiResponse[FarmLocationResponse]:
+    """Get farm GPS coordinates and configuration status."""
+    await require_farm_access(farm_id, current_user, db)
+
+    repo = FarmRepository(db)
+    farm = await repo.get_by_id(farm_id)
+    if not farm:
+        raise NotFoundException("Farm", str(farm_id))
+
+    is_configured = farm.latitude is not None and farm.longitude is not None
+    data = FarmLocationResponse(
+        farm_id=farm.id,
+        name=farm.name,
+        latitude=farm.latitude,
+        longitude=farm.longitude,
+        location=farm.location,
+        is_configured=is_configured,
+        updated_at=farm.updated_at,
+    )
+    return ApiResponse(data=data)
+
+
+@router.put("/{farm_id}/location", response_model=ApiResponse[FarmLocationResponse])
+async def update_farm_location(
+    farm_id: UUID,
+    loc_in: FarmLocationUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("farm.manage")),
+) -> ApiResponse[FarmLocationResponse]:
+    """Update farm GPS coordinates and invalidate weather cache."""
+    await require_farm_access(farm_id, current_user, db)
+
+    repo = FarmRepository(db)
+    farm = await repo.get_by_id(farm_id)
+    if not farm:
+        raise NotFoundException("Farm", str(farm_id))
+
+    farm.latitude = loc_in.latitude
+    farm.longitude = loc_in.longitude
+    if loc_in.location_name:
+        farm.location = loc_in.location_name
+
+    await db.commit()
+    await db.refresh(farm)
+
+    # Invalidate cached weather records for this farm
+    try:
+        from app.services.weather import get_weather_service
+        weather_service = get_weather_service()
+        await weather_service.invalidate_cache(farm_id, db)
+    except Exception as e:
+        logger = logging.getLogger(__name__)
+        logger.warning(f"Could not invalidate weather cache for farm {farm_id}: {e}")
+
+    data = FarmLocationResponse(
+        farm_id=farm.id,
+        name=farm.name,
+        latitude=farm.latitude,
+        longitude=farm.longitude,
+        location=farm.location,
+        is_configured=True,
+        updated_at=farm.updated_at,
+    )
+    return ApiResponse(data=data, message="Farm coordinates updated successfully")
+
+
+@router.get("/{farm_id}/weather", response_model=ApiResponse[dict])
+async def get_farm_weather(
+    farm_id: UUID,
+    force_refresh: bool = False,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("farm.view")),
+) -> ApiResponse[dict]:
+    """Get current weather and meteorological data for FAO-56."""
+    await require_farm_access(farm_id, current_user, db)
+
+    repo = FarmRepository(db)
+    farm = await repo.get_by_id(farm_id)
+    if not farm:
+        raise NotFoundException("Farm", str(farm_id))
+
+    if farm.latitude is None or farm.longitude is None:
+        return ApiResponse(
+            data={
+                "is_configured": False,
+                "current": None,
+                "location": farm.location,
+                "message": "Nông trại chưa được cấu hình tọa độ GPS (Latitude/Longitude).",
+            }
+        )
+
+    import importlib
+    import app.services.weather.service
+    importlib.reload(app.services.weather.service)
+    from app.services.weather.service import WeatherService
+    weather_svc = WeatherService()
+    try:
+        current_obs = await weather_svc.get_current_for_farm(
+            farm_id=farm_id, db=db, force_refresh=force_refresh
+        )
+        return ApiResponse(
+            data={
+                "is_configured": True,
+                "farm_id": str(farm.id),
+                "farm_name": farm.name,
+                "location": farm.location,
+                "latitude": farm.latitude,
+                "longitude": farm.longitude,
+                "current": current_obs.to_dict(),
+            }
+        )
+    except Exception as e:
+        logger = logging.getLogger(__name__)
+        logger.warning(f"Weather fetch exception for farm {farm_id}: {e}; generating offline FAO-56 baseline.")
+        offline_ds = weather_svc._generate_offline_dataset(farm.latitude, farm.longitude)
+        return ApiResponse(
+            data={
+                "is_configured": True,
+                "farm_id": str(farm.id),
+                "farm_name": farm.name,
+                "location": farm.location,
+                "latitude": farm.latitude,
+                "longitude": farm.longitude,
+                "current": offline_ds.current.to_dict() if offline_ds.current else None,
+                "data_quality": "OFFLINE_ESTIMATE",
+                "warnings": offline_ds.warnings,
+                "message": "Đang hiển thị dữ liệu khí hậu tham chiếu FAO-56 (chế độ ngoại tuyến).",
+            }
+        )
 
 
 # ── Delete farm (pre-existing, not expanded) ─────────────────────────────

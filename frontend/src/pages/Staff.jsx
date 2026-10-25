@@ -128,7 +128,7 @@ export default function Staff() {
             <button
               onClick={() => setActiveTab('assigned')}
               className={cn(
-                "flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all",
+                "flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors",
                 activeTab === 'assigned' ? "bg-white dark:bg-slate-700 shadow-sm text-primary" : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -137,7 +137,7 @@ export default function Staff() {
             <button
               onClick={() => setActiveTab('available')}
               className={cn(
-                "flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all",
+                "flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors",
                 activeTab === 'available' ? "bg-white dark:bg-slate-700 shadow-sm text-amber-500" : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -192,10 +192,10 @@ export default function Staff() {
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className={cn(
-                          "w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold uppercase",
+                          "w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold",
                           activeTab === 'assigned' ? "bg-emerald-500/10 text-emerald-500" : "bg-amber-500/10 text-amber-500"
                         )}>
-                          {u.username?.slice(0, 2)}
+                          {u.username?.slice(0, 2)?.toUpperCase()}
                         </div>
                         <div>
                           <div className="font-medium">{u.full_name}</div>
@@ -206,12 +206,12 @@ export default function Staff() {
                     <td className="px-5 py-3.5 text-muted-foreground">{u.email}</td>
                     <td className="px-5 py-3.5">
                       <span className={cn(
-                        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide uppercase border",
+                        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border",
                         activeTab === 'assigned' 
                           ? "text-emerald-600 bg-emerald-500/10 border-emerald-500/20" 
                           : "text-amber-600 bg-amber-500/10 border-amber-500/20"
                       )}>
-                        <Shield size={12} /> FARMER
+                        <Shield size={12} /> Farmer
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-center">
@@ -222,7 +222,7 @@ export default function Staff() {
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-amber-600 bg-amber-500/10">
-                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 motion-safe:animate-pulse" />
                           Đang rảnh
                         </span>
                       )}

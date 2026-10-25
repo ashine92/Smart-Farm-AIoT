@@ -71,7 +71,7 @@ export default function McpTools() {
             placeholder="Tìm kiếm công cụ..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-background border border-border/50 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all text-sm"
+            className="w-full pl-10 pr-4 py-2 bg-background border border-border/50 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 transition-colors text-sm"
           />
         </div>
         
@@ -92,7 +92,7 @@ export default function McpTools() {
 
       {/* Grid */}
       {loading && tools.length === 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 motion-safe:animate-pulse">
           {[1,2,3,4,5,6].map(i => (
             <div key={i} className="glass-card h-40"></div>
           ))}
@@ -104,7 +104,7 @@ export default function McpTools() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               key={tool.id} 
-              className={`glass-card relative overflow-hidden group transition-all duration-300 hover:shadow-lg ${!tool.enabled ? 'opacity-70 grayscale-[30%]' : ''}`}
+              className={`glass-card relative overflow-hidden group transition-shadow transition-colors duration-300 hover:shadow-lg ${!tool.enabled ? 'opacity-70 grayscale-[30%]' : ''}`}
             >
               <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-primary to-secondary"></div>
               
@@ -137,7 +137,7 @@ export default function McpTools() {
                   onClick={() => toggleTool(tool)}
                   className={`w-12 h-6 rounded-full relative transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-primary/20 ${tool.enabled ? 'bg-success' : 'bg-slate-300 dark:bg-slate-700'}`}
                 >
-                  <span className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all duration-300 shadow-sm ${tool.enabled ? 'left-7' : 'left-1'}`}></span>
+                  <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform duration-300 shadow-sm ${tool.enabled ? 'translate-x-6' : 'translate-x-0'}`}></span>
                 </button>
               </div>
               

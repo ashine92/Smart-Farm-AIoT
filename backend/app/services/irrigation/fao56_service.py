@@ -495,7 +495,11 @@ class FAO56IrrigationService:
                     doy = int(idx[-3:])
                     et_val = self._fallback_et0(
                         weather_dataset.latitude, doy,
-                        row["Tmax"], row["Tmin"], row["Srad"], row["Wndsp"]
+                        row["Tmax"], row["Tmin"], row["Srad"], row["Wndsp"],
+                        elevation_m=weather_dataset.elevation_m,
+                        rhmean=row.get("RHmean") if "RHmean" in row else None,
+                        rhmax=row.get("RHmax") if "RHmax" in row else None,
+                        rhmin=row.get("RHmin") if "RHmin" in row else None,
                     )
                     assumptions.append(f"Used simplified Penman-Monteith ET0 fallback on {idx}.")
                     has_etref_fallback = True
@@ -506,7 +510,11 @@ class FAO56IrrigationService:
                 doy = int(idx[-3:])
                 et_val = self._fallback_et0(
                     weather_dataset.latitude, doy,
-                    row["Tmax"], row["Tmin"], row["Srad"], row["Wndsp"]
+                    row["Tmax"], row["Tmin"], row["Srad"], row["Wndsp"],
+                    elevation_m=weather_dataset.elevation_m,
+                    rhmean=row.get("RHmean") if "RHmean" in row else None,
+                    rhmax=row.get("RHmax") if "RHmax" in row else None,
+                    rhmin=row.get("RHmin") if "RHmin" in row else None,
                 )
                 assumptions.append(f"pyfao56 compute_etref failed on {idx}; used estimated fallback reference ET0.")
                 has_etref_fallback = True
@@ -647,32 +655,43 @@ class FAO56IrrigationService:
         tmin: float,
         srad: float,
         wind: float,
+        elevation_m: float = 10.0,
+        rhmean: Optional[float] = None,
+        rhmax: Optional[float] = None,
+        rhmin: Optional[float] = None,
     ) -> float:
-        """Robust fallback reference ET0 using FAO-56 Penman-Monteith approximation."""
+        """Robust fallback reference ET0 using complete FAO-56 Penman-Monteith equation (Allen et al. 1998, Eq. 6)."""
         tmean = (tmax + tmin) / 2.0
-        # Slope of vapor pressure curve Delta (kPa/°C)
+        # Slope of vapor pressure curve Delta (kPa/°C) (FAO-56 Eq. 13)
         delta = 4098.0 * (0.6108 * math.exp((17.27 * tmean) / (tmean + 237.3))) / ((tmean + 237.3) ** 2)
-        # Psychrometric constant gamma ~ 0.067 kPa/°C at sea level
-        gamma = 0.067
-        # Net radiation Rns ~ 0.77 * srad
-        rns = 0.77 * srad
-        # Ra for Rso
+        # Atmospheric pressure P (kPa) per FAO-56 Eq. 7
+        p_kpa = 101.3 * (((293.0 - 0.0065 * elevation_m) / 293.0) ** 5.26)
+        # Psychrometric constant gamma (kPa/°C) per FAO-56 Eq. 8
+        gamma = 0.000665 * p_kpa
+        # Net solar radiation Rns = (1 - albedo) * srad (FAO-56 Eq. 38, albedo=0.23 for reference grass)
+        rns = (1.0 - 0.23) * srad
+        # Extraterrestrial radiation Ra (FAO-56 Eq. 21)
         ra = compute_extraterrestrial_radiation_ra(lat_deg, doy)
-        rso = (0.75 + 2e-5 * 10.0) * ra
-        # Clear sky ratio
+        # Clear-sky solar radiation Rso (FAO-56 Eq. 37)
+        rso = (0.75 + 2e-5 * elevation_m) * ra
+        # Relative shortwave radiation ratio
         f_cd = max(0.3, min(1.0, srad / rso if rso > 0 else 0.8))
-        # Net longwave radiation Rnl (MJ m^-2 d^-1)
+        # Actual vapor pressure ea (FAO-56 Eq. 17, 19, or 39)
+        ea = estimate_actual_vapor_pressure_ea(tmax, tmin, rhmax_pct=rhmax, rhmin_pct=rhmin, rhmean_pct=rhmean)
+        # Net longwave radiation Rnl (MJ m^-2 d^-1) (FAO-56 Eq. 39)
         sigma = 4.903e-9
         tmax_k = tmax + 273.16
         tmin_k = tmin + 273.16
-        ea = saturation_vapor_pressure(tmin)
-        rnl = sigma * ((tmax_k**4 + tmin_k**4) / 2.0) * (0.34 - 0.14 * math.sqrt(ea)) * (1.35 * f_cd - 0.35)
+        rnl = sigma * ((tmax_k**4 + tmin_k**4) / 2.0) * (0.34 - 0.14 * math.sqrt(max(0.01, ea))) * (1.35 * f_cd - 0.35)
+        # Net radiation Rn (FAO-56 Eq. 40)
         rn = max(0.0, rns - rnl)
 
-        # Aerodynamic term
+        # Saturation vapor pressure es (FAO-56 Eq. 12)
         es = (saturation_vapor_pressure(tmax) + saturation_vapor_pressure(tmin)) / 2.0
+        # Wind speed at 2m (u2)
         u2 = max(0.5, wind)
 
+        # FAO-56 Penman-Monteith (Eq. 6)
         num = 0.408 * delta * rn + gamma * (900.0 / (tmean + 273.0)) * u2 * (es - ea)
         den = delta + gamma * (1.0 + 0.34 * u2)
         return max(0.5, num / den)

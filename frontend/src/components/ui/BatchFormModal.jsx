@@ -48,17 +48,17 @@ export default function BatchFormModal({ isOpen, onClose, onSave, initialData })
           {/* Body */}
           <div className="p-6 overflow-y-auto space-y-6">
             <div className="space-y-4">
-              <h3 className="text-sm font-semibold text-primary uppercase tracking-wider flex items-center gap-2">
-                <Package size={14} /> Batch Info
+              <h3 className="text-sm font-semibold text-primary flex items-center gap-2">
+                <Package size={14} /> Thông tin lô hàng
               </h3>
               <div className="grid grid-cols-1 gap-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">Batch Code</label>
+                    <label className="block text-xs font-medium text-muted-foreground mb-1">Mã lô</label>
                     <input 
                       type="text" 
                       value={formData.batch_code} onChange={e => setFormData({...formData, batch_code: e.target.value})}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary uppercase"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
                       placeholder="e.g. L01"
                     />
                   </div>

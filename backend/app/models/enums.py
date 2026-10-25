@@ -187,3 +187,21 @@ class DocumentType(str, enum.Enum):
     REPORT = "REPORT"
     ENTERPRISE_DOCUMENT = "ENTERPRISE_DOCUMENT"
     OTHER = "OTHER"
+
+
+class NotificationChannel(str, enum.Enum):
+    """Delivery transport channels for notifications."""
+
+    IN_APP = "IN_APP"
+    WEBSOCKET = "WEBSOCKET"
+    EMAIL = "EMAIL"
+
+
+class NotificationDeliveryStatus(str, enum.Enum):
+    """Granular delivery state for multi-channel dispatches."""
+
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
+    SENT = "SENT"
+    DELIVERED = "DELIVERED"
+    FAILED = "FAILED"

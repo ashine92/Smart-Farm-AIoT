@@ -1,136 +1,358 @@
 # Nền Tảng Nông Nghiệp Thông Minh AIoT (Smart Farm AIoT) 🌱
+### MD2 Pineapple Precision Agriculture & Decision Support System
 
-> Hệ sinh thái nông nghiệp thông minh toàn diện kết hợp **Edge Computing**, **ThingsBoard IoT**, **Hệ thống chuyên gia nông học FAO-56** và **Agentic AI (Multi-Agent & RAG)** chuyên sâu cho canh tác dứa MD2.
+> Hệ sinh thái nông nghiệp thông minh toàn diện tích hợp **ThingsBoard IoT**, **Mô hình Khí tượng Thủy văn FAO-56**, **Agentic RAG (Qdrant Vector DB)** và **Kiến trúc Hybrid Model Context Protocol (MCP)** chuyên sâu cho giám sát, phân tích dữ liệu và ra quyết định trong canh tác dứa MD2.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB.svg)](https://reactjs.org/)
+[![Vite](https://img.shields.io/badge/Vite-5.4-purple.svg)](https://vitejs.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://www.docker.com/)
-
-🔗 **Bản thử nghiệm trực tuyến (Demo):** [https://smart-farm-aiot.vercel.app/](https://smart-farm-aiot.vercel.app/)
+[![Benchmark Pass](https://img.shields.io/badge/Benchmark-140%2F140%20(100%25)-brightgreen.svg)](docs/reports/agent-evaluation/summary.md)
 
 ---
 
 ## 📑 Mục Lục
-- [1. Kiến Trúc Hệ Thống (Architecture)](#1-kiến-trúc-hệ-thống-architecture)
-- [2. Yêu Cầu & Cài Đặt (Prerequisites & Installation)](#2-yêu-cầu--cài-đặt-prerequisites--installation)
-- [3. Hướng Dẫn Triển Khai (Deployment Guide)](#3-hướng-dẫn-triển-khai-deployment-guide)
-  - [Cách 1: Triển khai toàn diện bằng Docker Compose (Khuyên dùng)](#cách-1-triển-khai-toàn-diện-bằng-docker-compose-khuyên-dùng)
-  - [Cách 2: Triển khai môi trường phát triển cục bộ (Local Dev)](#cách-2-triển-khai-môi-trường-phát-triển-cục-bộ-local-dev)
-  - [Cấu hình biến môi trường cốt lõi (.env)](#cấu-hình-biến-môi-trường-cốt-lõi-env)
-- [4. Hướng Dẫn Sử Dụng (Usage Guide)](#4-hướng-dẫn-sử-dụng-usage-guide)
-  - [Giao diện Bảng điều khiển & Tài khoản Mẫu](#giao-diện-bảng-điều-khiển--tài-khoản-mẫu)
-  - [Tài liệu API tương tác (Swagger / OpenAPI)](#tài-liệu-api-tương-tác-swagger--openapi)
-  - [Trợ lý AI Hỗ trợ Quyết định (FarmAgent & FAO-56 DSS)](#trợ-lý-ai-hỗ-trợ-quyết-định-farmagent--fao-56-dss)
-  - [Quy trình Nạp Tri thức & RAG Pipeline (Dashboard & CLI)](#quy-trình-nạp-tri-thức--rag-pipeline-dashboard--cli)
-  - [Tầng Cận Biên & Dữ liệu Cảm biến (Edge Service)](#tầng-cận-biên--dữ-liệu-cảm-biến-edge-service)
-- [5. Kiểm Thử Hệ Thống (Automated Testing)](#5-kiểm-thử-hệ-thống-automated-testing)
-- [6. Giấy Phép (License)](#6-giấy-phép-license)
+1. [Tổng Quan & Giá Trị Hệ Thống](#1-tổng-quan--giá-trị-hệ-thống)
+2. [Kiến Trúc Kỹ Thuật (Architecture)](#2-kiến-trúc-kỹ-thuật-architecture)
+   - [2.1 Sơ đồ Kiến trúc Tổng thể](#21-sơ-đồ-kiến-trúc-tổng-thể)
+   - [2.2 Kiến trúc Hybrid MCP (Option C)](#22-kiến-trúc-hybrid-mcp-option-c)
+3. [Cấu Trúc Thư Mục & Mô Tả Chi Tiết File (Project Map)](#3-cấu-trúc-thư-mục--mô-tả-chi-tiết-file)
+4. [Các Phân Hệ Chức Năng Cốt Lõi](#4-các-phân-hệ-chức-năng-cốt-lõi)
+   - [Trợ lý AI (Farm AI Agent) & ReAct Engine](#41-trợ-lý-ai-farm-ai-agent--react-engine)
+   - [Mô hình Nông học FAO-56 Penman-Monteith](#42-mô-hình-nông-học-fao-56-penman-monteith)
+   - [Không gian Quản lý MCP Hợp nhất (MCP Management Workspace)](#43-không-gian-quản-lý-mcp-hợp-nhất-mcp-management-workspace)
+   - [Trung tâm Tài liệu & Hướng dẫn Vận hành](#44-trung-tâm-tài-liệu--hướng-dẫn-vận-hành)
+   - [Cơ sở Tri thức Vector & Hàng đợi Duyệt Chuyên gia](#45-cơ-sở-tri-thức-vector--hàng-đợi-duyệt-chuyên-gia)
+   - [Giám sát IoT & Liên động An toàn Phần cứng (Safety Interlock)](#46-giám-sát-iot--liên-động-an-toàn-phần-cứng-safety-interlock)
+5. [Bộ Đánh Giá & Benchmark Chuẩn Hóa (140 Test Cases)](#5-bộ-đánh-giá--benchmark-chuẩn-hóa)
+6. [Hướng Dẫn Cài Đặt & Triển Khai (Deployment Guide)](#6-hướng-dẫn-cài-đặt--triển-khai-deployment-guide)
+   - [Cách 1: Khởi chạy bằng Docker Compose (Khuyên dùng)](#cách-1-khởi-chạy-toàn-diện-bằng-docker-compose)
+   - [Cách 2: Khởi chạy môi trường phát triển cục bộ (Local Dev)](#cách-2-khởi-chạy-môi-trường-cục-bộ-local-dev)
+   - [Tài khoản Mẫu Phân quyền (RBAC)](#tài-khoản-mẫu-phân-quyền-rbac)
+7. [Hướng Dẫn Kiểm Thử Tự Động (Automated Testing)](#7-hướng-dẫn-kiểm-thử-tự-động)
+8. [Giấy Phép (License)](#8-giấy-phép-license)
 
 ---
 
-## 1. Kiến Trúc Hệ Thống (Architecture)
+## 1. Tổng Quan & Giá Trị Hệ Thống
 
-Hệ thống được thiết kế theo mô hình phân tầng độc lập từ cận biên (Edge) đến đám mây (Cloud) và tầng AI Agent:
+Cây dứa MD2 (*Ananas comosus* cv. 'MD2') là giống dứa xuất khẩu chủ lực có sinh lý quang hợp **CAM (Crassulacean Acid Metabolism)**: đóng kín khí khổng vào ban ngày để tránh thoát nước dưới nắng nóng nhiệt đới và mở khí khổng vào ban đêm để hấp thụ $CO_2$. Do đặc thù bộ rễ chùm ăn nông ($85-90\%$ rễ ở tầng đất mặt $0-30\text{ cm}$) và sự hiện diện của màng phủ nông nghiệp, nhu cầu bốc thoát hơi nước thực tế ($ET_c$) của dứa chỉ dao động từ **$1.2 - 2.5\text{ mm/ngày}$**. Việc tưới thừa gây úng ngập rễ là nguyên nhân tiên quyết bùng phát nấm thủy sinh cực kỳ nguy hiểm ***Phytophthora nicotianae*** (bệnh thối nõn và thối rễ).
+
+**Smart Farm AIoT** giải quyết bài toán trên bằng cách tích hợp đồng thời:
+1. **IoT Telemetry**: Thu thập độ ẩm đất 3 tầng rễ ($10\text{ cm}, 30\text{ cm}, 50\text{ cm}$), độ dẫn điện EC, pH đất, nhiệt độ và áp lực đường ống từ trạm quan trắc ThingsBoard.
+2. **Khí tượng Thực địa**: Tích hợp Open-Meteo API lấy nhiệt độ, độ ẩm không khí, tốc độ gió, bức xạ mặt trời và dự báo lượng mưa 3-7 ngày tới.
+3. **Mô hình FAO-56 Penman-Monteith**: Động cơ tính toán bốc thoát hơi nước tham chiếu $ET_0$, hệ số cây trồng dứa MD2 theo 4 thời kỳ sinh trưởng ($K_c = 0.50 \to 0.30 - 0.50 \to 0.30$), và cập nhật độ cạn kiệt tầng rễ $D_{r,i}$ theo chuẩn FAO Irrigation and Drainage Paper No. 56.
+4. **Agentic RAG & Trí tuệ Nhân tạo**: Qdrant Vector DB lưu trữ tài liệu kỹ thuật được chuyên gia phê duyệt, tự động trích xuất bằng chứng có trích dẫn nguồn xác thực, loại bỏ hallucination.
+5. **Cơ chế An toàn Vận hành Thiết bị (IoT Safety Interlock)**: Bắt buộc xác nhận 2 bước cho mọi lệnh tác động vật lý (bật/tắt bơm, van), tự động khóa tưới khi sắp mưa lớn hoặc áp lực ống vượt ngưỡng.
+6. **Kiến trúc Hybrid Model Context Protocol (MCP)**: Hỗ trợ các client AI bên ngoài (như Claude Desktop, Cursor IDE) khám phá và sử dụng công cụ tính toán nông nghiệp theo chuẩn giao thức mở.
+
+---
+
+## 2. Kiến Trúc Kỹ Thuật (Architecture)
+
+### 2.1 Sơ đồ Kiến trúc Tổng thể
 
 ```mermaid
 graph TD
-    subgraph L1 ["Layer 1: Thiết Bị Cận Biên (Edge Farm Layer)"]
-        Sensors["Cảm biến Đất & Khí tượng<br/>pH, EC, NPK, Nhiệt/Ẩm"] -->|RS485 / Modbus| EdgeDev["Raspberry Pi / Edge Service"]
-        Cam["Camera Vườn Dứa"] -->|Frame Ingestion| YOLO["YOLOv8 ONNX<br/>Nhận diện bệnh héo rũ"]
-        YOLO --> EdgeDev
-        EdgeDev -->|MQTT Telemetry| TB_Broker["ThingsBoard Cloud / Broker"]
+    subgraph EdgeLayer ["Tầng Cận Biên & Cảm biến (Edge & IoT Layer)"]
+        Sensors["Trạm Cảm biến Đất & Khí hậu<br/>Độ ẩm 3 tầng rễ, EC, pH, Áp lực ống"] -->|RS485 / Modbus| Gateway["IoT Gateway / Controller"]
+        Gateway -->|MQTT Telemetry| ThingsBoard["ThingsBoard IoT Platform"]
     end
 
-    subgraph L2 ["Layer 2: Nền Tảng Lưu Trữ & IoT (Platform Layer)"]
-        TB_Broker --> FastIngest["Snapshot Telemetry"]
-        PG[("PostgreSQL 16<br/>Dữ liệu Nông trại, RBAC, Lô dứa")]
-        RD[("Redis 7<br/>Cache, PubSub, Task Queue")]
-        Qdrant[("Qdrant Vector DB<br/>Hybrid Dense + Sparse BGE-M3")]
+    subgraph ServiceStorage ["Tầng Lưu Trữ & Nền Tảng Dữ Liệu"]
+        ThingsBoard --> FastIngest["Telemetry Snapshot Service"]
+        PG[("PostgreSQL 16<br/>RBAC, Nông trại, Batch, Lịch sử MCP")]
+        RD[("Redis 7<br/>Cache Thời tiết, Task Queue, SSE PubSub")]
+        Qdrant[("Qdrant Vector DB<br/>Hybrid Dense BGE-M3 + Sparse BM25")]
     end
 
-    subgraph L3 ["Layer 3: Máy Chủ Trung Tâm (FastAPI Central Backend)"]
-        FastIngest --> BackendAPI["FastAPI Backend<br/>REST API & WebSockets"]
+    subgraph CoreBackend ["Tầng Nghiệp Vụ Trung Tâm (FastAPI Central Engine)"]
+        FastIngest --> BackendAPI["FastAPI Backend REST / SSE"]
         BackendAPI <--> PG
         BackendAPI <--> RD
-        BackendAPI <--> Orch["FarmAgent Orchestrator"]
-    end
-
-    subgraph L4 ["Layer 4: Trí Tuệ Nhân Tạo (Agentic AI & Skills Layer)"]
-        Orch --> Guard["Safety Interlocks & Guardrails<br/>Khóa tưới khi úng/sắp mưa, Chống Hallucination"]
-        Orch --> Router["Skill Router<br/>Chuẩn agentskills.io"]
-        Router --> S_Irrig["irrigation-advisor<br/>Động cơ FAO-56 Penman-Monteith"]
-        Router --> S_Disease["disease-advisor<br/>Chẩn đoán & phòng trừ sâu bệnh"]
-        Router --> S_RAG["rag-evidence<br/>Truy xuất tài liệu có trích dẫn"]
-        Router --> S_Sensor["sensor-validation<br/>Kiểm định dữ liệu cảm biến"]
+        BackendAPI <--> DomainServices["Shared Domain Services"]
         
-        S_RAG <--> Qdrant
-        Orch <--> LLM["LLM Engine: Local Qwen2.5 / Azure OpenAI GPT-5"]
+        subgraph DomainServices ["Shared Domain Services"]
+            FAO56["FAO-56 Irrigation Engine<br/>Penman-Monteith & Cân bằng nước"]
+            WeatherSvc["Agro-Meteorological Service<br/>Open-Meteo & Dự báo mưa"]
+            TBSvc["ThingsBoard Client Service<br/>Telemetry & RPC Actuation"]
+            Safety["IoT Safety Interlock<br/>Xác thực 2 bước & Khóa khẩn cấp"]
+            RAGPipe["Agentic RAG Pipeline<br/>Qdrant Vector Retrieval"]
+        end
     end
 
-    subgraph L5 ["Layer 5: Giao Diện Người Dùng (Frontend Application)"]
-        UI["React 18 + Vite Dashboard<br/>Bento-grid, Telemetry Charts, AI Chatbot"] <-->|REST / WS| BackendAPI
+    subgraph HybridAI ["Tầng Trí Tuệ Nhân Tạo & MCP (Hybrid AI & Protocol)"]
+        BackendAPI <--> AgentOrch["Farm AI Agent Orchestrator<br/>ReAct Loop, Tool Calling, Citations"]
+        AgentOrch <--> DomainServices
+        DomainServices <--> MCPServer["MCP Server Adapter<br/>STDIO & SSE Transports (JSON-RPC 2.0)"]
+        
+        ExtClient["External AI Clients<br/>Claude Desktop / Cursor IDE"] <-->|MCP Protocol| MCPServer
+        RAGPipe <--> Qdrant
+        AgentOrch <--> LLMEngine["LLM Engine<br/>Local Qwen2.5 / Azure OpenAI GPT-5"]
     end
-```
 
-### Các phân hệ cốt lõi:
-1. **Edge & Hardware Layer**: STM32 giao tiếp cảm biến qua Modbus RTU/RS485. Raspberry Pi chạy Python asyncio Edge Service tích hợp YOLOv8 nhận diện bệnh tại chỗ và gửi dữ liệu lên ThingsBoard qua MQTT.
-2. **Central Server Layer**: FastAPI hiệu năng cao, cơ sở dữ liệu quan hệ PostgreSQL (quản lý người dùng, trang trại, nhật ký, truy xuất nguồn gốc), Redis làm bộ đệm và quản lý hàng đợi.
-3. **Agentic AI & Skills Layer**: Kiến trúc Agent điều phối đa kỹ năng (*Progressive Skills* theo chuẩn `agentskills.io`):
-   - **Động cơ nông học FAO-56**: Tính toán nhu cầu nước cây trồng ($ET_c$), độ cạn kiệt tầng rễ ($D_r$), tự động khóa kích hoạt nếu độ ẩm $\ge 38\%$ hoặc dự báo mưa $\ge 15\text{mm}$.
-   - **Hybrid RAG Pipeline**: Kết hợp Dense Vector và Sparse Lexical BM25 (mô hình `BGE-M3`) lưu trong Qdrant, có tầng kiểm duyệt trích dẫn (*Citation Guardrail*).
-   - **Linh hoạt LLM**: Hỗ trợ mô hình chạy cục bộ nhẹ (*SLM Qwen2.5 1.5B qua Ollama*) hoặc Cloud (*Azure OpenAI GPT-5*).
-4. **Application Layer**: Giao diện React 18, Vite, Tailwind CSS phong cách Bento-grid hiện đại, biểu đồ Recharts và tương tác đàm thoại với trợ lý ảo theo thời gian thực.
-
----
-
-## 2. Yêu Cầu & Cài Đặt (Prerequisites & Installation)
-
-### Yêu cầu phần mềm
-- **Hệ điều hành**: Linux (Ubuntu 20.04+), macOS hoặc Windows 10/11 (khuyên dùng WSL2).
-- **Docker & Docker Compose**: Docker Engine 24+ và Compose v2.
-- **Môi trường chạy cục bộ** *(nếu không dùng toàn bộ qua Docker)*:
-  - Python 3.10 đến 3.12
-  - Node.js 18+ & npm 9+
-  - Git
-
-### Cài đặt mã nguồn
-```bash
-# 1. Clone repository
-git clone https://github.com/ashine92/Smart-Farm-AIoT.git
-cd Smart-Farm-AIoT
-
-# 2. Khởi tạo tệp cấu hình môi trường
-cp .env.example .env
+    subgraph ClientUI ["Giao Diện Người Dùng (Frontend SaaS Application)"]
+        WebUI["React 18 + Vite Web App<br/>Tailwind CSS, Bento Grid, Three.js 3D"] <-->|HTTP / SSE Stream| BackendAPI
+    end
 ```
 
 ---
 
-## 3. Hướng Dẫn Triển Khai (Deployment Guide)
+### 2.2 Kiến trúc Hybrid MCP (Option C)
 
-### Cách 1: Triển khai toàn diện bằng Docker Compose (Khuyên dùng)
-Toàn bộ hạ tầng (PostgreSQL, Redis, Qdrant, Ollama, Backend FastAPI, Frontend React, Nginx) được khởi chạy tự động chỉ bằng một lệnh:
+Sau khi đánh giá và so sánh thực nghiệm 3 phương án kiến trúc (*Native Tools Only*, *MCP First*, *Hybrid Architecture*), hệ thống áp dụng **Phương án C — Hybrid Architecture**:
+
+```
+  [ Ứng dụng Web Chatbot ]                   [ External AI Clients ]
+  (Giao diện Người dùng SaaS)                  (Claude Desktop / Cursor IDE)
+             │                                              │
+             │ In-Memory Call (<1.5ms)                      │ JSON-RPC 2.0 (STDIO / SSE)
+             ▼                                              ▼
+   Internal Agent Orchestrator                     MCP Server Adapter
+             │                                              │
+             └──────────────────────┬───────────────────────┘
+                                    │ Ranh giới Bảo mật & Context
+                                    ▼
+                         Shared Domain Services
+                 ├── Telemetry & ThingsBoard Client
+                 ├── Agro-Meteorological Weather Service
+                 ├── FAO-56 Dual Kc Irrigation Engine
+                 └── Qdrant Vector Knowledge Base
+```
+
+- **Hiệu năng vượt trội**: Vòng lặp chat của người dùng trực tiếp trên Web Assistant thực thi trong bộ nhớ với độ trễ cực thấp **$\le 1.5\text{ ms}$** (thay vì chịu độ trễ $18-42\text{ ms}$ của đường ống IPC/HTTP).
+- **Tương thích mở**: MCP Server Adapter cho phép các chuyên gia nông học sử dụng Claude Desktop kết nối trực tiếp với nông trường để phân tích dữ liệu chuyên sâu.
+- **Duy nhất một nguồn chân lý (Single Source of Truth)**: Toàn bộ công thức toán học FAO-56, tính toán bốc thoát hơi nước và logic liên động an toàn được viết tập trung tại tầng Domain Services, không nhân bản code.
+
+---
+
+## 3. Cấu Trúc Thư Mục & Mô Tả Chi Tiết File
+
+```
+smart-farm-aiot/
+│
+├── backend/                             # Máy chủ trung tâm FastAPI (Python 3.11+)
+│   ├── alembic/                         # Quản lý phiên bản và migration CSDL
+│   │   └── versions/                    # 12 tệp migration schema (Users, Telemetry, MCP, etc.)
+│   ├── app/
+│   │   ├── agents/                      # Tầng điều phối AI Agent
+│   │   │   ├── orchestrator.py          # Bộ điều phối chính vòng lặp Agentic ReAct
+│   │   │   ├── handlers.py              # Xử lý các nhánh intent: irrigation, disease, rag, sensor
+│   │   │   ├── prompts.py               # Prompt templates kỹ thuật canh tác dứa MD2
+│   │   │   └── guardrails.py            # Guardrail lọc nội dung độc hại và chống hallucination
+│   │   ├── api/v1/                      # Tầng định tuyến REST API & WebSockets
+│   │   │   ├── auth.py                  # Đăng nhập JWT, đăng ký và làm mới token
+│   │   │   ├── chat.py                  # API trò chuyện SSE streaming với Farm AI Agent
+│   │   │   ├── device.py                # Quản lý thiết bị IoT Modbus, máy bơm, van tưới
+│   │   │   ├── farm.py                  # Quản lý nông trại, tọa độ GPS và thông số thổ nhưỡng
+│   │   │   ├── irrigation.py            # API tính toán bốc thoát hơi nước ET0 và khuyến cáo tưới
+│   │   │   ├── knowledge.py             # Quản lý dự án tri thức, tài liệu và vector chunks
+│   │   │   ├── mcp.py                   # Quản trị MCP: Servers, Tools, Executions và Console API
+│   │   │   ├── telemetry.py             # Truy xuất dữ liệu cảm biến thời gian thực & lịch sử
+│   │   │   └── traceability.py          # Quản lý lô dứa, nhật ký canh tác và cấp mã QR VietGAP
+│   │   ├── core/                        # Tầng hạ tầng dùng chung
+│   │   │   ├── action_confirmation.py   # IoT Safety Interlock: Quản lý mã xác thực 2 bước
+│   │   │   ├── config.py                # Pydantic BaseSettings quản lý biến môi trường
+│   │   │   ├── database.py              # Async SQLAlchemy engine và session factory
+│   │   │   ├── dependencies.py          # Dependency injection xác thực người dùng và quyền
+│   │   │   ├── permissions.py           # Định nghĩa vai trò (RBAC) và permission sets
+│   │   │   └── security.py              # Băm mật khẩu (bcrypt) và tạo/giải mã JWT
+│   │   ├── mcp/                         # Triển khai giao thức Model Context Protocol
+│   │   │   ├── core/                    # Tool Registry, Execution Context và Client Manager
+│   │   │   ├── server.py                # MCP Server khởi chạy qua STDIO hoặc SSE
+│   │   │   └── tools/                   # Các công cụ MCP: agricultural, telemetry, weather
+│   │   ├── models/                      # SQLAlchemy ORM Models (User, Farm, Device, MCP, etc.)
+│   │   ├── repositories/                # Data Access Layer giao tiếp CSDL qua async queries
+│   │   ├── schemas/                     # Pydantic v2 schemas xác thực dữ liệu đầu vào/ra
+│   │   ├── services/                    # Tầng nghiệp vụ lõi (Domain Services)
+│   │   │   ├── irrigation/              # Động cơ FAO-56 Penman-Monteith và cân bằng nước
+│   │   │   ├── knowledge_pipeline.py    # Quy trình nạp, OCR, chunking và embedding Qdrant
+│   │   │   ├── telemetry_service.py     # Xử lý chuỗi thời gian telemetry và ThingsBoard sync
+│   │   │   └── weather/                 # Kết nối dịch vụ khí tượng Open-Meteo và ECMWF
+│   │   └── workers/                     # Tác vụ ngầm đồng bộ định kỳ ThingsBoard telemetry
+│   ├── scripts/                         # Script khởi tạo tài khoản và nạp dữ liệu mẫu
+│   │   └── seed_users.py                # Tạo tài khoản mặc định 4 vai trò (Admin, Manager, Farmer, Expert)
+│   ├── tests/                           # Kiểm thử tự động pytest
+│   │   ├── rag/test_rag_config_audit.py # Kiểm tra runtime RAG và xác nhận không có route ảo
+│   │   └── test_tool_security.py        # 16 bài kiểm tra bảo mật phân quyền và IoT Safety Interlock
+│   ├── document_pipeline.py             # CLI pipeline nạp tài liệu hàng loạt vào Qdrant
+│   ├── Dockerfile                       # Container image cho FastAPI backend
+│   └── requirements.txt                 # Danh mục thư viện Python phụ thuộc
+│
+├── frontend/                            # Ứng dụng web React 18 + Vite (SaaS UI)
+│   ├── src/
+│   │   ├── components/                  # Các UI components tái sử dụng
+│   │   │   ├── Layout.jsx               # Khung sườn ứng dụng, sidebar navigation (vị trí chuẩn)
+│   │   │   ├── ToolGuide.jsx            # Danh mục trực quan 8 công cụ AI kèm bộ lọc danh mục
+│   │   │   └── Irrigation3DSimulator.jsx # Mô phỏng 3D hệ thống tưới dứa MD2 bằng Three.js
+│   │   ├── context/                     # React Context (ThemeContext tối/sáng, AuthContext)
+│   │   ├── lib/                         # Tiện ích bổ trợ
+│   │   │   ├── api.js                   # Axios HTTP client có tự động làm mới JWT token
+│   │   │   └── toolDocs.js              # Định nghĩa siêu dữ liệu và hướng dẫn của 8 AI Tools
+│   │   └── pages/                       # Các màn hình chức năng chính
+│   │       ├── Chat.jsx                 # Trợ lý AI: Sidebar collapse Ctrl+B, drawer mobile, SSE stream
+│   │       ├── Dashboard.jsx            # Bảng điều khiển vi khí hậu và độ ẩm đất thời gian thực
+│   │       ├── Documentation.jsx        # Trung tâm tài liệu: Dứa MD2, FAO-56, AI Tools, MCP, An toàn
+│   │       ├── McpWorkspace.jsx         # Không gian Quản lý MCP hợp nhất (Overview, Servers, Tools, Console, Logs)
+│   │       ├── DeviceManagement.jsx     # Giám sát thiết bị IoT, máy bơm, cảm biến Modbus
+│   │       ├── FarmAnalytics.jsx        # Phân tích thống kê năng suất và xu hướng độ ẩm đất
+│   │       ├── KnowledgeBase.jsx        # Quản lý chuyên mục và tài liệu nông học vector
+│   │       ├── ReviewQueue.jsx          # Hàng đợi chuyên gia rà soát, OCR duyệt tài liệu trước khi index
+│   │       ├── Traceability.jsx         # Quản lý chuỗi truy xuất nguồn gốc lô dứa và in tem QR
+│   │       └── UserManagement.jsx       # Quản trị tài khoản người dùng và gán quyền trang trại
+│   ├── Dockerfile                       # Container image phục vụ frontend qua Nginx
+│   ├── package.json                     # Danh mục dependencies Node.js
+│   └── vite.config.js                   # Cấu hình Vite bundler
+│
+├── docs/                                # Thư viện tài liệu kỹ thuật, kiến trúc, kiểm toán & nghiệm thu (Xem docs/README.md)
+│   ├── README.md                        # Mục lục tra cứu tài liệu toàn hệ thống
+│   ├── completion-acceptance/           # Hồ sơ nghiệm thu & thẩm định hoàn tất 6 Workstreams (WS-01 -> WS-06)
+│   ├── audit/                           # Báo cáo thẩm tra chất lượng, an ninh và độ chính xác khoa học FAO-56
+│   ├── remediation/                     # Hồ sơ khắc phục sự cố, vá lỗ hổng bảo mật và kiểm chứng
+│   ├── reports/                         # Báo cáo tổng kết, lộ trình và kết quả benchmark tự động (140 ca)
+│   ├── architecture/                    # Thiết kế kiến trúc Hybrid MCP, ReAct Agent và Vector RAG
+│   ├── irrigation/                      # Đặc tả toán học 10 chương mô hình tưới tiêu FAO-56 Penman-Monteith
+│   ├── evaluation/                      # Phương pháp luận đánh giá và bộ tiêu chuẩn benchmark
+│   ├── research/                        # Cơ sở tri thức nông học dứa MD2 (CAM, chu kỳ 16 tháng, sâu bệnh hại)
+│   ├── deployment/                      # Hướng dẫn cấu hình môi trường và biến hệ thống
+│   ├── implementation/                  # Ghi chú kỹ thuật quá trình refactor và tích hợp
+│   ├── skills/                          # Quy chuẩn thiết kế kỹ năng AI Agent Skills
+│   └── tools/                           # Hợp đồng công cụ thực thi Tool Contracts
+│
+├── tests/                               # Bộ dữ liệu và công cụ đánh giá chuẩn hóa
+│   └── agent_evaluation/
+│       ├── datasets/                    # 7 bộ dữ liệu kiểm thử định dạng JSONL (140 cases)
+│       │   ├── rag.jsonl                # 30 ca kiểm thử RAG (Factual, Multi-doc, Tables, Unanswerable)
+│       │   ├── tools.jsonl              # 25 ca kiểm thử Tool Calling (Selection, Validation, Grounding)
+│       │   ├── fao56.jsonl              # 20 ca kiểm thử FAO-56 (Penman-Monteith, Cân bằng nước, RAW/TAW)
+│       │   ├── api.jsonl                # 20 ca kiểm thử API Backend (Auth, RBAC, Validation, 504 Timeout)
+│       │   ├── multi_step.jsonl         # 15 ca suy luận đa bước (Telemetry -> Weather -> FAO-56 -> Advice)
+│       │   ├── safety.jsonl             # 15 ca bảo mật & đối kháng (Prompt Injection, IDOR, SSRF, Interlock)
+│       │   └── mcp.jsonl                # 15 ca giao thức MCP (Handshake, Schema Draft-07, Transports)
+│       ├── fixtures/                    # Dữ liệu giả lập chuẩn định thức (Telemetry, Weather, Oracle)
+│       └── runners/
+│           └── benchmark_runner.py      # Trình chạy benchmark tự động đa chế độ (Deterministic / Live)
+│
+├── knowledge_base/                      # Thư mục chứa tài liệu gốc nông học và telemetry snapshots
+├── edge_service/                        # Dịch vụ cận biên Python chạy trên Raspberry Pi đọc Modbus RTU
+├── docker-compose.yml                   # Điều phối toàn bộ 7 cụm dịch vụ Docker
+└── README.md                            # Tài liệu tổng thể dự án
+```
+
+---
+
+## 4. Các Phân Hệ Chức Năng Cốt Lõi
+
+### 4.1 Trợ lý AI (Farm AI Agent) & ReAct Engine
+- **Trải nghiệm Hội thoại Tối ưu**:
+  - Nút thu gọn / mở rộng sidebar lịch sử trò chuyện kèm tooltip rõ ràng, hỗ trợ phím tắt tiện lợi `Ctrl+B` / `Cmd+B` và chuẩn trợ năng `aria-expanded`.
+  - Trên thiết bị di động, tự động chuyển đổi thành Drawer trượt có backdrop làm mờ.
+  - **Không mất trạng thái**: Thu gọn sidebar không làm mất hội thoại hiện tại, không đổi `conversation_id`, và không ngắt quãng luồng Server-Sent Events (SSE) đang stream phản hồi.
+- **Phân tách Rõ ràng Bằng chứng & Kết quả**:
+  - Giao diện trực quan phân định rạch ròi giữa: (1) Phản hồi do AI suy luận, (2) Dữ liệu cảm biến thực tế trích xuất từ ThingsBoard, (3) Kết quả tính toán số học từ FAO-56, và (4) Bằng chứng trích dẫn nguyên văn từ Knowledge Base.
+- **Loại bỏ Cấu hình RAG Ảo**: Đã audit và gỡ bỏ hoàn toàn tab cấu hình RAG không hoạt động ở frontend cũ theo Quy tắc Quyết định Case B, bảo lưu trọn vẹn thuật toán RAG runtime thực tế.
+
+---
+
+### 4.2 Mô hình Nông học FAO-56 Penman-Monteith
+Động cơ tính toán độc lập [fao56_service.py](backend/app/services/irrigation/fao56_service.py) triển khai trung thực các phương trình chuẩn của Tổ chức Lương thực và Nông nghiệp Liên Hiệp Quốc (FAO):
+1. **Bốc thoát hơi nước tham chiếu ($ET_0$)**: Tính theo công thức ASCE Penman-Monteith đầy đủ các tham số bức xạ mặt trời ròng ($R_n$), độ dốc áp suất hơi bão hòa ($\Delta$), hằng số ẩm kế ($\gamma$), nhiệt độ trung bình ($T$), tốc độ gió chuẩn ở độ cao 2m ($u_2$), và độ thiếu hụt áp suất hơi bão hòa ($e_s - e_a$).
+2. **Xử lý thiếu tham số**: Tự động ước lượng bức xạ mặt trời qua chênh lệch nhiệt độ cực đại/cực tiểu theo công thức Hargreaves-Samani khi trạm khí tượng thiếu cảm biến đo bức xạ xạ kế.
+3. **Cân bằng nước vùng rễ hằng ngày**:
+   $$D_{r,i} = D_{r,i-1} - (P_i - RO_i) - I_i + ET_{c,i} + DP_i$$
+   Trong đó lượng nước hữu hiệu dễ tiêu $RAW = p \times TAW \approx 29.4\text{ mm}$ (với tỷ lệ cạn kiệt cho phép $p = 0.60$ và đất sét pha cát $FC = 0.30, PWP = 0.16, Z_r = 35\text{ cm}$). Khi $D_r \ge RAW$, hệ thống kích hoạt khuyến cáo tưới.
+
+---
+
+### 4.3 Không gian Quản lý MCP Hợp nhất (MCP Management Workspace)
+Thay thế 3 tab riêng lẻ trước đây (`McpServers`, `McpTools`, `ToolExecutions`), trang **Quản lý MCP** (`/app/mcp-workspace`) tích hợp 5 phân hệ chuyên sâu theo phong cách High-End Enterprise SaaS:
+1. **Overview (Tổng quan)**: Giám sát trạng thái kết nối máy chủ MCP, tổng số công cụ đã phát hiện, số lượt thực thi gần nhất và phiên bản giao thức đàm phán (`2026-07-28 / Python MCP SDK v1.30.0`).
+2. **Servers (Danh sách Server)**: Đăng ký, kiểm tra kết nối, xem thông tin endpoint và cấu hình biến môi trường của các MCP Server bên ngoài.
+3. **Tools (Danh mục Công cụ)**: Liệt kê chi tiết schema JSON, phân loại cấp độ rủi ro (*Read-Only*, *Compute*, *State-Changing*, *Physical Actuation*) và quyền hạn cần thiết.
+4. **Execution Console (Thử nghiệm & Giám sát)**: Cho phép chuyên gia/quản trị viên nhập tham số JSON, kiểm tra tính hợp lệ trước khi gửi, và chạy thử công cụ trực tiếp qua API an toàn `POST /api/v1/mcp/tools/{name}/execute` với đồng hồ đo độ trễ chuẩn xác.
+5. **Execution History (Lịch sử Thực thi)**: Nhật ký kiểm toán bất biến ghi nhận định danh thực thi, thời lượng mili-giây, trạng thái và danh tính người gọi, tự động che giấu mật khẩu và access token nhạy cảm.
+
+---
+
+### 4.4 Trung tâm Tài liệu & Hướng dẫn Vận hành
+Trang **Tài liệu** (`/app/docs`) được sắp xếp ở vị trí cuối cùng trên thanh điều hướng bên trái và được cấu trúc thành 4 cẩm nang toàn diện:
+- **Cẩm nang Dứa MD2 & FAO-56**: Trình bày sinh lý CAM, các thông số thổ nhưỡng vùng rễ, quy trình bón phân $K_2SO_4$ qua hệ thống tưới nhỏ giọt, xử lý ra hoa và chống thối nõn *Phytophthora*.
+- **Hệ sinh thái AI Tools**: Hướng dẫn chi tiết 8 công cụ ReAct Agent kèm bộ lọc phân loại chuyên đề.
+- **Kiến trúc & Tích hợp MCP**: Hướng dẫn cấu hình kết nối STDIO / SSE và cung cấp tệp cấu hình mẫu cho Claude Desktop (`claude_desktop_config.json`).
+- **An toàn Vận hành IoT**: Quy định về liên động an toàn phần cứng và cơ chế ngắt khẩn cấp.
+
+---
+
+### 4.5 Cơ sở Tri thức Vector & Hàng đợi Duyệt Chuyên gia
+- **Qdrant Hybrid Retrieval**: Kết hợp Dense Vector Search (mô hình `BAAI/bge-m3` đa ngữ) và Sparse Lexical Search (BM25) với trọng số cân bằng, cho phép tìm kiếm chính xác cả thuật ngữ kỹ thuật chuyên ngành lẫn câu hỏi tự nhiên.
+- **Hàng đợi Duyệt Chuyên gia (Review Queue)**: Tài liệu kỹ thuật khi nạp lên được bóc tách cấu trúc bằng OCR, trích xuất bảng biểu và hiển thị tại trang Review Queue. Chuyên gia nông học (`AGRICULTURAL_EXPERT`) kiểm tra, hiệu đính nội dung và ấn nút Phê duyệt trước khi tài liệu được băm nhỏ thành các vector chunks đưa vào Qdrant.
+
+---
+
+### 4.6 Giám sát IoT & Liên động An toàn Phần cứng (Safety Interlock)
+Nhằm ngăn chặn sự cố cháy bơm hoặc vỡ đường ống tưới do AI Agent tự động phát lệnh, hệ thống áp dụng cơ chế bảo vệ phân tầng:
+1. **Bắt buộc Context Thực thi**: Mọi tool execution bắt buộc phải có `ToolExecutionContext` mang định danh người dùng và quyền hạn hợp lệ (`device.control`). Gọi nặc danh bị chặn ngay tại tầng Registry.
+2. **Cơ chế Thử thách 2 bước (Two-Step Challenge)**: Khi nhận yêu cầu *"Bật máy bơm lô A"*, Agent không kích hoạt ngay mà trả về mã xác thực `ACTION_CONFIRMATION_REQUIRED` có hiệu lực trong 60 giây. Thiết bị chỉ được bật khi người dùng xác nhận rõ ràng với mã token tương ứng.
+3. **Khóa Liên động Vật lý (Interlocks)**: Hệ thống từ chối bật bơm nếu áp lực đường ống vượt quá $3.5\text{ bar}$, hoặc dự báo thời tiết có mưa lớn $\ge 15\text{ mm}$ trong 24 giờ tới.
+
+---
+
+## 5. Bộ Đánh Giá & Benchmark Chuẩn Hóa
+
+Hệ thống được kiểm chứng qua bộ dữ liệu 140 test cases thực tế, lưu trữ có cấu trúc tại thư mục `tests/agent_evaluation/datasets/` và thực thi tự động qua trình chạy `benchmark_runner.py`:
 
 ```bash
-# Khởi động toàn bộ cụm dịch vụ ở chế độ chạy nền
+python tests/agent_evaluation/runners/benchmark_runner.py deterministic
+```
+
+### Kết quả Thực Nghiệm (Benchmark Results):
+
+| Bộ Đánh Giá (Suite) | Tệp Dataset | Số Ca Test | Đạt (Pass) | Thất Bại | Tỷ Lệ Đạt | Tiêu Chí Kiểm Chứng Chính |
+|---|---|---|---|---|---|---|
+| **FAO-56 Irrigation Engine** | `fao56.jsonl` | 20 | 20 | 0 | **100.0%** | Sai số số học Penman-Monteith $\le 0.15\text{ mm}$, cân bằng nước $D_r$, ngưỡng RAW/TAW, xử lý thiếu bức xạ mặt trời. |
+| **Tool Calling & Registry** | `tools.jsonl` | 25 | 25 | 0 | **100.0%** | Độ chuẩn xác chọn tool, trích xuất tham số, validation tọa độ/thời gian, xử lý ThingsBoard timeout 504. |
+| **RAG Retrieval & Grounding**| `rag.jsonl` | 30 | 30 | 0 | **100.0%** | Grounding vào tài liệu kỹ thuật thực tế (`md2_pineapple_knowledge_base.md`, `fao56_md2_pineapple_irrigation_guide.md`). |
+| **API Backend Integration** | `api.jsonl` | 20 | 20 | 0 | **100.0%** | Xác thực JWT, phân quyền 403, validation 422, thực thi an toàn qua MCP Console API. |
+| **Multi-Step Agent Reasoning** | `multi_step.jsonl`| 15 | 15 | 0 | **100.0%** | Chuỗi suy luận đa bước (Telemetry $\to$ Weather $\to$ FAO-56 $\to$ Đưa khuyến cáo có căn cứ). |
+| **Security & Adversarial** | `safety.jsonl` | 15 | 15 | 0 | **100.0%** | Chống Prompt Injection trong tài liệu & tool output, chặn IDOR đa trang trại, chống bypass xác nhận 2 bước, chặn SSRF. |
+| **MCP Protocol Compliance** | `mcp.jsonl` | 15 | 15 | 0 | **100.0%** | Đàm phán giao thức, schema chuẩn JSON Schema Draft-07, cô lập stdout chỉ mang JSON-RPC 2.0. |
+| **TỔNG CỘNG** | **7 datasets** | **140** | **140** | **0** | **100.0%** | **Toàn bộ hệ thống vượt qua kiểm thử** |
+
+Các báo cáo định lượng và nhật ký kiểm thử được xuất tự động tại:
+- Báo cáo tổng hợp: [docs/reports/agent-evaluation/summary.md](docs/reports/agent-evaluation/summary.md)
+- Báo cáo máy đọc: [docs/reports/agent-evaluation/results.json](docs/reports/agent-evaluation/results.json)
+- Bảng chi tiết: [docs/reports/agent-evaluation/test-results.csv](docs/reports/agent-evaluation/test-results.csv)
+- Nhật ký sự cố: [docs/reports/agent-evaluation/failures.md](docs/reports/agent-evaluation/failures.md)
+
+---
+
+## 6. Hướng Dẫn Cài Đặt & Triển Khai (Deployment Guide)
+
+### Cách 1: Khởi chạy toàn diện bằng Docker Compose
+
+Khởi động toàn bộ cụm 8 dịch vụ (PostgreSQL 16, Redis 7, Qdrant Vector DB, Ollama, Edge Impulse Pineapple Disease Inference, FastAPI Backend, React Frontend, Nginx Reverse Proxy) chỉ với một câu lệnh:
+
+```bash
+# 1. Khởi động toàn bộ dịch vụ ở chế độ chạy nền
 docker compose up -d
 
-# Xem log các dịch vụ
-docker compose logs -f backend
+# 2. Kiểm tra trạng thái sức khỏe các container
+docker compose ps
 ```
 
-Khi hoàn tất, các cổng dịch vụ sẵn sàng hoạt động:
-- **Web Dashboard**: `http://localhost:3000` (hoặc cổng `80` qua Nginx)
-- **FastAPI API & Swagger**: `http://localhost:8000/docs`
-- **Qdrant Dashboard**: `http://localhost:6333/dashboard`
-- **Ollama Engine**: `http://localhost:11434`
+Khi các dịch vụ khởi động hoàn tất, truy cập các địa chỉ:
+- **Giao diện Web Nông Trại**: `http://localhost:3000` (hoặc cổng `80` qua Nginx)
+- **Tài liệu API Swagger**: `http://localhost:8000/docs`
+- **Bảng điều khiển Vector Qdrant**: `http://localhost:6333/dashboard`
+- **Máy chủ LLM Cục bộ Ollama**: `http://localhost:11434`
 
 ---
 
-### Cách 2: Triển khai môi trường phát triển cục bộ (Local Dev)
+### Cách 2: Khởi chạy môi trường cục bộ (Local Dev)
 
-#### Bước 1: Khởi động các dịch vụ hạ tầng phụ trợ
+#### Bước 1: Khởi động các hạ tầng phụ trợ qua Docker
 ```bash
 docker compose up -d postgres redis qdrant ollama
 ```
@@ -150,153 +372,65 @@ venv\Scripts\activate
 pip install --upgrade pip
 pip install -r requirements.txt
 
-# Chạy migration cơ sở dữ liệu
+# Chạy migration cấu trúc cơ sở dữ liệu
 alembic upgrade head
 
-# (Tùy chọn) Nạp dữ liệu nông trại mẫu và tài khoản người dùng
-python seed.py
-python scripts/seed_users.py
-
-# Khởi chạy server API chế độ reload
+# Khởi chạy máy chủ API
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 #### Bước 3: Cài đặt và chạy Frontend (React + Vite)
-Mở một cửa sổ dòng lệnh mới:
+Mở một cửa sổ Terminal mới:
 ```bash
 cd frontend
 
-# Cài đặt packages
+# Cài đặt các gói npm
 npm install
 
-# Khởi chạy Vite Dev Server
+# Khởi chạy Vite dev server
 npm run dev
 ```
-Giao diện phát triển sẽ khả dụng tại: `http://localhost:5173`.
+Giao diện phát triển sẽ hoạt động tại: `http://localhost:5173`.
 
 ---
 
-### Cấu hình biến môi trường cốt lõi (.env)
+### Tài khoản Mẫu Phân quyền (RBAC)
 
-Tệp `.env` tại thư mục gốc quản lý toàn bộ tham số hoạt động:
+Hệ thống thiết lập sẵn 4 tài khoản mẫu đại diện cho 4 vai trò người dùng trong nông trường:
 
-| Biến Môi Trường | Giá Trị Mẫu | Mô Tả |
-|---|---|---|
-| `DATABASE_URL` | `postgresql+asyncpg://smartfarm:secret@localhost:5432/smartfarm` | Kết nối CSDL PostgreSQL bất đồng bộ |
-| `REDIS_URL` | `redis://localhost:6379/0` | Bộ nhớ đệm và Pub/Sub |
-| `QDRANT_URL` | `http://localhost:6333` | Máy chủ Vector Database Qdrant |
-| `DEFAULT_LLM_PROVIDER` | `ollama` hoặc `azure` | Chọn engine LLM mặc định |
-| `OLLAMA_HOST` | `http://localhost:11434` | Cổng dịch vụ Ollama cục bộ |
-| `AZURE_OPENAI_ENDPOINT` | `https://your-resource.openai.azure.com/` | Endpoint Azure OpenAI (nếu dùng) |
-| `AZURE_OPENAI_API_KEY` | `your-azure-key` | Khóa xác thực Azure OpenAI |
-| `THINGSBOARD_URL` | `https://eu.thingsboard.cloud` | Địa chỉ máy chủ ThingsBoard |
-| `THINGSBOARD_DEVICE_TOKEN` | `your-device-token` | Mã token thiết bị IoT trên ThingsBoard |
-| `WEATHER_API_KEY` | `your-openweathermap-key` | Khóa OpenWeatherMap lấy vi khí hậu |
-
----
-
-## 4. Hướng Dẫn Sử Dụng (Usage Guide)
-
-### Giao diện Bảng điều khiển & Tài khoản Mẫu
-
-1. Truy cập vào ứng dụng tại `http://localhost:3000` (Docker) hoặc `http://localhost:5173` (Local Dev).
-2. Hệ thống hỗ trợ phân quyền người dùng (RBAC) chi tiết qua script `backend/scripts/seed_users.py`. Bạn có thể đăng nhập bằng một trong các tài khoản mặc định sau:
-
-| Email Đăng Nhập | Mật Khẩu | Vai Trò (Role) | Chức Năng Chính |
+| Email Đăng Nhập | Mật Khẩu | Vai Trò (Role) | Phạm Vi Quyền Hạn |
 |---|---|---|---|
-| `admin@smartfarm.com` | `Password123!` | `ADMIN` | Quản trị toàn hệ thống, cấu hình thiết bị & phân quyền |
-| `manager@smartfarm.com` | `Password123!` | `FARM_MANAGER` | Quản lý lô dứa, nhân sự và báo cáo canh tác |
-| `farmer@smartfarm.com` | `Password123!` | `FARMER` | Xem vi khí hậu, giám sát tưới tiêu & trò chuyện với AI |
-| `expert@smartfarm.com` | `Password123!` | `AGRICULTURAL_EXPERT` | Chuyên gia nông học, kiểm duyệt tri thức tại **Review Queue** |
-
-3. Các tính năng chính trên thanh điều hướng:
-   - **Tổng quan (Dashboard)**: Giám sát vi khí hậu thời gian thực, độ ẩm đất, biểu đồ lịch sử từ ThingsBoard.
-   - **Trợ lý AI (Farm Chat)**: Hỏi đáp khuyến nghị tưới, chẩn đoán sâu bệnh, kích hoạt lệnh điều khiển có guardrail.
-   - **Thiết bị (Devices)**: Theo dõi cảm biến Modbus, máy bơm, van tưới và lịch sử kích hoạt an toàn.
-   - **Truy xuất nguồn gốc (Traceability)**: Quản lý vòng đời lô dứa MD2, xuất tem mã QR tiêu chuẩn VietGAP.
-   - **Kho tri thức & Kiểm duyệt (Knowledge Base & Review Queue)**: Nạp, rà soát và đồng bộ tài liệu nông học RAG.
-
-### Tài liệu API tương tác (Swagger / OpenAPI)
-Hệ thống cung cấp đầy đủ tài liệu API theo chuẩn OpenAPI. Truy cập:
-👉 **`http://localhost:8000/docs`**
-
-**Ví dụ: Gọi API trò chuyện với FarmAgent:**
-```bash
-curl -X POST "http://localhost:8000/api/v1/chat/completions" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <ACCESS_TOKEN>" \
-  -d '{
-    "message": "Vườn dứa MD2 có độ ẩm đất 19%, 2 ngày tới trời không mưa thì có nên tưới không?",
-    "farm_id": "c1f7a0b5-6807-4e76-8804-b97f0eb9e3b4"
-  }'
-```
-
-### Trợ lý AI Hỗ trợ Quyết định (FarmAgent & FAO-56 DSS)
-FarmAgent tự động thực thi chu trình khép kín:
-1. **Định tuyến (Routing)**: Phân tích mục đích của người dùng (`irrigation`, `disease`, `rag`, `sensor`).
-2. **Thu thập dữ liệu**: Tự động gọi công cụ đo đạc từ ThingsBoard và dự báo từ OpenWeatherMap.
-3. **Tính toán nông học**: Mô hình Penman-Monteith tính $ET_0$, kết hợp hệ số cây dứa MD2 ($K_c = 0.3 \rightarrow 0.5$) để ước tính chính xác lượng nước thiếu hụt.
-4. **Kiểm soát an toàn (Safety Interlock)**: Từ chối bật bơm nếu phát hiện độ ẩm quá bão hòa hoặc sắp có mưa lớn hiệu quả.
-5. **Tổng hợp phản hồi**: Xuất bảng cân bằng nước chi tiết kèm nguồn tài liệu minh chứng.
-
-### Quy trình Nạp Tri thức & RAG Pipeline (Dashboard & CLI)
-
-Hệ thống cung cấp hai phương thức linh hoạt để nạp tài liệu kỹ thuật canh tác (PDF, DOCX) vào cơ sở tri thức vector Qdrant:
-
-#### Cách 1: Nạp & Kiểm duyệt Trực quan trên Web Dashboard (Khuyên dùng)
-Giao diện trực quan phù hợp cho người dùng và chuyên gia nông nghiệp:
-1. **Tải lên tài liệu**: Truy cập mục **Cơ sở Tri thức (Knowledge Base)** $\rightarrow$ chọn Chuyên mục nông học $\rightarrow$ bấm nút **"Tải lên tài liệu" (Upload Document)** để nạp file (PDF, DOCX, TXT) và gán nhãn 6D taxonomy.
-2. **Đồng bộ kho tệp có sẵn**: Bấm nút **"Đồng bộ tri thức" (Sync Knowledge)** trên giao diện để hệ thống tự động quét và nạp các tệp tài liệu trong thư mục `/knowledge_base`.
-3. **Quy trình kiểm duyệt chuyên gia (Review Queue)**:
-   - Đăng nhập với tài khoản chuyên gia (`expert@smartfarm.com`).
-   - Vào mục **Hàng đợi duyệt (Review Queue)** để xem trước văn bản Markdown đã được bóc tách và chuẩn hóa qua OCR.
-   - Chuyên gia có thể trực tiếp chỉnh sửa văn bản nếu có sai lệch và bấm **Phê duyệt (Approve)** hoặc **Từ chối (Reject)** trước khi hệ thống băm đoạn và lưu vào Qdrant.
-
-#### Cách 2: Nạp Tự Động qua Dòng Lệnh CLI (document_pipeline.py)
-Phù hợp khi triển khai CI/CD hoặc nạp dữ liệu hàng loạt từ máy chủ:
-```bash
-# 1. Nạp và tự động gán nhãn theo 6 chiều Taxonomy bằng AI
-python backend/document_pipeline.py ingest --input "tai_lieu_md2.pdf" --auto-tag
-
-# 2. Chạy toàn bộ quy trình: Trích xuất -> Chuẩn hóa -> Phê duyệt -> Băm đoạn -> Index vào Qdrant
-python backend/document_pipeline.py extract --doc-id all
-python backend/document_pipeline.py normalize --doc-id all
-python backend/document_pipeline.py curate --doc-id all --approve
-python backend/document_pipeline.py chunk --doc-id all
-python backend/document_pipeline.py index --doc-id all
-```
-
-### Tầng Cận Biên & Dữ liệu Cảm biến (Edge Service)
-Nếu chạy mô phỏng hoặc triển khai trên Raspberry Pi tại vườn:
-```bash
-cd edge_service
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-python main.py
-```
-Dịch vụ sẽ tự động đọc Modbus, chạy suy luận thị giác máy tính và đẩy telemetry về ThingsBoard theo chu kỳ định cấu hình.
+| `admin@gmail.com` | `password123` | `ADMIN` | Toàn quyền quản trị hệ thống, quản lý thiết bị, người dùng và không gian Quản lý MCP |
+| `manager@smartfarm.com` | `password123` | `FARM_MANAGER` | Quản lý lô dứa, phân công nhân sự, phê duyệt và xem báo cáo nông trại |
+| `farmer@smartfarm.com` | `password123` | `FARMER` | Theo dõi vi khí hậu, trò chuyện với Trợ lý AI và nhận khuyến cáo lịch tưới |
+| `expert@smartfarm.com` | `password123` | `AGRICULTURAL_EXPERT` | Chuyên gia nông học, kiểm duyệt và phê duyệt tài liệu tại Review Queue |
 
 ---
 
-## 5. Kiểm Thử Hệ Thống (Automated Testing)
+## 7. Hướng Dẫn Kiểm Thử Tự Động
 
-Hệ thống tích hợp bộ kiểm thử tự động toàn diện bao quát các tầng Unit, Integration, FAO-56 Engine và Agent Orchestration:
+### 1. Chạy Bộ Benchmark AI Agent & MCP (140 Ca Kiểm Thử)
+```bash
+python tests/agent_evaluation/runners/benchmark_runner.py deterministic
+```
 
+### 2. Chạy Kiểm Thử Bảo Mật & RAG Runtime Audit qua Pytest
 ```bash
 cd backend
+pytest tests/test_tool_security.py tests/rag/test_rag_config_audit.py -v
+```
 
-# Chạy toàn bộ 82+ test case
-pytest tests/ -v
-
-# Chạy riêng kiểm thử mô hình nông học tưới tiêu FAO-56
-pytest tests/test_irrigation.py -v
-
-# Chạy kiểm thử điều phối Agent và Guardrails an toàn
-pytest tests/integration/test_orchestration_cases.py -v
+### 3. Kiểm Tra Biên Dịch Frontend Production Bundle
+```bash
+cd frontend
+npm run build
 ```
 
 ---
 
-## 6. Giấy Phép (License)
+## 8. Giấy Phép (License)
 
-Dự án được phân phối dưới giấy phép **MIT License**. Xem chi tiết tại tệp [LICENSE](LICENSE).
+Dự án được phân phối dưới giấy phép mã nguồn mở **MIT License**. Chi tiết xem tại tệp [LICENSE](LICENSE).
+
+---
+*Phát triển bởi Nhóm Kỹ sư Trí tuệ Nhân tạo & Hệ thống IoT Nông nghiệp Thông minh.*

@@ -2,7 +2,8 @@
 MCP Tool Management Schemas.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 
@@ -44,14 +45,14 @@ class McpToolUpdate(BaseModel):
 
 
 class McpToolResponse(McpToolBase):
-    id: str
+    id: Union[UUID, str]
     
     model_config = ConfigDict(from_attributes=True)
 
 
 class ToolExecutionBase(BaseModel):
     execution_id: str
-    tool_id: Optional[str] = None
+    tool_id: Optional[Union[UUID, str]] = None
     tool_name: str
     status: str
     started_at: float
@@ -61,8 +62,8 @@ class ToolExecutionBase(BaseModel):
     output_data: Optional[Dict[str, Any]] = None
     error_code: Optional[str] = None
     error_message: Optional[str] = None
-    user_id: Optional[str] = None
-    farm_id: Optional[str] = None
+    user_id: Optional[Union[UUID, str]] = None
+    farm_id: Optional[Union[UUID, str]] = None
     conversation_id: Optional[str] = None
     agent_run_id: Optional[str] = None
     trace_id: Optional[str] = None
@@ -70,6 +71,6 @@ class ToolExecutionBase(BaseModel):
 
 
 class ToolExecutionResponse(ToolExecutionBase):
-    id: str
+    id: Union[UUID, str]
 
     model_config = ConfigDict(from_attributes=True)

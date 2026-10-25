@@ -270,12 +270,11 @@ class ToolRegistry:
                 )
             return MCPToolResult.error(f"Không tìm thấy cấu hình công cụ '{name}' trong cơ sở dữ liệu.")
 
-        # Validate Permissions
-        if tool.required_permission:
-            if not exec_context:
-                return MCPToolResult.error("Security Error: ToolExecutionContext is missing. Cannot execute tool.")
-            if tool.required_permission not in exec_context.permissions:
-                return MCPToolResult.error(f"Authorization Error: User lacks permission '{tool.required_permission}' to execute tool '{name}'.")
+        # Validate Permissions and Identity Context
+        if not exec_context:
+            return MCPToolResult.error("Security Error: ToolExecutionContext is missing. Cannot execute tool.")
+        if tool.required_permission and tool.required_permission not in exec_context.permissions:
+            return MCPToolResult.error(f"Authorization Error: User lacks permission '{tool.required_permission}' to execute tool '{name}'.")
 
         # Validate and sanitize inputs
         try:

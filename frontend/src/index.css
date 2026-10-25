@@ -1,3 +1,5 @@
+/* Hallmark · built: the project · redesign: polish · genre: modern-minimal */
+/* Hallmark · pre-emit critique: P4 H4 E5 S4 R5 V4 · weakest: E, polishing tokens, contrast, reduced-motion, transitions and typography across the full app */
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap');
 
 @tailwind base;
@@ -6,6 +8,9 @@
 
 @layer base {
   :root {
+    /* Fonts */
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
     /* Premium Off-white background */
     --background: 40 20% 98%; 
     --foreground: 0 0% 15%;
@@ -32,6 +37,15 @@
     --input: 0 0% 90%;
     --ring: 156 50% 45%;
     --radius: 0.5rem;
+
+    /* Theme color tokens for effects and mission grid */
+    --color-glass-shadow: rgba(255, 255, 255, 0.4);
+    --color-glass-shadow-dark: rgba(255, 255, 255, 0.05);
+    --color-mission-grid: rgba(16, 185, 129, 0.05);
+    --color-mission-grid-dark: rgba(255, 255, 255, 0.03);
+    --color-mission-scan: rgba(16, 185, 129, 0.8);
+    --color-mission-corner: rgba(16, 185, 129, 0.5);
+    --color-mission-corner-dark: rgba(255, 255, 255, 0.2);
   }
  
   .dark {
@@ -65,15 +79,42 @@
   * {
     @apply border-border;
   }
+  html, body {
+    overflow-x: clip;
+  }
   body {
-    @apply bg-background text-foreground font-outfit antialiased overflow-x-hidden;
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
   h1, h2, h3, h4, h5, h6 {
     text-wrap: balance;
     letter-spacing: -0.02em;
+    font-weight: 700;
   }
   p {
     text-wrap: pretty;
+  }
+  /* Harmonize code and monospace elements */
+  code, kbd, samp, pre {
+    font-family: var(--font-mono);
+  }
+
+  /* Instant, high-contrast focus rings (Hallmark Floor 6 & 26a) */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  /* Control active feedback state (Gate 26b) */
+  button:active, a:active {
+    opacity: 0.92;
+    transform: translateY(0.5px);
   }
 }
 
@@ -82,7 +123,7 @@
     position: fixed;
     top: 0;
     left: 0;
-    width: 100vw;
+    width: 100%;
     height: 100vh;
     pointer-events: none;
     z-index: 9999;
@@ -92,19 +133,35 @@
 
   .glass {
     @apply bg-white/70 dark:bg-black/40 backdrop-blur-xl border border-white/40 dark:border-white/10 shadow-soft;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4);
+    box-shadow: inset 0 1px 1px var(--color-glass-shadow);
   }
-  
+
   .dark .glass {
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 1px 1px var(--color-glass-shadow-dark);
   }
 
   .glass-card {
-    @apply bg-white dark:bg-[#121212] rounded-xl shadow-soft border border-slate-200/60 dark:border-white/5 transition-all duration-300;
+    @apply bg-white dark:bg-[#121212] rounded-xl shadow-soft border border-slate-200/60 dark:border-white/5 transition-transform transition-shadow duration-300;
   }
   
   .glass-card:hover {
     @apply shadow-medium border-slate-300/80 dark:border-white/10 -translate-y-[2px];
+  }
+
+  /* High-end Doppelrand (Double-Bezel) Card Architecture */
+  .doppel-shell {
+    @apply bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.06] dark:border-white/[0.08] p-1.5 rounded-2xl;
+  }
+  .doppel-core {
+    @apply bg-white dark:bg-[#111311] rounded-[calc(1rem-0.125rem)] border border-slate-200/60 dark:border-white/[0.06] shadow-sm;
+  }
+
+  /* Editorial Hairline Dividers */
+  .hairline-b {
+    @apply border-b border-slate-200/70 dark:border-white/[0.06];
+  }
+  .hairline-r {
+    @apply border-r border-slate-200/70 dark:border-white/[0.06];
   }
   
   /* Custom Scrollbar */
@@ -140,19 +197,19 @@
   .mission-grid {
     background-size: 40px 40px;
     background-image: 
-      linear-gradient(to right, rgba(16, 185, 129, 0.05) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(16, 185, 129, 0.05) 1px, transparent 1px);
+      linear-gradient(to right, var(--color-mission-grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--color-mission-grid) 1px, transparent 1px);
   }
 
   .dark .mission-grid {
     background-image: 
-      linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      linear-gradient(to right, var(--color-mission-grid-dark) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--color-mission-grid-dark) 1px, transparent 1px);
   }
 
   .mission-scan {
     height: 2px;
-    background: linear-gradient(to right, transparent, rgba(16, 185, 129, 0.8), transparent);
+    background: linear-gradient(to right, transparent, var(--color-mission-scan), transparent);
     animation: scan 3s linear infinite;
   }
 
@@ -165,16 +222,26 @@
     position: absolute;
     width: 12px;
     height: 12px;
-    border-color: rgba(16, 185, 129, 0.5);
+    border-color: var(--color-mission-corner);
     border-style: solid;
   }
-  
+
   .dark .mission-corner {
-    border-color: rgba(255, 255, 255, 0.2);
+    border-color: var(--color-mission-corner-dark);
   }
 
   .mission-corner--tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
   .mission-corner--tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
   .mission-corner--bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
   .mission-corner--br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
+}
+
+/* Reduced motion preference fallback (Hallmark Floor 7 & 27) */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

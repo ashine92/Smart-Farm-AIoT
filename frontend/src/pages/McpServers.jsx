@@ -126,10 +126,10 @@ export default function McpServers() {
           <p className="text-muted-foreground mt-1">Quản lý các kết nối External MCP Servers</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={fetchServers} className="btn-secondary">
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          <button onClick={fetchServers} className="btn-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <RefreshCw size={16} className={loading ? "motion-safe:animate-spin" : ""} />
           </button>
-          <button onClick={openAdd} className="btn-primary flex items-center gap-2">
+          <button onClick={openAdd} className="btn-primary flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             <Plus size={16} /> Thêm Server
           </button>
         </div>
@@ -148,7 +148,7 @@ export default function McpServers() {
               <p className="text-sm text-muted-foreground mb-4 line-clamp-2">{server.description}</p>
               
               <div className="text-sm space-y-1 bg-slate-100 dark:bg-slate-800 p-3 rounded mb-4">
-                <p><strong>Transport:</strong> <span className="uppercase text-primary">{server.transport}</span></p>
+                <p><strong>Transport:</strong> <span className="capitalize text-primary">{server.transport}</span></p>
                 {server.transport === 'stdio' ? (
                   <p className="truncate"><strong>Command:</strong> {server.command}</p>
                 ) : (
@@ -167,7 +167,7 @@ export default function McpServers() {
                   disabled={discovering === server.id || !server.enabled}
                   className="btn-secondary text-xs px-2 py-1"
                 >
-                  {discovering === server.id ? <RefreshCw size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                  {discovering === server.id ? <RefreshCw size={12} className="motion-safe:animate-spin" /> : <RefreshCw size={12} />}
                   Đồng bộ
                 </button>
                 <button onClick={() => openEdit(server)} className="btn-secondary text-xs px-2 py-1"><Edit size={12}/></button>
@@ -176,7 +176,7 @@ export default function McpServers() {
                 onClick={() => toggleServer(server)}
                 className={`w-10 h-5 rounded-full relative transition-colors ${server.enabled ? 'bg-success' : 'bg-slate-400'}`}
               >
-                <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${server.enabled ? 'left-5.5' : 'left-0.5'}`}></span>
+                <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${server.enabled ? 'translate-x-5' : 'translate-x-0'}`}></span>
               </button>
             </div>
           </div>
@@ -222,7 +222,7 @@ export default function McpServers() {
                       <button 
                         type="button" 
                         onClick={() => setFormData({...formData, transport: 'stdio'})}
-                        className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-all ${formData.transport === 'stdio' ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:border-primary/50 bg-transparent'}`}
+                        className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-colors ${formData.transport === 'stdio' ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:border-primary/50 bg-transparent'}`}
                       >
                         <Terminal size={20} className={formData.transport === 'stdio' ? 'text-primary' : 'text-muted-foreground'} />
                         <div>
@@ -234,7 +234,7 @@ export default function McpServers() {
                       <button 
                         type="button" 
                         onClick={() => setFormData({...formData, transport: 'sse'})}
-                        className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-all ${formData.transport === 'sse' ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:border-primary/50 bg-transparent'}`}
+                        className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-colors ${formData.transport === 'sse' ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:border-primary/50 bg-transparent'}`}
                       >
                         <Globe size={20} className={formData.transport === 'sse' ? 'text-primary' : 'text-muted-foreground'} />
                         <div>

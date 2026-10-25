@@ -35,3 +35,34 @@ class DiseaseDetectionResponse(BaseModel):
     bbox: Optional[Dict[str, Any]] = None
     detected_at: datetime
     created_at: datetime
+
+
+class DiseaseClassificationRequest(BaseModel):
+    """Schema for direct disease classification requests."""
+
+    image_url: Optional[str] = Field(None, description="Image URL or Base64 Data URI")
+    image_data: Optional[str] = Field(None, description="Base64 encoded image content")
+    farm_id: Optional[UUID] = Field(None, description="Optional farm ID for contextualization & logging")
+    zone_id: Optional[str] = Field(None, description="Optional block/zone ID")
+    crop_type: Optional[str] = Field("Ananas comosus cv. MD2", description="Crop variety")
+
+
+class DiseaseClassificationResponse(BaseModel):
+    """Schema for Edge Impulse pineapple disease classification output."""
+
+    status: str
+    crop: str
+    farm_id: Optional[str] = None
+    zone_id: Optional[str] = None
+    filename: str
+    predicted_class: str
+    predicted_class_vietnamese: str
+    confidence: float
+    scores: Dict[str, float]
+    is_uncertain: bool
+    uncertainty_reason: Optional[str] = None
+    warnings: list[str] = []
+    timing: Dict[str, Any] = {}
+    model_info: Dict[str, Any] = {}
+    disclaimer: str
+

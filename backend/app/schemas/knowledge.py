@@ -5,7 +5,7 @@ Schemas for Knowledge Base (RAG)
 from typing import List, Optional, Dict, Any
 from datetime import datetime, date
 import uuid
-from pydantic import BaseModel, Field, AliasChoices
+from pydantic import BaseModel, Field, AliasChoices, computed_field
 from app.models.enums import EmbeddingStatus, KnowledgeSourceType, ApprovalStatus, PublicationStatus, DocumentType
 
 
@@ -106,12 +106,24 @@ class KnowledgeProjectCreate(KnowledgeProjectBase):
     pass
 
 
+class KnowledgeProjectUpdate(BaseModel):
+    name: Optional[str] = Field(None, max_length=255)
+    description: Optional[str] = None
+    tags: Optional[List[str]] = None
+
+
 class KnowledgeProjectOut(KnowledgeProjectBase):
     id: uuid.UUID
     created_by: Optional[uuid.UUID]
     created_at: datetime
     updated_at: datetime
     documents: List[KnowledgeDocumentOut] = []
+
+    @computed_field
+    def domain(self) -> str:
+        if self.tags and len(self.tags) > 0 and isinstance(self.tags, list):
+            return str(self.tags[0])
+        return "agriculture"
 
     class Config:
         from_attributes = True

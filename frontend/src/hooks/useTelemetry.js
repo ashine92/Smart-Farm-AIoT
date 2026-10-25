@@ -42,33 +42,58 @@ export function useTelemetryWebSocket(farmId) {
         try {
           const payload = JSON.parse(event.data);
           const rawData = payload?.data || payload;
+
+          const parseNumber = (value) => {
+            if (value == null || value === '') return undefined;
+            if (typeof value === 'boolean') return value ? 1 : 0;
+            if (typeof value === 'string') {
+              const normalized = value.trim().toLowerCase();
+              if (['true', 'on', 'open', 'enabled', '1', '1.0'].includes(normalized)) return 1;
+              if (['false', 'off', 'close', 'closed', 'disabled', '0', '0.0'].includes(normalized)) return 0;
+              const numeric = Number(value);
+              return Number.isFinite(numeric) ? numeric : undefined;
+            }
+            const numeric = Number(value);
+            return Number.isFinite(numeric) ? numeric : undefined;
+          };
+
           if (rawData && (
             rawData.temperature !== undefined
             || rawData.humidity !== undefined
             || rawData.sht_temp !== undefined
             || rawData.sht_hum !== undefined
             || rawData.moisture !== undefined
+            || rawData.soil_moisture !== undefined
             || rawData.pH !== undefined
             || rawData.nitrogen !== undefined
             || rawData.phosphorus !== undefined
             || rawData.potassium !== undefined
             || rawData.pump !== undefined
+            || rawData.pump_status !== undefined
+            || rawData.pumpStatus !== undefined
           )) {
-            const telemetryData = {
-              ...rawData,
-              temperature: rawData.temperature ?? rawData.sht_temp,
-              humidity: rawData.humidity ?? rawData.sht_hum,
-              soilMoisture: rawData.soilMoisture ?? rawData.soil_moisture ?? rawData.moisture,
-              light: rawData.light ?? rawData.light_level,
-              ph: rawData.ph ?? rawData.pH,
-              ec: rawData.ec ?? rawData.conductivity,
-              n: rawData.n ?? rawData.npk_n ?? rawData.nitrogen,
-              p: rawData.p ?? rawData.npk_p ?? rawData.phosphorus,
-              k: rawData.k ?? rawData.npk_k ?? rawData.potassium,
-              pump: rawData.pump == null ? undefined : Number(rawData.pump),
+            const parsedFields = {
+              temperature: parseNumber(rawData.temperature ?? rawData.sht_temp ?? rawData.temp ?? rawData.air_temp),
+              humidity: parseNumber(rawData.humidity ?? rawData.sht_hum ?? rawData.hum ?? rawData.air_hum),
+              soilMoisture: parseNumber(rawData.soilMoisture ?? rawData.soil_moisture ?? rawData.moisture ?? rawData.soilHumidity),
+              soilTemperature: parseNumber(rawData.soilTemperature ?? rawData.soil_temperature ?? rawData.soil_temp ?? rawData.soilTemp),
+              light: parseNumber(rawData.light ?? rawData.light_level),
+              ph: parseNumber(rawData.ph ?? rawData.pH ?? rawData.soil_ph),
+              ec: parseNumber(rawData.ec ?? rawData.conductivity ?? rawData.soil_ec ?? rawData.soilEC),
+              n: parseNumber(rawData.n ?? rawData.npk_n ?? rawData.nitrogen ?? rawData.N),
+              p: parseNumber(rawData.p ?? rawData.npk_p ?? rawData.phosphorus ?? rawData.P),
+              k: parseNumber(rawData.k ?? rawData.npk_k ?? rawData.potassium ?? rawData.K),
+              pump: parseNumber(rawData.pump ?? rawData.pump_status ?? rawData.pumpStatus ?? rawData.pump_state ?? rawData.pumpState),
             };
-            updateTelemetry(telemetryData);
-            setLastUpdated(new Date());
+            // Clean undefined fields so one sensor's payload doesn't overwrite another sensor's values
+            const cleanUpdates = {};
+            for (const [k, v] of Object.entries(parsedFields)) {
+              if (v !== undefined) cleanUpdates[k] = v;
+            }
+            if (Object.keys(cleanUpdates).length > 0) {
+              updateTelemetry(cleanUpdates);
+              setLastUpdated(new Date());
+            }
           }
         } catch (err) {
           // Ignore heartbeat or non-JSON payloads

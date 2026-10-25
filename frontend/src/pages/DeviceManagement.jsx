@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Cpu, Search, Filter, Plus, Zap, Activity, Battery, Wifi,
-  MoreVertical, Settings, Play, Square, Thermometer, Trash2
+  MoreVertical, Settings, Play, Square, Thermometer, Trash2, MapPin
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import useStore from '../store/useStore';
@@ -11,7 +11,7 @@ import DeviceFormModal from '../components/ui/DeviceFormModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import toast from 'react-hot-toast';
 
-export default function DeviceManagement() {
+export default function DeviceManagement({ embedded = false, farmId = null, onSwitchTab = null }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   
@@ -19,7 +19,7 @@ export default function DeviceManagement() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingDevice, setEditingDevice] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
-  const [currentFarmId, setCurrentFarmId] = useState('');
+  const [currentFarmId, setCurrentFarmId] = useState(() => farmId || localStorage.getItem('farmId') || '');
 
   // Zustand Store
   const devices = useStore(state => state.devices);
@@ -30,24 +30,65 @@ export default function DeviceManagement() {
   const deleteDevice = useStore(state => state.deleteDevice);
   const addActivity = useStore(state => state.addActivity);
 
-  const resolveFarmId = async () => {
-    const profile = await api.get('/auth/me');
-    const farmId = profile?.data?.farm_id;
-    if (farmId) {
-      localStorage.setItem('farmId', farmId);
+  const [accessibleFarms, setAccessibleFarms] = useState([]);
+
+  // Sync with incoming farmId prop
+  useEffect(() => {
+    if (farmId && farmId !== currentFarmId) {
       setCurrentFarmId(farmId);
-      return farmId;
+      fetchDevices(farmId);
     }
-    setCurrentFarmId('');
-    return null;
-  };
+  }, [farmId, fetchDevices]);
 
   useEffect(() => {
     let isCancelled = false;
+    let refreshTimer;
+
+    const initFarmsAndDevices = async () => {
+      try {
+        const [profileRes, farmsRes] = await Promise.all([
+          api.get('/auth/me').catch(() => null),
+          api.get('/farms?limit=100').catch(() => ({ data: [] }))
+        ]);
+
+        const farmList = farmsRes?.data || [];
+        if (!isCancelled) setAccessibleFarms(farmList);
+
+        const profileFarmId = profileRes?.data?.farm_id;
+        const storedFarmId = localStorage.getItem('farmId');
+        
+        let targetFarmId = farmId || profileFarmId || storedFarmId;
+        // Verify targetFarmId exists in accessible list
+        if (!targetFarmId || (farmList.length > 0 && !farmList.some(f => f.id === targetFarmId))) {
+          targetFarmId = farmList[0]?.id || '';
+        }
+
+        if (targetFarmId && !isCancelled) {
+          setCurrentFarmId(targetFarmId);
+          localStorage.setItem('farmId', targetFarmId);
+          const loadedDevices = await fetchDevices(targetFarmId);
+          if (!isCancelled && loadedDevices) {
+            refreshThingsBoardStatus(loadedDevices);
+          }
+        }
+      } catch (err) {
+        console.error('Lỗi khởi tạo danh sách trang trại/thiết bị:', err);
+      }
+    };
+
     const refreshThingsBoardStatus = async (loadedDevices) => {
       await Promise.all(loadedDevices.map(async (device) => {
-        const deviceId = device.metadata?.thingsboard_id;
-        const accessToken = device.metadata?.thingsboard_access_token;
+        const isActive = Boolean(device.is_active ?? device.metadata?.is_active);
+        // If device is not started, strictly keep it offline and DO NOT query ThingsBoard
+        if (!isActive) {
+          if (device.status !== 'offline') {
+            await updateDevice(device.id, { status: 'offline' });
+          }
+          return;
+        }
+
+        const deviceId = device.metadata?.thingsboard_id || device.thingsboard_id;
+        const accessToken = device.metadata?.thingsboard_access_token || device.thingsboard_access_token;
         if (!deviceId || !accessToken || isCancelled) return;
 
         try {
@@ -56,10 +97,11 @@ export default function DeviceManagement() {
             access_token: accessToken
           });
           const tbDevice = lookup?.data;
-          if (tbDevice && (tbDevice.name !== device.name || (tbDevice.online ? 'online' : 'offline') !== device.status)) {
+          // Online ONLY if device is active and transmitting data
+          const nextStatus = (tbDevice?.online && tbDevice?.is_sending_data) ? 'online' : 'offline';
+          if (tbDevice && nextStatus !== device.status) {
             await updateDevice(device.id, {
-              name: tbDevice.name,
-              status: tbDevice.online ? 'online' : 'offline'
+              status: nextStatus
             });
           }
         } catch (error) {
@@ -68,21 +110,13 @@ export default function DeviceManagement() {
       }));
     };
 
-    let refreshTimer;
-    resolveFarmId().then((farmId) => {
-      if (!farmId) return [];
-      return fetchDevices(farmId);
-    }).then((loadedDevices) => {
-      if (!isCancelled) {
-        refreshThingsBoardStatus(loadedDevices);
-        refreshTimer = setInterval(async () => {
-          const currentDevices = useStore.getState().devices;
-          await refreshThingsBoardStatus(currentDevices);
-        }, 60000);
+    initFarmsAndDevices();
+    refreshTimer = setInterval(async () => {
+      const currentDevices = useStore.getState().devices;
+      if (currentDevices && currentDevices.length > 0) {
+        await refreshThingsBoardStatus(currentDevices);
       }
-    }).catch((error) => {
-      if (!isCancelled) toast.error(error.message || 'Không thể xác định farm của tài khoản');
-    });
+    }, 60000);
 
     return () => {
       isCancelled = true;
@@ -107,16 +141,79 @@ export default function DeviceManagement() {
   };
 
   const toggleDevice = async (device) => {
-    const newStatus = !device.is_active;
+    const isActive = Boolean(device.is_active ?? device.metadata?.is_active);
+    const newActive = !isActive;
+    const deviceId = device.metadata?.thingsboard_id || device.thingsboard_id;
+    const accessToken = device.metadata?.thingsboard_access_token || device.thingsboard_access_token;
+
+    if (!newActive) {
+      // STOPPING DEVICE:
+      // Immediately set is_active: false and status: 'offline' without querying ThingsBoard
+      useStore.setState((state) => ({
+        devices: state.devices.map(d =>
+          d.id === device.id ? { ...d, is_active: false, status: 'offline' } : d
+        )
+      }));
+      try {
+        await updateDevice(device.id, { is_active: false, status: 'offline' });
+        toast.success(`${device.name} đã dừng hoạt động (Offline)`);
+        addActivity({
+          message: `User stopped device: ${device.name}`,
+          type: 'info'
+        });
+      } catch (error) {
+        useStore.setState((state) => ({
+          devices: state.devices.map(d =>
+            d.id === device.id ? { ...d, is_active: isActive, status: device.status } : d
+          )
+        }));
+        toast.error(error.message || "Không thể dừng thiết bị");
+      }
+      return;
+    }
+
+    // STARTING DEVICE:
+    // User pressed Start -> connect to ThingsBoard to check if device is actively sending data
+    const toastId = toast.loading(`Đang kết nối tới ThingsBoard cho ${device.name}...`);
     try {
-      await updateDevice(device.id, { is_active: newStatus });
-      toast.success(`${device.name} has been ${newStatus ? 'started' : 'stopped'}`);
+      let isTransmitting = false;
+      let nextStatus = 'offline';
+
+      if (deviceId && accessToken) {
+        try {
+          const lookup = await api.post('/devices/thingsboard/lookup', {
+            device_id: deviceId,
+            access_token: accessToken
+          });
+          const tbDevice = lookup?.data;
+          isTransmitting = Boolean(tbDevice?.online && tbDevice?.is_sending_data);
+          nextStatus = isTransmitting ? 'online' : 'offline';
+        } catch (lookupErr) {
+          console.warn('ThingsBoard lookup failed on start:', lookupErr.message);
+        }
+      }
+
+      await updateDevice(device.id, { is_active: true, status: nextStatus });
+      useStore.setState((state) => ({
+        devices: state.devices.map(d =>
+          d.id === device.id ? { ...d, is_active: true, status: nextStatus } : d
+        )
+      }));
+
+      toast.dismiss(toastId);
+      if (isTransmitting) {
+        toast.success(`${device.name} đã kết nối ThingsBoard và đang gửi dữ liệu (Online)`);
+      } else {
+        toast.warning(`${device.name} đã bật nhưng chưa nhận được dữ liệu từ ThingsBoard (Offline)`);
+      }
+
       addActivity({
-        message: `User ${newStatus ? 'started' : 'stopped'} device: ${device.name}`,
-        type: 'info'
+        message: `User started device: ${device.name} (${nextStatus})`,
+        type: isTransmitting ? 'success' : 'warning'
       });
     } catch (error) {
-      toast.error(error.message || "Failed to toggle device");
+      toast.dismiss(toastId);
+      toast.error(error.message || "Không thể khởi động thiết bị");
     }
   };
 
@@ -133,36 +230,43 @@ export default function DeviceManagement() {
     }
   };
 
-  const handleSaveDevice = async (deviceData) => {
+  const handleSaveDevice = async (deviceData, tbStatus) => {
     try {
-      const lookup = await api.post('/devices/thingsboard/lookup', {
-        device_id: deviceData.thingsboard_id,
-        access_token: deviceData.thingsboard_access_token
-      });
-      const tbDevice = lookup?.data;
+      const targetFarmId = deviceData.farm_id || currentFarmId;
+      // Preserve existing is_active when editing; default false for new devices
+      const existingIsActive = editingDevice
+        ? Boolean(editingDevice.is_active ?? editingDevice.metadata?.is_active)
+        : false;
+      const isOnline = existingIsActive && Boolean(tbStatus?.online && (tbStatus?.is_sending_data ?? true));
       const payload = {
-        name: tbDevice?.name || deviceData.name,
+        name: deviceData.name,
         device_type: deviceData.device_type,
-        status: tbDevice?.online ? 'online' : 'offline',
+        farm_id: targetFarmId,
+        status: isOnline ? 'online' : 'offline',
+        is_active: existingIsActive,
         metadata: {
           ...deviceData.metadata,
+          farm_id: targetFarmId,
           thingsboard_id: deviceData.thingsboard_id,
-          thingsboard_access_token: deviceData.thingsboard_access_token
+          thingsboard_access_token: deviceData.thingsboard_access_token,
         }
       };
       if (editingDevice) {
         await updateDevice(editingDevice.id, payload);
-        toast.success("Device updated successfully");
-        addActivity({ message: `Device updated: ${payload.name}`, type: 'info' });
+        toast.success("Cập nhật thiết bị thành công");
+        addActivity({ message: `Cập nhật thiết bị: ${payload.name}`, type: 'info' });
       } else {
-        await addDevice(payload);
-        toast.success("Device added successfully");
-        addActivity({ message: `New device added: ${payload.name}`, type: 'success' });
+        await addDevice(payload, targetFarmId);
+        toast.success("Thêm thiết bị mới thành công");
+        addActivity({ message: `Thêm thiết bị mới: ${payload.name}`, type: 'success' });
       }
       setEditingDevice(null);
       setIsFormOpen(false);
+      if (targetFarmId) {
+        fetchDevices(targetFarmId);
+      }
     } catch (error) {
-      toast.error(error.message || "Operation failed");
+      toast.error(error.message || "Thao tác thất bại");
     }
   };
 
@@ -179,37 +283,71 @@ export default function DeviceManagement() {
   const filteredDevices = devices.filter(d => {
     if (filter === 'online') return d.status === 'online';
     if (filter === 'offline') return d.status !== 'online';
-    if (filter === 'active') return d.is_active;
+    if (filter === 'active') return Boolean(d.is_active ?? d.metadata?.is_active);
     return true;
   }).filter(d => d.name.toLowerCase().includes(search.toLowerCase()));
 
   const stats = [
     { label: 'Total Devices', value: devices.length, color: 'text-blue-500' },
     { label: 'Online', value: devices.filter(d => d.status === 'online').length, color: 'text-emerald-500' },
-    { label: 'Active', value: devices.filter(d => d.is_active).length, color: 'text-primary' },
+    { label: 'Active', value: devices.filter(d => Boolean(d.is_active ?? d.metadata?.is_active)).length, color: 'text-primary' },
     { label: 'Offline', value: devices.filter(d => d.status !== 'online').length, color: 'text-danger' }
   ];
 
   return (
     <div className="space-y-6 pb-8">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Device Management</h1>
-          <p className="text-muted-foreground mt-1">
-            Monitor and control your IoT infrastructure.
-            {currentFarmId && <span className="ml-2 text-xs">Farm ID: {currentFarmId}</span>}
-          </p>
+      {!embedded ? (
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Quản lý Thiết bị</h1>
+            <p className="text-muted-foreground mt-1">
+              Giám sát kết nối ThingsBoard và điều khiển máy bơm, rơ-le IoT.
+              {currentFarmId && <span className="ml-2 text-xs">Farm ID: {currentFarmId}</span>}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {accessibleFarms.length > 1 && (
+              <select
+                value={currentFarmId}
+                onChange={(e) => {
+                  const fId = e.target.value;
+                  setCurrentFarmId(fId);
+                  localStorage.setItem('farmId', fId);
+                  fetchDevices(fId);
+                }}
+                className="bg-white dark:bg-slate-900 border border-border/80 text-foreground px-3 py-2 rounded-xl text-sm font-medium shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                {accessibleFarms.map(f => (
+                  <option key={f.id} value={f.id}>
+                    {f.name} {f.location ? `(${f.location})` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button onClick={openAdd} className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-xl shadow-md shadow-primary/20 transition-colors flex items-center gap-2 font-medium">
+              <Plus size={16} /> Thêm thiết bị
+            </button>
+          </div>
         </div>
-        <div className="flex gap-3">
-          <button className="bg-white dark:bg-slate-900 border border-border/50 text-foreground px-4 py-2 rounded-xl shadow-sm hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-2">
-            <Filter size={16} /> Filter
-          </button>
-          <button onClick={openAdd} className="bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-xl shadow-md shadow-primary/20 transition-all flex items-center gap-2 font-medium">
-            <Plus size={16} /> Add Device
-          </button>
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/40">
+          <div>
+            <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+              <Cpu size={18} className="text-primary" />
+              <span>Hạ Tầng Thiết Bị & Trạm Đo IoT</span>
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Đồng bộ dữ liệu ThingsBoard Cloud, trạng thái cảm biến và điều khiển máy bơm 2 bước
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button onClick={openAdd} className="bg-primary hover:bg-primary-hover text-white px-3.5 py-1.5 rounded-lg shadow-sm text-xs transition-colors flex items-center gap-1.5 font-medium cursor-pointer">
+              <Plus size={14} /> Thêm thiết bị mới
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* KPI Overview */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -245,7 +383,7 @@ export default function DeviceManagement() {
               key={f}
               onClick={() => setFilter(f)}
               className={cn(
-                "px-4 py-2 rounded-lg text-sm font-medium capitalize transition-all whitespace-nowrap",
+                "px-4 py-2 rounded-lg text-sm font-medium capitalize transition-colors whitespace-nowrap",
                 filter === f ? "bg-slate-100 dark:bg-slate-800 text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-slate-50 dark:hover:bg-slate-800/50"
               )}
             >
@@ -258,7 +396,9 @@ export default function DeviceManagement() {
       {/* Device Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <AnimatePresence>
-          {filteredDevices.map((device, i) => (
+          {filteredDevices.map((device, i) => {
+            const isActive = Boolean(device.is_active ?? device.metadata?.is_active);
+            return (
             <motion.div 
               key={device.id}
               initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: i * 0.05 }}
@@ -270,7 +410,7 @@ export default function DeviceManagement() {
               )}>
                 <div className="flex items-center gap-2">
                   <span className={cn("w-2 h-2 rounded-full", device.status === 'online' ? "bg-emerald-500" : "bg-slate-500")} />
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-medium capitalize text-muted-foreground">
                     {device.status}
                   </span>
                 </div>
@@ -280,63 +420,54 @@ export default function DeviceManagement() {
               </div>
 
               <div className="p-5 flex-1">
-                <div className="flex items-start gap-4 mb-6">
+                <div className="flex items-start gap-4">
                   <div className={cn(
-                    "p-3 rounded-xl",
+                    "p-3 rounded-2xl",
                     device.status === 'online' ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
                   )}>
                     {getIcon(device.device_type)}
                   </div>
-                  <div>
-                    <h3 className="font-bold text-foreground">{device.name}</h3>
-                    <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                      {device.zone || 'Zone A'} • {device.protocol || 'MQTT'}
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-bold text-foreground text-base truncate">{device.name}</h3>
+                    <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-1 font-medium">
+                      <MapPin size={13} className="text-primary shrink-0" />
+                      <span className="truncate">
+                        {accessibleFarms.find(f => f.id === (device.farm_id || device.metadata?.farm_id))?.name 
+                          || device.farm_name 
+                          || 'Chưa gán Farm'}
+                      </span>
                     </p>
-                  </div>
-                </div>
-                
-                {/* Metrics */}
-                <div className="grid grid-cols-3 gap-2 mb-2 relative z-10">
-                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
-                    <Battery size={16} className={device.battery < 20 ? 'text-danger' : 'text-muted-foreground'} />
-                    <span className="text-xs font-semibold">{device.battery || 98}%</span>
-                  </div>
-                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
-                    <Wifi size={16} className={getSignalColor(device.signal || 85)} />
-                    <span className="text-xs font-semibold">{device.signal || 85}%</span>
-                  </div>
-                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
-                    <Activity size={16} className="text-muted-foreground" />
-                    <span className="text-xs font-semibold">{device.latency || 24}ms</span>
                   </div>
                 </div>
               </div>
 
               {/* Actions */}
-              <div className="px-5 py-4 border-t border-border/50 flex gap-2 relative z-10 bg-slate-50 dark:bg-slate-800/20">
-                {device.device_type !== 'sensor' ? (
-                  <button 
-                    onClick={() => toggleDevice(device)}
-                    className={cn(
-                      "flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all shadow-sm",
-                      device.is_active 
-                        ? "bg-danger/10 text-danger hover:bg-danger/20 border border-danger/20" 
-                        : "bg-success/10 text-success hover:bg-success/20 border border-success/20"
-                    )}
-                    disabled={device.status === 'offline'}
-                  >
-                    {device.is_active ? <Square size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-                    {device.is_active ? 'Stop' : 'Start'}
-                  </button>
-                ) : (
-                  <div className="flex-1"></div>
-                )}
-                <button onClick={() => openEdit(device)} className="flex-1 flex items-center justify-center gap-2 py-2 bg-white dark:bg-slate-900 border border-border/80 rounded-lg text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm">
-                  <Settings size={16} /> Config
+              <div className="px-5 py-4 border-t border-border/50 flex gap-3 relative z-10 bg-slate-50 dark:bg-slate-800/20">
+                <button 
+                  onClick={() => toggleDevice(device)}
+                  disabled={!device.metadata?.thingsboard_id && !device.thingsboard_id}
+                  title={(!device.metadata?.thingsboard_id && !device.thingsboard_id) ? "Cần cấu hình ThingsBoard Device ID trước" : (isActive ? "Nhấn để dừng lấy dữ liệu / thực thi" : "Nhấn để bắt đầu lấy dữ liệu / thực thi")}
+                  className={cn(
+                    "flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-colors shadow-sm",
+                    isActive 
+                      ? "bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 border border-rose-500/30 dark:text-rose-400" 
+                      : "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/30 dark:text-emerald-400",
+                    (!device.metadata?.thingsboard_id && !device.thingsboard_id) && "opacity-40 cursor-not-allowed"
+                  )}
+                >
+                  {isActive ? <Square size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
+                  {isActive ? 'Stop' : 'Start'}
+                </button>
+                <button 
+                  onClick={() => openEdit(device)} 
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-white dark:bg-slate-900 border border-border/80 rounded-xl text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm"
+                >
+                  <Settings size={15} /> Config
                 </button>
               </div>
             </motion.div>
-          ))}
+            );
+          })}
         </AnimatePresence>
       </div>
 
@@ -345,6 +476,8 @@ export default function DeviceManagement() {
         onClose={() => setIsFormOpen(false)} 
         onSave={handleSaveDevice}
         initialData={editingDevice}
+        farms={accessibleFarms}
+        currentFarmId={currentFarmId}
       />
 
       <ConfirmDialog
