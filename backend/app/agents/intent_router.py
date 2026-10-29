@@ -52,6 +52,16 @@ class Intent(str, Enum):
     NOTIFICATION = "NOTIFICATION"
     WEB_SEARCH = "WEB_SEARCH"
 
+    NOTION_TOOLS_LIST = "NOTION_TOOLS_LIST"
+    NOTION_RETRIEVAL = "NOTION_RETRIEVAL"
+    NOTION_ACTION = "NOTION_ACTION"
+
+    GDRIVE_TOOLS_LIST = "GDRIVE_TOOLS_LIST"
+    GDRIVE_SEARCH = "GDRIVE_SEARCH"
+    GDRIVE_READ_FILE = "GDRIVE_READ_FILE"
+
+    EMAIL_REPORT_SEND = "EMAIL_REPORT_SEND"
+
     GENERAL_CHAT = "GENERAL_CHAT"
     UNSUPPORTED = "UNSUPPORTED"
 
@@ -84,6 +94,13 @@ SIMPLE_INTENTS = {
     Intent.IMAGE_ANALYSIS,
     Intent.NOTIFICATION,
     Intent.WEB_SEARCH,
+    Intent.NOTION_TOOLS_LIST,
+    Intent.NOTION_RETRIEVAL,
+    Intent.NOTION_ACTION,
+    Intent.GDRIVE_TOOLS_LIST,
+    Intent.GDRIVE_SEARCH,
+    Intent.GDRIVE_READ_FILE,
+    Intent.EMAIL_REPORT_SEND,
     Intent.UNSUPPORTED,
 }
 
@@ -170,17 +187,66 @@ def _extract_irrigation_entity(query: str) -> Dict[str, Any]:
     """Extract plot/zone and parameters for irrigation analysis."""
     entities: Dict[str, Any] = {}
     q = query.lower()
-
-    # Zone or plot extraction: "khu a", "khu 1", "lô a", "lô 1", "zone 1"
     zone_match = re.search(r'(?:khu|lô|vùng|zone|plot)\s*([a-zA-Z0-9_-]+)', q)
     if zone_match:
         zone_val = zone_match.group(1).upper()
         entities["plot_id"] = f"MD2_ZONE_{zone_val}"
     else:
         entities["plot_id"] = "MD2_ZONE_01"
-
     return entities
 
+
+def _extract_notion_entity(query: str) -> Dict[str, Any]:
+    """Extract clean query or action entity from Notion request."""
+    entities: Dict[str, Any] = {}
+    q = query.strip()
+    action = "xem"
+    if any(w in q.lower() for w in ["tạo", "thêm", "create", "new"]):
+        action = "tạo trang mới"
+    elif any(w in q.lower() for w in ["sửa", "cập nhật", "update", "edit"]):
+        action = "cập nhật trang"
+    elif any(w in q.lower() for w in ["bình luận", "comment"]):
+        action = "bình luận"
+
+    # Check for UUID / page_id
+    page_id_match = re.search(r'[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}', q)
+    if page_id_match:
+        entities["page_id"] = page_id_match.group(0).replace("-", "")
+
+    cleaned = re.sub(r'(?:trên|từ|trong|vào|của)\s*notion', '', q, flags=re.IGNORECASE)
+    cleaned = re.sub(r'(?:tìm\s*kiếm|tìm\s*tài\s*liệu|đọc\s*nội\s*dung|tóm\s*tắt|tra\s*cứu|xem)\s*(?:trang)?', '', cleaned, flags=re.IGNORECASE).strip()
+    entities["query"] = cleaned if cleaned else q
+    entities["action"] = action
+    return entities
+
+
+def _extract_gdrive_entity(query: str) -> Dict[str, Any]:
+    """Extract search query or file ID for Google Drive MCP."""
+    entities: Dict[str, Any] = {}
+    q = query.strip()
+    
+    # Check for file ID
+    file_id_match = re.search(r'[a-zA-Z0-9_-]{25,}', q)
+    if file_id_match:
+        entities["file_id"] = file_id_match.group(0)
+
+    cleaned = re.sub(r'(?:trên|từ|trong|vào|của)\s*(?:google\s*drive|gdrive|drive)', '', q, flags=re.IGNORECASE)
+    cleaned = re.sub(r'(?:tìm\s*kiếm|tìm\s*tài\s*liệu|đọc\s*nội\s*dung|đọc\s*file|tóm\s*tắt|tra\s*cứu|xem\s*file|xem)\s*(?:tệp|file)?', '', cleaned, flags=re.IGNORECASE).strip()
+    entities["query"] = cleaned if cleaned else q
+    return entities
+
+
+def _extract_email_entity(query: str) -> Dict[str, Any]:
+    """Extract email recipient and report topic from query."""
+    entities: Dict[str, Any] = {}
+    q = query.strip()
+    
+    email_match = re.search(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', q)
+    if email_match:
+        entities["recipient"] = email_match.group(0)
+        
+    entities["query"] = q
+    return entities
 
 
 # ---------------------------------------------------------------------------
@@ -192,6 +258,61 @@ class IntentRouter:
     # Compiled pattern rules: (pattern, Intent, entity_extractor)
     # Patterns are tested in order — FIRST MATCH WINS.
     _RULES = [
+        # ── Notion Tools List & Connection ──
+        (re.compile(
+            r'(?:liệt\s*kê|danh\s*sách|kiểm\s*tra|xem|truy\s*cập)\s*(?:các\s*)?(?:công\s*cụ|tools?|kết\s*nối)?\s*notion'
+            r'|(?:truy\s*cập|kết\s*nối)\s*notion\s*(?:không|được\s*không|\?)'
+            r'|notion\s*(?:tools?|status|trạng\s*thái|kết\s*nối)',
+            re.IGNORECASE
+        ), Intent.NOTION_TOOLS_LIST, None),
+
+        # ── Notion Actions (Create / Update / Comment) ──
+        (re.compile(
+            r'(?:tạo|thêm|sửa|cập\s*nhật|xóa|viết|ghi|bình\s*luận|comment)\s+(?:trang\s+)?notion'
+            r'|(?:tạo|thêm|sửa|cập\s*nhật|xóa|viết|bình\s*luận)\s+.*notion'
+            r'|notion\s+.*(?:tạo|thêm|sửa|cập\s*nhật|ghi|bình\s*luận)'
+            r'|\[xác\s*nhận(?:\s*ghi)?\s*notion\]',
+            re.IGNORECASE
+        ), Intent.NOTION_ACTION, _extract_notion_entity),
+
+        # ── Notion Live Retrieval ──
+        (re.compile(
+            r'(?:tìm|tra\s*cứu|đọc|xem|tóm\s*tắt|so\s*sánh)\s+.*notion'
+            r'|(?:đọc|xem|nội\s*dung)\s+(?:trang\s+)?notion'
+            r'|notion\s+.*(?:tìm|tra\s*cứu|tài\s*liệu|nhật\s*ký|quy\s*trình)',
+            re.IGNORECASE
+        ), Intent.NOTION_RETRIEVAL, _extract_notion_entity),
+
+        # ── Google Drive MCP Tools List & Connection ──
+        (re.compile(
+            r'(?:liệt\s*kê|danh\s*sách|kiểm\s*tra|xem|truy\s*cập)\s*(?:các\s*)?(?:công\s*cụ|tools?|kết\s*nối)?\s*(?:google\s*drive|gdrive|drive\s*mcp)'
+            r'|(?:truy\s*cập|kết\s*nối)\s*(?:google\s*drive|gdrive)\s*(?:không|được\s*không|\?)'
+            r'|(?:google\s*drive|gdrive)\s*(?:tools?|status|trạng\s*thái|kết\s*nối)',
+            re.IGNORECASE
+        ), Intent.GDRIVE_TOOLS_LIST, None),
+
+        # ── Google Drive Read / File Content ──
+        (re.compile(
+            r'(?:đọc|xem|nội\s*dung|tải|download|chi\s*tiết)\s*(?:tệp|file)?\s*.*(?:google\s*drive|gdrive|trên\s*drive)'
+            r'|(?:google\s*drive|gdrive)\s*.*(?:đọc|xem\s*nội\s*dung|chi\s*tiết\s*file|đọc\s*file)',
+            re.IGNORECASE
+        ), Intent.GDRIVE_READ_FILE, _extract_gdrive_entity),
+
+        # ── Google Drive Search / Retrieval ──
+        (re.compile(
+            r'(?:tìm|tra\s*cứu|tìm\s*kiếm|tóm\s*tắt|so\s*sánh)\s+.*(?:google\s*drive|gdrive|trên\s*drive|trong\s*drive)'
+            r'|(?:google\s*drive|gdrive)\s+.*(?:tìm|tra\s*cứu|tài\s*liệu|file|tệp)',
+            re.IGNORECASE
+        ), Intent.GDRIVE_SEARCH, _extract_gdrive_entity),
+
+        # ── Email Report / Notification Send ──
+        (re.compile(
+            r'(?:gửi|send)\s*(?:email|thư|báo\s*cáo|cảnh\s*báo)\s*(?:cho|tới|đến|qua\s*email|qua\s*gmail)'
+            r'|(?:gửi|send)\s*(?:báo\s*cáo|cảnh\s*báo)\s*.*@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+'
+            r'|(?:email|gmail)\s*(?:báo\s*cáo|cảnh\s*báo|thông\s*báo)',
+            re.IGNORECASE
+        ), Intent.EMAIL_REPORT_SEND, _extract_email_entity),
+
         # ── QR Code (must be before device to avoid conflict) ──
         (re.compile(
             r'(?:tạo|sinh|generate)\s*(?:mã\s*)?(?:qr|qrcode|mã\s*vạch)',

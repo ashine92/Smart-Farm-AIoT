@@ -75,6 +75,13 @@ class KnowledgePipelineService:
                 markdown_content=markdown_content,
             )
 
+            # 4b. Save structured tables if extracted
+            if "tables" in parsed_doc.metadata and parsed_doc.metadata["tables"]:
+                storage.save_tables_to_review(
+                    document_id=str(doc.id),
+                    tables_data=parsed_doc.metadata["tables"],
+                )
+
             # 5. Update Database
             doc.normalized_markdown_path = markdown_path
             doc.content_hash = parsed_doc.content_hash

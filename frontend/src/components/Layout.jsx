@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, QrCode, Users, Map, FileCheck, FileText, Wrench, ListChecks, Server, Sprout, Cloud
+  MessageSquare, LayoutDashboard, Settings, Menu, X, Bell, Globe, LogOut, ChevronDown, Sun, Moon, Monitor, Cpu, Activity, Sparkles, Check, BookOpen, Database, Users, Map, FileCheck, FileText, Wrench, ListChecks, Server, Sprout, Cloud, Mail, ShieldCheck, CheckCheck, ExternalLink
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
@@ -14,9 +14,10 @@ const translations = {
     tbDashboard: 'Bảng điều khiển',
     deviceManagement: 'Quản lý thiết bị',
     farmAnalytics: 'Phân tích trang trại',
+    emailAlerts: 'Cảnh báo Email',
     docs: 'Tài liệu',
     knowledgeBase: 'Quản lý Kiến thức',
-    traceability: 'Truy xuất Nguồn gốc',
+    systemAdministration: 'Quản lý hệ thống',
     userManagement: 'Quản lý Người dùng',
     staffManagement: 'Quản lý Nhân công',
     farmManagement: 'Quản lý Nông trại',
@@ -54,9 +55,10 @@ const translations = {
     tbDashboard: 'Dashboard',
     deviceManagement: 'Device Management',
     farmAnalytics: 'Farm Analytics',
+    emailAlerts: 'Email Alerts',
     docs: 'Documentation',
     knowledgeBase: 'Knowledge Base',
-    traceability: 'Traceability',
+    systemAdministration: 'System Administration',
     userManagement: 'User Management',
     staffManagement: 'Staff Management',
     farmManagement: 'Farm Management',
@@ -112,7 +114,13 @@ export default function Layout() {
   const [llmMessage, setLlmMessage] = useState('');
 
   const location = useLocation();
+  const navigate = useNavigate();
   
+  // Real Notification State
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [headerNotifications, setHeaderNotifications] = useState([]);
+  const [loadingHeaderNotifs, setLoadingHeaderNotifs] = useState(false);
+
   // Refs for click outside
   const notifRef = useRef(null);
   const langRef = useRef(null);
@@ -132,21 +140,88 @@ export default function Layout() {
     { path: '/app/chat', label: t.aiAssistant, icon: MessageSquare, show: true },
     { path: '/app/dashboard', label: t.tbDashboard, icon: LayoutDashboard, show: !isExpert },
     { path: '/app/reports', label: "Báo cáo", icon: FileText, show: isAdmin || isManager || isExpert },
-    { path: '/app/traceability', label: t.traceability, icon: QrCode, show: !isExpert },
+    { path: '/app/email-alerts', label: t.emailAlerts || "Cảnh báo Email", icon: Mail, show: isAdmin || isManager },
     { path: '/app/knowledge', label: t.knowledgeBase, icon: Database, show: isAdmin || isExpert },
     { path: '/app/review-queue', label: "Duyệt Tri thức", icon: FileCheck, show: isExpert },
-    { path: '/app/farms', label: t.farmManagement, icon: Map, show: isAdmin || isManager || isFarmer },
-    { path: '/app/users', label: t.userManagement, icon: Users, show: isAdmin },
-    { path: '/app/staff', label: t.staffManagement, icon: Users, show: isManager || isAdmin },
+    {
+      path: '/app/admin',
+      label: t.systemAdministration || "Quản lý hệ thống",
+      icon: ShieldCheck,
+      show: isAdmin || isManager || isFarmer,
+      matchPaths: ['/app/admin', '/app/users', '/app/staff', '/app/farms']
+    },
+    { path: '/app/notifications', label: t.notifications || "Thông báo", icon: Bell, show: true },
     { path: '/app/mcp-workspace', label: "Quản lý MCP", icon: Server, show: isAdmin },
     { path: '/app/docs', label: t.docs, icon: BookOpen, show: true },
   ].filter(item => item.show);
 
   const pageTitle = navItems.find(i => i.path === location.pathname)?.label || t.appTitle;
 
+  const fetchHeaderNotifications = useCallback(async () => {
+    const token = localStorage.getItem('accessToken');
+    if (!token) return;
+    try {
+      setLoadingHeaderNotifs(true);
+      const [countRes, listRes] = await Promise.all([
+        fetch('/api/v1/notifications/unread-count', { headers: { 'Authorization': `Bearer ${token}` } }),
+        fetch('/api/v1/notifications?limit=5', { headers: { 'Authorization': `Bearer ${token}` } })
+      ]);
+      if (countRes.ok) {
+        const countData = await countRes.json();
+        setUnreadCount(countData.unread_count || 0);
+      }
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        setHeaderNotifications(listData || []);
+      }
+    } catch (e) {
+      // ignore
+    } finally {
+      setLoadingHeaderNotifs(false);
+    }
+  }, []);
+
+  const handleHeaderMarkRead = async (notif) => {
+    const token = localStorage.getItem('accessToken');
+    try {
+      if (!notif.read_at) {
+        await fetch(`/api/v1/notifications/${notif.id}/read`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        setHeaderNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, read_at: new Date().toISOString() } : n));
+        setUnreadCount(prev => Math.max(0, prev - 1));
+      }
+      setShowNotif(false);
+      if (notif.metadata_json?.action_url) {
+        navigate(notif.metadata_json.action_url);
+      } else {
+        navigate('/app/notifications');
+      }
+    } catch (e) {}
+  };
+
+  const handleHeaderMarkAllRead = async () => {
+    const token = localStorage.getItem('accessToken');
+    try {
+      await fetch('/api/v1/notifications/mark-all-read', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      setHeaderNotifications(prev => prev.map(n => ({ ...n, read_at: n.read_at || new Date().toISOString() })));
+      setUnreadCount(0);
+    } catch (e) {}
+  };
+
   useEffect(() => {
     localStorage.setItem('lang', lang);
   }, [lang]);
+
+  useEffect(() => {
+    fetchHeaderNotifications();
+    const interval = setInterval(fetchHeaderNotifications, 30000);
+    return () => clearInterval(interval);
+  }, [fetchHeaderNotifications]);
 
   useEffect(() => {
     const token = localStorage.getItem('accessToken');
@@ -154,7 +229,6 @@ export default function Layout() {
       .then(r => r.json())
       .then(data => setLlmStatus(data))
       .catch(() => {});
-      
   }, []);
 
   const handleLlmSwitch = async (provider) => {
@@ -272,7 +346,7 @@ export default function Layout() {
                 to={item.path}
                 className={({ isActive }) => cn(
                   "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200 active:opacity-90",
-                  isActive 
+                  (isActive || (item.matchPaths && item.matchPaths.some(p => location.pathname.startsWith(p))))
                     ? "bg-primary text-primary-foreground shadow-primary" 
                     : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-white/5 hover:text-foreground"
                 )}
@@ -497,30 +571,90 @@ export default function Layout() {
             <div ref={notifRef} className="relative">
               <button 
                 className="relative w-10 h-10 rounded-full flex items-center justify-center text-muted-foreground hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
-                onClick={() => { toggleMenu('notif'); setShowNotif(!showNotif); }}
+                onClick={() => {
+                  toggleMenu('notif');
+                  const nextState = !showNotif;
+                  setShowNotif(nextState);
+                  if (nextState) fetchHeaderNotifications();
+                }}
                 title={t.notifications}
               >
                 <Bell size={18} />
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-danger ring-2 ring-background"></span>
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-background animate-pulse">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </button>
               <AnimatePresence>
                 {showNotif && (
                   <motion.div 
                     initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    className="absolute right-0 mt-2 w-80 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
+                    className="absolute right-0 mt-2 w-84 sm:w-96 glass-card rounded-2xl shadow-xl border border-border/60 py-2 z-50 origin-top-right overflow-hidden"
                   >
-                    <div className="px-4 py-3 border-b border-border/50 text-sm font-bold">{t.notifTitle}</div>
-                    <div className="max-h-[300px] overflow-y-auto custom-scrollbar">
-                      {[
-                        { text: t.notif1, time: t.notif1time },
-                        { text: t.notif2, time: t.notif2time },
-                        { text: t.notif3, time: t.notif3time }
-                      ].map((n, i) => (
-                        <div key={i} className="px-4 py-3 border-b border-border/50 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
-                          <div className="text-sm font-medium">{n.text}</div>
-                          <div className="text-xs text-muted-foreground mt-1">{n.time}</div>
+                    <div className="px-4 py-3 border-b border-border/50 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-foreground">{t.notifTitle || 'Thông báo hệ thống'}</span>
+                        {unreadCount > 0 && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-danger/10 text-danger border border-danger/20">
+                            {unreadCount} mới
+                          </span>
+                        )}
+                      </div>
+                      {unreadCount > 0 && (
+                        <button
+                          onClick={handleHeaderMarkAllRead}
+                          className="text-[11px] font-medium text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <CheckCheck size={13} />
+                          <span>Đọc tất cả</span>
+                        </button>
+                      )}
+                    </div>
+                    
+                    <div className="max-h-[340px] overflow-y-auto custom-scrollbar divide-y divide-border/40">
+                      {headerNotifications.length === 0 ? (
+                        <div className="p-8 text-center text-xs text-muted-foreground">
+                          <Bell size={24} className="mx-auto mb-2 text-muted-foreground/40" />
+                          <span>{t.noNotifications || 'Không có thông báo mới'}</span>
                         </div>
-                      ))}
+                      ) : (
+                        headerNotifications.map((n) => {
+                          const isUnread = !n.read_at;
+                          return (
+                            <div 
+                              key={n.id} 
+                              onClick={() => handleHeaderMarkRead(n)}
+                              className={cn(
+                                "px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer flex items-start gap-3",
+                                isUnread && "bg-primary/5"
+                              )}
+                            >
+                              <div className={cn(
+                                "w-2 h-2 rounded-full mt-1.5 shrink-0",
+                                isUnread ? "bg-primary animate-pulse" : "bg-transparent"
+                              )} />
+                              <div className="flex-1 min-w-0">
+                                <div className="text-xs font-semibold text-foreground truncate">{n.title}</div>
+                                <div className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">{n.message}</div>
+                                <div className="text-[10px] text-muted-foreground/75 mt-1">
+                                  {new Date(n.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} • {new Date(n.created_at).toLocaleDateString('vi-VN')}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <div className="px-4 py-2.5 border-t border-border/50 bg-muted/20 text-center">
+                      <button
+                        onClick={() => { setShowNotif(false); navigate('/app/notifications'); }}
+                        className="text-xs font-bold text-primary hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span>Xem tất cả thông báo</span>
+                        <ExternalLink size={12} />
+                      </button>
                     </div>
                   </motion.div>
                 )}

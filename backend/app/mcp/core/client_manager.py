@@ -10,7 +10,9 @@ from contextlib import AsyncExitStack
 from mcp.client.session import ClientSession
 from mcp.client.stdio import stdio_client, StdioServerParameters
 from mcp.client.sse import sse_client
+from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, Tool
+import httpx
 
 from app.core.database import get_session_context
 from app.services.mcp_server_service import McpServerService
@@ -77,6 +79,24 @@ class McpClientManager:
                         
                     read_stream, write_stream = await exit_stack.enter_async_context(
                         sse_client(server.endpoint_url)
+                    )
+                elif server.transport in ("streamable_http", "http"):
+                    if not server.endpoint_url:
+                        raise ValueError(f"Server {server_id} transport is {server.transport} but endpoint_url is missing")
+                    
+                    headers = {"User-Agent": "FarmAI-MCPClient/1.0"}
+                    if server.env:
+                        for k, v in server.env.items():
+                            if k.upper() in ("AUTHORIZATION", "TOKEN", "BEARER_TOKEN", "NOTION_TOKEN"):
+                                headers["Authorization"] = v if v.startswith("Bearer ") else f"Bearer {v}"
+                            elif k.upper().startswith("HEADER_"):
+                                headers[k[7:]] = v
+                                
+                    http_client = await exit_stack.enter_async_context(
+                        httpx.AsyncClient(headers=headers, timeout=30.0)
+                    )
+                    read_stream, write_stream, _ = await exit_stack.enter_async_context(
+                        streamable_http_client(server.endpoint_url, http_client=http_client)
                     )
                 else:
                     raise ValueError(f"Unsupported transport: {server.transport}")

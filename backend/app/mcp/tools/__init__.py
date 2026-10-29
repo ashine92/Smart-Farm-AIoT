@@ -38,6 +38,10 @@ def register_all_tools() -> None:
     register_qr_tools()
     register_irrigation_tools()
     
+    # Table QA & Document Intelligence Tools
+    from app.mcp.tools.table_tool import register_table_tools
+    register_table_tools()
+    
     # Load dynamically generated tools
     load_dynamic_tools()
 

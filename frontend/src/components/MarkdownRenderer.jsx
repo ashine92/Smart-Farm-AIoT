@@ -1,0 +1,182 @@
+import React, { useMemo } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+/**
+ * Render a LaTeX formula string into KaTeX HTML if available,
+ * otherwise return null to allow a graceful fallback.
+ */
+function renderKatex(tex, displayMode = false) {
+  const trimmed = (tex || '').trim();
+  if (!trimmed) return '';
+
+  if (typeof window !== 'undefined' && window.katex && typeof window.katex.renderToString === 'function') {
+    try {
+      return window.katex.renderToString(trimmed, {
+        displayMode,
+        throwOnError: false,
+        output: 'htmlAndMathml',
+      });
+    } catch (e) {
+      console.warn('KaTeX render error:', e);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Preprocess inline math:
+ * Converts $formula$ and \(formula\) into `math:formula`
+ * while strictly protecting fenced code blocks (``` ... ```) and existing inline code (` ... `).
+ */
+export function normalizeInlineMath(text) {
+  if (!text || typeof text !== 'string') return '';
+
+  // Split text by code blocks/spans to avoid altering formula-like syntax inside code
+  const parts = text.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+
+  return parts
+    .map((part, index) => {
+      // Odd indexed items are matched code blocks or inline code spans - leave untouched
+      if (index % 2 === 1) {
+        return part;
+      }
+
+      // 1. Convert \( formula \) -> `math:formula`
+      let normalized = part.replace(/\\\(([\s\S]*?)\\\)/g, (_, formula) => {
+        return `\`math:${formula.trim()}\``;
+      });
+
+      // 2. Convert $formula$ -> `math:formula` (guarding against currency $100)
+      normalized = normalized.replace(/(^|[^\\])\$([^\$\n\r]+?)\$/g, (match, prefix, formula) => {
+        const trimmed = formula.trim();
+        // Avoid pure numbers or price patterns like $50 or $1,000
+        if (/^\d+([.,]\d+)?$/.test(trimmed)) {
+          return match;
+        }
+        return `${prefix}\`math:${trimmed}\``;
+      });
+
+      return normalized;
+    })
+    .join('');
+}
+
+/**
+ * Split text into segments: display math blocks vs markdown segments.
+ */
+function parseSegments(rawText) {
+  if (!rawText || typeof rawText !== 'string') return [];
+
+  const segments = [];
+  let lastIndex = 0;
+
+  // Match display math: $$...$$ or \[...\]
+  const displayMathRegex = /\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\]/g;
+  let match;
+
+  while ((match = displayMathRegex.exec(rawText)) !== null) {
+    const matchStart = match.index;
+    const matchEnd = displayMathRegex.lastIndex;
+    const formula = match[1] !== undefined ? match[1] : match[2];
+
+    if (matchStart > lastIndex) {
+      segments.push({
+        type: 'markdown',
+        content: rawText.substring(lastIndex, matchStart),
+      });
+    }
+
+    segments.push({
+      type: 'math-block',
+      content: formula.trim(),
+    });
+
+    lastIndex = matchEnd;
+  }
+
+  if (lastIndex < rawText.length) {
+    segments.push({
+      type: 'markdown',
+      content: rawText.substring(lastIndex),
+    });
+  }
+
+  return segments;
+}
+
+export default function MarkdownRenderer({ children, className = '' }) {
+  const segments = useMemo(() => parseSegments(children || ''), [children]);
+
+  // Custom components for ReactMarkdown to handle inline math
+  const components = useMemo(() => ({
+    code({ node, className: codeClassName, children: codeChildren, ...props }) {
+      const text = Array.isArray(codeChildren) ? codeChildren.join('') : String(codeChildren || '');
+
+      if (text.startsWith('math:')) {
+        const formula = text.slice(5);
+        const html = renderKatex(formula, false);
+
+        if (html) {
+          return (
+            <span
+              className="katex-inline inline-block px-1 align-baseline"
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          );
+        }
+
+        return (
+          <code className="font-mono text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
+            ${formula}$
+          </code>
+        );
+      }
+
+      return (
+        <code className={codeClassName} {...props}>
+          {codeChildren}
+        </code>
+      );
+    },
+  }), []);
+
+  return (
+    <div className={`markdown-content space-y-2 ${className}`}>
+      {segments.map((segment, idx) => {
+        if (segment.type === 'math-block') {
+          const html = renderKatex(segment.content, true);
+          if (html) {
+            return (
+              <div
+                key={idx}
+                className="katex-display my-3 overflow-x-auto py-2 text-center rounded-xl bg-slate-500/5 border border-border/50"
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            );
+          }
+          return (
+            <div
+              key={idx}
+              className="my-3 p-3 rounded-xl bg-slate-900/80 text-emerald-300 font-mono text-sm overflow-x-auto border border-emerald-500/30"
+            >
+              $${segment.content}$$
+            </div>
+          );
+        }
+
+        const normalizedMarkdown = normalizeInlineMath(segment.content);
+        return (
+          <ReactMarkdown
+            key={idx}
+            remarkPlugins={[remarkGfm]}
+            components={components}
+          >
+            {normalizedMarkdown}
+          </ReactMarkdown>
+        );
+      })}
+    </div>
+  );
+}

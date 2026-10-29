@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
 
-from app.models.enums import AlarmSeverity, NotificationChannel, NotificationDeliveryStatus
+from app.models.enums import AlarmSeverity, NotificationChannel, NotificationDeliveryStatus, UserRole
 
 
 class NotificationDeliveryOut(BaseModel):
@@ -30,7 +30,7 @@ class NotificationOut(BaseModel):
     event_id: str
     event_type: str
     severity: AlarmSeverity
-    farm_id: uuid.UUID
+    farm_id: Optional[uuid.UUID] = None
     zone_id: Optional[str] = None
     recipient_id: Optional[uuid.UUID] = None
     title: str
@@ -57,6 +57,19 @@ class NotificationDispatchIn(BaseModel):
     channels: Optional[List[NotificationChannel]] = None
 
 
+class BroadcastNotificationIn(BaseModel):
+    title: str = Field(..., min_length=3, max_length=255)
+    message: str = Field(..., min_length=5)
+    event_type: str = Field("SYSTEM", description="SYSTEM, REPORT, IOT_ALERT, FARM_OPERATION, FINANCIAL, AI_CAMERA, TRACEABILITY")
+    severity: AlarmSeverity = AlarmSeverity.INFO
+    audience_type: str = Field(..., description="ALL, ROLE, FARM, SPECIFIC_USERS")
+    target_role: Optional[UserRole] = None
+    target_farm_id: Optional[uuid.UUID] = None
+    target_user_ids: Optional[List[uuid.UUID]] = None
+    channels: List[NotificationChannel] = Field(default=[NotificationChannel.IN_APP])
+    action_url: Optional[str] = None
+
+
 class UnreadCountOut(BaseModel):
-    farm_id: uuid.UUID
+    farm_id: Optional[uuid.UUID] = None
     unread_count: int

@@ -29,7 +29,7 @@ class ParsedDocument(BaseModel):
 class DocumentProcessor:
     """Document parser and domain metadata extractor."""
 
-    PARSER_VERSION = "1.0"
+    PARSER_VERSION = "pdfplumber-reconstruct-v2"
     CHUNKER_VERSION = "structure-aware-v1"
 
     def __init__(self, embedding_model: Optional[str] = None):
@@ -76,6 +76,14 @@ class DocumentProcessor:
         content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
         metadata = self.extract_metadata(text, filename, str(file_path.parent.name))
         
+        # Attach structured tables and diagnostics if extracted by Document Intelligence
+        if hasattr(self, "_last_extracted_tables") and self._last_extracted_tables:
+            metadata["tables"] = self._last_extracted_tables
+            self._last_extracted_tables = None
+        if hasattr(self, "_last_diagnostics") and self._last_diagnostics:
+            metadata["document_intelligence"] = self._last_diagnostics
+            self._last_diagnostics = None
+
         # Merge frontmatter metadata
         if frontmatter_metadata:
             source_info = frontmatter_metadata.get("source", {})
@@ -105,7 +113,23 @@ class DocumentProcessor:
         )
 
     def _extract_pdf(self, file_path: Path) -> str:
-        """Extracts plain text from PDF using Docling (to Markdown), fallback to PyMuPDF (fitz)."""
+        """
+        Primary extractor: PDFDocumentIntelligencePipeline (pdfplumber, layout reconstruction, multi-page tables).
+        Fallback: Docling DocumentConverter or PyMuPDF (fitz).
+        """
+        try:
+            from app.rag.document_intelligence.pipeline_adapter import PDFDocumentIntelligencePipeline
+            pipeline = PDFDocumentIntelligencePipeline()
+            result = pipeline.process_pdf(file_path)
+            self._last_extracted_tables = result.structured_tables
+            self._last_diagnostics = result.diagnostics
+            logger.info("PDFDocumentIntelligencePipeline extracted %d tables across %d pages for %s", result.table_count, result.page_count, file_path.name)
+            return result.extended_markdown
+        except Exception as e:
+            logger.warning("PDFDocumentIntelligencePipeline failed on %s: %s. Falling back to Docling/PyMuPDF.", file_path, e)
+            self._last_extracted_tables = None
+            self._last_diagnostics = None
+
         try:
             from docling.document_converter import DocumentConverter
             converter = DocumentConverter()

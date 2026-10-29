@@ -320,19 +320,23 @@ class NotificationService:
         self,
         db: AsyncSession,
         user_id: uuid.UUID,
-        farm_id: uuid.UUID,
+        farm_id: Optional[uuid.UUID] = None,
+        event_type: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
         unread_only: bool = False,
     ) -> List[Notification]:
-        """Queries notifications scoped to the user's farm, preventing cross-tenant leakage."""
+        """Queries notifications scoped to the user, preventing cross-tenant leakage."""
         conditions = [
-            Notification.farm_id == farm_id,
             or_(
                 Notification.recipient_id == user_id,
                 Notification.recipient_id == None,
             ),
         ]
+        if farm_id:
+            conditions.append(Notification.farm_id == farm_id)
+        if event_type:
+            conditions.append(Notification.event_type == event_type)
         if unread_only:
             conditions.append(Notification.read_at == None)
 
@@ -351,19 +355,22 @@ class NotificationService:
         self,
         db: AsyncSession,
         user_id: uuid.UUID,
-        farm_id: uuid.UUID,
+        farm_id: Optional[uuid.UUID] = None,
     ) -> int:
         """Returns the unread count for badge indicators."""
+        conditions = [
+            Notification.read_at == None,
+            or_(
+                Notification.recipient_id == user_id,
+                Notification.recipient_id == None,
+            ),
+        ]
+        if farm_id:
+            conditions.append(Notification.farm_id == farm_id)
+
         stmt = (
             select(func.count(Notification.id))
-            .where(
-                Notification.farm_id == farm_id,
-                Notification.read_at == None,
-                or_(
-                    Notification.recipient_id == user_id,
-                    Notification.recipient_id == None,
-                ),
-            )
+            .where(and_(*conditions))
         )
         res = await db.execute(stmt)
         return res.scalar_one_or_none() or 0
@@ -373,20 +380,23 @@ class NotificationService:
         db: AsyncSession,
         notification_id: uuid.UUID,
         user_id: uuid.UUID,
-        farm_id: uuid.UUID,
+        farm_id: Optional[uuid.UUID] = None,
     ) -> Optional[Notification]:
-        """Marks a single notification as read, validating tenant ownership."""
+        """Marks a single notification as read, validating ownership."""
+        conditions = [
+            Notification.id == notification_id,
+            or_(
+                Notification.recipient_id == user_id,
+                Notification.recipient_id == None,
+            ),
+        ]
+        if farm_id:
+            conditions.append(Notification.farm_id == farm_id)
+
         stmt = (
             select(Notification)
             .options(selectinload(Notification.deliveries))
-            .where(
-                Notification.id == notification_id,
-                Notification.farm_id == farm_id,
-                or_(
-                    Notification.recipient_id == user_id,
-                    Notification.recipient_id == None,
-                ),
-            )
+            .where(and_(*conditions))
         )
         res = await db.execute(stmt)
         notif = res.scalars().first()
@@ -402,22 +412,195 @@ class NotificationService:
         self,
         db: AsyncSession,
         user_id: uuid.UUID,
-        farm_id: uuid.UUID,
+        farm_id: Optional[uuid.UUID] = None,
     ) -> int:
-        """Marks all active notifications as read for a given farm and user."""
+        """Marks all active notifications as read for current user."""
         now = datetime.now(timezone.utc)
+        conditions = [
+            Notification.read_at == None,
+            or_(
+                Notification.recipient_id == user_id,
+                Notification.recipient_id == None,
+            ),
+        ]
+        if farm_id:
+            conditions.append(Notification.farm_id == farm_id)
+
         stmt = (
             update(Notification)
-            .where(
-                Notification.farm_id == farm_id,
-                Notification.read_at == None,
-                or_(
-                    Notification.recipient_id == user_id,
-                    Notification.recipient_id == None,
-                ),
-            )
+            .where(and_(*conditions))
             .values(read_at=now)
         )
         res = await db.execute(stmt)
         await db.commit()
         return res.rowcount
+
+    async def broadcast_admin_notification(
+        self,
+        db: AsyncSession,
+        admin_user: User,
+        title: str,
+        message: str,
+        event_type: str = "SYSTEM",
+        severity: AlarmSeverity = AlarmSeverity.INFO,
+        audience_type: str = "ALL",
+        target_role: Optional[UserRole] = None,
+        target_farm_id: Optional[uuid.UUID] = None,
+        target_user_ids: Optional[List[uuid.UUID]] = None,
+        channels: Optional[List[NotificationChannel]] = None,
+        action_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Dispatches an admin-managed broadcast notification to targeted audience.
+        Guarantees isolated notification records per recipient for independent read tracking.
+        """
+        channels = channels or [NotificationChannel.IN_APP]
+        broadcast_id = f"bc_{uuid.uuid4().hex[:12]}"
+        now = datetime.now(timezone.utc)
+
+        default_farm_stmt = select(Farm.id).limit(1)
+        fallback_farm_id = (await db.execute(default_farm_stmt)).scalar_one_or_none()
+
+        user_stmt = select(User).where(User.is_active == True)
+        if audience_type == "ROLE" and target_role:
+            user_stmt = user_stmt.where(User.role == target_role)
+        elif audience_type == "FARM" and target_farm_id:
+            user_stmt = user_stmt.where(User.farm_id == target_farm_id)
+        elif audience_type == "SPECIFIC_USERS" and target_user_ids:
+            user_stmt = user_stmt.where(User.id.in_(target_user_ids))
+
+        res = await db.execute(user_stmt)
+        recipients = list(res.scalars().all())
+
+        if not recipients:
+            return {
+                "broadcast_id": broadcast_id,
+                "recipient_count": 0,
+                "created_at": now.isoformat(),
+                "status": "NO_RECIPIENTS",
+            }
+
+        created_notifications: List[Notification] = []
+        all_deliveries: List[NotificationDelivery] = []
+
+        for recipient in recipients:
+            effective_farm_id = recipient.farm_id or target_farm_id or fallback_farm_id
+            if not effective_farm_id:
+                continue
+
+            notif = Notification(
+                event_id=f"{broadcast_id}_{recipient.id}",
+                event_type=event_type,
+                severity=severity,
+                farm_id=effective_farm_id,
+                recipient_id=recipient.id,
+                title=title,
+                message=message,
+                metadata_json={
+                    "broadcast_id": broadcast_id,
+                    "audience_type": audience_type,
+                    "target_role": target_role.value if target_role else None,
+                    "action_url": action_url,
+                    "sender_admin": admin_user.email,
+                },
+                created_at=now,
+            )
+            db.add(notif)
+            await db.flush()
+            created_notifications.append(notif)
+
+            if NotificationChannel.IN_APP in channels:
+                in_app_del = NotificationDelivery(
+                    notification_id=notif.id,
+                    channel=NotificationChannel.IN_APP,
+                    status=NotificationDeliveryStatus.DELIVERED,
+                    attempt_count=1,
+                    last_attempt_at=now,
+                    delivered_at=now,
+                )
+                db.add(in_app_del)
+                all_deliveries.append(in_app_del)
+
+            if NotificationChannel.EMAIL in channels and recipient.email:
+                email_del = NotificationDelivery(
+                    notification_id=notif.id,
+                    channel=NotificationChannel.EMAIL,
+                    status=NotificationDeliveryStatus.PENDING,
+                    recipient_email=recipient.email,
+                    attempt_count=0,
+                )
+                db.add(email_del)
+                all_deliveries.append(email_del)
+
+        await db.commit()
+
+        for notif in created_notifications:
+            user_delivs = [d for d in all_deliveries if d.notification_id == notif.id]
+            recipient = next((r for r in recipients if r.id == notif.recipient_id), None)
+            asyncio.create_task(
+                self._dispatch_channels_async(notif, user_delivs, [recipient] if recipient else [])
+            )
+
+        return {
+            "broadcast_id": broadcast_id,
+            "title": title,
+            "event_type": event_type,
+            "severity": severity.value,
+            "audience_type": audience_type,
+            "recipient_count": len(created_notifications),
+            "channels": [c.value for c in channels],
+            "created_at": now.isoformat(),
+            "status": "DISPATCHED",
+        }
+
+    async def get_broadcast_history(
+        self,
+        db: AsyncSession,
+        limit: int = 30,
+    ) -> List[Dict[str, Any]]:
+        """Aggregates broadcast campaigns with read and delivery rates in a dialect-safe manner."""
+        stmt = (
+            select(Notification)
+            .where(Notification.event_id.like("bc_%"))
+            .order_by(Notification.created_at.desc())
+        )
+        res = await db.execute(stmt)
+        notifications = res.scalars().all()
+
+        campaigns: Dict[str, Dict[str, Any]] = {}
+        for n in notifications:
+            meta = n.metadata_json or {}
+            bid = meta.get("broadcast_id")
+            if not bid and n.event_id and n.event_id.startswith("bc_"):
+                parts = n.event_id.split("_")
+                if len(parts) >= 2:
+                    bid = parts[1]
+            if not bid:
+                continue
+
+            if bid not in campaigns:
+                campaigns[bid] = {
+                    "broadcast_id": bid,
+                    "title": n.title,
+                    "message": n.message,
+                    "event_type": n.event_type.value if hasattr(n.event_type, "value") else str(n.event_type),
+                    "severity": n.severity.value if hasattr(n.severity, "value") else str(n.severity),
+                    "audience_type": meta.get("audience_type", "ALL"),
+                    "sender_admin": meta.get("sender_admin", "Hệ thống"),
+                    "created_at": n.created_at.isoformat() if n.created_at else None,
+                    "total_recipients": 0,
+                    "read_count": 0,
+                }
+            campaigns[bid]["total_recipients"] += 1
+            if n.read_at is not None:
+                campaigns[bid]["read_count"] += 1
+
+        history = []
+        for camp in campaigns.values():
+            tot = camp["total_recipients"]
+            rd = camp["read_count"]
+            camp["read_rate"] = round((rd / tot * 100), 1) if tot > 0 else 0.0
+            history.append(camp)
+
+        return history[:limit]
+

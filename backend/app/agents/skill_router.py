@@ -112,7 +112,13 @@ class SkillRouter:
             confidence = "high"
             rationale = "Phát hiện câu hỏi về đặc tính sinh lý CAM, giống hoặc quy trình canh tác dứa MD2."
 
-        # 7. General Knowledge / RAG Fallback
+        # 7. Notion MCP Integration
+        elif route.intent in (Intent.NOTION_TOOLS_LIST, Intent.NOTION_RETRIEVAL, Intent.NOTION_ACTION):
+            primary_skill = "rag-evidence"
+            confidence = "high"
+            rationale = "Phát hiện truy vấn liên kết hoặc tài liệu trên Notion MCP Server."
+
+        # 8. General Knowledge / RAG Fallback
         elif route.intent == Intent.KNOWLEDGE_SEARCH or route.lane.value == "knowledge":
             primary_skill = "rag-evidence"
             confidence = "medium"

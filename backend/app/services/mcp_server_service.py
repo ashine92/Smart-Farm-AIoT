@@ -125,7 +125,7 @@ class McpServerService:
     async def create_server(self, data: McpServerCreate) -> McpServer:
         if data.transport == "stdio":
             validate_stdio_command(data.command, data.args)
-        elif data.transport == "sse":
+        elif data.transport in ("sse", "streamable_http", "http"):
             validate_ssrf_url(data.endpoint_url)
             
         server = McpServer(
@@ -157,7 +157,7 @@ class McpServerService:
             command = update_data.get("command", server.command)
             args = update_data.get("args", server.args)
             validate_stdio_command(command, args)
-        elif transport == "sse":
+        elif transport in ("sse", "streamable_http", "http"):
             endpoint = update_data.get("endpoint_url", server.endpoint_url)
             validate_ssrf_url(endpoint)
             

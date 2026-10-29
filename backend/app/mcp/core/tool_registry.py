@@ -250,6 +250,12 @@ class ToolRegistry:
         if db_tool and db_tool.source_type == "EXTERNAL":
             return await self._execute_external(db_tool, arguments, timeout, context, exec_context)
 
+        if not db_tool and name.startswith("notion-"):
+            # Dynamically instantiate tool descriptor for Notion tools
+            from app.models.mcp_tool import McpTool
+            dynamic_tool = McpTool(name=name, remote_tool_name=name, server_id="notion", source_type="EXTERNAL")
+            return await self._execute_external(dynamic_tool, arguments, timeout, context, exec_context)
+
         # Internal execution flow
         handler = self._handlers.get(name)
         tool = self._tools.get(name)
@@ -323,15 +329,115 @@ class ToolRegistry:
         context: Optional[Dict[str, Any]],
         exec_context: Any,
     ) -> MCPToolResult:
-        """Execute an external tool via McpClientManager."""
+        """Execute an external tool via McpClientManager or NotionMcpClient."""
         from app.mcp.core.client_manager import mcp_client_manager
         
         if not db_tool.server_id or not db_tool.remote_tool_name:
             return MCPToolResult.error(f"Công cụ ngoại vi '{db_tool.name}' thiếu cấu hình server_id hoặc remote_tool_name.")
+
+        # Safety Interlock for Mutating Notion Tools
+        is_mutating_notion = db_tool.remote_tool_name in (
+            "notion-create-pages", "notion-update-page", "notion-create-comment"
+        )
+        if is_mutating_notion:
+            if not context or not context.get("is_confirmed"):
+                from app.core.action_confirmation import create_pending_action
+                c_user = str(exec_context.user_id) if exec_context else None
+                c_farm = str(exec_context.active_farm_id) if exec_context and exec_context.active_farm_id else None
+                action_id = create_pending_action(db_tool.name, arguments, c_user, c_farm)
+                return MCPToolResult.json_result({
+                    "status": "pending_confirmation",
+                    "action_id": action_id,
+                    "tool": db_tool.name,
+                    "arguments": arguments,
+                    "message": f"Thao tác ghi Notion '{db_tool.remote_tool_name}' có thể thay đổi dữ liệu trang. Bạn có chắc chắn muốn xác nhận thực thi không?"
+                })
+
+        # Notion-specific per-user execution
+        if db_tool.remote_tool_name.startswith("notion-") or db_tool.server_id == "notion":
+            from app.core.database import get_session_context
+            from app.services.notion_oauth_service import NotionOAuthService
+            from app.mcp.client.notion_client import NotionMcpClient
             
-        # We don't have python Tool object for external tools, so we rely on DB metadata for permissions
-        # For now, let's assume no special permissions unless implemented later in DB
-        
+            if not exec_context or not exec_context.user_id:
+                return MCPToolResult.error("Yêu cầu ngữ cảnh người dùng (user_id) để truy xuất dữ liệu Notion Workspace cá nhân.")
+
+            async with get_session_context() as db:
+                oauth_svc = NotionOAuthService(db)
+                token = await oauth_svc.get_valid_access_token(exec_context.user_id)
+                if not token:
+                    return MCPToolResult.error(
+                        "Chưa kết nối tài khoản Notion hoặc token đã hết hạn. "
+                        "Vui lòng vào Quản lý MCP > Kết nối Notion để cấp quyền truy cập."
+                    )
+                
+                notion_client = NotionMcpClient(access_token=token, timeout=timeout)
+                try:
+                    res = await notion_client.call_tool(db_tool.remote_tool_name, arguments, timeout=timeout)
+                    contents = []
+                    for c in res.content:
+                        if getattr(c, "type", "") == "text":
+                            contents.append({"type": "text", "text": c.text})
+                    return MCPToolResult(content=contents, isError=res.isError)
+                except Exception as e:
+                    logger.error(f"Notion tool execution failed for {db_tool.remote_tool_name}: {e}")
+                    return MCPToolResult.error(f"Lỗi thực thi công cụ Notion: {str(e)}")
+                finally:
+                    await notion_client.disconnect()
+        # Google Drive-specific per-user execution
+        if (
+            db_tool.server_id == "google_drive"
+            or db_tool.name.startswith("gdrive-")
+            or db_tool.remote_tool_name in (
+                "search_files", "read_file_content", "get_file_metadata",
+                "list_folders", "create_file", "update_file", "copy_file", "list_comments"
+            )
+        ):
+            is_mutating_gdrive = db_tool.remote_tool_name in ("create_file", "update_file", "copy_file")
+            if is_mutating_gdrive and (not context or not context.get("is_confirmed")):
+                from app.core.action_confirmation import create_pending_action
+                c_user = str(exec_context.user_id) if exec_context else None
+                c_farm = str(exec_context.active_farm_id) if exec_context and exec_context.active_farm_id else None
+                action_id = create_pending_action(db_tool.name, arguments, c_user, c_farm)
+                return MCPToolResult.json_result({
+                    "status": "pending_confirmation",
+                    "action_id": action_id,
+                    "tool": db_tool.name,
+                    "arguments": arguments,
+                    "message": f"Thao tác ghi Google Drive '{db_tool.remote_tool_name}' có thể tạo hoặc sửa đổi tài liệu. Bạn có chắc chắn muốn xác nhận thực thi không?"
+                })
+
+            if not exec_context or not exec_context.user_id:
+                return MCPToolResult.error("Yêu cầu ngữ cảnh người dùng (user_id) để truy xuất dữ liệu Google Drive cá nhân.")
+
+            from app.core.database import get_session_context
+            from app.services.google_oauth_service import GoogleOAuthService
+            from app.mcp.client.google_drive_client import GoogleDriveMcpClient
+
+            async with get_session_context() as db:
+                oauth_svc = GoogleOAuthService(db)
+                token = await oauth_svc.get_valid_access_token(exec_context.user_id, service="drive")
+                if not token:
+                    return MCPToolResult.error(
+                        "Chưa kết nối tài khoản Google Drive MCP hoặc token đã hết hạn. "
+                        "Vui lòng vào Quản lý MCP > Kết nối Google Drive để cấp quyền truy cập."
+                    )
+
+                drive_client = GoogleDriveMcpClient(timeout=timeout)
+                try:
+                    res = await drive_client.call_tool(db_tool.remote_tool_name, arguments, token=token)
+                    contents = []
+                    for c in getattr(res, "content", []):
+                        if getattr(c, "type", "") == "text":
+                            contents.append({"type": "text", "text": c.text})
+                    return MCPToolResult(content=contents, isError=getattr(res, "isError", False))
+                except PermissionError as pe:
+                    return MCPToolResult.error(f"Google Drive MCP Developer Preview Required (HTTP 403): {str(pe)}")
+                except Exception as e:
+                    logger.error(f"Google Drive tool execution failed for {db_tool.remote_tool_name}: {e}")
+                    return MCPToolResult.error(f"Lỗi thực thi công cụ Google Drive: {str(e)}")
+
+        # Generic External Tool execution
         try:
             result = await mcp_client_manager.call_tool(
                 server_id=db_tool.server_id,
@@ -340,12 +446,10 @@ class ToolRegistry:
                 timeout=timeout
             )
             
-            # Convert CallToolResult to MCPToolResult
             contents = []
             for c in result.content:
                 if c.type == "text":
                     contents.append({"type": "text", "text": c.text})
-                # Add other types like image if needed
                 
             return MCPToolResult(
                 content=contents,

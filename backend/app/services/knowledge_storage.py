@@ -14,7 +14,7 @@ import os
 import shutil
 import logging
 from pathlib import Path
-from typing import Tuple
+from typing import Any, Tuple
 
 from app.core.config import settings
 
@@ -70,6 +70,26 @@ def save_normalized_to_review(
     return str(dest)
 
 
+def save_tables_to_review(
+    document_id: str,
+    tables_data: Any,
+) -> str:
+    """
+    Save the extracted structured tables JSON into review storage.
+    Returns the absolute path string.
+    """
+    import json
+    doc_dir = _resolve_review_dir() / document_id
+    doc_dir.mkdir(parents=True, exist_ok=True)
+    dest = doc_dir / "tables.json"
+    if isinstance(tables_data, str):
+        dest.write_text(tables_data, encoding="utf-8")
+    else:
+        dest.write_text(json.dumps(tables_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    logger.info("Saved structured tables to review: %s", dest)
+    return str(dest)
+
+
 # ── Shared Knowledge Base Promotion ──────────────────────────────────────
 
 def promote_to_shared(
@@ -100,6 +120,13 @@ def promote_to_shared(
 
     shutil.copy2(str(src_original), str(dest_original))
     shutil.copy2(str(src_normalized), str(dest_content))
+
+    # Also promote tables.json if it exists in review dir
+    src_tables = src_normalized.parent / "tables.json"
+    if src_tables.exists():
+        dest_tables = shared_doc_dir / "tables.json"
+        shutil.copy2(str(src_tables), str(dest_tables))
+        logger.info("Promoted tables.json for doc %s", document_id)
 
     # Verify copies
     if not dest_original.exists() or not dest_content.exists():

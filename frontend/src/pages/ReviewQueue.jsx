@@ -4,7 +4,7 @@ import { FileCheck, Search, Clock, CheckCircle, XCircle, AlertCircle, FileText, 
 import api from '../lib/api';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import ReactMarkdown from 'react-markdown';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 
 export default function ReviewQueue() {
   const [documents, setDocuments] = useState([]);
@@ -170,7 +170,7 @@ export default function ReviewQueue() {
               
               {!isEditingMarkdown ? (
                 <div className="prose prose-sm dark:prose-invert max-w-none max-h-[600px] overflow-y-auto pr-2 border-l-4 border-primary/20 pl-4">
-                  <ReactMarkdown>{markdownContent}</ReactMarkdown>
+                  <MarkdownRenderer>{markdownContent}</MarkdownRenderer>
                 </div>
               ) : (
                 <textarea

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Search, RefreshCw, Power, Server, Shield, CheckCircle2, XCircle } from 'lucide-react';
+import { Settings, Search, RefreshCw, Power, Server, Shield, CheckCircle2, XCircle, HardDrive, FileText, Globe, Cpu } from 'lucide-react';
 import api from '../lib/api';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getLocalizedTool, isGoogleDriveTool, isNotionTool, isInternalTool, isExternalTool } from '../lib/mcpToolLocalization';
 
 export default function McpTools() {
   const [tools, setTools] = useState([]);
@@ -99,66 +100,78 @@ export default function McpTools() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-          {tools.map(tool => (
-            <motion.div 
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              key={tool.id} 
-              className={`glass-card relative overflow-hidden group transition-shadow transition-colors duration-300 hover:shadow-lg ${!tool.enabled ? 'opacity-70 grayscale-[30%]' : ''}`}
-            >
-              <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-primary to-secondary"></div>
-              
-              <div className="flex justify-between items-start mb-4">
-                <div className="flex-1 mr-4">
-                  <h3 className="font-bold text-lg text-foreground truncate" title={tool.name}>{tool.name}</h3>
-                  <div className="flex items-center gap-2 mt-1 flex-wrap">
-                    {tool.requires_confirmation && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-warning/10 text-warning border border-warning/20">
-                        <Shield size={10} /> Needs Confirm
+          {tools.map(tool => {
+            const meta = getLocalizedTool(tool);
+            return (
+              <motion.div 
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                key={tool.id} 
+                className={`glass-card relative overflow-hidden group transition-shadow transition-colors duration-300 hover:shadow-lg ${!tool.enabled ? 'opacity-70 grayscale-[30%]' : ''}`}
+              >
+                <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-primary to-secondary"></div>
+                
+                <div className="flex justify-between items-start mb-3">
+                  <div className="flex-1 mr-3 space-y-1">
+                    <h3 className="font-bold text-base text-foreground truncate" title={meta.displayName}>
+                      {meta.displayName}
+                    </h3>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-[10px] text-muted-foreground bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-border/50 truncate max-w-[180px]">
+                        {tool.name}
                       </span>
-                    )}
-                    <span className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full border ${tool.source_type === 'EXTERNAL' ? 'bg-purple-500/10 text-purple-500 border-purple-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}`}>
-                      {tool.source_type}
-                    </span>
-                    {tool.side_effect && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-danger/10 text-danger border border-danger/20">
-                        Side Effect
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                      {meta.isGoogleDrive ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                          <HardDrive size={10} /> Google Drive
+                        </span>
+                      ) : meta.isNotion ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                          <FileText size={10} /> Notion
+                        </span>
+                      ) : meta.isInternal ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          <Cpu size={10} /> Nội bộ
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                          <Globe size={10} /> Ngoại vi
+                        </span>
+                      )}
+                      <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${meta.isMutating ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'}`}>
+                        {meta.isMutating ? 'Tác động ghi' : 'Chỉ đọc'}
                       </span>
-                    )}
-                    {tool.required_permission && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                        {tool.required_permission}
-                      </span>
-                    )}
+                    </div>
                   </div>
+                  
+                  <button
+                    onClick={() => toggleTool(tool)}
+                    className={`w-12 h-6 rounded-full relative transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-primary/20 shrink-0 ${tool.enabled ? 'bg-success' : 'bg-slate-300 dark:bg-slate-700'}`}
+                  >
+                    <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform duration-300 shadow-sm ${tool.enabled ? 'translate-x-6' : 'translate-x-0'}`}></span>
+                  </button>
                 </div>
                 
-                <button
-                  onClick={() => toggleTool(tool)}
-                  className={`w-12 h-6 rounded-full relative transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-primary/20 ${tool.enabled ? 'bg-success' : 'bg-slate-300 dark:bg-slate-700'}`}
-                >
-                  <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform duration-300 shadow-sm ${tool.enabled ? 'translate-x-6' : 'translate-x-0'}`}></span>
-                </button>
-              </div>
-              
-              <p className="text-sm text-muted-foreground line-clamp-3 mb-4 min-h-[60px]">
-                {tool.description}
-              </p>
-              
-              <div className="pt-4 border-t border-border/50 flex justify-between items-center">
-                <button 
-                  onClick={() => setSelectedTool(tool)}
-                  className="text-xs font-medium text-primary hover:underline"
-                >
-                  Xem lược đồ JSON
-                </button>
-                <div className="text-[10px] text-muted-foreground flex items-center gap-1">
-                  {tool.enabled ? <CheckCircle2 size={12} className="text-success" /> : <XCircle size={12} />}
-                  {tool.enabled ? 'Sẵn sàng' : 'Vô hiệu hóa'}
+                <p className="text-xs text-muted-foreground line-clamp-3 mb-4 min-h-[50px] leading-relaxed">
+                  {meta.description}
+                </p>
+                
+                <div className="pt-3 border-t border-border/50 flex justify-between items-center text-xs">
+                  <button 
+                    onClick={() => setSelectedTool(tool)}
+                    className="font-medium text-primary hover:underline flex items-center gap-1"
+                  >
+                    <Settings size={12} /> Xem lược đồ JSON
+                  </button>
+                  <div className="text-[10px] text-muted-foreground flex items-center gap-1">
+                    {tool.enabled ? <CheckCircle2 size={12} className="text-success" /> : <XCircle size={12} />}
+                    {tool.enabled ? 'Khả dụng' : 'Đã tắt'}
+                  </div>
                 </div>
-              </div>
-            </motion.div>
-          ))}
+              </motion.div>
+            );
+          })}
         </div>
       )}
 

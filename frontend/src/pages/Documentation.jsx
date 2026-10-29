@@ -5,6 +5,10 @@ import {
   ExternalLink, Download, Droplet, Sun, Layers, HelpCircle, Terminal, Cpu, ArrowRight
 } from 'lucide-react';
 import ToolGuide from '../components/ToolGuide';
+import NotionMcpGuide from '../components/NotionMcpGuide';
+import GoogleWorkspaceGuide from '../components/GoogleWorkspaceGuide';
+import Latex from '../components/Latex';
+import { HardDrive } from 'lucide-react';
 
 export default function Documentation() {
   const [activeTab, setActiveTab] = useState('agronomy');
@@ -13,6 +17,8 @@ export default function Documentation() {
     { id: 'agronomy', label: 'Cẩm nang Dứa MD2 & FAO-56', icon: Droplet },
     { id: 'tools', label: 'Hệ thống AI Tools', icon: Wrench },
     { id: 'mcp', label: 'Kiến trúc MCP & Tích hợp', icon: Server },
+    { id: 'notion', label: 'Kết nối Notion MCP', icon: FileText },
+    { id: 'google', label: 'Google Drive MCP & Gmail API', icon: HardDrive },
     { id: 'safety', label: 'An toàn Vận hành IoT', icon: ShieldAlert },
   ];
 
@@ -105,20 +111,191 @@ export default function Documentation() {
               </div>
             </div>
 
-            {/* FAO-56 Detail & Formula Section */}
-            <div className="rounded-2xl border border-border/70 bg-card p-6 space-y-4">
-              <div className="flex items-center gap-2 text-lg font-bold text-foreground">
-                <Droplet className="text-primary" size={20} />
-                Công thức Cân bằng Nước Vùng Rễ Hằng Ngày (FAO-56)
+            {/* FAO-56 Detail & Formula Section (Rendered in LaTex via KaTeX) */}
+            <div className="rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card/95 to-primary/5 p-6 md:p-8 space-y-6 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
+                    <Droplet size={22} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg md:text-xl font-bold text-foreground">
+                      Công thức Cân bằng Nước Vùng Rễ Hằng Ngày (FAO-56)
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Tiêu chuẩn quốc tế FAO Irrigation and Drainage Paper 56 (Allen et al., 1998)
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                    Mô hình FAO-56 Chuẩn
+                  </span>
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
+                    Cây dứa MD2
+                  </span>
+                </div>
               </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Hệ thống AI Agent tự động cập nhật độ cạn kiệt độ ẩm vùng rễ (Dr,i) vào cuối mỗi ngày dựa trên số liệu cảm biến IoT và khí quyển:
+
+              <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
+                Hệ thống AI Agent tự động cập nhật độ suy giảm độ ẩm vùng rễ (<Latex math="D_{r,i}" />) vào cuối mỗi ngày dựa trên tích hợp số liệu vi khí hậu IoT, cảm biến độ ẩm đất và dự báo thời tiết 24h:
               </p>
-              <div className="p-4 rounded-xl bg-muted/60 font-mono text-xs overflow-x-auto text-foreground/90 space-y-1.5 border border-border/40">
-                <p className="font-bold text-primary">D_r,i = D_r,i-1 - (P_i - RO_i) - I_i + ET_c,i + DP_i</p>
-                <p className="text-[11px] text-muted-foreground">• D_r: Độ suy giảm độ ẩm vùng rễ (mm). Khi D_r ≥ RAW = p * TAW (27 - 33 mm), AI kích hoạt khuyến cáo tưới.</p>
-                <p className="text-[11px] text-muted-foreground">• TAW = 1000 * (FC - PWP) * Zr ≈ 49.0 mm (với đất sét pha cát, FC=0.30, PWP=0.16, Zr=0.35m).</p>
-                <p className="text-[11px] text-muted-foreground">• I_net = D_r; Lượng nước tưới thô I_gross = I_net / 0.90 (Hiệu suất béc nhỏ giọt bù áp).</p>
+
+              {/* Main Primary Equation Banner */}
+              <div className="p-5 md:p-6 rounded-2xl bg-card/90 border border-primary/30 shadow-md space-y-3 relative overflow-hidden backdrop-blur-sm">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                  <Sparkles size={14} /> Phương trình Cân bằng Nước Tầng Rễ Hằng Ngày
+                </div>
+                <div className="py-2 text-foreground font-semibold">
+                  <Latex
+                    block={true}
+                    math="D_{r,i} = D_{r,i-1} - (P_i - RO_i) - I_i - CR_i + ET_{c,i} + DP_i"
+                    className="text-base md:text-xl text-primary font-bold"
+                  />
+                </div>
+                <p className="text-center text-[11px] text-muted-foreground italic">
+                  Đơn vị tính quy chuẩn: milimet (mm) trên toàn bộ chiều sâu tầng rễ hữu hiệu <Latex math="Z_r" />
+                </p>
+              </div>
+
+              {/* Term Breakdown Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <div className="p-4 rounded-xl bg-muted/40 border border-border/60 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-foreground">Độ suy giảm độ ẩm</span>
+                    <Latex math="D_{r,i}" className="text-primary font-bold" />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Lượng nước cạn kiệt trong tầng rễ cuối ngày <Latex math="i" /> so với độ ẩm dung tích đồng ruộng (FC).
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-muted/40 border border-border/60 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-foreground">Mưa hiệu dụng</span>
+                    <Latex math="P_i - RO_i" className="text-emerald-600 dark:text-emerald-400 font-bold" />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Tổng lượng mưa <Latex math="P_i" /> trừ đi dòng chảy mặt <Latex math="RO_i" /> ngấm trực tiếp vào đất.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-muted/40 border border-border/60 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-foreground">Lượng nước tưới</span>
+                    <Latex math="I_i" className="text-blue-600 dark:text-blue-400 font-bold" />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Chiều sâu nước tưới thực nhận qua béc nhỏ giọt bù áp thấm vào tầng rễ trong ngày.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-muted/40 border border-border/60 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-foreground">Nhu cầu nước bốc thoát</span>
+                    <Latex math="ET_{c,i}" className="text-amber-600 dark:text-amber-400 font-bold" />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Bốc thoát hơi nước cây dứa MD2: <Latex math="ET_{c} = K_c \cdot ET_0" /> (với <Latex math="K_c = 0.30 - 0.50" />).
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-muted/40 border border-border/60 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-foreground">Thấm sâu đáy rễ</span>
+                    <Latex math="DP_i" className="text-indigo-600 dark:text-indigo-400 font-bold" />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Thất thoát do trọng lực vượt quá sức chứa đồng ruộng: <Latex math="DP_i = \max(0, -D_{r,i})" />.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-muted/40 border border-border/60 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-foreground">Dâng mao dẫn ngầm</span>
+                    <Latex math="CR_i" className="text-teal-600 dark:text-teal-400 font-bold" />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Mao dẫn nước từ mực nước ngầm nông lên tầng rễ (với đất đồi dốc thoát nước tốt, <Latex math="CR_i \approx 0" />).
+                  </p>
+                </div>
+              </div>
+
+              {/* Secondary Soil Water Thresholds and Irrigation Rules */}
+              <div className="pt-2 border-t border-border/50 space-y-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Ngưỡng Nước Thổ Nhưỡng & Quy Chuẩn Ra Quyết Định Tưới
+                </h4>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* TAW & RAW Card */}
+                  <div className="p-4 rounded-xl bg-card border border-border/70 space-y-2.5">
+                    <div className="text-xs font-bold text-foreground flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-primary" />
+                      Tổng lượng nước khả dụng (TAW) & Dễ tiêu (RAW)
+                    </div>
+                    <div className="py-1">
+                      <Latex
+                        block={true}
+                        math="TAW = 1000 \cdot (\theta_{FC} - \theta_{WP}) \cdot Z_r \approx 49.0\text{ mm}"
+                        className="text-xs md:text-sm text-primary font-semibold"
+                      />
+                    </div>
+                    <div className="py-1">
+                      <Latex
+                        block={true}
+                        math="RAW = p \cdot TAW \approx 24.5 - 29.4\text{ mm} \quad (p = 0.50 - 0.60)"
+                        className="text-xs md:text-sm text-emerald-600 dark:text-emerald-400 font-semibold"
+                      />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      Với đất sét pha cát đặc thù dứa MD2: <Latex math="\theta_{FC} = 0.30" />, <Latex math="\theta_{WP} = 0.16" />, tầng rễ hữu hiệu <Latex math="Z_r = 0.35\text{ m}" />.
+                    </p>
+                  </div>
+
+                  {/* Trigger & Pump Duration Card */}
+                  <div className="p-4 rounded-xl bg-card border border-border/70 space-y-2.5">
+                    <div className="text-xs font-bold text-foreground flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      Quy tắc Kích hoạt Tưới & Thời lượng Chạy bơm
+                    </div>
+                    <div className="py-1">
+                      <Latex
+                        block={true}
+                        math="I_{gross} = \frac{I_{net}}{\eta_{irr}} = \frac{D_{r,i}}{0.90} \quad \text{khi } D_{r,i} \ge RAW"
+                        className="text-xs md:text-sm text-blue-600 dark:text-blue-400 font-semibold"
+                      />
+                    </div>
+                    <div className="py-1">
+                      <Latex
+                        block={true}
+                        math="T_{pump} = \frac{I_{gross} \cdot A}{1000 \cdot Q_{pump}} \quad (\text{giờ})"
+                        className="text-xs md:text-sm text-foreground font-semibold"
+                      />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      Hiệu suất béc nhỏ giọt bù áp <Latex math="\eta_{irr} = 90\%" />. Tự động liên động hoãn tưới nếu dự báo mưa 24h tới <Latex math="P_{forecast} \ge 15\text{ mm}" />.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Water Stress Coefficient Ks */}
+                <div className="p-4 rounded-xl bg-card border border-border/70 space-y-2">
+                  <div className="text-xs font-bold text-foreground flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-amber-500" />
+                    Hệ số Suy giảm do Stress Hạn hán (<Latex math="K_s" />)
+                  </div>
+                  <div className="py-1.5 overflow-x-auto">
+                    <Latex
+                      block={true}
+                      math="K_s = \begin{cases} 1, & \text{khi } D_{r,i} \le RAW \\ \dfrac{TAW - D_{r,i}}{(1 - p) \cdot TAW}, & \text{khi } RAW < D_{r,i} \le TAW \\ 0, & \text{khi } D_{r,i} > TAW \end{cases}"
+                      className="text-xs md:text-sm text-amber-600 dark:text-amber-400 font-semibold"
+                    />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Khi <Latex math="D_{r,i} > RAW" />, độ ẩm giảm dưới ngưỡng dễ tiêu khiến khí khổng đóng lại một phần để giảm thoát hơi nước, AI cảnh báo stress nước cấp độ Warning.
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -233,7 +410,52 @@ export default function Documentation() {
 }`}
                 </pre>
               </div>
+
+              {/* Callout to Notion MCP Guide */}
+              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between flex-wrap gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-card border border-border flex items-center justify-center font-serif font-black text-sm">
+                    N
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-foreground">Tích hợp Notion MCP Client (Official Streamable HTTP)</h4>
+                    <p className="text-[11px] text-muted-foreground">
+                      Xem cẩm nang chi tiết kết nối Web OAuth 2.0 PKCE, danh mục tools và hướng dẫn xử lý sự cố.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setActiveTab('notion')}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium transition-colors"
+                >
+                  Mở Cẩm nang Notion MCP <ArrowRight size={13} />
+                </button>
+              </div>
             </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'notion' && (
+          <motion.div
+            key="notion"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="space-y-6"
+          >
+            <NotionMcpGuide />
+          </motion.div>
+        )}
+
+        {activeTab === 'google' && (
+          <motion.div
+            key="google"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="space-y-6"
+          >
+            <GoogleWorkspaceGuide />
           </motion.div>
         )}
 

@@ -8,8 +8,7 @@ import {
   FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench, ShieldCheck,
   PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { cn } from '../lib/utils';
@@ -19,7 +18,7 @@ const WELCOME_MESSAGE = {
   role: 'assistant',
   content: `Xin chào! Tôi là **Farm AI Agent** - Trợ lý AI hỗ trợ giám sát, phân tích dữ liệu và ra quyết định trong canh tác nông nghiệp thông minh.
 
-### 🍍 Tôi có thể hỗ trợ bạn:
+### Tôi có thể hỗ trợ bạn:
 * 🌱 **Tư vấn canh tác & sâu bệnh:** Hỗ trợ nhận diện triệu chứng, phân tích nguy cơ sâu bệnh và đề xuất biện pháp chăm sóc cây
 * 📚 **Tra cứu tri thức chuyên ngành:** Tìm kiếm, tổng hợp và giải đáp câu hỏi từ tài liệu trong Cơ sở Tri thức, kèm trích dẫn nguồn tham khảo.
 * 📊 **Giám sát dữ liệu IoT:** Truy xuất và phân tích dữ liệu cảm biến về độ ẩm đất, nhiệt độ, pH, EC, dinh dưỡng và trạng thái thiết bị.
@@ -734,7 +733,7 @@ export default function Chat() {
 
   const cancelSpeechRecognition = useCallback(() => {
     if (recognitionRef.current) {
-      try { recognitionRef.current.abort(); } catch {}
+      try { recognitionRef.current.abort(); } catch { }
     }
     setIsListening(false);
     setSpeechState('idle');
@@ -1299,7 +1298,7 @@ export default function Chat() {
 
                           {msg.content && msg.content.trim().length > 0 && (
                             <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
-                              <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                              <MarkdownRenderer>{msg.content}</MarkdownRenderer>
                             </div>
                           )}
 
@@ -1775,9 +1774,9 @@ export default function Chat() {
                           <div className={cn(
                             "p-1.5 rounded-lg flex items-center justify-center",
                             speechState === 'recording' ? "bg-danger text-white animate-pulse" :
-                            speechState === 'processing' ? "bg-amber-500 text-white" :
-                            speechState === 'transcript_ready' ? "bg-emerald-500 text-white" :
-                            speechState === 'error' ? "bg-destructive text-white" : "bg-primary text-white"
+                              speechState === 'processing' ? "bg-amber-500 text-white" :
+                                speechState === 'transcript_ready' ? "bg-emerald-500 text-white" :
+                                  speechState === 'error' ? "bg-destructive text-white" : "bg-primary text-white"
                           )}>
                             <Mic size={16} />
                           </div>

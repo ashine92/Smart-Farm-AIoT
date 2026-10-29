@@ -23,6 +23,8 @@ from app.api.v1 import (
     reports,
     telemetry,
     users,
+    google_drive_mcp,
+    gmail_notifications,
 )
 
 api_router = APIRouter()
@@ -47,5 +49,7 @@ api_router.include_router(reports.router)
 api_router.include_router(notifications.router)
 api_router.include_router(pricing.router)
 api_router.include_router(mcp.router)
+api_router.include_router(google_drive_mcp.router)
+api_router.include_router(gmail_notifications.router)
 
 

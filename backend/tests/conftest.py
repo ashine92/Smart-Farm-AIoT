@@ -16,8 +16,13 @@ from app.main import app
 from app.core.dependencies import get_db
 
 
-# Use SQLite in /tmp for tests to avoid volume locking contention
-TEST_DATABASE_URL = "sqlite+aiosqlite:////tmp/test_pytest.db"
+import os
+import tempfile
+from pathlib import Path
+
+# Use SQLite in temp directory for tests to avoid volume locking contention
+_tmp_db_path = Path(tempfile.gettempdir()) / "test_pytest.db"
+TEST_DATABASE_URL = f"sqlite+aiosqlite:///{_tmp_db_path.as_posix()}"
 
 engine = create_async_engine(TEST_DATABASE_URL, echo=False)
 TestSessionLocal = async_sessionmaker(engine, expire_on_commit=False)

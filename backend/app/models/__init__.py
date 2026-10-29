@@ -44,10 +44,15 @@ from app.models.notification import Notification, NotificationDelivery  # noqa: 
 from app.memory.models import AgentMemory, SessionSummary  # noqa: F401
 from app.models.mcp_tool import McpTool, ToolExecution  # noqa: F401
 from app.models.mcp_server import McpServer  # noqa: F401
+from app.models.user_notion_connection import UserNotionConnection  # noqa: F401
+from app.models.user_google_connection import UserGoogleConnection  # noqa: F401
+from app.models.notification_rule import NotificationRule  # noqa: F401
 from app.models.pricing import (  # noqa: F401
     MarketPriceObservation,
     PriceRecommendation,
     PriceApprovalAudit,
 )
+from app.models.report_schedule import ReportSchedule, ReportScheduleExecution  # noqa: F401
+
 
 

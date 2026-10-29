@@ -31,6 +31,11 @@ class CitationGuardrail:
         for fam in fao_matches:
             citations.add(fam.strip().lower())
 
+        # Match Table citations like [Bảng 1, Dòng 2] or [Bảng tbl_001]
+        table_matches = re.findall(r'\[(Bảng\s+[^\]]+)\]', text, re.IGNORECASE)
+        for tm in table_matches:
+            citations.add(tm.strip().lower())
+
         return list(citations)
 
     @classmethod

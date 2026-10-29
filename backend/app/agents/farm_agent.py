@@ -539,27 +539,54 @@ class FarmAgent:
 
         # 2. Dispatch to lane
         if route.lane == Lane.SIMPLE:
-            # ── SIMPLE LANE: Tool → Template (no Qwen) ──
+            # ── SIMPLE LANE: Tool → Template (or Qwen if comparison/summary requested) ──
             t_tool_start = time.time()
             handler_result = await handlers.dispatch(
                 route=route, farm_id=farm_id, selected_doc_ids=selected_doc_ids,
-                image_data=image_data,
+                image_data=image_data, user_id=user_id,
             )
             timing["tool_execution_ms"] = int((time.time() - t_tool_start) * 1000)
             
             tool_trace = handler_result.trace
-            final_response = handler_result.response
 
             total = round(time.time() - start_time, 2)
             yield f"\n*(⏱️ {total}s | Tool: {timing['tool_execution_ms']}ms)*\n\n"
-            yield final_response
+
+            if handler_result.needs_llm and handler_result.evidence:
+                if handler_result.trace:
+                    tool_names = [t["tool"] for t in handler_result.trace]
+                    yield f"✅ **Đã có kết quả từ {', '.join(tool_names)}, đang tổng hợp phân tích...**\n\n"
+
+                t_llm_start = time.time()
+                first_token = True
+                async for chunk in self._qwen_summarize(
+                    evidence=handler_result.evidence,
+                    user_message=user_message,
+                    chat_service=chat_service,
+                    stop_event=stop_event,
+                    start_time=start_time,
+                ):
+                    if first_token:
+                        timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
+                        first_token = False
+                    final_response += chunk
+                    yield chunk
+                timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+                if not final_response.strip():
+                    fallback_text = handler_result.evidence.strip()
+                    final_response = fallback_text
+                    yield fallback_text
+            else:
+                final_response = handler_result.response
+                yield final_response
 
         elif route.lane == Lane.KNOWLEDGE:
             # ── KNOWLEDGE LANE: RAG → Qwen NLG ──
             yield "\n\n⚙️ **Đang gọi: `knowledge.search`...**\n"
             t_rag_start = time.time()
             handler_result = await handlers.dispatch(
-                route=route, farm_id=farm_id, selected_doc_ids=selected_doc_ids
+                route=route, farm_id=farm_id, selected_doc_ids=selected_doc_ids,
+                user_id=user_id,
             )
             timing["rag_retrieval_ms"] = int((time.time() - t_rag_start) * 1000)
             

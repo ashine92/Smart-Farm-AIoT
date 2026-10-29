@@ -3,7 +3,10 @@ API Routes for MCP Tool Management & Monitoring.
 """
 
 from typing import Any, Dict, List, Optional
+import logging
 import time
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, Query, HTTPException
 from pydantic import BaseModel, Field
@@ -308,3 +311,391 @@ async def execute_tool_from_console(
         return ApiResponse(data=resp, message="Tool executed successfully")
     finally:
         current_tool_context.reset(token)
+
+
+# --- Notion MCP Client & OAuth Endpoints ---
+
+class NotionAuthorizeRequest(BaseModel):
+    redirect_uri: str = Field(..., description="Callback URL after user authorizes in Notion")
+    mcp_server_url: Optional[str] = Field("https://mcp.notion.com/mcp", description="Notion MCP Server URL")
+
+
+class NotionCallbackRequest(BaseModel):
+    code: str = Field(..., description="Authorization code from Notion")
+    state: str = Field(..., description="CSRF state parameter")
+
+
+class NotionConnectTokenRequest(BaseModel):
+    token: str = Field(..., description="Notion Integration Secret (ntn_... or secret_...)")
+    workspace_name: Optional[str] = Field(None, description="Optional workspace name")
+
+
+class NotionTestRequest(BaseModel):
+    tool_name: Optional[str] = Field("notion-get-self", description="Tool to test")
+    arguments: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Test tool arguments")
+
+
+@router.get(
+    "/notion/status",
+    summary="Get Notion MCP Connection Status",
+)
+async def get_notion_status(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[Dict[str, Any]]:
+    """Retrieve connection status, workspace metadata, and active transport for current user."""
+    from app.services.notion_oauth_service import NotionOAuthService
+    oauth_svc = NotionOAuthService(db)
+    info = await oauth_svc.get_connection_info(current_user.id)
+    if not info:
+        return ApiResponse(
+            data={"connected": False, "connection_status": "DISCONNECTED", "provider": "notion"},
+            message="Chưa kết nối tài khoản Notion"
+        )
+    return ApiResponse(data=info, message="Trạng thái kết nối Notion")
+
+
+@router.post(
+    "/notion/authorize",
+    summary="Initiate Notion OAuth PKCE Flow",
+)
+async def authorize_notion(
+    payload: NotionAuthorizeRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[Dict[str, Any]]:
+    """Discover metadata, generate PKCE code verifier/challenge, and return authorization URL."""
+    from app.services.notion_oauth_service import NotionOAuthService
+    oauth_svc = NotionOAuthService(db)
+    try:
+        result = await oauth_svc.create_authorization_url(
+            user_id=current_user.id,
+            redirect_uri=payload.redirect_uri,
+            mcp_server_url=payload.mcp_server_url or "https://mcp.notion.com/mcp",
+        )
+        return ApiResponse(data=result, message="Khởi tạo phiên OAuth PKCE thành công")
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Lỗi khởi tạo OAuth: {str(e)}")
+
+
+@router.post(
+    "/notion/callback",
+    summary="Handle Notion OAuth Callback & Sync Tools",
+)
+async def callback_notion(
+    payload: NotionCallbackRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[Dict[str, Any]]:
+    """Exchange code for tokens, encrypt credentials, and discover tools from Notion MCP server."""
+    from app.services.notion_oauth_service import NotionOAuthService
+    from app.mcp.client.notion_client import NotionMcpClient
+    from app.models.mcp_tool import McpTool
+    from sqlalchemy import select
+
+    oauth_svc = NotionOAuthService(db)
+    try:
+        conn = await oauth_svc.handle_callback_and_exchange(
+            code=payload.code,
+            state=payload.state,
+            user_id=current_user.id,
+        )
+    except ValueError as ve:
+        # Idempotency guard: If this is a replay/duplicate callback (e.g. React StrictMode or page reload)
+        # and the user already successfully connected Notion, return the active connection gracefully.
+        safe_info = await oauth_svc.get_connection_info(current_user.id)
+        if safe_info and safe_info.get("connected"):
+            logger.info("Notion callback replayed for already connected session; returning active connection.")
+            return ApiResponse(
+                data={"connection": safe_info, "tools_count": 0, "tools": []},
+                message="Tài khoản Notion Workspace đã được kết nối thành công"
+            )
+        logger.warning(f"Notion OAuth validation error: {ve}")
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        logger.error(f"Notion OAuth exchange error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Lỗi trao đổi mã OAuth với Notion: {str(e)}")
+
+    # Automatically discover tools upon successful OAuth connection
+    token = oauth_svc.decrypt_token(conn.encrypted_access_token)
+    notion_client = NotionMcpClient(access_token=token, endpoint_url=conn.endpoint_url)
+    
+    discovered_tools = []
+    try:
+        tools = await notion_client.list_tools()
+        # Sync tools into McpTool table
+        stmt = select(McpTool).where(McpTool.server_id == "notion")
+        res = await db.execute(stmt)
+        existing = {t.remote_tool_name: t for t in res.scalars().all()}
+        
+        for t in tools:
+            schema_dict = t.inputSchema.model_dump() if hasattr(t.inputSchema, "model_dump") else (t.inputSchema if isinstance(t.inputSchema, dict) else {})
+            is_mutating = t.name in ("notion-create-pages", "notion-update-page", "notion-create-comment")
+            internal_name = t.name.replace("-", "_")
+            
+            if t.name in existing:
+                db_tool = existing[t.name]
+                db_tool.description = t.description or "Công cụ Notion MCP"
+                db_tool.input_schema = schema_dict
+                db_tool.category = "Notion Workspace"
+                db_tool.transport = "streamable_http"
+                db_tool.endpoint = conn.endpoint_url
+                db_tool.metadata_config = {"is_mutating": is_mutating}
+                db.add(db_tool)
+            else:
+                db_tool = McpTool(
+                    name=internal_name,
+                    remote_tool_name=t.name,
+                    display_name=f"Notion: {t.name}",
+                    description=t.description or "Công cụ Notion MCP",
+                    input_schema=schema_dict,
+                    enabled=True,
+                    server_id="notion",
+                    source_type="EXTERNAL",
+                    transport="streamable_http",
+                    endpoint=conn.endpoint_url,
+                    category="Notion Workspace",
+                    metadata_config={"is_mutating": is_mutating},
+                )
+                db.add(db_tool)
+            discovered_tools.append({"name": t.name, "description": t.description, "mutating": is_mutating})
+            
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Could not discover Notion tools immediately: {e}")
+    finally:
+        await notion_client.disconnect()
+
+    safe_info = await oauth_svc.get_connection_info(current_user.id)
+    return ApiResponse(
+        data={"connection": safe_info, "tools_count": len(discovered_tools), "tools": discovered_tools},
+        message="Kết nối Notion MCP Server thành công"
+    )
+
+
+@router.post(
+    "/notion/connect-token",
+    summary="Connect Notion directly using Integration Token",
+)
+async def connect_notion_token(
+    payload: NotionConnectTokenRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[Dict[str, Any]]:
+    """Connect Notion via Integration Secret (ntn_... or secret_...) and discover tools."""
+    from app.services.notion_oauth_service import NotionOAuthService
+    from app.mcp.client.notion_client import NotionMcpClient
+    from app.models.mcp_tool import McpTool
+    from sqlalchemy import select
+
+    oauth_svc = NotionOAuthService(db)
+    try:
+        conn = await oauth_svc.connect_with_token(
+            token=payload.token,
+            user_id=current_user.id,
+            workspace_name=payload.workspace_name,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        logger.error(f"Connect token error: {e}")
+        raise HTTPException(status_code=500, detail=f"Lỗi kết nối token: {str(e)}")
+
+    token = oauth_svc.decrypt_token(conn.encrypted_access_token)
+    notion_client = NotionMcpClient(access_token=token, endpoint_url=conn.endpoint_url)
+
+    discovered_tools = []
+    try:
+        tools = await notion_client.list_tools()
+        stmt = select(McpTool).where(McpTool.server_id == "notion")
+        res = await db.execute(stmt)
+        existing = {t.remote_tool_name: t for t in res.scalars().all()}
+
+        for t in tools:
+            schema_dict = t.inputSchema.model_dump() if hasattr(t.inputSchema, "model_dump") else (t.inputSchema if isinstance(t.inputSchema, dict) else {})
+            is_mutating = t.name in ("notion-create-pages", "notion-update-page", "notion-create-comment")
+            internal_name = t.name.replace("-", "_")
+
+            if t.name in existing:
+                db_tool = existing[t.name]
+                db_tool.description = t.description or "Công cụ Notion MCP"
+                db_tool.input_schema = schema_dict
+                db_tool.category = "Notion Workspace"
+                db_tool.transport = "streamable_http"
+                db_tool.endpoint = conn.endpoint_url
+                db_tool.metadata_config = {"is_mutating": is_mutating}
+                db.add(db_tool)
+            else:
+                db_tool = McpTool(
+                    name=internal_name,
+                    remote_tool_name=t.name,
+                    display_name=f"Notion: {t.name}",
+                    description=t.description or "Công cụ Notion MCP",
+                    input_schema=schema_dict,
+                    enabled=True,
+                    server_id="notion",
+                    source_type="EXTERNAL",
+                    transport="streamable_http",
+                    endpoint=conn.endpoint_url,
+                    category="Notion Workspace",
+                    metadata_config={"is_mutating": is_mutating},
+                )
+                db.add(db_tool)
+            discovered_tools.append({"name": t.name, "description": t.description, "mutating": is_mutating})
+
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Could not discover Notion tools immediately: {e}")
+    finally:
+        await notion_client.disconnect()
+
+    safe_info = await oauth_svc.get_connection_info(current_user.id)
+    return ApiResponse(
+        data={"connection": safe_info, "tools_count": len(discovered_tools), "tools": discovered_tools},
+        message="Kết nối Notion Workspace thành công qua Token"
+    )
+
+
+
+@router.post(
+    "/notion/disconnect",
+    summary="Disconnect Notion MCP Connection",
+)
+async def disconnect_notion(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[Dict[str, bool]]:
+    """Revoke and delete user Notion connection credentials."""
+    from app.services.notion_oauth_service import NotionOAuthService
+    oauth_svc = NotionOAuthService(db)
+    success = await oauth_svc.disconnect(current_user.id)
+    return ApiResponse(data={"disconnected": success}, message="Đã ngắt kết nối Notion Workspace")
+
+
+@router.post(
+    "/notion/test",
+    summary="Test Live Notion MCP Connection & Tools",
+)
+async def test_notion_connection(
+    payload: NotionTestRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[Dict[str, Any]]:
+    """Execute live test call to Notion MCP Server via Streamable HTTP."""
+    from app.services.notion_oauth_service import NotionOAuthService
+    from app.mcp.client.notion_client import NotionMcpClient
+
+    oauth_svc = NotionOAuthService(db)
+    token = await oauth_svc.get_valid_access_token(current_user.id)
+    if not token:
+        raise HTTPException(
+            status_code=400,
+            detail="Tài khoản chưa kết nối Notion hoặc token đã hết hạn. Vui lòng kết nối qua OAuth trước."
+        )
+
+    # Safe test execution check: disallow unconfirmed mutation tests
+    tool_to_call = payload.tool_name or "notion-get-self"
+    if tool_to_call in ("notion-create-pages", "notion-update-page", "notion-create-comment"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Công cụ '{tool_to_call}' có tác động ghi dữ liệu. Không cho phép chạy thử tùy tiện qua test connection."
+        )
+
+    notion_client = NotionMcpClient(access_token=token)
+    start_time = time.time()
+    try:
+        await notion_client.connect()
+        call_res = await notion_client.call_tool(tool_to_call, payload.arguments or {})
+        duration_ms = round((time.time() - start_time) * 1000, 2)
+        
+        contents = []
+        for c in call_res.content:
+            if getattr(c, "type", "") == "text":
+                contents.append(c.text)
+                
+        # Record health check in DB
+        await oauth_svc.update_connection_health(
+            user_id=current_user.id,
+            status="CONNECTED" if not call_res.isError else "ERROR",
+            error=None if not call_res.isError else "Tool execution returned error",
+        )
+        updated_info = await oauth_svc.get_connection_info(current_user.id)
+
+        return ApiResponse(
+            data={
+                "status": "PASS" if not call_res.isError else "FAIL",
+                "transport": notion_client.active_transport,
+                "endpoint": notion_client.endpoint_url,
+                "tool_called": tool_to_call,
+                "latency_ms": duration_ms,
+                "result": "\n".join(contents),
+                "is_error": call_res.isError,
+                "connection": updated_info,
+            },
+            message=f"Kiểm thử kết nối Notion MCP thành công qua {notion_client.active_transport}"
+        )
+    except Exception as e:
+        duration_ms = round((time.time() - start_time) * 1000, 2)
+        logger.error(f"Notion test execution failed: {e}")
+        await oauth_svc.update_connection_health(
+            user_id=current_user.id,
+            status="ERROR",
+            error=str(e),
+        )
+        updated_info = await oauth_svc.get_connection_info(current_user.id)
+        return ApiResponse(
+            data={
+                "status": "FAIL",
+                "tool_called": tool_to_call,
+                "latency_ms": duration_ms,
+                "error": str(e),
+                "connection": updated_info,
+            },
+            message=f"Kiểm thử kết nối Notion thất bại: {str(e)}"
+        )
+    finally:
+        await notion_client.disconnect()
+
+
+@router.get(
+    "/notion/tools",
+    summary="List Real Tools Discovered from Notion MCP Server",
+)
+async def list_notion_tools(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[List[Dict[str, Any]]]:
+    """Discover real-time tools published by Notion MCP Server."""
+    from app.services.notion_oauth_service import NotionOAuthService
+    from app.mcp.client.notion_client import NotionMcpClient
+
+    oauth_svc = NotionOAuthService(db)
+    token = await oauth_svc.get_valid_access_token(current_user.id)
+    if not token:
+        raise HTTPException(
+            status_code=400,
+            detail="Chưa kết nối tài khoản Notion. Vui lòng kết nối để khám phá công cụ."
+        )
+
+    notion_client = NotionMcpClient(access_token=token)
+    try:
+        tools = await notion_client.list_tools()
+        result = []
+        for t in tools:
+            schema_dict = t.inputSchema.model_dump() if hasattr(t.inputSchema, "model_dump") else (t.inputSchema if isinstance(t.inputSchema, dict) else {})
+            is_mutating = t.name in ("notion-create-pages", "notion-update-page", "notion-create-comment")
+            result.append({
+                "name": t.name,
+                "description": t.description,
+                "input_schema": schema_dict,
+                "is_mutating": is_mutating,
+                "availability": "AVAILABLE",
+            })
+        return ApiResponse(data=result, message=f"Đã phát hiện {len(result)} công cụ Notion thực tế")
+    except Exception as e:
+        logger.error(f"Failed to fetch Notion tools: {e}")
+        raise HTTPException(status_code=502, detail=f"Không thể lấy danh sách tools từ Notion MCP: {str(e)}")
+    finally:
+        await notion_client.disconnect()

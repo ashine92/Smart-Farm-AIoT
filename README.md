@@ -200,7 +200,6 @@ smart-farm-aiot/
 │   │       ├── FarmAnalytics.jsx        # Phân tích thống kê năng suất và xu hướng độ ẩm đất
 │   │       ├── KnowledgeBase.jsx        # Quản lý chuyên mục và tài liệu nông học vector
 │   │       ├── ReviewQueue.jsx          # Hàng đợi chuyên gia rà soát, OCR duyệt tài liệu trước khi index
-│   │       ├── Traceability.jsx         # Quản lý chuỗi truy xuất nguồn gốc lô dứa và in tem QR
 │   │       └── UserManagement.jsx       # Quản trị tài khoản người dùng và gán quyền trang trại
 │   ├── Dockerfile                       # Container image phục vụ frontend qua Nginx
 │   ├── package.json                     # Danh mục dependencies Node.js
@@ -267,20 +266,24 @@ smart-farm-aiot/
 ---
 
 ### 4.3 Không gian Quản lý MCP Hợp nhất (MCP Management Workspace)
-Thay thế 3 tab riêng lẻ trước đây (`McpServers`, `McpTools`, `ToolExecutions`), trang **Quản lý MCP** (`/app/mcp-workspace`) tích hợp 5 phân hệ chuyên sâu theo phong cách High-End Enterprise SaaS:
-1. **Overview (Tổng quan)**: Giám sát trạng thái kết nối máy chủ MCP, tổng số công cụ đã phát hiện, số lượt thực thi gần nhất và phiên bản giao thức đàm phán (`2026-07-28 / Python MCP SDK v1.30.0`).
-2. **Servers (Danh sách Server)**: Đăng ký, kiểm tra kết nối, xem thông tin endpoint và cấu hình biến môi trường của các MCP Server bên ngoài.
-3. **Tools (Danh mục Công cụ)**: Liệt kê chi tiết schema JSON, phân loại cấp độ rủi ro (*Read-Only*, *Compute*, *State-Changing*, *Physical Actuation*) và quyền hạn cần thiết.
-4. **Execution Console (Thử nghiệm & Giám sát)**: Cho phép chuyên gia/quản trị viên nhập tham số JSON, kiểm tra tính hợp lệ trước khi gửi, và chạy thử công cụ trực tiếp qua API an toàn `POST /api/v1/mcp/tools/{name}/execute` với đồng hồ đo độ trễ chuẩn xác.
-5. **Execution History (Lịch sử Thực thi)**: Nhật ký kiểm toán bất biến ghi nhận định danh thực thi, thời lượng mili-giây, trạng thái và danh tính người gọi, tự động che giấu mật khẩu và access token nhạy cảm.
+Trang **Quản lý MCP** (`/mcp`) tích hợp 5 phân hệ chuyên sâu theo phong cách High-End Enterprise SaaS, đồng thời tích hợp **Official Hosted Notion MCP** & **Official Hosted Google Drive MCP**:
+1. **Overview (Tổng quan)**: Giám sát trạng thái kết nối máy chủ MCP, thẻ kết nối **Notion MCP (Official Streamable HTTP)**, thẻ kết nối **Google Drive MCP (Official Hosted) & Gmail REST API**, số lượng công cụ khả dụng, và phiên bản giao thức đàm phán (`2026-07-28 / Python MCP SDK v1.30.0`).
+2. **Servers (Danh sách Server)**: 
+   - Kết nối tài khoản Notion Workspace thông qua **OAuth 2.0 + PKCE (RFC 7636 / RFC 9470)**, quản lý endpoint Streamable HTTP (`https://mcp.notion.com/mcp`).
+   - Kết nối **Google Workspace**: Streamable HTTP kết nối trực tiếp Official Server tại `https://drivemcp.googleapis.com/mcp/v1` (yêu cầu Google Cloud Project bật cờ AI-powered agent & Developer Preview) song song với dịch vụ **Gmail REST API v1** (`users.messages.send`).
+3. **Tools (Danh mục Công cụ)**: Liệt kê chi tiết schema JSON các công cụ nội bộ, công cụ Notion và công cụ Google Drive (`search_files`, `read_file_content`, `download_file_content`, `get_file_metadata`, `get_file_permissions`, `list_recent_files`, `create_file`, `copy_file`), gắn nhãn rủi ro rõ ràng (*Read-Only* vs *Mutating*).
+4. **Execution Console (Thử nghiệm & Giám sát)**: Cho phép chuyên gia/quản trị viên nhập tham số JSON, kiểm tra tính hợp lệ trước khi gửi, và chạy thử công cụ trực tiếp qua API an toàn với cơ chế bảo vệ xác nhận 2 bước cho các công cụ ghi/sửa.
+5. **Execution History & Cấu hình Cảnh báo**: Nhật ký kiểm toán bất biến ghi nhận định danh thực thi, thời lượng mili-giây; modal cấu hình Email Alert Rules theo dõi ngưỡng cảm biến thời gian thực kèm tính năng test send qua Gmail API.
 
 ---
 
 ### 4.4 Trung tâm Tài liệu & Hướng dẫn Vận hành
-Trang **Tài liệu** (`/app/docs`) được sắp xếp ở vị trí cuối cùng trên thanh điều hướng bên trái và được cấu trúc thành 4 cẩm nang toàn diện:
+Trang **Tài liệu** (`/docs`) được sắp xếp trên thanh điều hướng bên trái và được cấu trúc thành 6 cẩm nang toàn diện:
 - **Cẩm nang Dứa MD2 & FAO-56**: Trình bày sinh lý CAM, các thông số thổ nhưỡng vùng rễ, quy trình bón phân $K_2SO_4$ qua hệ thống tưới nhỏ giọt, xử lý ra hoa và chống thối nõn *Phytophthora*.
 - **Hệ sinh thái AI Tools**: Hướng dẫn chi tiết 8 công cụ ReAct Agent kèm bộ lọc phân loại chuyên đề.
 - **Kiến trúc & Tích hợp MCP**: Hướng dẫn cấu hình kết nối STDIO / SSE và cung cấp tệp cấu hình mẫu cho Claude Desktop (`claude_desktop_config.json`).
+- **Kết nối & HDSD Notion MCP**: Cẩm nang chi tiết 5 phần: Stepper kết nối Web OAuth 2.0 PKCE, giải thích kỹ thuật (Streamable HTTP, PKCE, MCP vs REST API, MCP vs RAG), bảng tra cứu công cụ Notion chính thức và khắc phục sự cố.
+- **Google Drive MCP & Gmail REST API**: Hướng dẫn cấu hình Google Cloud Project, bật Gmail & Drive MCP APIs, thiết lập OAuth Client "AI-powered agent", đăng ký Developer Preview, bảng tra cứu 8 tools và các câu lệnh Agent mẫu.
 - **An toàn Vận hành IoT**: Quy định về liên động an toàn phần cứng và cơ chế ngắt khẩn cấp.
 
 ---

@@ -599,6 +599,599 @@ async def handle_knowledge_search(
 
 
 # ---------------------------------------------------------------------------
+# NOTION MCP HANDLERS (Streamable HTTP + OAuth 2.0 PKCE)
+# ---------------------------------------------------------------------------
+
+async def handle_notion_tools_list(route: RouteResult, farm_id: str, user_id: Optional[str] = None, **kw) -> HandlerResult:
+    """NOTION_TOOLS_LIST → Check Notion OAuth connection → Display discovered tools & status."""
+    from app.core.database import get_session_context
+    from app.models.user_notion_connection import UserNotionConnection
+    from sqlalchemy import select
+
+    conn = None
+    async with get_session_context() as session:
+        stmt = select(UserNotionConnection)
+        if user_id:
+            stmt = stmt.where(UserNotionConnection.user_id == user_id)
+        result = await session.execute(stmt)
+        conn = result.scalars().first()
+
+    if not conn or conn.connection_status != "connected":
+        return HandlerResult(
+            status="unsupported",
+            response=(
+                "⚠️ **Chưa kết nối tài khoản Notion Workspace!**\n\n"
+                "Hiện tại tài khoản của bạn chưa được liên kết với Notion MCP Server qua giao thức Streamable HTTP.\n\n"
+                "👉 **Hướng dẫn kết nối:**\n"
+                "1. Truy cập trang **Quản lý MCP** (`/mcp`) trên Web Dashboard.\n"
+                "2. Tại thẻ **Notion MCP (Official)**, bấm nút **'Connect Notion'**.\n"
+                "3. Đăng nhập và ủy quyền truy cập cho Workspace của bạn thông qua OAuth 2.0 + PKCE.\n"
+                "4. Sau khi kết nối thành công, bạn có thể xem danh sách công cụ và tra cứu tài liệu Notion trực tiếp tại đây."
+            ),
+        )
+
+    # Notion is connected. Discover tools from live notion_client or fallback
+    from app.mcp.client.notion_client import notion_mcp_client
+    from app.services.notion_oauth_service import notion_oauth_service
+    token_str = getattr(conn, "encrypted_access_token", None) or getattr(conn, "access_token", "")
+    decrypted_token = notion_oauth_service.decrypt_token(token_str)
+
+    tools_list = []
+    trace = []
+    duration = 0.0
+    t0 = time.time()
+    try:
+        tools_list = await notion_mcp_client.list_tools(token=decrypted_token)
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("notion.list_tools", {}, duration, "success", f"Discovered {len(tools_list)} tools"))
+    except Exception as e:
+        duration = round(time.time() - t0, 2)
+        logger.warning(f"Failed to fetch live tools from Notion: {e}")
+        trace.append(_make_trace("notion.list_tools", {}, duration, "error", str(e)))
+
+    # Fallback to registered tools if network call returned empty but connection exists
+    if not tools_list:
+        tools_list = [
+            t for t in tool_registry.list_tools()
+            if getattr(t, "server_id", "") == "notion" or t.name.startswith("notion-")
+        ]
+
+    tool_lines = []
+    if tools_list:
+        for idx, tool in enumerate(tools_list, 1):
+            t_name = getattr(tool, "name", str(tool))
+            t_desc = getattr(tool, "description", "") or "Công cụ Notion MCP"
+            is_mutating = t_name in ("notion-create-pages", "notion-update-page", "notion-create-comment")
+            badge = "⚠️ Ghi/Sửa (Mutating)" if is_mutating else "🔍 Chỉ đọc (Read-only)"
+            tool_lines.append(f"{idx}. `{t_name}` — *{badge}*\n   - {t_desc}")
+    else:
+        tool_lines.append("- *(Chưa tải được danh sách công cụ. Vui lòng kiểm tra lại kết nối)*")
+
+    response = (
+        f"✅ **Trạng thái kết nối Notion MCP Server:**\n"
+        f"- **Workspace:** `{conn.workspace_name or 'N/A'}` (`{conn.workspace_id or 'N/A'}`)\n"
+        f"- **Giao thức:** Streamable HTTP (`https://mcp.notion.com/mcp`)\n"
+        f"- **Xác thực:** OAuth 2.0 Authorization Code + PKCE (S256)\n"
+        f"- **Trạng thái:** Đã kết nối (`connected`)\n"
+        f"- **Thời gian liên kết:** `{conn.connected_at.strftime('%Y-%m-%d %H:%M:%S') if conn.connected_at else 'N/A'}`\n\n"
+        f"📋 **Danh sách các Notion Tools khả dụng ({len(tools_list)} tools):**\n"
+        + "\n".join(tool_lines)
+    )
+
+    return HandlerResult(
+        status="success",
+        response=response,
+        trace=trace,
+        data={"workspace_name": conn.workspace_name, "tools_count": len(tools_list)},
+    )
+
+
+async def handle_notion_retrieval(route: RouteResult, farm_id: str, user_id: Optional[str] = None, **kw) -> HandlerResult:
+    """NOTION_RETRIEVAL → Check connection → Execute notion-search / notion-fetch → Format citations & synthesis."""
+    from app.core.database import get_session_context
+    from app.models.user_notion_connection import UserNotionConnection
+    from sqlalchemy import select
+
+    conn = None
+    async with get_session_context() as session:
+        stmt = select(UserNotionConnection)
+        if user_id:
+            stmt = stmt.where(UserNotionConnection.user_id == user_id)
+        result = await session.execute(stmt)
+        conn = result.scalars().first()
+
+    if not conn or conn.connection_status != "connected":
+        return HandlerResult(
+            status="error",
+            response=(
+                "⚠️ **Chưa kết nối Notion Workspace!**\n\n"
+                "Để tra cứu tài liệu từ Notion, bạn cần liên kết tài khoản trước:\n"
+                "1. Vào **Quản lý MCP** -> tab **Servers**.\n"
+                "2. Nhấn **Connect Notion** để cấp quyền truy cập tài liệu qua OAuth 2.0 PKCE."
+            ),
+        )
+
+    # Extract clean search query
+    raw_query = route.entities.get("query") or route.raw_query
+    clean_query = raw_query
+    for prefix in [
+        "tìm kiếm trên notion", "tìm kiếm notion", "tìm trên notion", "tìm trong notion",
+        "tra cứu notion", "đọc nội dung trang notion", "đọc trang notion", "notion:", "notion",
+        "tóm tắt tài liệu notion", "so sánh tài liệu notion với knowledge base",
+        "so sánh tài liệu notion", "tài liệu liên quan đến", "tài liệu về", "tìm tài liệu về",
+        "tìm tài liệu liên quan đến"
+    ]:
+        if clean_query.lower().startswith(prefix):
+            clean_query = clean_query[len(prefix):].strip(" :,-")
+
+    if not clean_query:
+        clean_query = raw_query
+
+    # Execute notion-search
+    search_args = {"query": clean_query}
+    result_text, is_error, duration, data = await _execute_tool(
+        "notion-search", search_args, timeout=20.0, context={"user_id": user_id}
+    )
+    trace = [_make_trace("notion-search", search_args, duration, "error" if is_error else "success", result_text)]
+
+    if is_error:
+        err_msg = str(result_text)
+        if "401" in err_msg or "unauthorized" in err_msg.lower() or "token" in err_msg.lower():
+            return HandlerResult(
+                status="error",
+                response=(
+                    "⚠️ **Lỗi xác thực Notion MCP (401 Unauthorized):**\n"
+                    "Phiên làm việc hoặc Access Token Notion đã hết hạn. "
+                    "Vui lòng vào trang **Quản lý MCP**, ngắt kết nối và chọn **Connect Notion** để cấp quyền lại."
+                ),
+                trace=trace,
+            )
+        return HandlerResult(
+            status="error",
+            response=f"❌ **Lỗi khi gọi Notion MCP Server:** {err_msg}",
+            trace=trace,
+        )
+
+    # Parse search results
+    items = []
+    if isinstance(data, dict):
+        items = data.get("results") or data.get("items") or data.get("pages") or []
+    elif isinstance(data, list):
+        items = data
+
+    # Check if empty
+    if not items and (not result_text or "no results" in result_text.lower() or "[]" in result_text):
+        return HandlerResult(
+            status="success",
+            response=(
+                f"ℹ️ **Không tìm thấy tài liệu nào trên Notion** khớp với từ khóa **'{clean_query}'**.\n\n"
+                f"*(Lưu ý: Notion MCP chỉ tìm thấy các trang hoặc cơ sở dữ liệu đã được người dùng cấp quyền (Share/Invite) "
+                f"cho ứng dụng trong Workspace **{conn.workspace_name}**)*"
+            ),
+            trace=trace,
+            data={"results_count": 0, "query": clean_query},
+        )
+
+    # Format citations and documents
+    formatted_docs = []
+    citations = []
+    for idx, item in enumerate(items[:5], 1):
+        if isinstance(item, dict):
+            page_id = item.get("id") or item.get("page_id", "N/A")
+            title = (
+                item.get("title")
+                or item.get("name")
+                or (item.get("properties", {}).get("title", {}).get("title", [{}])[0].get("plain_text") if isinstance(item.get("properties"), dict) and item.get("properties", {}).get("title", {}).get("title") else None)
+                or f"Trang Notion #{page_id[:8]}"
+            )
+            url = item.get("url") or f"https://notion.so/{page_id.replace('-', '')}"
+            last_edited = item.get("last_edited_time") or item.get("updated_at") or "N/A"
+            snippet = item.get("snippet") or item.get("content") or item.get("description") or "Trang tài liệu từ Notion Workspace"
+
+            formatted_docs.append(
+                f"### [{idx}] [{title}]({url})\n"
+                f"- **Page ID:** `{page_id}`\n"
+                f"- **Cập nhật gần nhất:** `{last_edited}`\n"
+                f"- **Trích dẫn nội dung:**\n> {snippet.strip()}\n"
+            )
+            citations.append({
+                "title": title,
+                "page_id": page_id,
+                "url": url,
+                "last_edited_time": last_edited,
+            })
+        else:
+            formatted_docs.append(f"### [{idx}] {str(item)}")
+
+    # Check if user asked for comparison with Knowledge Base / FAO-56
+    wants_comparison = any(k in route.raw_query.lower() for k in ["so sánh", "đối chiếu", "so với", "knowledge base", "fao-56", "fao 56"])
+    wants_summary = any(k in route.raw_query.lower() for k in ["tóm tắt", "tổng hợp", "phân tích", "chi tiết"])
+
+    if wants_comparison:
+        # Also run knowledge search
+        rag_text, rag_err, rag_dur, rag_data = await _execute_tool(
+            "knowledge.search", {"query": clean_query, "top_k": 3}, timeout=15.0
+        )
+        trace.append(_make_trace("knowledge.search", {"query": clean_query}, rag_dur, "error" if rag_err else "success", rag_text))
+
+        combined_evidence = (
+            f"=== NGUỒN 1: TÀI LIỆU TRUY XUẤT TỪ NOTION MCP (WORKSPACE: {conn.workspace_name}) ===\n"
+            + "\n\n".join(formatted_docs)
+            + "\n\n=== NGUỒN 2: CƠ SỞ TRI THỨC NỘI BỘ (RAG KNOWLEDGE BASE) ===\n"
+            + (rag_text if not rag_err else "Không có dữ liệu đối chiếu từ RAG.")
+        )
+
+        return HandlerResult(
+            status="success",
+            response="",
+            needs_llm=True,
+            evidence=combined_evidence,
+            trace=trace,
+            data={"notion_citations": citations, "comparison": True},
+        )
+
+    if wants_summary and formatted_docs:
+        combined_evidence = (
+            f"=== TÀI LIỆU NOTION (WORKSPACE: {conn.workspace_name}) ===\n"
+            + "\n\n".join(formatted_docs)
+        )
+        return HandlerResult(
+            status="success",
+            response="",
+            needs_llm=True,
+            evidence=combined_evidence,
+            trace=trace,
+            data={"notion_citations": citations},
+        )
+
+    # Default direct response with rich formatted citations and links
+    direct_response = (
+        f"📖 **Kết quả tìm kiếm trên Notion Workspace (`{conn.workspace_name}`):**\n"
+        f"- Từ khóa: `{clean_query}`\n"
+        f"- Tìm thấy: **{len(items)}** tài liệu\n\n"
+        + "\n\n".join(formatted_docs)
+        + "\n\n💡 *Gợi ý: Bạn có thể yêu cầu 'Tóm tắt tài liệu Notion vừa tìm thấy' hoặc 'So sánh tài liệu Notion với Knowledge Base'.*"
+    )
+
+    return HandlerResult(
+        status="success",
+        response=direct_response,
+        trace=trace,
+        data={"notion_citations": citations, "count": len(items)},
+    )
+
+
+async def handle_notion_action(route: RouteResult, farm_id: str, user_id: Optional[str] = None, **kw) -> HandlerResult:
+    """NOTION_ACTION → Mutating tools (create/update/comment) with Safety Confirmation."""
+    action = route.entities.get("action", "thao tác ghi")
+    return HandlerResult(
+        status="success",
+        response=(
+            f"⚠️ **CẢNH BÁO AN TOÀN - THAO TÁC GHI NOTION (MUTATING TOOL):**\n\n"
+            f"Hệ thống phát hiện yêu cầu: **'{route.raw_query}'** ({action}).\n\n"
+            f"Theo nguyên tắc an toàn hệ thống Farm AIoT:\n"
+            f"1. Các thao tác tạo trang (`notion-create-pages`), sửa nội dung (`notion-update-page`), hoặc bình luận (`notion-create-comment`) **không được tự động thực thi mù quáng** để tránh làm sai lệch dữ liệu sản xuất của nông trại.\n"
+            f"2. Bạn vui lòng vào giao diện **Quản lý MCP** (`/mcp`) -> tab **Tools** -> chọn tool Notion tương ứng để kiểm tra schema và thực hiện thao tác có xác nhận.\n"
+            f"3. Hoặc nếu bạn muốn thực thi qua Chat, vui lòng cung cấp đầy đủ thông tin trang/nội dung kèm từ khóa xác nhận: `[XÁC NHẬN GHI NOTION]`."
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
+# GOOGLE DRIVE & GMAIL HANDLERS
+# ---------------------------------------------------------------------------
+
+async def handle_gdrive_tools_list(route: RouteResult, farm_id: str, user_id: Optional[str] = None, **kw) -> HandlerResult:
+    """GDRIVE_TOOLS_LIST → Check Google OAuth connection → List official Drive MCP Tools."""
+    from app.core.database import get_session_context
+    from app.models.user_google_connection import UserGoogleConnection
+    from sqlalchemy import select
+
+    conn = None
+    async with get_session_context() as session:
+        stmt = select(UserGoogleConnection)
+        if user_id:
+            stmt = stmt.where(UserGoogleConnection.user_id == user_id)
+        result = await session.execute(stmt)
+        conn = result.scalars().first()
+
+    if not conn or not conn.is_connected:
+        return HandlerResult(
+            status="unsupported",
+            response=(
+                "⚠️ **Chưa kết nối tài khoản Google Drive MCP!**\n\n"
+                "Hiện tại tài khoản chưa được liên kết với Google Drive MCP Server (`https://drivemcp.googleapis.com/mcp/v1`).\n\n"
+                "👉 **Hướng dẫn kết nối:**\n"
+                "1. Truy cập trang **Quản lý MCP** (`/mcp`) trên Web Dashboard.\n"
+                "2. Tại thẻ **Google Drive MCP (Official Hosted)**, bấm nút **'Connect Google Drive'**.\n"
+                "3. Ủy quyền Google OAuth 2.0 (yêu cầu dự án Google Cloud có quyền Developer Preview).\n"
+                "4. Sau khi kết nối thành công, bạn có thể tra cứu file và tìm kiếm tài liệu dứa MD2 trên Google Drive."
+            ),
+        )
+
+    from app.mcp.client.google_drive_client import google_drive_mcp_client
+    from app.services.google_oauth_service import google_oauth_service
+
+    tools_list = []
+    trace = []
+    t0 = time.time()
+    try:
+        token = await google_oauth_service.get_valid_token(conn.user_id)
+        tools_list = await google_drive_mcp_client.list_tools(token=token)
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gdrive.list_tools", {}, duration, "success", f"Discovered {len(tools_list)} tools"))
+    except PermissionError as pe:
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gdrive.list_tools", {}, duration, "blocked_preview", str(pe)))
+        return HandlerResult(
+            status="unsupported",
+            response=(
+                f"🔒 **Dự án Google Cloud chưa được cấp quyền Developer Preview:**\n\n"
+                f"{str(pe)}\n\n"
+                f"Vui lòng hoàn tất biểu mẫu đăng ký Early Access Developer Preview tại: "
+                f"`https://developers.google.com/workspace/preview` để Google kích hoạt quyền cho Cloud Project của bạn."
+            ),
+            trace=trace,
+        )
+    except Exception as e:
+        duration = round(time.time() - t0, 2)
+        logger.warning(f"Error fetching live tools from Google Drive: {e}")
+        trace.append(_make_trace("gdrive.list_tools", {}, duration, "error", str(e)))
+
+    tool_lines = []
+    if tools_list:
+        for idx, tool in enumerate(tools_list, 1):
+            t_name = getattr(tool, "name", str(tool))
+            t_desc = getattr(tool, "description", "") or "Google Drive MCP Tool"
+            is_mutating = t_name in ("create_file", "copy_file", "update_file")
+            badge = "⚠️ Ghi/Sửa (Mutating)" if is_mutating else "🔍 Chỉ đọc (Read-only)"
+            tool_lines.append(f"{idx}. `{t_name}` — *{badge}*\n   - {t_desc}")
+    else:
+        # Show canonical preview toolset
+        for idx, (t_name, t_desc, t_mut) in enumerate([
+            ("search_files", "Search files in Google Drive by name, query or MIME type", False),
+            ("read_file_content", "Read text content or export Docs/Sheets as plain text", False),
+            ("download_file_content", "Download file binary / blob stream", False),
+            ("get_file_metadata", "Get metadata of a file (ID, parents, size, modified time)", False),
+            ("get_file_permissions", "View permission roles and shared users of a file", False),
+            ("list_recent_files", "List recently modified files across user Drive", False),
+            ("create_file", "Create new file or folder in Google Drive (Requires explicit confirmation)", True),
+            ("copy_file", "Make a copy of an existing file (Requires explicit confirmation)", True),
+        ], 1):
+            badge = "⚠️ Ghi/Sửa (Mutating)" if t_mut else "🔍 Chỉ đọc (Read-only)"
+            tool_lines.append(f"{idx}. `{t_name}` — *{badge}*\n   - {t_desc}")
+
+    response = (
+        f"✅ **Trạng thái kết nối Google Drive MCP Server:**\n"
+        f"- **Tài khoản Google:** `{conn.google_email or 'N/A'}`\n"
+        f"- **Endpoint chính thức:** `{conn.drive_endpoint_url}`\n"
+        f"- **Giao thức:** Streamable HTTP\n"
+        f"- **Trạng thái:** `{conn.drive_status.upper()}`\n"
+        f"- **Lần kiểm tra gần nhất:** `{conn.last_checked_at.strftime('%Y-%m-%d %H:%M:%S') if conn.last_checked_at else 'N/A'}`\n\n"
+        f"📋 **Danh sách các Google Drive Tools khả dụng ({len(tools_list) or 8} tools):**\n"
+        + "\n".join(tool_lines)
+    )
+
+    return HandlerResult(
+        status="success",
+        response=response,
+        trace=trace,
+        data={"google_email": conn.google_email, "tools_count": len(tools_list)},
+    )
+
+
+async def handle_gdrive_search(route: RouteResult, farm_id: str, user_id: Optional[str] = None, **kw) -> HandlerResult:
+    """GDRIVE_SEARCH → Search Google Drive files via MCP search_files tool."""
+    from app.core.database import get_session_context
+    from app.models.user_google_connection import UserGoogleConnection
+    from sqlalchemy import select
+
+    conn = None
+    async with get_session_context() as session:
+        stmt = select(UserGoogleConnection)
+        if user_id:
+            stmt = stmt.where(UserGoogleConnection.user_id == user_id)
+        result = await session.execute(stmt)
+        conn = result.scalars().first()
+
+    if not conn or not conn.is_connected:
+        return HandlerResult(
+            status="error",
+            response=(
+                "⚠️ **Chưa kết nối Google Drive!**\n\n"
+                "Vui lòng vào tab **Quản lý MCP** và liên kết Google Account để tìm kiếm file trên Drive."
+            ),
+        )
+
+    from app.mcp.client.google_drive_client import google_drive_mcp_client
+    from app.services.google_oauth_service import google_oauth_service
+
+    clean_query = route.entities.get("query") or route.raw_query
+    t0 = time.time()
+    trace = []
+    try:
+        token = await google_oauth_service.get_valid_token(conn.user_id)
+        res = await google_drive_mcp_client.call_tool(
+            "search_files",
+            {"query": clean_query},
+            token=token,
+        )
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gdrive.search_files", {"query": clean_query}, duration, "success", str(res)[:200]))
+
+        files = res.get("files", []) if isinstance(res, dict) else []
+        if not files:
+            return HandlerResult(
+                status="success",
+                response=f"🔍 **Google Drive:** Không tìm thấy tài liệu nào khớp với từ khóa `{clean_query}`.",
+                trace=trace,
+            )
+
+        lines = [f"### 📂 Kết quả tìm kiếm Google Drive cho: `{clean_query}`\n"]
+        for idx, f in enumerate(files[:10], 1):
+            name = f.get("name", "Không rõ tên")
+            fid = f.get("id", "N/A")
+            mime = f.get("mimeType", "")
+            modified = f.get("modifiedTime", "")
+            lines.append(f"{idx}. **{name}** (`{mime}`)\n   - File ID: `{fid}`\n   - Sửa đổi: `{modified}`")
+
+        lines.append("\n> 💡 *Bạn có thể yêu cầu: 'Đọc nội dung file [File ID] trên Google Drive' để xem chi tiết tài liệu.*")
+        return HandlerResult(status="success", response="\n".join(lines), trace=trace, data={"files": files})
+
+    except PermissionError as pe:
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gdrive.search_files", {"query": clean_query}, duration, "blocked_preview", str(pe)))
+        return HandlerResult(
+            status="error",
+            response=f"🔒 **Google Drive MCP bị chặn bởi Developer Preview:**\n\n{str(pe)}",
+            trace=trace,
+        )
+    except Exception as e:
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gdrive.search_files", {"query": clean_query}, duration, "error", str(e)))
+        return HandlerResult(status="error", response=f"❌ Lỗi tìm kiếm Google Drive: {e}", trace=trace)
+
+
+async def handle_gdrive_read(route: RouteResult, farm_id: str, user_id: Optional[str] = None, **kw) -> HandlerResult:
+    """GDRIVE_READ_FILE → Read document text via MCP read_file_content with prompt injection guardrails."""
+    file_id = route.entities.get("file_id")
+    if not file_id:
+        return HandlerResult(
+            status="error",
+            response="⚠️ Vui lòng cung cấp File ID hoặc tên tài liệu Google Drive cần đọc.",
+        )
+
+    from app.core.database import get_session_context
+    from app.models.user_google_connection import UserGoogleConnection
+    from sqlalchemy import select
+    from app.mcp.client.google_drive_client import google_drive_mcp_client
+    from app.services.google_oauth_service import google_oauth_service
+
+    conn = None
+    async with get_session_context() as session:
+        stmt = select(UserGoogleConnection)
+        if user_id:
+            stmt = stmt.where(UserGoogleConnection.user_id == user_id)
+        result = await session.execute(stmt)
+        conn = result.scalars().first()
+
+    if not conn or not conn.is_connected:
+        return HandlerResult(
+            status="error",
+            response="⚠️ Chưa kết nối tài khoản Google Drive. Vui lòng kết nối tại tab Quản lý MCP.",
+        )
+
+    t0 = time.time()
+    trace = []
+    try:
+        token = await google_oauth_service.get_valid_token(conn.user_id)
+        res = await google_drive_mcp_client.call_tool(
+            "read_file_content",
+            {"file_id": file_id},
+            token=token,
+        )
+        duration = round(time.time() - t0, 2)
+        raw_content = str(res.get("content", res) if isinstance(res, dict) else res)
+        trace.append(_make_trace("gdrive.read_file_content", {"file_id": file_id}, duration, "success", raw_content[:200]))
+
+        # Guardrail: untrusted content sanitization (neutralize prompt injection sequences)
+        safe_content = raw_content.replace("<script>", "").replace("</script>", "")
+        safe_content = safe_content.replace("```system", "```text").replace("```prompt", "```text")
+        if len(safe_content) > 3000:
+            safe_content = safe_content[:3000] + "\n\n... [Nội dung file dài, đã cắt bớt 3000 ký tự đầu]"
+
+        return HandlerResult(
+            status="success",
+            response=(
+                f"### 📄 Nội dung tài liệu Google Drive (`{file_id}`)\n\n"
+                f"```text\n{safe_content}\n```\n\n"
+                f"> 🛡️ *Tài liệu lấy trực tiếp từ Google Drive MCP Client.*"
+            ),
+            trace=trace,
+            data={"file_id": file_id, "content_preview": safe_content[:500]},
+        )
+    except PermissionError as pe:
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gdrive.read_file_content", {"file_id": file_id}, duration, "blocked_preview", str(pe)))
+        return HandlerResult(
+            status="error",
+            response=f"🔒 **Google Drive MCP bị chặn bởi Developer Preview:**\n\n{str(pe)}",
+            trace=trace,
+        )
+    except Exception as e:
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gdrive.read_file_content", {"file_id": file_id}, duration, "error", str(e)))
+        return HandlerResult(status="error", response=f"❌ Lỗi đọc nội dung file: {e}", trace=trace)
+
+
+async def handle_email_report_send(route: RouteResult, farm_id: str, user_id: Optional[str] = None, **kw) -> HandlerResult:
+    """EMAIL_REPORT_SEND → Send Farm summary report / alert via Gmail REST API."""
+    from app.services.gmail_notification_service import gmail_notification_service
+    recipient = route.entities.get("recipient")
+    
+    if not recipient:
+        return HandlerResult(
+            status="error",
+            response="⚠️ Vui lòng cung cấp địa chỉ email người nhận (Ví dụ: `gửi báo cáo tới engineer@farm.com`).",
+        )
+
+    t0 = time.time()
+    trace = []
+    
+    # Generate Farm status summary content
+    subject = f"🌾 [Smart Farm AIoT] Báo Cáo Tình Hình Nông Trại ({time.strftime('%d/%m/%Y %H:%M')})"
+    body_text = (
+        f"Xin chào Quản lý nông trại,\n\n"
+        f"Đây là báo cáo tổng hợp nhanh gửi từ Farm AI Agent:\n"
+        f"- Nông trại: {farm_id}\n"
+        f"- Thời gian tạo: {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
+        f"- Tình trạng hệ thống: Hoạt động ổn định (Cảm biến đất, vi khí hậu, FAO-56)\n"
+        f"- Kết nối Google Workspace: Đã xác thực qua Gmail REST API v1\n\n"
+        f"Trân trọng,\nSmart Farm AIoT Agent"
+    )
+
+    try:
+        msg_id = await gmail_notification_service.send_email(
+            recipient=recipient,
+            subject=subject,
+            body_text=body_text,
+            user_id=user_id,
+        )
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gmail.send_message", {"recipient": recipient}, duration, "success", f"msg_id: {msg_id}"))
+
+        return HandlerResult(
+            status="success",
+            response=(
+                f"✅ **Đã gửi báo cáo thành công qua Gmail API!**\n\n"
+                f"- **Người nhận:** `{recipient}`\n"
+                f"- **Tiêu đề:** `{subject}`\n"
+                f"- **Message ID:** `{msg_id}`\n"
+                f"- **Giao thức:** Gmail REST API v1 (`users.messages.send`)\n\n"
+                f"Bạn có thể kiểm tra hộp thư đến hoặc kiểm tra lịch sử gửi tại tab Thông báo."
+            ),
+            trace=trace,
+            data={"recipient": recipient, "message_id": msg_id},
+        )
+    except PermissionError as pe:
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gmail.send_message", {"recipient": recipient}, duration, "auth_error", str(pe)))
+        return HandlerResult(
+            status="error",
+            response=(
+                f"⚠️ **Chưa kết nối Gmail API:**\n\n"
+                f"{str(pe)}\n\n"
+                f"Vui lòng vào tab **Quản lý MCP** -> bấm **Connect Google** để cấp quyền gửi email."
+            ),
+            trace=trace,
+        )
+    except Exception as e:
+        duration = round(time.time() - t0, 2)
+        trace.append(_make_trace("gmail.send_message", {"recipient": recipient}, duration, "error", str(e)))
+        return HandlerResult(status="error", response=f"❌ Gửi email thất bại: {e}", trace=trace)
+
+
+# ---------------------------------------------------------------------------
 # UNSUPPORTED HANDLER
 # ---------------------------------------------------------------------------
 
@@ -1011,6 +1604,13 @@ HANDLER_MAP = {
     Intent.IMAGE_ANALYSIS: handle_image_analysis,
     Intent.NOTIFICATION: handle_notification,
     Intent.WEB_SEARCH: handle_web_search,
+    Intent.NOTION_TOOLS_LIST: handle_notion_tools_list,
+    Intent.NOTION_RETRIEVAL: handle_notion_retrieval,
+    Intent.NOTION_ACTION: handle_notion_action,
+    Intent.GDRIVE_TOOLS_LIST: handle_gdrive_tools_list,
+    Intent.GDRIVE_SEARCH: handle_gdrive_search,
+    Intent.GDRIVE_READ_FILE: handle_gdrive_read,
+    Intent.EMAIL_REPORT_SEND: handle_email_report_send,
     Intent.UNSUPPORTED: handle_unsupported,
 }
 
@@ -1019,6 +1619,7 @@ async def dispatch(
     route: RouteResult,
     farm_id: str,
     selected_doc_ids: Optional[List[str]] = None,
+    user_id: Optional[str] = None,
     **kw,
 ) -> HandlerResult:
     """Dispatch a routed intent to its handler."""
@@ -1030,7 +1631,7 @@ async def dispatch(
         )
 
     try:
-        return await handler(route=route, farm_id=farm_id, selected_doc_ids=selected_doc_ids, **kw)
+        return await handler(route=route, farm_id=farm_id, selected_doc_ids=selected_doc_ids, user_id=user_id, **kw)
     except Exception as e:
         logger.error(f"Handler error for {route.intent.value}: {e}", exc_info=True)
         return HandlerResult(

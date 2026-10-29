@@ -238,6 +238,15 @@ class Settings(BaseSettings):
     edge_impulse_inference_url: str = "http://pineapple-disease-inference:1337"
     edge_impulse_timeout_seconds: float = 15.0
 
+    # Notion MCP & OAuth 2.0 PKCE
+    notion_oauth_client_id: Optional[str] = None
+    notion_oauth_client_secret: Optional[str] = None
+    notion_api_token: Optional[str] = None
+
+    # Google Workspace (Drive MCP & Gmail REST API)
+    google_client_id: Optional[str] = None
+    google_client_secret: Optional[str] = None
+
 
 @lru_cache()
 def get_settings() -> Settings:

@@ -11,13 +11,16 @@ import Documentation from './pages/Documentation.jsx';
 import KnowledgeBase from './pages/KnowledgeBase.jsx';
 import ReviewQueue from './pages/ReviewQueue.jsx';
 import ProjectDetail from './pages/ProjectDetail.jsx';
-import Traceability from './pages/Traceability.jsx';
 import UserManagement from './pages/UserManagement.jsx';
 import Staff from './pages/Staff.jsx';
 import FarmManagement from './pages/FarmManagement.jsx';
+import Administration from './pages/Administration.jsx';
+import Notifications from './pages/Notifications.jsx';
 import Reports from './pages/Reports.jsx';
 import PublicTraceability from './pages/PublicTraceability.jsx';
 import McpWorkspace from './pages/McpWorkspace.jsx';
+import McpConnect from './pages/McpConnect.jsx';
+import EmailAlerts from './pages/EmailAlerts.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
@@ -54,12 +57,22 @@ export default function App() {
             <Route path="knowledge" element={<KnowledgeBase />} />
             <Route path="review-queue" element={<ReviewQueue />} />
             <Route path="knowledge/:id" element={<ProjectDetail />} />
-            <Route path="traceability" element={<Traceability />} />
-            <Route path="users" element={<UserManagement />} />
-            <Route path="staff" element={<Staff />} />
-            <Route path="farms" element={<FarmManagement />} />
+            <Route path="traceability" element={<Navigate to="/app/dashboard" replace />} />
+            
+            {/* Unified Administration */}
+            <Route path="admin" element={<Administration />} />
+            <Route path="users" element={<Navigate to="/app/admin?tab=users" replace />} />
+            <Route path="staff" element={<Navigate to="/app/admin?tab=staff" replace />} />
+            <Route path="farms" element={<Navigate to="/app/admin?tab=farms" replace />} />
+            
+            {/* Notification Center */}
+            <Route path="notifications" element={<Notifications />} />
+
             <Route path="reports" element={<Reports />} />
+            <Route path="email-alerts" element={<EmailAlerts />} />
             <Route path="mcp-workspace" element={<McpWorkspace />} />
+            <Route path="mcp-connect/:serverId" element={<McpConnect />} />
+            <Route path="mcp-connect" element={<Navigate to="/app/mcp-workspace" replace />} />
             <Route path="mcp-servers" element={<Navigate to="/app/mcp-workspace" replace />} />
             <Route path="mcp-tools" element={<Navigate to="/app/mcp-workspace" replace />} />
             <Route path="mcp-executions" element={<Navigate to="/app/mcp-workspace" replace />} />
