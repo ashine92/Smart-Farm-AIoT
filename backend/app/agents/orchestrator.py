@@ -99,16 +99,20 @@ class AgentOrchestrator:
         # 4. Workflow Execution by Domain Skill
         ctx.transition_to(WorkflowState.TOOL_EXECUTION)
         try:
-            if decision.selected_skill == "irrigation-advisor":
+            if decision.selected_skill in ("farm-scientific-advisor", "irrigation-advisor"):
                 await self._execute_irrigation_workflow(ctx, decision)
-            elif decision.selected_skill == "sensor-validation":
-                await self._execute_sensor_workflow(ctx)
+            elif decision.selected_skill in ("farm-data-acquisition", "sensor-validation"):
+                # If weather query, route to weather workflow, else sensor
+                if any(w in ctx.user_message.lower() for w in ["thời tiết", "mưa", "dự báo", "nhiệt độ ngoài trời"]):
+                    await self._execute_weather_workflow(ctx)
+                else:
+                    await self._execute_sensor_workflow(ctx)
             elif decision.selected_skill == "weather-analysis":
                 await self._execute_weather_workflow(ctx)
-            elif decision.selected_skill == "iot-control-safety":
+            elif decision.selected_skill in ("farm-controlled-actions", "iot-control-safety"):
                 await self._execute_iot_workflow(ctx, decision, is_confirmed=is_confirmed)
             else:
-                # rag-evidence, disease-advisor, pineapple-md2-expert
+                # farm-research, pineapple-disease-diagnosis, farm-report-automation, rag-evidence, etc.
                 await self._execute_rag_workflow(ctx, decision)
 
         except Exception as e:

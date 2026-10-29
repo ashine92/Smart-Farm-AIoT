@@ -23,6 +23,7 @@ class ToolRegistry:
     def __init__(self) -> None:
         self._tools: Dict[str, MCPTool] = {}
         self._handlers: Dict[str, ToolHandler] = {}
+        self._aliases: Dict[str, str] = {}
 
     def register(
         self,
@@ -33,8 +34,13 @@ class ToolRegistry:
         required_permission: Optional[str] = None,
         side_effect: bool = False,
         requires_confirmation: bool = False,
+        risk_level: Any = "L0",
+        category: str = "general",
+        aliases: Optional[List[str]] = None,
     ) -> None:
-        """Register a new tool."""
+        """Register a new tool with optional canonical aliases and risk policy."""
+        from app.mcp.core.types import RiskLevel
+        parsed_risk = risk_level if isinstance(risk_level, RiskLevel) else RiskLevel(str(risk_level))
         tool = MCPTool(
             name=name,
             description=description,
@@ -42,14 +48,25 @@ class ToolRegistry:
             required_permission=required_permission,
             side_effect=side_effect,
             requires_confirmation=requires_confirmation,
+            risk_level=parsed_risk,
+            category=category,
+            aliases=aliases or [],
         )
         self._tools[name] = tool
         self._handlers[name] = handler
-        logger.info(f"Registered MCP tool: {name}")
+        if aliases:
+            for alias in aliases:
+                self._aliases[alias] = name
+        logger.info(f"Registered MCP tool: {name} (risk={parsed_risk.value}, aliases={aliases})")
+
+    def resolve_name(self, name: str) -> str:
+        """Resolve alias to canonical tool name."""
+        return self._aliases.get(name, name)
 
     def get_tool(self, name: str) -> Optional[MCPTool]:
-        """Get a tool definition by name."""
-        return self._tools.get(name)
+        """Get a tool definition by name or alias."""
+        canonical = self.resolve_name(name)
+        return self._tools.get(canonical)
 
     def list_tools(self) -> List[MCPTool]:
         """List all registered tools."""
@@ -231,7 +248,8 @@ class ToolRegistry:
         context: Optional[Dict[str, Any]],
         exec_context: Any,
     ) -> MCPToolResult:
-        """Execute a tool by name with timeout guard and schema validation."""
+        # Resolve alias to canonical name
+        name = self.resolve_name(name)
         
         # We need the db_tool to know if it's INTERNAL or EXTERNAL
         from app.core.database import get_session_context

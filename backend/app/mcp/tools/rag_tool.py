@@ -144,5 +144,8 @@ def register_rag_tools() -> None:
             required=["query"],
         ),
         required_permission="kb.view",
+        risk_level="L0",
+        category="research",
+        aliases=["kb.search"],
     )
 

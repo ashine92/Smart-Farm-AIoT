@@ -255,4 +255,7 @@ def register_database_tools() -> None:
         required_permission="device.control",
         side_effect=True,
         requires_confirmation=True,
+        risk_level="L2",
+        category="iot",
+        aliases=["iot.pump_start", "iot.pump_stop"],
     )

@@ -18,8 +18,15 @@ class ToolInputSchema(BaseModel):
     required: List[str] = Field(default_factory=list)
 
 
+class RiskLevel(str, Enum):
+    L0 = "L0"  # Read-only, auto execution
+    L1 = "L1"  # Conditional approval / low risk side effect
+    L2 = "L2"  # Mandatory human approval (e.g. pump actuation)
+    L3 = "L3"  # Enhanced approval / destructive
+
+
 class MCPTool(BaseModel):
-    """MCP Tool definition."""
+    """MCP Tool definition with Risk & HITL governance."""
 
     name: str
     description: str
@@ -27,6 +34,10 @@ class MCPTool(BaseModel):
     required_permission: Optional[str] = None
     side_effect: bool = False
     requires_confirmation: bool = False
+    risk_level: RiskLevel = Field(default=RiskLevel.L0)
+    category: str = Field(default="general")
+    canonical_name: Optional[str] = None
+    aliases: List[str] = Field(default_factory=list)
 
 
 class MCPToolResult(BaseModel):

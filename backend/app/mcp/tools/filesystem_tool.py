@@ -87,7 +87,10 @@ def register_filesystem_tools() -> None:
         ),
         required_permission="farm_log.create",
         side_effect=True,
-        requires_confirmation=True,
+        requires_confirmation=False,  # L1 conditional approval
+        risk_level="L1",
+        category="reporting",
+        aliases=["report.write"],
     )
     tool_registry.register(
         name="filesystem.read_file",

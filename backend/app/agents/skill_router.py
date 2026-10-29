@@ -71,64 +71,63 @@ class SkillRouter:
         confidence = route.confidence
         rationale = ""
 
-        # 1. IoT Actuation & Device Control (Side-effecting or actuator state)
+        # 1. Controlled Actions (S06: farm-controlled-actions / iot-control-safety)
         has_actuation_verb = any(v in q_low for v in ["bật", "tắt", "mở", "đóng", "khởi động", "dừng", "start", "stop", "turn on", "turn off"])
         has_actuator_noun = any(d in q_low for d in ["máy bơm", "bơm", "van", "quạt", "đèn", "thiết bị"])
         if (has_actuation_verb and has_actuator_noun) or route.intent == Intent.DEVICE_CONTROL:
-            primary_skill = "iot-control-safety"
+            primary_skill = "farm-controlled-actions"
             confidence = "high"
-            rationale = "Phát hiện yêu cầu thao tác phần cứng hoặc điều khiển thiết bị truyền động."
+            rationale = "Phát hiện yêu cầu thao tác phần cứng hoặc điều khiển thiết bị truyền động (S06)."
 
-        # 2. Irrigation Advisor (Water balance, irrigation planning, FAO-56, water stress)
+        # 2. Scientific Advisory (S03: farm-scientific-advisor / irrigation-advisor)
         elif route.intent == Intent.IRRIGATION_ANALYSIS or any(k in q_low for k in ["tưới", "lượng nước", "fao", "cân bằng nước", "stress nước", "thiếu nước", "nhỏ giọt"]):
-            primary_skill = "irrigation-advisor"
-            auxiliary = ["sensor-validation", "weather-analysis"]
+            primary_skill = "farm-scientific-advisor"
+            auxiliary = ["farm-data-acquisition"]
             confidence = "high"
-            rationale = "Phát hiện truy vấn liên quan đến nhu cầu tưới tiêu và cân bằng nước nông trại."
+            rationale = "Phát hiện truy vấn liên quan đến nhu cầu tưới tiêu và cân bằng nước nông trại FAO-56 (S03)."
 
-        # 3. Weather Analysis (Current weather, forecast, rain, outdoor conditions)
+        # 3. Data Acquisition: Weather (S02: farm-data-acquisition)
         elif route.intent in (Intent.CURRENT_WEATHER, Intent.WEATHER_FORECAST) or any(k in q_low for k in ["thời tiết", "dự báo", "mưa", "ngoài trời"]):
-            primary_skill = "weather-analysis"
+            primary_skill = "farm-data-acquisition"
             confidence = "high"
-            rationale = "Phát hiện truy vấn thời tiết thực tế hoặc dự báo khí tượng."
+            rationale = "Phát hiện truy vấn thời tiết thực tế hoặc dự báo khí tượng nông nghiệp (S02)."
 
-        # 4. Sensor & Telemetry Validation (Soil moisture, soil temp, EC, sensor health)
+        # 4. Data Acquisition: Sensors (S02: farm-data-acquisition)
         elif route.intent in (Intent.LATEST_TELEMETRY, Intent.TELEMETRY_HISTORY) or any(k in q_low for k in ["cảm biến", "độ ẩm đất", "nhiệt độ đất", "ec", "ph đất", "quan trắc"]):
-            primary_skill = "sensor-validation"
+            primary_skill = "farm-data-acquisition"
             confidence = "high"
-            rationale = "Phát hiện truy vấn số đo cảm biến môi trường nông trại."
+            rationale = "Phát hiện truy vấn số đo cảm biến môi trường nông trại ThingsBoard (S02)."
 
-        # 5. Crop Disease Advisor
+        # 5. Crop Disease Diagnosis (S04: pineapple-disease-diagnosis / disease-advisor)
         elif any(k in q_low for k in DISEASE_KEYWORDS):
-            primary_skill = "disease-advisor"
-            auxiliary = ["rag-evidence"]
+            primary_skill = "pineapple-disease-diagnosis"
+            auxiliary = ["farm-research"]
             confidence = "high"
-            rationale = "Phát hiện triệu chứng dịch bệnh hoặc sâu hại trên cây trồng."
+            rationale = "Phát hiện triệu chứng dịch bệnh hoặc sâu hại trên cây dứa MD2 (S04)."
 
-        # 6. Pineapple MD2 Physiology & Agronomy
+        # 6. Report Automation (S05: farm-report-automation)
+        elif any(k in q_low for k in ["báo cáo", "report", "tổng hợp tuần", "xuất file", "gửi mail"]):
+            primary_skill = "farm-report-automation"
+            confidence = "high"
+            rationale = "Phát hiện yêu cầu tổng hợp báo cáo vận hành trang trại hoặc phát cảnh báo (S05)."
+
+        # 7. Research & Pineapple Agronomy (S01: farm-research)
         elif any(k in q_low for k in PINEAPPLE_MD2_KEYWORDS) or any(k in q_low for k in ["kc", "hệ số", "ra hoa", "khí khổng", "cam"]):
-            primary_skill = "pineapple-md2-expert"
-            auxiliary = ["rag-evidence"]
+            primary_skill = "farm-research"
             confidence = "high"
-            rationale = "Phát hiện câu hỏi về đặc tính sinh lý CAM, giống hoặc quy trình canh tác dứa MD2."
+            rationale = "Phát hiện câu hỏi về đặc tính sinh lý CAM, giống hoặc quy trình canh tác dứa MD2 (S01)."
 
-        # 7. Notion MCP Integration
-        elif route.intent in (Intent.NOTION_TOOLS_LIST, Intent.NOTION_RETRIEVAL, Intent.NOTION_ACTION):
-            primary_skill = "rag-evidence"
-            confidence = "high"
-            rationale = "Phát hiện truy vấn liên kết hoặc tài liệu trên Notion MCP Server."
-
-        # 8. General Knowledge / RAG Fallback
+        # 8. General Knowledge / RAG Fallback (S01: farm-research)
         elif route.intent == Intent.KNOWLEDGE_SEARCH or route.lane.value == "knowledge":
-            primary_skill = "rag-evidence"
+            primary_skill = "farm-research"
             confidence = "medium"
-            rationale = "Truy xuất kiến thức chung từ cơ sở dữ liệu tri thức nông trại."
+            rationale = "Truy xuất kiến thức chung từ cơ sở dữ liệu tri thức nông trại (S01)."
 
-        # 8. Unrecognized Fallback
+        # 9. Unrecognized Fallback
         else:
-            primary_skill = "rag-evidence"
+            primary_skill = "farm-research"
             confidence = "low"
-            rationale = "Không khớp mẫu xác định; chuyển tiếp về quy trình đối chiếu bằng chứng tri thức."
+            rationale = "Không khớp mẫu xác định; chuyển tiếp về quy trình đối chiếu bằng chứng tri thức (S01)."
 
         latency_ms = round((time.time() - start_time) * 1000, 2)
         logger.info(
