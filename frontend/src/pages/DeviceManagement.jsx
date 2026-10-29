@@ -204,7 +204,7 @@ export default function DeviceManagement({ embedded = false, farmId = null, onSw
       if (isTransmitting) {
         toast.success(`${device.name} đã kết nối ThingsBoard và đang gửi dữ liệu (Online)`);
       } else {
-        toast.warning(`${device.name} đã bật nhưng chưa nhận được dữ liệu từ ThingsBoard (Offline)`);
+        toast(`${device.name} đã bật nhưng chưa nhận được dữ liệu từ ThingsBoard (Offline)`, { icon: '⚠️' });
       }
 
       addActivity({
