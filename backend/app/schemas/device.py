@@ -31,7 +31,7 @@ class ThingsBoardDeviceLookup(BaseModel):
     """Credentials used to resolve a ThingsBoard device."""
 
     device_id: str = Field(..., min_length=1, max_length=255)
-    access_token: str = Field(..., min_length=1)
+    access_token: Optional[str] = Field(default=None)
 
 
 class ThingsBoardDeviceResponse(BaseModel):
@@ -48,7 +48,10 @@ class PumpControlRequest(BaseModel):
 
     enabled: bool
     device_id: Optional[str] = None
+    tb_device_id: Optional[str] = None
     action_id: Optional[str] = None
+    soil_moisture_pct: Optional[float] = None
+    manual_override: Optional[bool] = False
 
 
 class PumpControlResponse(BaseModel):
@@ -57,6 +60,8 @@ class PumpControlResponse(BaseModel):
     enabled: bool
     status: str = "executed"
     action_id: Optional[str] = None
+    soil_moisture_pct: Optional[float] = None
+    manual_override: Optional[bool] = False
     message: Optional[str] = None
 
 
@@ -85,3 +90,4 @@ class DeviceResponse(BaseModel):
     metadata_: Dict[str, Any] = Field(default_factory=dict, validation_alias=AliasChoices("metadata_", "metadata"), serialization_alias="metadata")
     created_at: datetime
     updated_at: datetime
+

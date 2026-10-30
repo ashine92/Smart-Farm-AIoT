@@ -88,6 +88,8 @@ async def get_hardware_history_api(
     from_: datetime = Query(..., alias="from"),
     to_: datetime = Query(..., alias="to"),
     limit: int = Query(..., ge=1, le=10000),
+    device_id: UUID | None = Query(None),
+    tb_device_id: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -98,4 +100,13 @@ async def get_hardware_history_api(
     if to_.tzinfo is None:
         to_ = to_.replace(tzinfo=timezone.utc)
     farm_id = None if current_user.role == UserRole.ADMIN else current_user.farm_id
-    return ApiResponse(data=await get_hardware_history(db, from_, to_, limit, farm_id))
+
+    resolved_tb_id = tb_device_id
+    if device_id and not resolved_tb_id:
+        from app.repositories.device_repository import DeviceRepository
+        repo = DeviceRepository(db)
+        dev = await repo.get_by_id(device_id)
+        if dev and isinstance(dev.metadata_, dict):
+            resolved_tb_id = dev.metadata_.get("thingsboard_id")
+
+    return ApiResponse(data=await get_hardware_history(db, from_, to_, limit, farm_id, tb_device_id=resolved_tb_id))

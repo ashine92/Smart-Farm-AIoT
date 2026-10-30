@@ -47,20 +47,20 @@ export default function DeviceManagement() {
     const refreshThingsBoardStatus = async (loadedDevices) => {
       await Promise.all(loadedDevices.map(async (device) => {
         const deviceId = device.metadata?.thingsboard_id;
-        const accessToken = device.metadata?.thingsboard_access_token;
-        if (!deviceId || !accessToken || isCancelled) return;
+        if (!deviceId || isCancelled) return;
 
         try {
           const lookup = await api.post('/devices/thingsboard/lookup', {
-            device_id: deviceId,
-            access_token: accessToken
+            device_id: deviceId
           });
-          const tbDevice = lookup?.data;
-          if (tbDevice && (tbDevice.name !== device.name || (tbDevice.online ? 'online' : 'offline') !== device.status)) {
-            await updateDevice(device.id, {
-              name: tbDevice.name,
-              status: tbDevice.online ? 'online' : 'offline'
-            });
+          const tbDevice = lookup?.data?.data || lookup?.data;
+          if (tbDevice) {
+            const newStatus = tbDevice.online ? 'online' : 'offline';
+            if (newStatus !== device.status) {
+              await updateDevice(device.id, {
+                status: newStatus
+              });
+            }
           }
         } catch (error) {
           console.warn(`Không thể cập nhật trạng thái ThingsBoard cho ${device.name}:`, error.message);
@@ -135,13 +135,19 @@ export default function DeviceManagement() {
 
   const handleSaveDevice = async (deviceData) => {
     try {
-      const lookup = await api.post('/devices/thingsboard/lookup', {
-        device_id: deviceData.thingsboard_id,
-        access_token: deviceData.thingsboard_access_token
-      });
-      const tbDevice = lookup?.data;
+      let tbDevice = null;
+      try {
+        const lookup = await api.post('/devices/thingsboard/lookup', {
+          device_id: deviceData.thingsboard_id,
+          access_token: deviceData.thingsboard_access_token
+        });
+        tbDevice = lookup?.data;
+      } catch (lookupErr) {
+        console.warn('ThingsBoard lookup warning (using local form info):', lookupErr);
+      }
+
       const payload = {
-        name: tbDevice?.name || deviceData.name,
+        name: tbDevice?.name || deviceData.name || `Thiết bị ${deviceData.thingsboard_id.slice(-6)}`,
         device_type: deviceData.device_type,
         status: tbDevice?.online ? 'online' : 'offline',
         metadata: {
@@ -152,17 +158,17 @@ export default function DeviceManagement() {
       };
       if (editingDevice) {
         await updateDevice(editingDevice.id, payload);
-        toast.success("Device updated successfully");
-        addActivity({ message: `Device updated: ${payload.name}`, type: 'info' });
+        toast.success("Cập nhật thiết bị thành công!");
+        addActivity({ message: `Cập nhật thiết bị: ${payload.name}`, type: 'info' });
       } else {
         await addDevice(payload);
-        toast.success("Device added successfully");
-        addActivity({ message: `New device added: ${payload.name}`, type: 'success' });
+        toast.success("Thêm thiết bị mới thành công!");
+        addActivity({ message: `Đã thêm thiết bị mới: ${payload.name}`, type: 'success' });
       }
       setEditingDevice(null);
       setIsFormOpen(false);
     } catch (error) {
-      toast.error(error.message || "Operation failed");
+      toast.error(error.message || "Không thể lưu thiết bị");
     }
   };
 
@@ -295,19 +301,12 @@ export default function DeviceManagement() {
                   </div>
                 </div>
                 
-                {/* Metrics */}
-                <div className="grid grid-cols-3 gap-2 mb-2 relative z-10">
-                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
-                    <Battery size={16} className={device.battery < 20 ? 'text-danger' : 'text-muted-foreground'} />
-                    <span className="text-xs font-semibold">{device.battery || 98}%</span>
-                  </div>
-                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
-                    <Wifi size={16} className={getSignalColor(device.signal || 85)} />
-                    <span className="text-xs font-semibold">{device.signal || 85}%</span>
-                  </div>
-                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-2.5 flex flex-col items-center justify-center gap-1 border border-border/50">
-                    <Activity size={16} className="text-muted-foreground" />
-                    <span className="text-xs font-semibold">{device.latency || 24}ms</span>
+                <div className="text-xs text-muted-foreground bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-lg border border-border/40 font-mono space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span>ThingsBoard ID:</span>
+                    <span className="font-semibold text-foreground truncate max-w-[140px]" title={device.metadata?.thingsboard_id}>
+                      {device.metadata?.thingsboard_id ? `${device.metadata.thingsboard_id.slice(0, 10)}...` : 'Chưa gán'}
+                    </span>
                   </div>
                 </div>
               </div>

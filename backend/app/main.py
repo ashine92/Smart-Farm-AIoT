@@ -27,6 +27,7 @@ from app.workers.sensor_workers import fetch_and_broadcast_live_data
 
 settings = get_settings()
 sensor_worker_task = None
+pump_worker_task = None
 
 
 @asynccontextmanager
@@ -83,16 +84,23 @@ async def lifespan(app: FastAPI):
             
     asyncio.create_task(warmup_embedding())
     
-    global sensor_worker_task
+    global sensor_worker_task, pump_worker_task
     await thingsboard_snapshot_service.start()
+    from app.workers.sensor_workers import monitor_pump_state_rapidly
     sensor_worker_task = asyncio.create_task(
         fetch_and_broadcast_live_data(),
         name="thingsboard-live-telemetry",
     )
+    pump_worker_task = asyncio.create_task(
+        monitor_pump_state_rapidly(),
+        name="thingsboard-rapid-pump",
+    )
     yield
-    if sensor_worker_task:
-        sensor_worker_task.cancel()
-        await asyncio.gather(sensor_worker_task, return_exceptions=True)
+    tasks_to_cancel = [t for t in [sensor_worker_task, pump_worker_task] if t]
+    for t in tasks_to_cancel:
+        t.cancel()
+    if tasks_to_cancel:
+        await asyncio.gather(*tasks_to_cancel, return_exceptions=True)
     await thingsboard_snapshot_service.stop()
     await recommendation_worker.stop()
     await ws_manager.stop()

@@ -261,9 +261,11 @@ class IntentRouter:
             re.IGNORECASE
         ), Intent.LATEST_TELEMETRY, None),
 
-        # ── Telemetry: generic sensor (after weather/device patterns consumed) ──
+        # ── Telemetry: generic sensor / recent history (after weather/device patterns consumed) ──
         (re.compile(
-            r'(?:cảm\s*biến|sensor|(?:nhiệt\s*độ|độ\s*ẩm)\s*(?:hiện\s*tại|nông\s*trại|trong\s*nhà))',
+            r'(?:cảm\s*biến|sensor|(?:nhiệt\s*độ|độ\s*ẩm)\s*(?:hiện\s*tại|nông\s*trại|trong\s*nhà|của\s*farm|của\s*trang\s*trại|farm))'
+            r'|(?:trong\s*\d+\s*(?:tiếng|giờ)|gần\s*nhất|gần\s*đây|vừa\s*qua).*?(?:nhiệt\s*độ|độ\s*ẩm|cảm\s*biến)'
+            r'|(?:nhiệt\s*độ|độ\s*ẩm|cảm\s*biến).*?(?:ổn\s*định|dao\s*động|thay\s*đổi|trong\s*\d+\s*(?:tiếng|giờ)|gần\s*nhất|gần\s*đây)',
             re.IGNORECASE
         ), Intent.LATEST_TELEMETRY, None),
 

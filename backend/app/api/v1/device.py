@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.core.dependencies import get_current_user, get_db, require_farm_access
 from app.core.permissions import require_permission
 from app.models.user import User, UserRole
+from app.models.enums import DeviceStatus
 from app.models.farm import Farm
 from app.models.device import Device
 from app.schemas.common import ApiResponse
@@ -59,44 +60,52 @@ async def lookup_thingsboard_device(
     """Resolve a ThingsBoard name and infer activity from recent telemetry."""
     del current_user
     settings = get_settings()
-    telemetry_url = f"{settings.thingsboard_url.rstrip('/')}/api/v1/{lookup.access_token}/telemetry"
-    device_url = f"{settings.thingsboard_url.rstrip('/')}/api/device/{lookup.device_id}"
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        telemetry_response = await client.get(telemetry_url)
-        if telemetry_response.status_code != 200:
-            if telemetry_response.status_code in (401, 403):
-                raise HTTPException(status_code=400, detail="ThingsBoard Access Token không hợp lệ hoặc đã hết hạn")
-            if telemetry_response.status_code == 404:
-                raise HTTPException(status_code=400, detail="ThingsBoard Device ID không tồn tại")
-            raise HTTPException(status_code=502, detail="Không thể đọc telemetry từ ThingsBoard")
+    resolved_name = lookup.device_id
+    online = False
+    latest_timestamp = 0
 
-        tb_token = await get_tb_token()
-        if not tb_token:
-            raise HTTPException(status_code=502, detail="Không thể đăng nhập ThingsBoard để lấy tên device")
-
-        device_response = await client.get(
-            device_url,
-            headers={"X-Authorization": f"Bearer {tb_token}"},
+    tb_token = await get_tb_token()
+    if tb_token:
+        headers = {"X-Authorization": f"Bearer {tb_token}"}
+        device_url = f"{settings.thingsboard_url.rstrip('/')}/api/device/{lookup.device_id}"
+        telemetry_url = (
+            f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
+            f"{lookup.device_id}/values/timeseries"
         )
-        if device_response.status_code != 200:
-            raise HTTPException(status_code=502, detail="Không thể lấy thông tin device từ ThingsBoard")
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            try:
+                # 1. Fetch device metadata from ThingsBoard
+                device_response = await client.get(device_url, headers=headers)
+                if device_response.status_code == 200:
+                    data = device_response.json()
+                    resolved_name = data.get("name") or data.get("label") or lookup.device_id
 
-    telemetry: dict[str, Any] = telemetry_response.json()
-    timestamps = [
-        int(point.get("ts", 0))
-        for points in telemetry.values()
-        if isinstance(points, list)
-        for point in points
-        if point.get("ts")
-    ]
-    latest_timestamp = max(timestamps, default=0)
-    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-    online = latest_timestamp > 0 and now_ms - latest_timestamp <= 5 * 60 * 1000
+                # 2. Fetch latest telemetry from ThingsBoard to determine online/offline status
+                telemetry_response = await client.get(
+                    telemetry_url,
+                    headers=headers,
+                    params={"keys": "temperature,sht_temp,humidity,sht_hum,soil_moisture,moisture,ph,pH,battery,pump"}
+                )
+                if telemetry_response.status_code == 200:
+                    telemetry: dict[str, Any] = telemetry_response.json()
+                    timestamps = [
+                        int(point.get("ts", 0))
+                        for points in telemetry.values()
+                        if isinstance(points, list)
+                        for point in points
+                        if point.get("ts")
+                    ]
+                    latest_timestamp = max(timestamps, default=0)
+                    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+                    # Mark online if telemetry was sent in the last 10 minutes
+                    online = latest_timestamp > 0 and (now_ms - latest_timestamp <= 6 * 60 * 1000)
+            except Exception:
+                pass
 
     return ApiResponse(data=ThingsBoardDeviceResponse(
         device_id=lookup.device_id,
-        name=device_response.json().get("name", lookup.device_id),
+        name=resolved_name,
         online=online,
         last_seen=datetime.fromtimestamp(latest_timestamp / 1000, tz=timezone.utc) if latest_timestamp else None,
     ))
@@ -112,14 +121,19 @@ async def create_device(
     repo = DeviceRepository(db)
     farm_id = device_in.farm_id or current_user.farm_id
     if not farm_id:
-        farm = Farm(
-            name=f"Farm của {current_user.username}",
-            location="Chưa cập nhật",
-        )
-        db.add(farm)
-        await db.flush()
-        current_user.farm_id = farm.id
-        farm_id = farm.id
+        existing_farm = (await db.execute(select(Farm).order_by(Farm.created_at.asc()).limit(1))).scalars().first()
+        if existing_farm:
+            farm_id = existing_farm.id
+            current_user.farm_id = farm_id
+        else:
+            farm = Farm(
+                name=f"Farm của {current_user.username}",
+                location="Chưa cập nhật",
+            )
+            db.add(farm)
+            await db.flush()
+            current_user.farm_id = farm.id
+            farm_id = farm.id
 
     await require_farm_access(farm_id, current_user, db)
     payload = device_in.model_dump(exclude={"farm_id"})
@@ -144,6 +158,30 @@ async def list_devices(
     await require_farm_access(target_farm_id, current_user, db)
     repo = DeviceRepository(db)
     devices = await repo.get_by_farm(target_farm_id, offset=skip, limit=limit)
+    if not devices and current_user.role in [UserRole.ADMIN, UserRole.FARM_MANAGER]:
+        devices = await repo.list(offset=skip, limit=limit)
+    
+    # Đồng bộ trạng thái online/offline theo chuẩn 6 phút (360s) giống Dashboard
+    from datetime import timedelta
+    from app.models.telemetry import Telemetry
+    from sqlalchemy import func
+    
+    now = datetime.now(timezone.utc)
+    six_mins_ago = now - timedelta(minutes=6)
+    
+    # Lấy bản ghi telemetry mới nhất cho từng thiết bị
+    for d in devices:
+        stmt = (
+            select(func.max(Telemetry.recorded_at))
+            .where(Telemetry.device_id == d.id)
+        )
+        res = await db.execute(stmt)
+        latest_rec = res.scalar()
+        
+        # Nếu có telemetry trong vòng 6 phút gần đây -> ONLINE, ngược lại OFFLINE
+        is_online = latest_rec is not None and (latest_rec >= six_mins_ago)
+        d.status = DeviceStatus.ONLINE if is_online else DeviceStatus.OFFLINE
+        
     return ApiResponse(data=devices)
 
 

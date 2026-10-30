@@ -21,7 +21,10 @@ def _enforce_farm_scope(requested_farm_id: Optional[str]) -> str:
         raise ValueError("Security Error: Missing ToolExecutionContext")
         
     target_farm_id = requested_farm_id or (str(ctx.active_farm_id) if ctx.active_farm_id else None)
-    if not target_farm_id:
+    if (not target_farm_id or target_farm_id == "00000000-0000-0000-0000-000000000000") and ctx.allowed_farm_ids:
+        target_farm_id = str(next(iter(ctx.allowed_farm_ids)))
+
+    if not target_farm_id or target_farm_id == "00000000-0000-0000-0000-000000000000":
         raise ValueError("Authorization Error: farm_id is required")
         
     import uuid

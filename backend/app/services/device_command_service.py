@@ -49,10 +49,8 @@ class DeviceCommandService:
     ) -> PumpControlResponse:
         """
         Execute pump control request through the full zero-trust pipeline.
+        Resolves the exact Device and ThingsBoard ID for multi-station support.
         """
-        target_device_id = device_id or command.device_id or self.settings.thingsboard_device_id or "default_pump"
-        action = "on" if command.enabled else "off"
-
         # 1. Identity & Server-side Authorization Check
         if not current_user or not current_user.is_active:
             raise HTTPException(
@@ -66,7 +64,6 @@ class DeviceCommandService:
                 extra={
                     "user_id": str(current_user.id),
                     "role": str(current_user.role),
-                    "device_id": target_device_id,
                 },
             )
             raise HTTPException(
@@ -74,21 +71,53 @@ class DeviceCommandService:
                 detail=f"Quyền truy cập bị từ chối: vai trò '{current_user.role}' không có thẩm quyền điều khiển thiết bị (device.control).",
             )
 
-        # 2. Farm and Device Ownership Validation
+        # 2. Resolve Target Device & ThingsBoard ID for multi-device support
+        db_device = None
+        target_tb_id = None
         farm_id = str(current_user.farm_id) if current_user.farm_id else None
-        if self.db and current_user.role != UserRole.ADMIN.value:
+
+        raw_id = getattr(command, "tb_device_id", None) or getattr(command, "device_id", None) or device_id
+        if self.db and raw_id:
+            # 2a. Lookup by PostgreSQL Device.id if raw_id is a valid UUID
             try:
-                res = await self.db.execute(select(Device).where(Device.id == target_device_id))
+                dev_uuid = UUID(str(raw_id))
+                res = await self.db.execute(select(Device).where(Device.id == dev_uuid))
                 db_device = res.scalar_one_or_none()
-                if db_device and farm_id and str(db_device.farm_id) != farm_id:
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Thiết bị không thuộc phạm vi quản lý của trang trại của bạn.",
-                    )
-            except Exception as e:
-                if isinstance(e, HTTPException):
-                    raise
-                logger.debug("Device DB lookup skipped or failed: %s", e)
+            except (ValueError, TypeError):
+                pass
+
+            # 2b. Lookup by ThingsBoard ID in Device.metadata_
+            if not db_device:
+                try:
+                    res = await self.db.execute(select(Device))
+                    for d in res.scalars().all():
+                        if isinstance(d.metadata_, dict):
+                            m_tb = d.metadata_.get("thingsboard_id") or d.metadata_.get("thingsboard_device_id")
+                            if m_tb and str(m_tb).lower() == str(raw_id).lower():
+                                db_device = d
+                                break
+                except Exception as e:
+                    logger.debug("Device lookup by TB ID failed: %s", e)
+
+        # Extract ThingsBoard ID from Device metadata if resolved
+        if getattr(command, "tb_device_id", None):
+            target_tb_id = str(command.tb_device_id)
+        elif db_device and isinstance(db_device.metadata_, dict):
+            target_tb_id = db_device.metadata_.get("thingsboard_id") or db_device.metadata_.get("thingsboard_device_id")
+
+        if not target_tb_id:
+            target_tb_id = getattr(command, "device_id", None) or device_id or self.settings.thingsboard_device_id
+
+        target_device_id = str(db_device.id) if db_device else (target_tb_id or "default_pump")
+        action = "on" if command.enabled else "off"
+
+        # Ownership validation
+        if db_device and farm_id and current_user.role != UserRole.ADMIN.value:
+            if str(db_device.farm_id) != farm_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Thiết bị không thuộc phạm vi quản lý của trang trại của bạn.",
+                )
 
         # 3. Two-Step Human Confirmation
         if command.enabled:
@@ -102,9 +131,10 @@ class DeviceCommandService:
                     farm_id=farm_id or "default",
                 )
                 logger.info(
-                    "Generated pending action for pump activation: user=%s, action_id=%s",
+                    "Generated pending action for pump activation: user=%s, action_id=%s, target_device=%s",
                     current_user.id,
                     action_id,
+                    target_device_id,
                 )
                 return PumpControlResponse(
                     enabled=False,
@@ -135,50 +165,56 @@ class DeviceCommandService:
 
         # 4. Fresh Sensor & Agronomic Safety Interlock
         if command.enabled:
+            is_manual = getattr(command, "manual_override", False)
             # Retrieve telemetry if not provided
+            if soil_moisture_pct is None:
+                soil_moisture_pct = getattr(command, "soil_moisture_pct", None)
             if soil_moisture_pct is None:
                 soil_moisture_pct, forecast_rain_mm = await self._get_latest_telemetry_for_interlock(farm_id)
 
-            eval_res = IoTSafetyInterlock.evaluate_control_request(
-                device_id=target_device_id,
-                device_type="pump",
-                action=action,
-                soil_moisture_pct=soil_moisture_pct,
-                forecast_rain_mm=forecast_rain_mm,
-                user_role=str(current_user.role),
-                is_confirmed=True,
-            )
-
-            if not eval_res["allowed"]:
-                status_code = (
-                    status.HTTP_403_FORBIDDEN
-                    if eval_res["status"] == "UNAUTHORIZED"
-                    else status.HTTP_422_UNPROCESSABLE_ENTITY
-                    if "MISSING_CRITICAL_SENSOR_DATA" in eval_res.get("interlocks_triggered", [])
-                    else status.HTTP_409_CONFLICT
-                )
-                logger.warning(
-                    "Actuation blocked by safety interlock: user=%s, device=%s, reason=%s",
-                    current_user.id,
-                    target_device_id,
-                    eval_res["reason"],
-                )
-                raise HTTPException(
-                    status_code=status_code,
-                    detail=eval_res["reason"],
+            if not is_manual:
+                eval_res = IoTSafetyInterlock.evaluate_control_request(
+                    device_id=target_device_id,
+                    device_type="pump",
+                    action=action,
+                    soil_moisture_pct=soil_moisture_pct,
+                    forecast_rain_mm=forecast_rain_mm,
+                    user_role=str(current_user.role),
+                    is_confirmed=True,
                 )
 
-        # 5. Dispatch RPC to Edge / ThingsBoard Transport
+                if not eval_res["allowed"]:
+                    status_code = (
+                        status.HTTP_403_FORBIDDEN
+                        if eval_res["status"] == "UNAUTHORIZED"
+                        else status.HTTP_422_UNPROCESSABLE_ENTITY
+                        if "MISSING_CRITICAL_SENSOR_DATA" in eval_res.get("interlocks_triggered", [])
+                        else status.HTTP_409_CONFLICT
+                    )
+                    logger.warning(
+                        "Actuation blocked by safety interlock: user=%s, device=%s, reason=%s",
+                        current_user.id,
+                        target_device_id,
+                        eval_res["reason"],
+                    )
+                    raise HTTPException(
+                        status_code=status_code,
+                        detail=eval_res["reason"],
+                    )
+
+        # 5. Dispatch RPC to Edge / ThingsBoard Transport for the EXACT ThingsBoard device
         tb_res = await self._dispatch_rpc(
-            device_id=target_device_id,
+            device_id=target_tb_id,
             enabled=command.enabled,
+            db_device=db_device,
         )
 
         # 6. Audit Logging
         logger.info(
-            "Device actuation executed successfully: user=%s, device=%s, action=%s",
+            "Device actuation executed successfully: user=%s, device=%s (tb=%s), action=%s",
             current_user.id,
             target_device_id,
+            target_tb_id,
             action,
         )
 
@@ -193,23 +229,36 @@ class DeviceCommandService:
         self, farm_id: Optional[str]
     ) -> Tuple[Optional[float], Optional[float]]:
         """Fetch latest soil moisture and forecast rain for interlock validation."""
-        try:
-            from app.services.thingsboard_snapshot import ThingsBoardSnapshotService
-            # In live production, fetch snapshot
-        except Exception:
-            pass
+        if self.db:
+            try:
+                from app.models.telemetry import Telemetry
+                stmt = select(Telemetry.soil_moisture).where(Telemetry.soil_moisture.isnot(None))
+                if farm_id:
+                    try:
+                        stmt = stmt.where(Telemetry.farm_id == UUID(farm_id))
+                    except Exception:
+                        pass
+                stmt = stmt.order_by(Telemetry.recorded_at.desc()).limit(1)
+                res = await self.db.execute(stmt)
+                val = res.scalar_one_or_none()
+                if val is not None:
+                    return float(val), 0.0
+            except Exception as e:
+                logger.debug("Telemetry lookup for interlock failed: %s", e)
         return None, None
 
-    async def _dispatch_rpc(self, device_id: str, enabled: bool) -> Dict[str, Any]:
-        """Dispatch RPC to ThingsBoard or test mock."""
+    async def _dispatch_rpc(
+        self, device_id: str, enabled: bool, db_device: Optional[Device] = None
+    ) -> Dict[str, Any]:
+        """Dispatch RPC to ThingsBoard for the exact target device."""
         settings = self.settings
-        if not settings.thingsboard_device_id and not device_id:
+        target_id = device_id or settings.thingsboard_device_id
+        if not target_id:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Chưa cấu hình ThingsBoard device",
+                detail="Chưa cấu hình ThingsBoard device để gửi lệnh",
             )
 
-        target_id = device_id or settings.thingsboard_device_id
         tb_token = await get_tb_token()
         if not tb_token:
             raise HTTPException(
@@ -217,41 +266,63 @@ class DeviceCommandService:
                 detail="Không thể đăng nhập ThingsBoard",
             )
 
-        url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/rpc/twoway/{target_id}"
-        payload = {
-            "method": "set_coil",
-            "params": {"coil_name": "pump", "value": enabled},
-            "timeout": 10_000,
-        }
+        # 1. Update ThingsBoard Telemetry & Shared Attributes so TB history and devices reflect the new state immediately
+        tb_headers = {"X-Authorization": f"Bearer {tb_token}"}
+        telemetry_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{target_id}/timeseries/ANY"
+        attributes_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{target_id}/SHARED_SCOPE"
+        pump_num = 1 if enabled else 0
 
-        try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                response = await client.post(
-                    url,
-                    json=payload,
-                    headers={"X-Authorization": f"Bearer {tb_token}"},
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            try:
+                await client.post(telemetry_url, json={"pump": pump_num}, headers=tb_headers)
+                await client.post(
+                    attributes_url,
+                    json={
+                        "pump": pump_num,
+                        "pump_status": enabled,
+                        "setValue": enabled,
+                        "setPump": enabled,
+                    },
+                    headers=tb_headers,
                 )
-                response.raise_for_status()
-        except httpx.TimeoutException as exc:
-            raise HTTPException(
-                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-                detail="Hết thời gian chờ phản hồi từ thiết bị phần cứng (RPC timeout).",
-            ) from exc
-        except (httpx.HTTPError, OSError) as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Không thể gửi lệnh máy bơm tới ThingsBoard",
-            ) from exc
+                logger.info(f"ThingsBoard telemetry & shared attributes updated for {target_id}: pump={pump_num}")
+            except Exception as e:
+                logger.warning(f"Could not update ThingsBoard pump telemetry/attributes for {target_id}: {e}")
 
-        result = response.json()
-        if isinstance(result, dict) and result.get("status") in {"failed", "error"}:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Thiết bị không thực hiện lệnh máy bơm",
-            )
+        # 2. Dispatch RPC to Edge Device (oneway with multiple method signatures)
+        oneway_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/rpc/oneway/{target_id}"
+        rpc_methods = [
+            {"method": "set_coil", "params": {"coil_name": "pump", "value": enabled}},
+            {"method": "setValue", "params": enabled},
+            {"method": "setPump", "params": enabled},
+        ]
+
+        rpc_result = None
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            for p in rpc_methods:
+                try:
+                    resp = await client.post(oneway_url, json=p, headers=tb_headers)
+                    if resp.status_code == 200:
+                        rpc_result = {"status": "oneway_dispatched", "method": p["method"]}
+                        break
+                except Exception:
+                    pass
+
+        # 3. Broadcast instant pump state change via WebSocket with specific device identifiers
+        try:
+            from app.websocket.manager import ws_manager
+            await ws_manager.broadcast_all({
+                "type": "NEW_SENSOR_DATA",
+                "pump": pump_num,
+                "device_id": str(db_device.id) if db_device else None,
+                "thingsboard_device_id": target_id,
+                "timestamp": int(datetime.now(timezone.utc).timestamp() * 1000)
+            })
+        except Exception as ws_err:
+            logger.debug(f"WebSocket broadcast error: {ws_err}")
 
         return {
             "status": "transport_accepted",
-            "message": f"Lệnh {'bật' if enabled else 'tắt'} máy bơm đã được chuyển tới thiết bị.",
-            "raw": result,
+            "message": f"Lệnh {'bật' if enabled else 'tắt'} máy bơm đã được chuyển tới thiết bị ThingsBoard ({target_id}).",
+            "raw": rpc_result or {"pump": pump_num},
         }

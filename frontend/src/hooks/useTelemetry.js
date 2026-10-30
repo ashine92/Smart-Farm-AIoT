@@ -62,10 +62,13 @@ export function useTelemetryWebSocket(farmId) {
               light: rawData.light ?? rawData.light_level,
               ph: rawData.ph ?? rawData.pH,
               ec: rawData.ec ?? rawData.conductivity,
+              salinity: rawData.salinity ?? rawData.soil_salinity,
+              soil_temp: rawData.soil_temp ?? rawData.soil_temperature ?? (rawData.sht_temp ? rawData.temperature : null),
               n: rawData.n ?? rawData.npk_n ?? rawData.nitrogen,
               p: rawData.p ?? rawData.npk_p ?? rawData.phosphorus,
               k: rawData.k ?? rawData.npk_k ?? rawData.potassium,
               pump: rawData.pump == null ? undefined : Number(rawData.pump),
+              timestamp: rawData.timestamp || rawData.recorded_at || Date.now(),
             };
             updateTelemetry(telemetryData);
             setLastUpdated(new Date());
