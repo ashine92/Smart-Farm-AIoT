@@ -90,6 +90,46 @@ def save_tables_to_review(
     return str(dest)
 
 
+def save_toc_to_review(
+    document_id: str,
+    toc_data: Any,
+) -> str:
+    """
+    Save the extracted structured TOC JSON into review storage.
+    Returns the absolute path string.
+    """
+    import json
+    doc_dir = _resolve_review_dir() / document_id
+    doc_dir.mkdir(parents=True, exist_ok=True)
+    dest = doc_dir / "toc.json"
+    if isinstance(toc_data, str):
+        dest.write_text(toc_data, encoding="utf-8")
+    else:
+        dest.write_text(json.dumps(toc_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    logger.info("Saved structured TOC to review: %s", dest)
+    return str(dest)
+
+
+def save_figures_to_review(
+    document_id: str,
+    figures_data: Any,
+) -> str:
+    """
+    Save the extracted structured figures JSON into review storage.
+    Returns the absolute path string.
+    """
+    import json
+    doc_dir = _resolve_review_dir() / document_id
+    doc_dir.mkdir(parents=True, exist_ok=True)
+    dest = doc_dir / "figures.json"
+    if isinstance(figures_data, str):
+        dest.write_text(figures_data, encoding="utf-8")
+    else:
+        dest.write_text(json.dumps(figures_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    logger.info("Saved structured figures to review: %s", dest)
+    return str(dest)
+
+
 # ── Shared Knowledge Base Promotion ──────────────────────────────────────
 
 def promote_to_shared(
@@ -127,6 +167,29 @@ def promote_to_shared(
         dest_tables = shared_doc_dir / "tables.json"
         shutil.copy2(str(src_tables), str(dest_tables))
         logger.info("Promoted tables.json for doc %s", document_id)
+
+    # Also promote toc.json if it exists in review dir
+    src_toc = src_normalized.parent / "toc.json"
+    if src_toc.exists():
+        dest_toc = shared_doc_dir / "toc.json"
+        shutil.copy2(str(src_toc), str(dest_toc))
+        logger.info("Promoted toc.json for doc %s", document_id)
+
+    # Also promote figures.json if it exists in review dir
+    src_figures = src_normalized.parent / "figures.json"
+    if src_figures.exists():
+        dest_figures = shared_doc_dir / "figures.json"
+        shutil.copy2(str(src_figures), str(dest_figures))
+        logger.info("Promoted figures.json for doc %s", document_id)
+
+    # Also promote assets/ directory if it exists in review dir
+    src_assets = src_normalized.parent / "assets"
+    if src_assets.exists() and src_assets.is_dir():
+        dest_assets = shared_doc_dir / "assets"
+        if dest_assets.exists():
+            shutil.rmtree(str(dest_assets), ignore_errors=True)
+        shutil.copytree(str(src_assets), str(dest_assets))
+        logger.info("Promoted assets directory for doc %s", document_id)
 
     # Verify copies
     if not dest_original.exists() or not dest_content.exists():

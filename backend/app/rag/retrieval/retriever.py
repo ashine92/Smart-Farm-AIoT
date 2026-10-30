@@ -139,6 +139,17 @@ class KnowledgeRetriever:
             # Raw RRF scores are in range [0.001, 0.02]. Only filter out near-zero noise if threshold is high.
             eff_thresh = settings.relevance_threshold if settings.relevance_threshold <= 0.02 else 0.001
             filtered_candidates = [c for c in candidate_pool if c.score >= eff_thresh]
+
+        # Prioritize body content over TOC entries unless query asks about structure/TOC/chapters
+        is_structure_query = bool(re.search(r"\b(mục lục|chương|table of contents|contents|trang nào|cấu trúc|danh mục|nằm ở mục nào)\b", query, re.IGNORECASE))
+        if not is_structure_query:
+            body_candidates = [
+                c for c in filtered_candidates
+                if c.metadata.get("chunk_type") != ChunkType.TOC.value and not c.metadata.get("is_toc")
+            ]
+            if body_candidates:
+                filtered_candidates = body_candidates
+
         retrieval_meta["latencies_ms"]["relevance_filtering"] = round((time.perf_counter() - t_filter) * 1000, 2)
         retrieval_meta["candidates_filtered"] = len(candidate_pool) - len(filtered_candidates)
 

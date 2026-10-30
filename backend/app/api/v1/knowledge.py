@@ -657,10 +657,22 @@ async def upload_document(
     if file_ext not in allowed_extensions:
         raise HTTPException(status_code=422, detail=f"Unsupported file type. Allowed: {', '.join(allowed_extensions)}")
 
+    max_upload_size = int(os.getenv("MAX_DOCUMENT_UPLOAD_SIZE_BYTES", str(500 * 1024 * 1024)))
+    if getattr(file, "size", None) and file.size > max_upload_size:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Dung lượng tệp vượt quá giới hạn tối đa ({max_upload_size // (1024 * 1024)} MB).",
+        )
+
     # Save original file into review storage (per-document directory)
     from app.services import knowledge_storage as kb_storage
     safe_ext = file_ext  # already validated
     content_bytes = await file.read()
+    if len(content_bytes) > max_upload_size:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Dung lượng tệp vượt quá giới hạn tối đa ({max_upload_size // (1024 * 1024)} MB).",
+        )
     content_hash = hashlib.sha256(content_bytes).hexdigest()
     
     # Check if exactly same file content exists
@@ -1022,3 +1034,44 @@ async def get_original_file(
         filename=original_filename,
         media_type="application/octet-stream",
     )
+
+
+@router.get("/documents/{document_id}/assets/{asset_filename}")
+async def get_document_asset(
+    document_id: uuid.UUID,
+    asset_filename: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.view")),
+) -> Any:
+    """Download/view an extracted image asset associated with a document."""
+    from fastapi.responses import FileResponse
+
+    # Path traversal protection: filename must only be a basename
+    safe_filename = Path(asset_filename).name
+    if not safe_filename or safe_filename != asset_filename:
+        raise HTTPException(status_code=400, detail="Invalid asset filename.")
+
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    # Check asset locations: review storage or knowledge_base directory
+    possible_dirs = []
+    if doc.normalized_markdown_path:
+        possible_dirs.append(Path(doc.normalized_markdown_path).parent / "assets")
+    if doc.file_path:
+        base_dir = get_knowledge_base_dir().parent
+        possible_dirs.append((base_dir / doc.file_path.lstrip('/')).parent / "assets")
+    possible_dirs.append(Path(f"/app/storage/knowledge/review/{document_id}/assets"))
+
+    for asset_dir in possible_dirs:
+        candidate_file = asset_dir / safe_filename
+        if candidate_file.exists() and candidate_file.is_file():
+            media_type = "image/png"
+            if safe_filename.endswith(".jpg") or safe_filename.endswith(".jpeg"):
+                media_type = "image/jpeg"
+            elif safe_filename.endswith(".webp"):
+                media_type = "image/webp"
+            return FileResponse(path=str(candidate_file), media_type=media_type)
+
+    raise HTTPException(status_code=404, detail=f"Asset '{safe_filename}' not found for document.")

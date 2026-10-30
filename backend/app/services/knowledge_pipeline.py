@@ -82,6 +82,20 @@ class KnowledgePipelineService:
                     tables_data=parsed_doc.metadata["tables"],
                 )
 
+            # 4c. Save structured TOC if extracted
+            if "toc" in parsed_doc.metadata and parsed_doc.metadata["toc"]:
+                storage.save_toc_to_review(
+                    document_id=str(doc.id),
+                    toc_data=parsed_doc.metadata["toc"],
+                )
+
+            # 4d. Save structured figures if extracted
+            if "figures" in parsed_doc.metadata and parsed_doc.metadata["figures"]:
+                storage.save_figures_to_review(
+                    document_id=str(doc.id),
+                    figures_data=parsed_doc.metadata["figures"],
+                )
+
             # 5. Update Database
             doc.normalized_markdown_path = markdown_path
             doc.content_hash = parsed_doc.content_hash

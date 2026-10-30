@@ -10,10 +10,13 @@ from .models import (
     TableCell,
     TableFragment,
     LogicalTable,
+    LogicalFigure,
     CanonicalDocument,
     EvidenceCell,
     BlockType,
     DataType,
+    TOCEntry,
+    TableOfContents,
 )
 from .pdf_extractor import PDFPlumberExtractor, PDFValidationError
 from .segmentation import TextTableSegmenter
@@ -24,6 +27,15 @@ from .numeric_parser import NumericParser
 from .table_qa_engine import TableQAEngine
 from .citation_manager import TableCitationManager
 from .pipeline_adapter import PDFDocumentIntelligencePipeline, ProcessingResult
+from .figure_extractor import FigureExtractor
+from .toc_extractor import (
+    TOCDetector,
+    TOCEntryReconstructor,
+    TOCHierarchyBuilder,
+    TOCPageResolver,
+    TOCPipeline,
+)
+from .layout_analyzer import PageType, CoverPageDetector
 
 __all__ = [
     "BoundingBox",
@@ -31,10 +43,14 @@ __all__ = [
     "TableCell",
     "TableFragment",
     "LogicalTable",
+    "LogicalFigure",
     "CanonicalDocument",
     "EvidenceCell",
     "BlockType",
     "DataType",
+    "TOCEntry",
+    "TableOfContents",
+    "FigureExtractor",
     "PDFPlumberExtractor",
     "PDFValidationError",
     "TextTableSegmenter",
@@ -46,4 +62,12 @@ __all__ = [
     "TableCitationManager",
     "PDFDocumentIntelligencePipeline",
     "ProcessingResult",
+    "TOCDetector",
+    "TOCEntryReconstructor",
+    "TOCHierarchyBuilder",
+    "TOCPageResolver",
+    "TOCPipeline",
+    "PageType",
+    "CoverPageDetector",
 ]
+

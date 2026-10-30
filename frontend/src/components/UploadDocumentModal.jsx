@@ -53,6 +53,13 @@ export default function UploadDocumentModal({ isOpen, onClose, onUpload, isUploa
       return;
     }
 
+    const maxSizeBytes = 500 * 1024 * 1024;
+    if (selectedFile.size > maxSizeBytes) {
+      setErrors(prev => ({ ...prev, file: 'Dung lượng tệp vượt quá giới hạn tối đa (500 MB).' }));
+      setFile(null);
+      return;
+    }
+
     setFile(selectedFile);
     if (!title) {
       setTitle(selectedFile.name.substring(0, selectedFile.name.lastIndexOf('.')));

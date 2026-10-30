@@ -76,10 +76,16 @@ class DocumentProcessor:
         content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
         metadata = self.extract_metadata(text, filename, str(file_path.parent.name))
         
-        # Attach structured tables and diagnostics if extracted by Document Intelligence
+        # Attach structured tables, structured TOC, and diagnostics if extracted by Document Intelligence
         if hasattr(self, "_last_extracted_tables") and self._last_extracted_tables:
             metadata["tables"] = self._last_extracted_tables
             self._last_extracted_tables = None
+        if hasattr(self, "_last_extracted_toc") and self._last_extracted_toc:
+            metadata["toc"] = self._last_extracted_toc
+            self._last_extracted_toc = None
+        if hasattr(self, "_last_extracted_figures") and self._last_extracted_figures:
+            metadata["figures"] = self._last_extracted_figures
+            self._last_extracted_figures = None
         if hasattr(self, "_last_diagnostics") and self._last_diagnostics:
             metadata["document_intelligence"] = self._last_diagnostics
             self._last_diagnostics = None
@@ -122,12 +128,16 @@ class DocumentProcessor:
             pipeline = PDFDocumentIntelligencePipeline()
             result = pipeline.process_pdf(file_path)
             self._last_extracted_tables = result.structured_tables
+            self._last_extracted_toc = result.structured_toc
+            self._last_extracted_figures = result.structured_figures
             self._last_diagnostics = result.diagnostics
-            logger.info("PDFDocumentIntelligencePipeline extracted %d tables across %d pages for %s", result.table_count, result.page_count, file_path.name)
+            logger.info("PDFDocumentIntelligencePipeline extracted %d tables, %d figures across %d pages (TOC detected: %s) for %s", result.table_count, result.figure_count, result.page_count, bool(result.structured_toc), file_path.name)
             return result.extended_markdown
         except Exception as e:
             logger.warning("PDFDocumentIntelligencePipeline failed on %s: %s. Falling back to Docling/PyMuPDF.", file_path, e)
             self._last_extracted_tables = None
+            self._last_extracted_toc = None
+            self._last_extracted_figures = None
             self._last_diagnostics = None
 
         try:

@@ -171,13 +171,22 @@ class StructureAwareChunker(BaseChunker):
         content = section["content"]
 
         meta = dict(doc_metadata or {})
-        
+
+        # Check if this section belongs to Table of Contents
+        is_toc = any(
+            re.search(r"^(mục lục|table of contents|contents)\b", p.strip(), re.IGNORECASE)
+            for p in (path + [heading])
+        )
+        sec_chunk_type = ChunkType.TOC.value if is_toc else ChunkType.SECTION.value
+        if is_toc:
+            meta["is_toc"] = True
+
         # If content fits in a single chunk
         if len(content) <= self.max_chunk_size:
             full_text = f"### {' > '.join(path)}\n\n{content}" if path else content
             return [ChunkResult(
                 text=full_text,
-                chunk_type=ChunkType.SECTION.value,
+                chunk_type=sec_chunk_type,
                 heading=heading,
                 heading_level=level,
                 section_path=path,
@@ -196,7 +205,7 @@ class StructureAwareChunker(BaseChunker):
             if len(accumulated_text) + len(block) > self.max_chunk_size and accumulated_text:
                 sub_chunks.append(ChunkResult(
                     text=f"{breadcrumb}{accumulated_text.strip()}",
-                    chunk_type=ChunkType.SECTION.value,
+                    chunk_type=sec_chunk_type,
                     heading=heading,
                     heading_level=level,
                     section_path=path,
@@ -209,7 +218,7 @@ class StructureAwareChunker(BaseChunker):
         if accumulated_text.strip():
             sub_chunks.append(ChunkResult(
                 text=f"{breadcrumb}{accumulated_text.strip()}",
-                chunk_type=ChunkType.SECTION.value,
+                chunk_type=sec_chunk_type,
                 heading=heading,
                 heading_level=level,
                 section_path=path,

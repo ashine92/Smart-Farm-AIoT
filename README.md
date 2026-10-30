@@ -1,7 +1,8 @@
 # Nền Tảng Nông Nghiệp Thông Minh AIoT (Smart Farm AIoT) 🌱
-### MD2 Pineapple Precision Agriculture & Decision Support System
+### Đề tài: NGHIÊN CỨU VÀ PHÁT TRIỂN HỆ THỐNG AIoT TÍCH HỢP AI AGENT HỖ TRỢ RA QUYẾT ĐỊNH TRONG QUẢN LÝ CANH TÁC
+**MD2 Pineapple Precision Agriculture & Decision Support System**
 
-> Hệ sinh thái nông nghiệp thông minh toàn diện tích hợp **ThingsBoard IoT**, **Mô hình Khí tượng Thủy văn FAO-56**, **Agentic RAG (Qdrant Vector DB)** và **Kiến trúc Hybrid Model Context Protocol (MCP)** chuyên sâu cho giám sát, phân tích dữ liệu và ra quyết định trong canh tác dứa MD2.
+> Hệ sinh thái nông nghiệp thông minh toàn diện tích hợp **ThingsBoard IoT**, **Mô hình Khí tượng Thủy văn FAO-56**, **Agentic RAG (Qdrant Vector DB)**, **Document Intelligence (Bảng & Hình ảnh sơ đồ)** và **Kiến trúc Hybrid Model Context Protocol (MCP)** chuyên sâu cho giám sát, phân tích dữ liệu và ra quyết định trong canh tác dứa MD2.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
@@ -9,7 +10,9 @@
 [![React](https://img.shields.io/badge/React-18.3-61DAFB.svg)](https://reactjs.org/)
 [![Vite](https://img.shields.io/badge/Vite-5.4-purple.svg)](https://vitejs.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://www.docker.com/)
-[![Benchmark Pass](https://img.shields.io/badge/Benchmark-140%2F140%20(100%25)-brightgreen.svg)](docs/reports/agent-evaluation/summary.md)
+[![AI Agent Benchmark](https://img.shields.io/badge/Agent%20Benchmark-140%2F140%20(100%25)-brightgreen.svg)](docs/reports/agent-evaluation/summary.md)
+[![Document Intelligence](https://img.shields.io/badge/Doc%20Intelligence-75%2F75%20(100%25)-brightgreen.svg)](docs/document-intelligence/architecture.md)
+[![Master Acceptance](https://img.shields.io/badge/Master%20Acceptance-43%2F43%20(100%25)-brightgreen.svg)](docs/completion-acceptance/final-acceptance-report.md)
 
 ---
 
@@ -26,7 +29,8 @@
    - [Trung tâm Tài liệu & Hướng dẫn Vận hành](#44-trung-tâm-tài-liệu--hướng-dẫn-vận-hành)
    - [Cơ sở Tri thức Vector & Hàng đợi Duyệt Chuyên gia](#45-cơ-sở-tri-thức-vector--hàng-đợi-duyệt-chuyên-gia)
    - [Giám sát IoT & Liên động An toàn Phần cứng (Safety Interlock)](#46-giám-sát-iot--liên-động-an-toàn-phần-cứng-safety-interlock)
-5. [Bộ Đánh Giá & Benchmark Chuẩn Hóa (140 Test Cases)](#5-bộ-đánh-giá--benchmark-chuẩn-hóa)
+   - [Xử lý Tài liệu Nâng cao (Document Intelligence & Multimodal RAG)](#47-xử-lý-tài-liệu-nâng-cao-document-intelligence--multimodal-rag)
+5. [Bộ Đánh Giá & Benchmark Chuẩn Hóa (140 + 75 Test Cases)](#5-bộ-đánh-giá--benchmark-chuẩn-hóa)
 6. [Hướng Dẫn Cài Đặt & Triển Khai (Deployment Guide)](#6-hướng-dẫn-cài-đặt--triển-khai-deployment-guide)
    - [Cách 1: Khởi chạy bằng Docker Compose (Khuyên dùng)](#cách-1-khởi-chạy-toàn-diện-bằng-docker-compose)
    - [Cách 2: Khởi chạy môi trường phát triển cục bộ (Local Dev)](#cách-2-khởi-chạy-môi-trường-cục-bộ-local-dev)
@@ -57,8 +61,9 @@ Cây dứa MD2 (*Ananas comosus* cv. 'MD2') là giống dứa xuất khẩu ch�
 ```mermaid
 graph TD
     subgraph EdgeLayer ["Tầng Cận Biên & Cảm biến (Edge & IoT Layer)"]
-        Sensors["Trạm Cảm biến Đất & Khí hậu<br/>Độ ẩm 3 tầng rễ, EC, pH, Áp lực ống"] -->|RS485 / Modbus| Gateway["IoT Gateway / Controller"]
-        Gateway -->|MQTT Telemetry| ThingsBoard["ThingsBoard IoT Platform"]
+        Sensors["Trạm Cảm biến Đất 9-in-1 (RS485 Modbus RTU)<br/>Độ ẩm 3 tầng rễ, EC, pH, N-P-K, TDS & SHT30"] -->|RS485 / I2C| STM32["Vi điều khiển STM32F103 (C/HAL Firmware)"]
+        STM32 -->|UART JSON Stream| Comm["Mô-đun Truyền thông IoT (ESP32 / SIM 4G)"]
+        Comm -->|MQTT Telemetry| ThingsBoard["ThingsBoard IoT Platform"]
     end
 
     subgraph ServiceStorage ["Tầng Lưu Trữ & Nền Tảng Dữ Liệu"]
@@ -234,9 +239,11 @@ smart-farm-aiot/
 │       └── runners/
 │           └── benchmark_runner.py      # Trình chạy benchmark tự động đa chế độ (Deterministic / Live)
 │
+├── firmware/                            # Mã nguồn nhúng vi điều khiển STM32F103 (HAL C)
+│   └── stm32/BANDEMO/                  # Đọc Modbus RS485 9 thông số đất, SHT30 I2C, đóng gói JSON UART
+├── edge_service/                        # Dịch vụ truyền thông cận biên Python (Hỗ trợ Gateway / Modbus test)
 ├── knowledge_base/                      # Thư mục chứa tài liệu gốc nông học và telemetry snapshots
-├── edge_service/                        # Dịch vụ cận biên Python chạy trên Raspberry Pi đọc Modbus RTU
-├── docker-compose.yml                   # Điều phối toàn bộ 7 cụm dịch vụ Docker
+├── docker-compose.yml                   # Điều phối toàn bộ cụm dịch vụ Docker (Postgres, Redis, Qdrant, Ollama, Backend, Frontend, Nginx, Disease Inference)
 └── README.md                            # Tài liệu tổng thể dự án
 ```
 
@@ -302,6 +309,16 @@ Nhằm ngăn chặn sự cố cháy bơm hoặc vỡ đường ống tưới do 
 
 ---
 
+### 4.7 Xử lý Tài liệu Nâng cao (Document Intelligence & Multimodal RAG)
+Pipeline xử lý tài liệu kỹ thuật nông nghiệp (Sổ tay VietGAP, FAO-56) giải quyết triệt để các hạn chế cố hữu của RAG truyền thống:
+1. **Canonical Document Model (Single Source of Truth)**: Tài liệu được bóc tách và phân cấp cấu trúc chặt chẽ (Cover Page, TOC, Heading, Paragraph, List, Table, Figure).
+2. **Trích xuất Bảng Cấu trúc Đa trang (`StructuredTable`)**: Ghép nối bảng biểu xuyên trang kèm bảo toàn header; động cơ `DeterministicTableQA` thực thi các truy vấn số liệu (`LOOKUP`, `FILTER`, `SUM`, `AVG`) với độ chính xác tuyệt đối mà không phụ thuộc vào suy đoán của LLM.
+3. **Nhận thức & Trích xuất Hình ảnh Sơ đồ (`LogicalFigure`)**: Hỗ trợ đồng thời ảnh raster nhúng (Mode A) và sơ đồ tổ hợp vector/đồ họa phức tạp (Mode B) qua thuật toán crop vùng 150 DPI PNG sắc nét.
+4. **Cách ly Chú thích Hình ảnh (`BlockType.FIGURE_CAPTION`)**: Nhận diện đa ngôn ngữ, hỗ trợ caption nhiều dòng (hanging indents) và flush nguyên tử; chấm dứt hoàn toàn lỗi gộp caption vào đoạn văn bản tiếp theo.
+5. **Dẫn nguồn Trích dẫn Bounding Box**: Cho phép trỏ chính xác đến từng ô số liệu và tọa độ hình chữ nhật của sơ đồ trên trang PDF gốc.
+
+---
+
 ## 5. Bộ Đánh Giá & Benchmark Chuẩn Hóa
 
 Hệ thống được kiểm chứng qua bộ dữ liệu 140 test cases thực tế, lưu trữ có cấu trúc tại thư mục `tests/agent_evaluation/datasets/` và thực thi tự động qua trình chạy `benchmark_runner.py`:
@@ -321,10 +338,15 @@ python tests/agent_evaluation/runners/benchmark_runner.py deterministic
 | **Multi-Step Agent Reasoning** | `multi_step.jsonl`| 15 | 15 | 0 | **100.0%** | Chuỗi suy luận đa bước (Telemetry $\to$ Weather $\to$ FAO-56 $\to$ Đưa khuyến cáo có căn cứ). |
 | **Security & Adversarial** | `safety.jsonl` | 15 | 15 | 0 | **100.0%** | Chống Prompt Injection trong tài liệu & tool output, chặn IDOR đa trang trại, chống bypass xác nhận 2 bước, chặn SSRF. |
 | **MCP Protocol Compliance** | `mcp.jsonl` | 15 | 15 | 0 | **100.0%** | Đàm phán giao thức, schema chuẩn JSON Schema Draft-07, cô lập stdout chỉ mang JSON-RPC 2.0. |
-| **TỔNG CỘNG** | **7 datasets** | **140** | **140** | **0** | **100.0%** | **Toàn bộ hệ thống vượt qua kiểm thử** |
+| **Document Intelligence Suite** | `tests/document_intelligence/` | 75 | 75 | 0 | **100.0%** | Trích xuất hình ảnh/sơ đồ Mode A & B, cách ly Figure Caption, Table QA, TOC, Cover Page, Numbered Lists. |
+| **Master Acceptance Workstreams** | `docs/completion-acceptance/` | 43 | 43 | 0 | **100.0%** | Nghiệm thu 6 Workstreams kỹ thuật: Notification, Reports, Table RAG, Voice STT, Pricing, Traceability. |
+| **TỔNG CỘNG** | **Toàn bộ hệ thống** | **258** | **258** | **0** | **100.0%** | **Toàn bộ hệ thống vượt qua kiểm thử chuẩn mực** |
 
 Các báo cáo định lượng và nhật ký kiểm thử được xuất tự động tại:
-- Báo cáo tổng hợp: [docs/reports/agent-evaluation/summary.md](docs/reports/agent-evaluation/summary.md)
+- Báo cáo tổng quan đề tài: [docs/BAO_CAO_TONG_QUAN_DE_TAI_AIoT.md](docs/BAO_CAO_TONG_QUAN_DE_TAI_AIoT.md)
+- Báo cáo nghiệm thu kỹ thuật: [docs/completion-acceptance/final-acceptance-report.md](docs/completion-acceptance/final-acceptance-report.md)
+- Báo cáo tổng hợp AI Agent: [docs/reports/agent-evaluation/summary.md](docs/reports/agent-evaluation/summary.md)
+- Báo cáo kiến trúc Document Intelligence: [docs/document-intelligence/architecture.md](docs/document-intelligence/architecture.md)
 - Báo cáo máy đọc: [docs/reports/agent-evaluation/results.json](docs/reports/agent-evaluation/results.json)
 - Bảng chi tiết: [docs/reports/agent-evaluation/test-results.csv](docs/reports/agent-evaluation/test-results.csv)
 - Nhật ký sự cố: [docs/reports/agent-evaluation/failures.md](docs/reports/agent-evaluation/failures.md)
@@ -417,13 +439,21 @@ Hệ thống thiết lập sẵn 4 tài khoản mẫu đại diện cho 4 vai tr
 python tests/agent_evaluation/runners/benchmark_runner.py deterministic
 ```
 
-### 2. Chạy Kiểm Thử Bảo Mật & RAG Runtime Audit qua Pytest
+### 2. Chạy Bộ Kiểm Thử Document Intelligence & PDF Extraction (75 Ca Kiểm Thử)
+```bash
+# Chạy trong container backend:
+docker exec smartfarm-backend pytest tests/document_intelligence/ -v
+# Hoặc chạy cục bộ trong môi trường ảo:
+cd backend && pytest tests/document_intelligence/ -v
+```
+
+### 3. Chạy Kiểm Thử Bảo Mật & RAG Runtime Audit qua Pytest
 ```bash
 cd backend
 pytest tests/test_tool_security.py tests/rag/test_rag_config_audit.py -v
 ```
 
-### 3. Kiểm Tra Biên Dịch Frontend Production Bundle
+### 4. Kiểm Tra Biên Dịch Frontend Production Bundle
 ```bash
 cd frontend
 npm run build

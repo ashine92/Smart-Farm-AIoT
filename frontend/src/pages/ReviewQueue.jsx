@@ -170,7 +170,7 @@ export default function ReviewQueue() {
               
               {!isEditingMarkdown ? (
                 <div className="prose prose-sm dark:prose-invert max-w-none max-h-[600px] overflow-y-auto pr-2 border-l-4 border-primary/20 pl-4">
-                  <MarkdownRenderer>{markdownContent}</MarkdownRenderer>
+                  <MarkdownRenderer documentId={selectedDoc?.id}>{markdownContent}</MarkdownRenderer>
                 </div>
               ) : (
                 <textarea

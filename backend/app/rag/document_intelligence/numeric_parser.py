@@ -133,10 +133,13 @@ class NumericParser:
                     return Decimal(cleaned.replace(".", ""))
                 except InvalidOperation:
                     return None
-            # If single dot followed by 3 digits and not leading 0 e.g. 1.250
-            # Check if it could be 1250 vs 1.250
-            # In Vietnamese agricultural texts, integers over 1000 commonly use '.'
-            # but decimals use '.': if it has 1 or 2 digits after dot, definitely decimal.
+            # If single dot followed by 3 digits and not leading 0 e.g. 327.050, 95.000, 30.000, 10.500
+            # In Vietnamese agricultural and economic tables, '.' is used as thousand separator for integer quantities
+            if len(parts) == 2 and len(parts[1]) == 3 and not parts[0].startswith("0"):
+                try:
+                    return Decimal(cleaned.replace(".", ""))
+                except InvalidOperation:
+                    pass
             try:
                 return Decimal(cleaned)
             except InvalidOperation:
@@ -148,13 +151,29 @@ class NumericParser:
         except InvalidOperation:
             return None
 
+    KNOWN_NON_UNITS = {
+        "tiếp theo", "continued", "cont", "ghi chú", "note", "tt",
+        "p2o5", "p₂o₅", "k2o", "k₂o", "n", "cac2", "cac₂",
+    }
+
+    VALID_UNIT_INDICATORS = {
+        "/", "%", "°", "²", "³", "kg", "tấn", "tạ", "yến", "g", "mg",
+        "lít", "lit", "ml", "ha", "sào", "m", "cm", "mm", "cây", "con",
+        "quả", "trái", "ngày", "tháng", "năm", "ppm", "đv",
+        "đ", "đồng", "vnd", "1.000đ", "1.000 đ", "1000đ", "lần", "t/ha"
+    }
+
     @classmethod
     def extract_unit_from_header(cls, header: str) -> Optional[str]:
-        """Extracts unit inside parentheses from column header."""
+        """Extracts unit inside parentheses from column header or caption."""
         match = cls.UNIT_REGEX.search(header)
         if match:
             u = match.group(1).strip()
-            # Avoid matching descriptions like "(tiếp theo)" or "(ghi chú)"
-            if u.lower() not in {"tiếp theo", "continued", "cont", "ghi chú", "note", "tt"}:
+            u_lower = u.lower()
+            if u_lower in cls.KNOWN_NON_UNITS:
+                return None
+            if "," in u and not any(cur in u_lower for cur in ("đ", "đồng", "vnd", "1.000")):
+                return None
+            if any(ind in u_lower for ind in cls.VALID_UNIT_INDICATORS):
                 return u
         return None

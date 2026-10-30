@@ -13,7 +13,7 @@ from app.rag.ingestion.chunking import get_chunker, ChunkResult
 from app.rag.ingestion.document_processor import DocumentProcessor
 from app.rag.stores.qdrant_store import QdrantVectorStore
 from app.rag.retrieval.retriever import KnowledgeRetriever
-from app.rag.models import ChunkPayload, RAGContext
+from app.rag.models import ChunkPayload, RAGContext, ChunkType
 from app.rag.ingestion.claim_extractor import ClaimExtractor
 
 logger = logging.getLogger(__name__)
@@ -57,6 +57,39 @@ class RAGPipeline:
         strategy = settings.chunking_strategy
         chunker = get_chunker(strategy)
         chunk_results: List[ChunkResult] = chunker.chunk(parsed_doc.text, doc_meta)
+
+        # 2b. Add Figure chunks for multimodal-ready RAG retrieval
+        if "figures" in parsed_doc.metadata and isinstance(parsed_doc.metadata["figures"], dict):
+            fig_data = parsed_doc.metadata["figures"].get("figures", [])
+            for f_item in fig_data:
+                caption = f_item.get("caption") or f"Hình ảnh trang {f_item.get('page_number')}"
+                fig_text_items = f_item.get("figure_text", [])
+                text_content = [f"### [HÌNH] {caption}\n\n![{caption}]({f_item.get('image_path')})"]
+                if f_item.get("caption"):
+                    text_content.append(f"\n\n*{f_item.get('caption')}*")
+                if fig_text_items:
+                    text_content.append(f"\n\n*Nội dung văn bản nhận diện trong sơ đồ:* {', '.join(fig_text_items[:30])}")
+
+                fig_meta = dict(doc_meta or {})
+                fig_meta.update({
+                    "evidence_type": "figure",
+                    "figure_id": f_item.get("figure_id"),
+                    "page_number": f_item.get("page_number"),
+                    "bbox": f_item.get("bbox"),
+                    "caption": f_item.get("caption"),
+                    "caption_bbox": f_item.get("caption_bbox"),
+                    "image_path": f_item.get("image_path"),
+                    "extraction_method": f_item.get("extraction_method"),
+                    "figure_type": f_item.get("figure_type"),
+                    "verified_figure_text": fig_text_items,
+                })
+
+                chunk_results.append(ChunkResult(
+                    text="".join(text_content),
+                    chunk_type=ChunkType.FIGURE.value,
+                    heading=caption,
+                    metadata=fig_meta,
+                ))
 
         if not chunk_results:
             logger.warning("No chunks generated for document: %s", file_path)

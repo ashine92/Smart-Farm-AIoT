@@ -7,6 +7,7 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
 import { Toaster } from 'react-hot-toast';
+import api from '../lib/api';
 
 const translations = {
   vi: {
@@ -162,18 +163,14 @@ export default function Layout() {
     if (!token) return;
     try {
       setLoadingHeaderNotifs(true);
-      const [countRes, listRes] = await Promise.all([
-        fetch('/api/v1/notifications/unread-count', { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch('/api/v1/notifications?limit=5', { headers: { 'Authorization': `Bearer ${token}` } })
+      const [countData, listData] = await Promise.all([
+        api.get('/notifications/unread-count'),
+        api.get('/notifications?limit=5')
       ]);
-      if (countRes.ok) {
-        const countData = await countRes.json();
-        setUnreadCount(countData.unread_count || 0);
-      }
-      if (listRes.ok) {
-        const listData = await listRes.json();
-        setHeaderNotifications(listData || []);
-      }
+      const count = countData?.unread_count ?? countData?.data?.unread_count ?? 0;
+      setUnreadCount(count);
+      const items = Array.isArray(listData) ? listData : (listData?.data || []);
+      setHeaderNotifications(items);
     } catch (e) {
       // ignore
     } finally {
@@ -182,13 +179,9 @@ export default function Layout() {
   }, []);
 
   const handleHeaderMarkRead = async (notif) => {
-    const token = localStorage.getItem('accessToken');
     try {
       if (!notif.read_at) {
-        await fetch(`/api/v1/notifications/${notif.id}/read`, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
+        await api.post(`/notifications/${notif.id}/read`);
         setHeaderNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, read_at: new Date().toISOString() } : n));
         setUnreadCount(prev => Math.max(0, prev - 1));
       }
@@ -202,12 +195,8 @@ export default function Layout() {
   };
 
   const handleHeaderMarkAllRead = async () => {
-    const token = localStorage.getItem('accessToken');
     try {
-      await fetch('/api/v1/notifications/mark-all-read', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      await api.post('/notifications/mark-all-read');
       setHeaderNotifications(prev => prev.map(n => ({ ...n, read_at: n.read_at || new Date().toISOString() })));
       setUnreadCount(0);
     } catch (e) {}
@@ -225,8 +214,8 @@ export default function Layout() {
 
   useEffect(() => {
     const token = localStorage.getItem('accessToken');
-    fetch('/api/v1/llm/status', { headers: { 'Authorization': `Bearer ${token}` } })
-      .then(r => r.json())
+    if (!token) return;
+    api.get('/llm/status')
       .then(data => setLlmStatus(data))
       .catch(() => {});
   }, []);
@@ -235,25 +224,15 @@ export default function Layout() {
     if (!llmStatus || provider === llmStatus.provider) return;
     setLlmSwitching(true);
     setLlmMessage('');
-    const token = localStorage.getItem('accessToken');
     try {
-      const res = await fetch('/api/v1/llm/switch', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setLlmStatus(prev => ({ ...prev, provider: data.provider, model: data.model }));
-        setLlmMessage(`✅ ${data.message}`);
-        window.dispatchEvent(new CustomEvent('llm_switched', { detail: data }));
-        // Close menu on success
-        setTimeout(() => setShowModelMenu(false), 1000);
-      } else {
-        setLlmMessage(`❌ ${data.detail || 'Lỗi chuyển đổi'}`);
-      }
-    } catch {
-      setLlmMessage('❌ Không thể kết nối server');
+      const data = await api.post('/llm/switch', { provider });
+      setLlmStatus(prev => ({ ...prev, provider: data?.provider || provider, model: data?.model || '' }));
+      setLlmMessage(`✅ ${data?.message || 'Chuyển đổi thành công'}`);
+      window.dispatchEvent(new CustomEvent('llm_switched', { detail: data }));
+      // Close menu on success
+      setTimeout(() => setShowModelMenu(false), 1000);
+    } catch (err) {
+      setLlmMessage(`❌ ${err.message || 'Lỗi chuyển đổi'}`);
     } finally {
       setLlmSwitching(false);
     }

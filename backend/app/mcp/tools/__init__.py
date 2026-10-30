@@ -41,6 +41,8 @@ def register_all_tools() -> None:
     # Table QA & Document Intelligence Tools
     from app.mcp.tools.table_tool import register_table_tools
     register_table_tools()
+    from app.mcp.tools.toc_tool import register_toc_tools
+    register_toc_tools()
     
     # Load dynamically generated tools
     load_dynamic_tools()

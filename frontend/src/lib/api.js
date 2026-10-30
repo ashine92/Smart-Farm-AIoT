@@ -80,8 +80,8 @@ api.interceptors.response.use(
             refresh_token: refreshToken,
           });
 
-          const newAccessToken = res.data?.data?.access_token;
-          const newRefreshToken = res.data?.data?.refresh_token;
+          const newAccessToken = res.data?.data?.access_token || res.data?.access_token;
+          const newRefreshToken = res.data?.data?.refresh_token || res.data?.refresh_token;
 
           if (newAccessToken) {
             localStorage.setItem('accessToken', newAccessToken);
@@ -110,7 +110,9 @@ api.interceptors.response.use(
 
       // Extract detail error message from FastAPI if present
       let message = error.message;
-      if (error.response.data?.detail) {
+      if (error.response.status === 413 && !error.response.data?.detail) {
+        message = 'Dung lượng tệp tải lên vượt quá giới hạn cho phép (tối đa 500 MB).';
+      } else if (error.response.data?.detail) {
         if (Array.isArray(error.response.data.detail)) {
           // Pydantic validation error array
           message = error.response.data.detail.map(err => `${err.loc.join('.')}: ${err.msg}`).join(', ');

@@ -18,6 +18,7 @@ from .models import (
     TextBlock,
     BlockType,
     DataType,
+    RowType,
 )
 from .numeric_parser import NumericParser
 
@@ -83,7 +84,7 @@ class MultiPageTableStitcher:
         # Build LogicalTable for each cluster
         logical_tables: List[LogicalTable] = []
         for c_idx, cluster in enumerate(clusters, start=1):
-            table_obj = self._consolidate_cluster(cluster, document_id, c_idx)
+            table_obj = self._consolidate_cluster(cluster, text_blocks, document_id, c_idx)
             logical_tables.append(table_obj)
 
         return logical_tables
@@ -196,13 +197,33 @@ class MultiPageTableStitcher:
     def _consolidate_cluster(
         self,
         cluster: List[TableFragment],
+        text_blocks: List[TextBlock],
         document_id: str,
         index: int,
     ) -> LogicalTable:
         """Consolidates a sequence of continuation fragments into one LogicalTable."""
         primary_frag = cluster[0]
         table_id = f"tbl_{document_id}_{index:03d}"
-        title = primary_frag.caption or f"Bảng {index}"
+        
+        # Determine title: use caption if available, otherwise look for preceding heading
+        if primary_frag.caption:
+            title = primary_frag.caption
+        else:
+            nearby_headings = [
+                b for b in text_blocks
+                if b.page_number == primary_frag.page_number
+                and b.bbox.bottom <= primary_frag.bbox.top + 5.0
+                and b.bbox.bottom >= primary_frag.bbox.top - 60.0
+                and b.block_type in (
+                    BlockType.HEADING_1, BlockType.HEADING_2, BlockType.HEADING_3,
+                    BlockType.HEADING_4, BlockType.TABLE_CAPTION
+                )
+            ]
+            if nearby_headings:
+                title = nearby_headings[-1].text.strip()
+            else:
+                title = f"Bảng {index}"
+
         source_pages = [f.page_number for f in cluster]
         is_multipage = len(cluster) > 1
 
@@ -229,6 +250,7 @@ class MultiPageTableStitcher:
 
         # Consolidate all rows, removing repeated header rows in continuation fragments
         consolidated_rows: List[List[TableCell]] = []
+        consolidated_row_types: List[RowType] = []
         all_footnotes: List[str] = list(primary_frag.footnotes)
         fragment_ids: List[str] = [f.fragment_id for f in cluster]
 
@@ -253,6 +275,8 @@ class MultiPageTableStitcher:
 
             for r_idx in range(start_row, len(frag.cells)):
                 row_cells = frag.cells[r_idx]
+                r_type = frag.row_types[r_idx] if r_idx < len(frag.row_types) else RowType.DATA
+                consolidated_row_types.append(r_type)
                 updated_row_cells: List[TableCell] = []
 
                 for c_idx, cell in enumerate(row_cells):
@@ -272,6 +296,7 @@ class MultiPageTableStitcher:
                         is_header=False,
                         rowspan=cell.rowspan,
                         colspan=cell.colspan,
+                        row_type=r_type,
                     )
                     updated_row_cells.append(updated_cell)
 
@@ -304,5 +329,6 @@ class MultiPageTableStitcher:
             caption=primary_frag.caption,
             source_fragments=fragment_ids,
             extraction_method="pdfplumber_stitched" if is_multipage else "pdfplumber_single",
-            confidence=1.0
+            confidence=1.0,
+            row_types=consolidated_row_types,
         )

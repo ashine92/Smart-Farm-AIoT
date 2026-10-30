@@ -106,11 +106,29 @@ function parseSegments(rawText) {
   return segments;
 }
 
-export default function MarkdownRenderer({ children, className = '' }) {
+export default function MarkdownRenderer({ children, className = '', documentId = null }) {
   const segments = useMemo(() => parseSegments(children || ''), [children]);
 
-  // Custom components for ReactMarkdown to handle inline math
+  // Custom components for ReactMarkdown to handle inline math and image assets
   const components = useMemo(() => ({
+    img({ node, src, alt, ...props }) {
+      let resolvedSrc = src;
+      if (resolvedSrc && resolvedSrc.startsWith('assets/') && documentId) {
+        const filename = resolvedSrc.replace(/^assets\//, '');
+        resolvedSrc = `/api/v1/knowledge/documents/${documentId}/assets/${filename}`;
+      }
+      return (
+        <figure className="my-4 text-center">
+          <img
+            src={resolvedSrc}
+            alt={alt || 'Hình minh họa'}
+            className="rounded-lg max-w-full h-auto mx-auto border border-border/70 shadow-sm transition-transform hover:scale-[1.01]"
+            loading="lazy"
+            {...props}
+          />
+        </figure>
+      );
+    },
     code({ node, className: codeClassName, children: codeChildren, ...props }) {
       const text = Array.isArray(codeChildren) ? codeChildren.join('') : String(codeChildren || '');
 
@@ -140,7 +158,7 @@ export default function MarkdownRenderer({ children, className = '' }) {
         </code>
       );
     },
-  }), []);
+  }), [documentId]);
 
   return (
     <div className={`markdown-content space-y-2 ${className}`}>

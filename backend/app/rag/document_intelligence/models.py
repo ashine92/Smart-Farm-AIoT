@@ -17,11 +17,23 @@ class BlockType(str, Enum):
     HEADING_4 = "heading_4"
     PARAGRAPH = "paragraph"
     LIST_ITEM = "list_item"
+    ORDERED_LIST_ITEM = "ordered_list_item"
     TABLE_CAPTION = "table_caption"
     TABLE_NOTE = "table_note"
     HEADER_FOOTER = "header_footer"
+    PAGE_NUMBER = "page_number"
     TABLE = "table"
+    FIGURE = "figure"
+    FIGURE_CAPTION = "figure_caption"
+    TOC = "toc"
+    TOC_ENTRY = "toc_entry"
+    TOC_TITLE = "toc_title"
+    DOCUMENT_TITLE = "document_title"
+    COVER_SUBTITLE = "cover_subtitle"
+    COVER_METADATA = "cover_metadata"
+    DECORATIVE_TEXT = "decorative_text"
     UNKNOWN = "unknown"
+
 
 
 class DataType(str, Enum):
@@ -32,6 +44,14 @@ class DataType(str, Enum):
     RANGE = "range"
     BOOLEAN = "boolean"
     UNKNOWN = "unknown"
+
+
+class RowType(str, Enum):
+    HEADER = "header"
+    DATA = "data"
+    SUBTOTAL = "subtotal"
+    GROUP = "group"
+    FOOTER = "footer"
 
 
 @dataclass
@@ -113,6 +133,7 @@ class TextBlock:
     is_bold: bool = False
     source_parser: str = "pdfplumber"
     heading_level: Optional[int] = None
+    source_spans: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -127,6 +148,7 @@ class TextBlock:
             "is_bold": self.is_bold,
             "heading_level": self.heading_level,
             "source_parser": self.source_parser,
+            "source_spans": self.source_spans,
         }
 
 
@@ -147,6 +169,7 @@ class TableCell:
     is_header: bool = False
     rowspan: int = 1
     colspan: int = 1
+    row_type: RowType = RowType.DATA
 
     def to_dict(self) -> Dict[str, Any]:
         num_val = float(self.numeric_value) if self.numeric_value is not None else None
@@ -165,6 +188,7 @@ class TableCell:
             "is_header": self.is_header,
             "rowspan": self.rowspan,
             "colspan": self.colspan,
+            "row_type": self.row_type.value if hasattr(self.row_type, "value") else str(self.row_type),
         }
 
 
@@ -183,6 +207,7 @@ class TableFragment:
     footnotes: List[str] = field(default_factory=list)
     extraction_method: str = "pdfplumber_explicit"
     confidence: float = 1.0
+    row_types: List[RowType] = field(default_factory=list)
 
 
 @dataclass
@@ -195,6 +220,7 @@ class TableColumnMeta:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "id": self.column_id,
             "column_id": self.column_id,
             "name": self.name,
             "type": self.data_type.value,
@@ -222,15 +248,19 @@ class LogicalTable:
     source_fragments: List[str] = field(default_factory=list)
     extraction_method: str = "reconstructed_pdfplumber"
     confidence: float = 1.0
+    row_types: List[RowType] = field(default_factory=list)
 
     def to_canonical_dict(self) -> Dict[str, Any]:
         """Converts into standard Structured Table JSON format for Table QA."""
+        primary_unit = self.units.get("__table__") or (list(self.units.values())[0] if self.units else None)
         return {
             "schema_version": "2.0",
             "document_id": self.document_id,
             "table_id": self.table_id,
             "title": self.title,
             "caption": self.caption,
+            "unit": primary_unit,
+            "column_count": len(self.column_headers),
             "source_pages": sorted(list(set(self.source_pages))),
             "is_multipage": self.is_multipage,
             "num_rows": len(self.rows),
@@ -242,6 +272,7 @@ class LogicalTable:
                 {
                     "row_id": f"r{r_idx + 1}",
                     "row_index": r_idx,
+                    "row_type": self.row_types[r_idx].value if r_idx < len(self.row_types) else "data",
                     "cells": [c.to_dict() for c in row]
                 }
                 for r_idx, row in enumerate(self.rows)
@@ -325,17 +356,167 @@ class SectionNode:
 
 
 @dataclass
+class TOCEntry:
+    """Structured Table of Contents item with provenance and hierarchical relationship."""
+    entry_id: str
+    title: str
+    level: int = 1
+    number: Optional[str] = None
+    parent_id: Optional[str] = None
+    order: int = 0
+    source_pdf_page: int = 1
+    target_printed_page: Optional[int] = None
+    target_pdf_page: Optional[int] = None
+    target_section_id: Optional[str] = None
+    source_spans: List[Dict[str, Any]] = field(default_factory=list)
+    resolution_status: str = "unresolved"  # "resolved", "ambiguous", "unresolved"
+    raw_text: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "entry_id": self.entry_id,
+            "number": self.number,
+            "title": self.title,
+            "level": self.level,
+            "parent_id": self.parent_id,
+            "order": self.order,
+            "source_pdf_page": self.source_pdf_page,
+            "target_printed_page": self.target_printed_page,
+            "target_pdf_page": self.target_pdf_page,
+            "target_section_id": self.target_section_id,
+            "source_spans": self.source_spans,
+            "resolution_status": self.resolution_status,
+            "raw_text": self.raw_text,
+        }
+
+
+@dataclass
+class TableOfContents:
+    """Consolidated Structured Table of Contents for Canonical Document Model."""
+    toc_id: str
+    document_id: str
+    title: str = "Mục lục"
+    source_pages: List[int] = field(default_factory=list)
+    entries: List[TOCEntry] = field(default_factory=list)
+    toc_version: str = "1.0"
+    diagnostics: Dict[str, Any] = field(default_factory=dict)
+
+    def to_canonical_dict(self) -> Dict[str, Any]:
+        return {
+            "toc_id": self.toc_id,
+            "document_id": self.document_id,
+            "title": self.title,
+            "toc_version": self.toc_version,
+            "source_pages": self.source_pages,
+            "total_entries": len(self.entries),
+            "toc_entries": [e.to_dict() for e in self.entries],
+            "diagnostics": self.diagnostics,
+        }
+
+
+@dataclass
+class LogicalFigure:
+    """
+    Canonical representation of an image, diagram, chart, or technical illustration in PDF.
+    Preserves visual rendering asset, caption, figure text, geometry, and reading order.
+    """
+    figure_id: str
+    document_id: str
+    page_number: int
+    bbox: BoundingBox
+    caption: Optional[str] = None
+    caption_block_id: Optional[str] = None
+    caption_bbox: Optional[BoundingBox] = None
+    image_path: Optional[str] = None           # Relative asset path, e.g. "assets/fig_001.png"
+    asset_id: Optional[str] = None
+    format: str = "png"
+    extraction_method: str = "region_render"  # "embedded_image" or "region_render"
+    reading_order: int = 0
+    figure_text: List[str] = field(default_factory=list)
+    source_spans: List[Dict[str, Any]] = field(default_factory=list)
+    figure_type: str = "diagram"               # "diagram", "photo", "chart", "illustration"
+    width_pt: float = 0.0
+    height_pt: float = 0.0
+    metadata: Dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def source_pages(self) -> List[int]:
+        return [self.page_number]
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "figure_id": self.figure_id,
+            "document_id": self.document_id,
+            "page_number": self.page_number,
+            "bbox": self.bbox.to_dict(),
+            "caption": self.caption,
+            "caption_block_id": self.caption_block_id,
+            "caption_bbox": self.caption_bbox.to_dict() if self.caption_bbox else None,
+            "image_path": self.image_path,
+            "asset_id": self.asset_id,
+            "format": self.format,
+            "extraction_method": self.extraction_method,
+            "reading_order": self.reading_order,
+            "figure_text": self.figure_text,
+            "source_spans": self.source_spans,
+            "figure_type": self.figure_type,
+            "width_pt": round(self.width_pt, 2),
+            "height_pt": round(self.height_pt, 2),
+            "metadata": self.metadata,
+        }
+
+    def to_canonical_dict(self) -> Dict[str, Any]:
+        return {
+            "figure_id": self.figure_id,
+            "block_type": "figure",
+            "figure_type": self.figure_type,
+            "page_number": self.page_number,
+            "bbox": self.bbox.to_list(),
+            "caption": {
+                "text": self.caption or "",
+                "bbox": self.caption_bbox.to_list() if self.caption_bbox else None,
+                "block_id": self.caption_block_id,
+            },
+            "image": {
+                "asset_id": self.asset_id,
+                "relative_path": self.image_path,
+                "format": self.format,
+                "extraction_method": self.extraction_method,
+                "width": round(self.width_pt, 2),
+                "height": round(self.height_pt, 2),
+            },
+            "figure_text": self.figure_text,
+            "source_spans": self.source_spans,
+        }
+
+    def to_markdown(self) -> str:
+        cap = self.caption or "Hình minh họa"
+        meta_tag = f"<!-- figure_id: {self.figure_id}; page: {self.page_number}; format: {self.format} -->"
+        img_tag = f"![{cap}]({self.image_path})" if self.image_path else ""
+        cap_tag = f"*{cap}*" if self.caption else ""
+        parts = [meta_tag]
+        if img_tag:
+            parts.append(img_tag)
+        if cap_tag:
+            parts.append(cap_tag)
+        return "\n\n".join(parts)
+
+
+@dataclass
 class CanonicalDocument:
     """
     Consolidated Canonical Document Model representing complete reconstructed PDF.
-    Single Source of Truth for both Extended Markdown and Structured Table JSON.
+    Single Source of Truth for Extended Markdown, Structured Table JSON, and Structured Figure JSON.
     """
     document_id: str
     source_file: str
     title: str
     page_count: int
     parser_version: str = "pdfplumber-reconstruct-v2"
-    blocks: List[Union[TextBlock, LogicalTable]] = field(default_factory=list)
+    blocks: List[Union[TextBlock, LogicalTable, LogicalFigure]] = field(default_factory=list)
     sections: List[SectionNode] = field(default_factory=list)
     tables: List[LogicalTable] = field(default_factory=list)
+    figures: List[LogicalFigure] = field(default_factory=list)
+    table_of_contents: Optional[TableOfContents] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
+

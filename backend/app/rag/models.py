@@ -22,6 +22,8 @@ class ChunkType(str, Enum):
     CHILD = "child"
     TABLE = "table"
     TABLE_ROW = "table_row"
+    TOC = "toc"
+    FIGURE = "figure"
 
 
 class SparseVector(BaseModel):
