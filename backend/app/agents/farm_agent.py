@@ -67,13 +67,14 @@ class FarmAgent:
         """Register both Ollama and Azure OpenAI services."""
         # Always register Ollama (local fallback)
         try:
+            model_id = (getattr(self.settings, "ollama_model", "") or "").strip() or "qwen2.5:1.5b"
             ollama_service = OllamaChatCompletion(
-                ai_model_id=self.settings.ollama_model,
+                ai_model_id=model_id,
                 host=self.settings.ollama_host,
                 service_id="ollama",
             )
             self.kernel.add_service(ollama_service)
-            logger.info(f"Registered Ollama service: {self.settings.ollama_model}")
+            logger.info(f"Registered Ollama service: {model_id}")
         except Exception as e:
             logger.warning(f"Failed to register Ollama: {e}")
 

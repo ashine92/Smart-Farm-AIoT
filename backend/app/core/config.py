@@ -112,6 +112,13 @@ class Settings(BaseSettings):
     # Ollama
     ollama_host: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:1.5b"
+
+    @field_validator("ollama_model", mode="before")
+    @classmethod
+    def validate_ollama_model(cls, v: Any) -> str:
+        if not v or not str(v).strip():
+            return "qwen2.5:1.5b"
+        return str(v).strip()
     ollama_timeout: int = 120
     ollama_num_ctx: int = 8192
 
