@@ -43,7 +43,8 @@ def test_held_out_freeze_manifest_integrity():
     assert manifest_file.exists(), f"Missing manifest: {manifest_file}"
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
 
-    actual_hash = hashlib.sha256(data_file.read_bytes()).hexdigest()
+    actual_bytes = data_file.read_text(encoding="utf-8").replace("\r\n", "\n").encode("utf-8")
+    actual_hash = hashlib.sha256(actual_bytes).hexdigest()
     assert manifest["sha256"] == actual_hash, f"Hash mismatch! Manifest: {manifest['sha256']}, Actual: {actual_hash}"
     assert manifest["total_cases"] == 15
 

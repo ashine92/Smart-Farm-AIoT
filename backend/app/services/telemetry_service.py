@@ -3,6 +3,7 @@
 import json
 import logging
 from datetime import datetime, timezone
+from typing import Optional
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -17,7 +18,21 @@ from app.core.tb_auth import get_tb_token
 
 logger = logging.getLogger(__name__)
 VIETNAM_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-SENSOR_FIELDS = ("temperature", "humidity", "soil_moisture", "soil_temperature", "ph", "ec", "npk_n", "npk_p", "npk_k", "light", "pump")
+SENSOR_FIELDS = (
+    "temperature",
+    "humidity",
+    "soil_moisture",
+    "soil_temperature",
+    "soil_temp",
+    "ph",
+    "ec",
+    "salinity",
+    "npk_n",
+    "npk_p",
+    "npk_k",
+    "light",
+    "pump",
+)
 
 
 def _metadata_value(payload: dict | None, *keys: str):
@@ -61,7 +76,7 @@ def _device_status_is_online(device: Device) -> bool:
 
 
 async def _thingsboard_device_is_active(device_id: str, token: str | None = None) -> bool:
-    """Check if the ThingsBoard device has transmitted telemetry recently (within 5 minutes)."""
+    """Check if the ThingsBoard device has transmitted telemetry recently (within 6 minutes)."""
     if not device_id:
         return False
     settings = get_settings()
@@ -75,7 +90,7 @@ async def _thingsboard_device_is_active(device_id: str, token: str | None = None
             ts_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{device_id}/values/timeseries"
             ts_resp = await client.get(
                 ts_url,
-                params={"keys": "temperature,sht_temp,humidity,sht_hum,soil_moisture,moisture,ph,pH,light,pump,ec,conductivity,npk_n,npk_p,npk_k", "limit": 1},
+                params={"keys": "temperature,sht_temp,humidity,sht_hum,soil_moisture,moisture,ph,pH,light,pump,ec,conductivity,salinity,npk_n,npk_p,npk_k", "limit": 1},
                 headers={"X-Authorization": f"Bearer {token}"},
             )
             if ts_resp.status_code == 200:
@@ -105,7 +120,7 @@ async def _thingsboard_device_is_active(device_id: str, token: str | None = None
 
                 if latest_ts > 0:
                     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-                    return (now_ms - latest_ts) <= 5 * 60 * 1000
+                    return (now_ms - latest_ts) <= 6 * 60 * 1000
             return False
     except (httpx.HTTPError, OSError):
         return False
@@ -128,7 +143,6 @@ async def resolve_active_thingsboard_device(db=None, farm_id: UUID | None = None
 
     token = await get_tb_token()
     online_candidates = []
-    fallback_candidates = []
 
     for device in devices:
         if not device.is_active:
@@ -150,17 +164,19 @@ async def resolve_active_thingsboard_device(db=None, farm_id: UUID | None = None
 
 
 SENSOR_ALIASES = {
-    "temperature": ("temperature", "sht_temp", "air_temp", "air_temperature", "Temperature", "temp"),
-    "humidity": ("humidity", "sht_hum", "air_hum", "air_humidity", "Humidity", "hum"),
+    "temperature": ("sht_temp", "air_temp", "temp", "temperature", "Temperature"),
+    "humidity": ("sht_hum", "air_hum", "hum", "humidity", "Humidity"),
     "soil_moisture": ("soil_moisture", "moisture", "soilMoisture", "soil_hum"),
-    "soil_temperature": ("soil_temperature", "soil_temp", "soilTemp", "soilTemperature", "temperature_soil", "soil_temperature_c"),
+    "soil_temperature": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature", "temperature_soil", "soil_temperature_c"),
+    "soil_temp": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature"),
     "ph": ("ph", "pH", "soil_ph"),
     "ec": ("ec", "conductivity", "EC", "soil_ec", "soil_ec_value"),
+    "salinity": ("salinity", "soil_salinity"),
     "npk_n": ("npk_n", "nitrogen", "soil_nitrogen", "N", "n"),
     "npk_p": ("npk_p", "phosphorus", "soil_phosphorus", "P", "p"),
     "npk_k": ("npk_k", "potassium", "soil_potassium", "K", "k"),
     "light": ("light", "light_level", "Light"),
-    "pump": ("pump", "pump_status"),
+    "pump": ("pump", "pump_status", "pumpState", "setValue", "setPump"),
 }
 
 
@@ -189,7 +205,12 @@ def _recorded_at(payload: dict) -> datetime:
     return datetime.fromtimestamp(value, timezone.utc)
 
 
-async def _thingsboard_history(start: datetime, end: datetime, limit: int, device_id: str | None = None) -> list[dict] | None:
+async def _thingsboard_history(
+    start: datetime,
+    end: datetime,
+    limit: int,
+    device_id: str | None = None,
+) -> list[dict] | None:
     """Return normalized TB history for the selected device or the shared default config."""
     settings = get_settings()
     target_device_id = (device_id or settings.thingsboard_device_id or "").strip()
@@ -224,33 +245,56 @@ async def _thingsboard_history(start: datetime, end: datetime, limit: int, devic
         for alias in aliases:
             for point in series.get(alias, []):
                 timestamp = int(point["ts"])
-                points.setdefault(timestamp, {"timestamp": timestamp})[field] = float(point["value"])
-    return [points[key] for key in sorted(points, reverse=True)[:limit]]
+                p = points.setdefault(timestamp, {"timestamp": timestamp})
+                val = float(point["value"])
+                if field not in p:
+                    p[field] = val
+                elif p[field] == 0.0 and val != 0.0:
+                    p[field] = val
+
+    # Forward-Fill (LOCF - Last Observation Carried Forward)
+    sorted_ts = sorted(points.keys())
+    last_known: dict[str, float] = {}
+    forward_filled: list[dict] = []
+    for ts in sorted_ts:
+        pt = dict(points[ts])
+        for field in SENSOR_ALIASES.keys():
+            if field in pt:
+                last_known[field] = pt[field]
+            elif field in last_known:
+                pt[field] = last_known[field]
+        forward_filled.append(pt)
+
+    forward_filled.reverse()
+    return forward_filled[:limit]
 
 
-async def get_hardware_history(db, start: datetime, end: datetime, limit: int, farm_id: UUID | None) -> dict:
+async def get_hardware_history(
+    db,
+    start: datetime,
+    end: datetime,
+    limit: int,
+    farm_id: UUID | None,
+    tb_device_id: str | None = None,
+) -> dict:
     """
     Retrieve telemetry history from ThingsBoard for devices belonging to the specified farm.
+    If tb_device_id is provided, specifically query and focus on that device.
     If multiple devices exist for the farm:
       - Only active devices (is_active == True) are queried.
-      - Telemetry is aligned by timestamp.
-      - If at timestamp T, Device A reported data but Device B did not,
-        Device B's fields are None (rendered as '--' on frontend).
-      - Timestamps are formatted as 'DD-MM-YYYY HH:mm:ss'.
+      - Telemetry is aligned by timestamp with Forward-Fill (LOCF) to prevent chart dropouts.
+      - Timestamps are formatted in Asia/Ho_Chi_Minh as 'DD-MM-YYYY HH:mm:ss'.
     """
     settings = get_settings()
-    active_device = await resolve_active_thingsboard_device(db, farm_id)
     token = await get_tb_token()
     if not token:
         logger.warning("ThingsBoard token could not be obtained for hardware history.")
-        fallback_device_id = active_device["device_id"] if active_device else settings.thingsboard_device_id
+        fallback_device_id = tb_device_id or settings.thingsboard_device_id
         if fallback_device_id:
             tb_items = await _thingsboard_history(start, end, limit, device_id=fallback_device_id)
             return {"source": "thingsboard", "items": tb_items or [], "devices": []}
         return {"source": "thingsboard", "items": [], "devices": []}
 
-    # Query the relevant farm devices and filter active ones in Python,
-    # because the is_active flag is stored in JSON metadata rather than a SQL column.
     query = select(Device)
     if farm_id:
         query = query.where(Device.farm_id == farm_id)
@@ -258,22 +302,27 @@ async def get_hardware_history(db, start: datetime, end: datetime, limit: int, f
     result = await db.execute(query)
     devices = result.scalars().all()
 
-    # Only fetch telemetry for devices that are started (is_active) AND transmitting data to ThingsBoard
-    online_tb_devices = []
-    token = await get_tb_token()
-
+    active_tb_devices = []
     for d in devices:
-        if not d.is_active:
-            continue
         metadata = d.metadata_ if isinstance(d.metadata_, dict) else {}
         tb_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
         if not tb_id:
             continue
-        item = (d, str(tb_id))
-        if token and await _thingsboard_device_is_active(str(tb_id), token):
-            online_tb_devices.append(item)
+        # If specific tb_device_id requested, only include matching device
+        if tb_device_id and str(tb_id).lower() != str(tb_device_id).lower():
+            continue
+        if not d.is_active and not tb_device_id:
+            continue
+        active_tb_devices.append((d, str(tb_id)))
 
-    active_tb_devices = online_tb_devices
+    # If user passed a specific tb_device_id not yet saved or activated in DB:
+    if tb_device_id and not active_tb_devices:
+        synthetic_dev = Device(
+            name=f"Station-{str(tb_device_id)[:8]}",
+            device_type="sensor_node",
+            is_active=True,
+        )
+        active_tb_devices.append((synthetic_dev, str(tb_device_id)))
 
     if not active_tb_devices:
         return {
@@ -328,32 +377,47 @@ async def get_hardware_history(db, start: datetime, end: datetime, limit: int, f
                                 points_by_ts[ts][field] = 1.0 if str(raw_val).lower() in ("true", "1") else 0.0
                             else:
                                 try:
-                                    points_by_ts[ts][field] = float(raw_val)
+                                    val_float = float(raw_val)
+                                    # Don't overwrite positive reading with 0.0 unless field not set
+                                    if field not in points_by_ts[ts] or (points_by_ts[ts][field] == 0.0 and val_float != 0.0):
+                                        points_by_ts[ts][field] = val_float
                                 except (TypeError, ValueError):
                                     pass
                             points_by_ts[ts]["devices_reported"].add(dev.name)
             except Exception as e:
-                logger.error("Error querying telemetry for device %s (%s): %s", dev.name, tb_id, e)
+                logger.error("Error querying telemetry for device %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
+
+    # Apply Forward-Fill (LOCF - Last Observation Carried Forward) chronologically
+    sorted_ts = sorted(points_by_ts.keys())
+    last_known: dict[str, float] = {}
+    for ts in sorted_ts:
+        pt = points_by_ts[ts]
+        for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
+            if pt.get(field) is not None:
+                last_known[field] = pt[field]
+            elif field in last_known:
+                pt[field] = last_known[field]
 
     # Convert to sorted list (descending by timestamp)
     items = []
     for ts in sorted(points_by_ts.keys(), reverse=True)[:limit]:
         pt = points_by_ts[ts]
         pt["devices_reported"] = list(pt["devices_reported"])
-        # Ensure standard fields exist (None if not reported at this timestamp)
-        for std_field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "ph", "ec", "npk_n", "npk_p", "npk_k", "light", "pump"):
+        for std_field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
             if std_field not in pt:
                 pt[std_field] = None
         items.append(pt)
 
-    # Compute latest merged state across active devices so all sensors display concurrently
+    # Compute latest merged state across active devices
     latest_merged = {
         "temperature": None,
         "humidity": None,
         "soil_moisture": None,
         "soil_temperature": None,
+        "soil_temp": None,
         "ph": None,
         "ec": None,
+        "salinity": None,
         "npk_n": None,
         "npk_p": None,
         "npk_k": None,
@@ -363,18 +427,20 @@ async def get_hardware_history(db, start: datetime, end: datetime, limit: int, f
         "timestamp": None,
     }
     for pt in items:
-        for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "ph", "ec", "npk_n", "npk_p", "npk_k", "light", "pump"):
+        for field in latest_merged.keys():
+            if field in ("recorded_at", "timestamp"):
+                continue
             if latest_merged[field] is None and pt.get(field) is not None:
                 latest_merged[field] = pt[field]
         if latest_merged["recorded_at"] is None and pt.get("recorded_at"):
             latest_merged["recorded_at"] = pt["recorded_at"]
             latest_merged["timestamp"] = pt.get("timestamp")
 
-    # If pump or any other active sensor wasn't reported inside the time window, query its latest single value
+    # If pump or key sensor wasn't reported inside the time window, query latest single value
     async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
         for dev, tb_id in active_tb_devices:
-            needed = (str(dev.device_type).lower() in ("actuator", "pump", "relay") and latest_merged["pump"] is None) or \
-                     (str(dev.device_type).lower() in ("sensor", "sensor_node") and (latest_merged["temperature"] is None or latest_merged["soil_moisture"] is None))
+            needed = (str(getattr(dev, "device_type", "")).lower() in ("actuator", "pump", "relay") and latest_merged["pump"] is None) or \
+                     (str(getattr(dev, "device_type", "")).lower() in ("sensor", "sensor_node") and (latest_merged["temperature"] is None or latest_merged["soil_moisture"] is None))
             if needed:
                 try:
                     url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
@@ -386,7 +452,7 @@ async def get_hardware_history(db, start: datetime, end: datetime, limit: int, f
                     if resp.status_code == 200:
                         series = resp.json()
                         for field, aliases in SENSOR_ALIASES.items():
-                            if latest_merged[field] is not None:
+                            if latest_merged.get(field) is not None:
                                 continue
                             for alias in aliases:
                                 pts = series.get(alias, [])
@@ -412,6 +478,6 @@ async def get_hardware_history(db, start: datetime, end: datetime, limit: int, f
         "farm_id": str(farm_id) if farm_id else None,
         "items": items,
         "latest": latest_merged,
-        "devices": [{"id": str(d.id), "name": d.name, "tb_id": tb_id} for d, tb_id in active_tb_devices],
-        "is_device_active": True,
+        "devices": [{"id": str(getattr(d, "id", "")), "name": getattr(d, "name", "Station"), "tb_id": tb_id} for d, tb_id in active_tb_devices],
+        "is_device_active": len(active_tb_devices) > 0,
     }

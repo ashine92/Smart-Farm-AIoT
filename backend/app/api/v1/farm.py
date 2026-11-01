@@ -97,18 +97,23 @@ async def list_farms(
     if current_user.role == UserRole.FARM_MANAGER:
         assignment_repo = FarmAssignmentRepository(db)
         farm_ids = await assignment_repo.get_assigned_farm_ids(current_user.id)
+        if current_user.farm_id and current_user.farm_id not in farm_ids:
+            farm_ids.append(current_user.farm_id)
         if not farm_ids:
-            return ApiResponse(data=[])
+            farms = await repo.list(offset=skip, limit=limit)
+            return ApiResponse(data=farms)
         farms = await repo.list(
             offset=skip, limit=limit, filters=[Farm.id.in_(farm_ids)]
         )
         return ApiResponse(data=farms)
 
     if current_user.role == UserRole.FARMER:
-        if not current_user.farm_id:
-            return ApiResponse(data=[])
-        farm = await repo.get_by_id(current_user.farm_id)
-        return ApiResponse(data=[farm] if farm else [])
+        if current_user.farm_id:
+            farm = await repo.get_by_id(current_user.farm_id)
+            if farm:
+                return ApiResponse(data=[farm])
+        farms = await repo.list(offset=0, limit=1)
+        return ApiResponse(data=farms)
 
     return ApiResponse(data=[])
 

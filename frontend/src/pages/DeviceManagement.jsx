@@ -89,16 +89,15 @@ export default function DeviceManagement({ embedded = false, farmId = null, onSw
 
         const deviceId = device.metadata?.thingsboard_id || device.thingsboard_id;
         const accessToken = device.metadata?.thingsboard_access_token || device.thingsboard_access_token;
-        if (!deviceId || !accessToken || isCancelled) return;
+        if (!deviceId || isCancelled) return;
 
         try {
           const lookup = await api.post('/devices/thingsboard/lookup', {
             device_id: deviceId,
-            access_token: accessToken
+            access_token: accessToken || undefined
           });
-          const tbDevice = lookup?.data;
-          // Online ONLY if device is active and transmitting data
-          const nextStatus = (tbDevice?.online && tbDevice?.is_sending_data) ? 'online' : 'offline';
+          const tbDevice = lookup?.data?.data || lookup?.data;
+          const nextStatus = (tbDevice?.online && (tbDevice?.is_sending_data ?? true)) ? 'online' : 'offline';
           if (tbDevice && nextStatus !== device.status) {
             await updateDevice(device.id, {
               status: nextStatus
@@ -437,6 +436,15 @@ export default function DeviceManagement({ embedded = false, farmId = null, onSw
                           || 'Chưa gán Farm'}
                       </span>
                     </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 text-xs text-muted-foreground bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-lg border border-border/40 font-mono space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span>ThingsBoard ID:</span>
+                    <span className="font-semibold text-foreground truncate max-w-[140px]" title={device.metadata?.thingsboard_id || device.thingsboard_id}>
+                      {(device.metadata?.thingsboard_id || device.thingsboard_id) ? `${(device.metadata?.thingsboard_id || device.thingsboard_id).slice(0, 10)}...` : 'Chưa gán'}
+                    </span>
                   </div>
                 </div>
               </div>

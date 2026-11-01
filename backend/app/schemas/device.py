@@ -32,7 +32,7 @@ class ThingsBoardDeviceLookup(BaseModel):
     """Credentials used to resolve a ThingsBoard device."""
 
     device_id: str = Field(..., min_length=1, max_length=255)
-    access_token: str = Field(..., min_length=1)
+    access_token: Optional[str] = Field(default=None)
 
 
 class ThingsBoardDeviceResponse(BaseModel):
@@ -51,15 +51,30 @@ class PumpControlRequest(BaseModel):
 
     enabled: bool
     device_id: Optional[str] = None
+    tb_device_id: Optional[str] = None
     action_id: Optional[str] = None
+    soil_moisture_pct: Optional[float] = None
+    manual_override: Optional[bool] = False
 
 
 class PumpControlResponse(BaseModel):
-    """Acknowledgement returned after forwarding a pump command."""
+    """
+    Lifecycle response for a pump command.
+    Differentiates between requested (command issued), acknowledged (ThingsBoard/gateway accepted),
+    and observed (telemetry confirmed hardware state change).
+    """
 
     enabled: bool
-    status: str = "executed"
+    status: str = "executed"  # "pending_confirmation" | "acknowledged" | "executed" | "observed"
+    execution_state: str = "acknowledged"  # "requested" | "acknowledged" | "observed" | "pending_confirmation"
+    requested: bool = True
+    acknowledged: bool = True
+    observed: Optional[bool] = None
     action_id: Optional[str] = None
+    device_id: Optional[str] = None
+    tb_device_id: Optional[str] = None
+    soil_moisture_pct: Optional[float] = None
+    manual_override: Optional[bool] = False
     message: Optional[str] = None
 
 

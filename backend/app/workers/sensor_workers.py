@@ -1,5 +1,6 @@
 import asyncio
 import httpx
+import logging
 import time
 from sqlalchemy import select
 
@@ -8,8 +9,11 @@ from app.core.database import get_session_context
 from app.core.tb_auth import get_tb_token
 from app.models.device import Device
 from app.services.telemetry_service import _metadata_value
+from app.websocket.manager import ws_manager
 
-SENSOR_KEYS = "temperature,sht_temp,humidity,sht_hum,soil_moisture,moisture,ph,pH,ec,conductivity,npk_n,nitrogen,npk_p,phosphorus,npk_k,potassium,light,pump,pump_status"
+logger = logging.getLogger(__name__)
+
+SENSOR_KEYS = "temperature,sht_temp,humidity,sht_hum,soil_moisture,moisture,ph,pH,ec,conductivity,salinity,soil_salinity,soil_temp,npk_n,nitrogen,npk_p,phosphorus,npk_k,potassium,light,pump,pump_status"
 
 
 def _coerce_telemetry_value(raw_value):
@@ -62,95 +66,83 @@ def _device_status_is_online(device: Device) -> bool:
     return bool(device.is_active)
 
 
-async def _thingsboard_device_is_active(device_id: str, token: str | None = None) -> bool:
-    """Check if the ThingsBoard device has transmitted telemetry recently (within 5 minutes)."""
-    if not device_id:
-        return False
+async def _resolve_device_ids(db) -> list[str]:
+    """Return the set of active ThingsBoard device IDs across active devices in the database."""
     settings = get_settings()
-    if token is None:
-        token = await get_tb_token()
-    if not token:
-        return False
+    configured_ids = set()
+    if settings.thingsboard_device_id:
+        configured_ids.add(settings.thingsboard_device_id)
 
-    try:
-        async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
-            ts_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{device_id}/values/timeseries"
-            ts_resp = await client.get(
-                ts_url,
-                params={"keys": SENSOR_KEYS, "limit": 1},
-                headers={"X-Authorization": f"Bearer {token}"},
-            )
-            if ts_resp.status_code == 200:
-                ts_data = ts_resp.json()
-                latest_ts = 0
-                for points in ts_data.values():
-                    if isinstance(points, list) and points:
-                        latest_ts = max(latest_ts, int(points[0].get("ts", 0)))
-                if latest_ts > 0:
-                    now_ms = int(time.time() * 1000)
-                    return (now_ms - latest_ts) <= 5 * 60 * 1000
-            return False
-    except (httpx.HTTPError, OSError):
-        return False
+    result = await db.execute(select(Device))
+    devices = result.scalars().all()
 
+    online_ids = []
+    fallback_ids = []
 
-async def resolve_live_device_ids() -> list[str]:
-    """Only return device IDs that are started (is_active) AND actively sending telemetry to ThingsBoard."""
-    token = await get_tb_token()
-    if not token:
-        return []
+    for device in devices:
+        if not device.is_active:
+            continue
+        metadata = device.metadata_ if isinstance(device.metadata_, dict) else {}
+        tb_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
+        if not tb_id:
+            continue
+        tb_id_str = str(tb_id)
+        if _device_status_is_online(device):
+            online_ids.append(tb_id_str)
+        else:
+            fallback_ids.append(tb_id_str)
 
-    async with get_session_context() as db:
-        result = await db.execute(select(Device).where(Device.is_active.is_(True)))
-        devices = result.scalars().all()
+    active_ids = online_ids or fallback_ids
+    if active_ids:
+        configured_ids.update(active_ids)
 
-        online_candidates = []
-        for device in devices:
-            metadata = device.metadata_ if isinstance(device.metadata_, dict) else {}
-            device_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
-            if not device_id:
-                continue
-            entry = str(device_id)
-            if await _thingsboard_device_is_active(entry, token):
-                online_candidates.append(entry)
-
-        return online_candidates
+    return list(configured_ids)
 
 
-def _latest_sensor_point(series):
-    """Return the newest valid telemetry point from a ThingsBoard series."""
-    if not series:
+def _latest_sensor_point(points: list[dict]) -> dict | None:
+    """Extract the newest valid numeric telemetry point from an array of timeseries records."""
+    valid_points = []
+    for point in points:
+        value = _coerce_telemetry_value(point.get("value"))
+        if value is None:
+            continue
+        valid_points.append({"ts": int(point["ts"]), "value": value})
+    if not valid_points:
         return None
-    latest = max(series, key=lambda point: int(point.get("ts", 0)))
-    numeric_value = _coerce_telemetry_value(latest.get("value"))
-    if numeric_value is None:
-        return None
-    return {
-        "ts": int(latest.get("ts", 0)),
-        "value": round(numeric_value, 2),
-    }
+    valid_points.sort(key=lambda item: item["ts"])
+    return valid_points[-1]
 
 
 async def fetch_and_broadcast_live_data():
-    """Vòng lặp chạy mỗi 2 phút để lấy số liệu trung bình mới nhất gửi qua WebSockets."""
+    """Worker polling sensor telemetry from ThingsBoard periodically and broadcasting via WebSocket."""
+    settings = get_settings()
+    token = None
+    token_expiry = 0
+
     while True:
         try:
-            current_token = await get_tb_token()
-            if not current_token:
-                await asyncio.sleep(120)
+            now = time.time()
+            if not token or now >= token_expiry:
+                token = await get_tb_token()
+                token_expiry = now + 600
+
+            if not token:
+                await asyncio.sleep(15)
                 continue
 
-            device_ids = await resolve_live_device_ids()
+            current_token = token
+            async with get_session_context() as db:
+                device_ids = await _resolve_device_ids(db)
+
             if not device_ids:
-                await asyncio.sleep(120)
+                await asyncio.sleep(15)
                 continue
 
-            settings = get_settings()
             end_ts = int(time.time() * 1000)
             start_ts = end_ts - 120000
             latest_by_key = {}
 
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=10.0) as client:
                 for device_id in device_ids:
                     url = (
                         f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
@@ -165,7 +157,8 @@ async def fetch_and_broadcast_live_data():
                     }
                     headers = {"X-Authorization": f"Bearer {current_token}"}
                     response = await client.get(url, params=params, headers=headers)
-                    response.raise_for_status()
+                    if response.status_code != 200:
+                        continue
                     data = response.json()
 
                     for key in SENSOR_KEYS.split(","):
@@ -203,10 +196,91 @@ async def fetch_and_broadcast_live_data():
                     payload["timestamp"] = max(payload["timestamp"], point["ts"])
 
                 if len(payload) > 2:
-                    # Telemetry refreshed and ready for API queries
-                    pass
+                    await ws_manager.broadcast_all(payload)
 
+        except asyncio.CancelledError:
+            break
         except Exception as e:
-            print(f"Lỗi lấy dữ liệu ThingsBoard trong Worker: {e}")
+            logger.debug("Lỗi lấy dữ liệu ThingsBoard trong Worker: %s", e)
 
-        await asyncio.sleep(120)
+        # Chu kỳ kiểm tra 30 giây
+        await asyncio.sleep(30)
+
+
+async def monitor_pump_state_rapidly():
+    """
+    Theo dõi trạng thái máy bơm phản hồi nhanh (polling 3s) từ ThingsBoard cho TẤT CẢ các trạm.
+    Cung cấp lớp phản hồi OBSERVED (quan trắc thực tế từ phần cứng) đối chứng với REQUESTED và ACKNOWLEDGED.
+    Khi nút vật lý được bấm trên bo mạch hoặc firmware cập nhật, WebSocket phát thông báo trạng thái tức thời.
+    """
+    settings = get_settings()
+    last_known_pump: dict[str, int] = {}
+    logger.info("Khởi động rapid pump monitor worker đa trạm (chu kỳ 3s)")
+
+    while True:
+        try:
+            target_ids = set()
+            if settings.thingsboard_device_id:
+                target_ids.add(settings.thingsboard_device_id)
+
+            try:
+                async with get_session_context() as db:
+                    res = await db.execute(select(Device))
+                    for d in res.scalars().all():
+                        if isinstance(d.metadata_, dict):
+                            t_id = d.metadata_.get("thingsboard_id") or d.metadata_.get("thingsboard_device_id") or d.metadata_.get("tb_device_id")
+                            if t_id:
+                                target_ids.add(str(t_id))
+            except Exception as e:
+                logger.debug("Device TB IDs lookup for pump monitor: %s", e)
+
+            token = await get_tb_token()
+            if token and target_ids:
+                headers = {"X-Authorization": f"Bearer {token}"}
+                async with httpx.AsyncClient(timeout=4.0) as client:
+                    for target_id in target_ids:
+                        try:
+                            url = (
+                                f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
+                                f"{target_id}/values/timeseries"
+                            )
+                            resp = await client.get(url, params={"keys": "pump,pump_status", "limit": 1}, headers=headers)
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                pump_pts = data.get("pump") or data.get("pump_status", [])
+                                if pump_pts:
+                                    val = int(float(pump_pts[0]["value"]))
+                                    prev_val = last_known_pump.get(target_id)
+                                    if prev_val is not None and val != prev_val:
+                                        logger.info("Phát hiện trạng thái bơm phần cứng thay đổi trạm %s: %s -> %s (observed)", target_id, prev_val, val)
+                                        # Phát broadcast trạng thái quan trắc (observed)
+                                        await ws_manager.broadcast_all({
+                                            "type": "NEW_SENSOR_DATA",
+                                            "pump": val,
+                                            "execution_state": "observed",
+                                            "observed": True,
+                                            "thingsboard_device_id": target_id,
+                                            "timestamp": int(pump_pts[0]["ts"]),
+                                        })
+                                        # Đồng bộ shared attribute trên ThingsBoard để firmware poll nhận đúng
+                                        try:
+                                            attr_url = (
+                                                f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
+                                                f"{target_id}/SHARED_SCOPE"
+                                            )
+                                            await client.post(
+                                                attr_url,
+                                                json={"pump": val, "pump_status": bool(val)},
+                                                headers=headers,
+                                            )
+                                        except Exception as attr_err:
+                                            logger.debug("Lỗi đồng bộ shared attribute pump: %s", attr_err)
+                                    last_known_pump[target_id] = val
+                        except Exception as dev_err:
+                            logger.debug("Error checking pump for %s: %s", target_id, dev_err)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.debug("Rapid pump monitor tick: %s", e)
+
+        await asyncio.sleep(3)

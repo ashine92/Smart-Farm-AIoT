@@ -23,8 +23,6 @@ router = APIRouter(prefix="/telemetry", tags=["Telemetry"])
 hardware_router = APIRouter(prefix="/hardware", tags=["Hardware Telemetry"])
 
 
-
-
 @router.post("/", response_model=ApiResponse[TelemetryResponse], status_code=status.HTTP_201_CREATED)
 async def create_telemetry(
     telemetry_in: TelemetryCreate,
@@ -36,7 +34,6 @@ async def create_telemetry(
     repo = TelemetryRepository(db)
     telemetry_data = telemetry_in.model_dump()
     if not telemetry_data.get("recorded_at"):
-        from datetime import datetime, timezone
         telemetry_data["recorded_at"] = datetime.now(timezone.utc)
         
     telemetry = await repo.create(Telemetry(**telemetry_data))
@@ -77,7 +74,7 @@ async def get_device_telemetry(
     await require_farm_access(device.farm_id, current_user, db)
     
     repo = TelemetryRepository(db)
-    from datetime import datetime, timedelta, timezone
+    from datetime import timedelta
     since = datetime.now(timezone.utc) - timedelta(hours=hours)
     records = await repo.get_by_device(device_id, since=since)
     return ApiResponse(data=records)
@@ -89,6 +86,8 @@ async def get_hardware_history_api(
     to_: datetime = Query(..., alias="to"),
     limit: int = Query(..., ge=1, le=10000),
     farm_id: Optional[UUID] = Query(None),
+    device_id: Optional[UUID] = Query(None),
+    tb_device_id: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -101,4 +100,18 @@ async def get_hardware_history_api(
     target_farm_id = farm_id or current_user.farm_id
     if target_farm_id and current_user.role != UserRole.ADMIN:
         await require_farm_access(target_farm_id, current_user, db)
-    return ApiResponse(data=await get_hardware_history(db, from_, to_, limit, target_farm_id))
+
+    resolved_tb_id = tb_device_id
+    if device_id and not resolved_tb_id:
+        from app.repositories.device_repository import DeviceRepository
+        repo = DeviceRepository(db)
+        dev = await repo.get_by_id(device_id)
+        if dev:
+            if dev.farm_id and current_user.role != UserRole.ADMIN:
+                await require_farm_access(dev.farm_id, current_user, db)
+            if isinstance(dev.metadata_, dict):
+                resolved_tb_id = dev.metadata_.get("thingsboard_id") or dev.metadata_.get("tb_device_id")
+
+    return ApiResponse(data=await get_hardware_history(
+        db, from_, to_, limit, target_farm_id, tb_device_id=resolved_tb_id
+    ))
