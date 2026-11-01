@@ -1,0 +1,90 @@
+{
+  "run_id": "RUN_EXP01_V21_QWEN_1_5B",
+  "experiment_type": "EXP-01_NO_RAG_VS_BASIC_RAG",
+  "timestamp_utc": "2026-11-01T07:41:30.657933+00:00",
+  "comparisons": {
+    "paired_bootstrap_95_ci": {
+      "test_name": "paired_bootstrap_test",
+      "status": "SUCCESS",
+      "sample_size": 5,
+      "valid_pair_count": 5,
+      "dropped_pair_count": 0,
+      "dropped_case_ids": [],
+      "paired_case_ids": [
+        "QA_001",
+        "QA_002",
+        "QA_003",
+        "QA_004",
+        "QA_005"
+      ],
+      "baseline_mean": 0.5372,
+      "treatment_mean": 0.8131,
+      "baseline_stats": {
+        "valid_n": 5,
+        "mean": 0.5372,
+        "median": 0.3719,
+        "std": 0.3749,
+        "min": 0.0926,
+        "max": 0.943
+      },
+      "treatment_stats": {
+        "valid_n": 5,
+        "mean": 0.8131,
+        "median": 0.8373,
+        "std": 0.1161,
+        "min": 0.617,
+        "max": 0.9242
+      },
+      "mean_difference": 0.2759,
+      "median_difference": 0.2451,
+      "std_difference": 0.3354,
+      "effect_size_cohens_dz": 0.8227,
+      "ci_level": 0.95,
+      "ci_lower": 0.0204,
+      "ci_upper": 0.5353,
+      "empirical_p_value": 0.028,
+      "p_value": 0.028,
+      "statistically_significant": true,
+      "n_boot": 1000,
+      "random_seed": 42,
+      "small_sample_warning": true,
+      "assumptions": [
+        "Paired observations matched deterministically by case_id.",
+        "Observations across distinct case_ids are independent.",
+        "Two-sided percentile bootstrap confidence interval."
+      ],
+      "limitations": [
+        "Small sample size (N=5 < 15); only 3125 unique resamples exist, so confidence intervals and p-values have low statistical power."
+      ]
+    },
+    "mcnemar_test": {
+      "test_name": "mcnemar_paired_binary_test",
+      "method": "exact_binomial",
+      "sample_size": 5,
+      "valid_pair_count": 5,
+      "dropped_pair_count": 0,
+      "dropped_case_ids": [],
+      "a_both_pass": 2,
+      "b_treatment_only": 2,
+      "c_baseline_only": 0,
+      "d_both_fail": 1,
+      "discordant_pairs": 2,
+      "baseline_pass_rate": 0.4,
+      "treatment_pass_rate": 0.8,
+      "paired_pass_rate_difference": 0.4,
+      "chi2_statistic": 0.5,
+      "exact_p_value": 0.5,
+      "asymptotic_p_value": 0.4795,
+      "p_value": 0.5,
+      "statistically_significant": false,
+      "small_sample_warning": true,
+      "assumptions": [
+        "Paired binary outcomes (PASS vs FAIL) on the same test cases.",
+        "Exact binomial test used when discordant pairs (b + c) < 25."
+      ],
+      "limitations": [
+        "Low discordant pair count (b + c = 2 < 10); McNemar test has low statistical power to detect small-to-moderate pass rate differences."
+      ]
+    }
+  }
+}

@@ -35,6 +35,20 @@ def _resolve_shared_dir() -> Path:
     return p
 
 
+def get_document_registry():
+    """Returns a DocumentRegistry instance pointing to `knowledge_base/metadata/documents.jsonl`."""
+    from app.rag.knowledge_base.registry import DocumentRegistry
+    registry_path = _resolve_shared_dir() / "metadata" / "documents.jsonl"
+    return DocumentRegistry(registry_path)
+
+
+def sync_documents_registry() -> dict:
+    """Synchronizes `knowledge_base/metadata/documents.jsonl` with `knowledge_base/documents/`."""
+    registry = get_document_registry()
+    docs_dir = _resolve_shared_dir() / "documents"
+    return registry.sync_with_documents_directory(docs_dir)
+
+
 # ── Review Storage ───────────────────────────────────────────────────────
 
 def save_original_to_review(

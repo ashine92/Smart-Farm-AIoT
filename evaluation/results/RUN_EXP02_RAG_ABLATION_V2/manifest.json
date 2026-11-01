@@ -1,0 +1,49 @@
+{
+  "run_id": "RUN_EXP02_RAG_ABLATION_V2",
+  "framework_version": "2.1.0",
+  "experiment_id": "EXP-02_RAG_ABLATION_STUDY",
+  "experiment_type": "EXP-02_RAG_ABLATION_STUDY",
+  "execution_mode": "SIMULATED",
+  "timestamp_utc": "2026-11-01T07:34:59.541557+00:00",
+  "git_commit": "3827380337af40bbecce8efedb31a4fd10240db1",
+  "git_dirty": true,
+  "git": {
+    "commit": "3827380337af40bbecce8efedb31a4fd10240db1",
+    "branch": "master",
+    "dirty": true
+  },
+  "environment": {
+    "python_version": "3.12.3",
+    "platform": "win32"
+  },
+  "dataset": "agricultural_qa.jsonl + retrieval_benchmark.jsonl",
+  "split": "all",
+  "model": "deterministic_extractive_v2",
+  "provider": "local_reproducible",
+  "top_k": 3,
+  "random_seed": 42,
+  "config": {
+    "experiment_id": "EXP-02_RAG_ABLATION_STUDY",
+    "dataset": "agricultural_qa.jsonl + retrieval_benchmark.jsonl",
+    "split": "all",
+    "model": "deterministic_extractive_v2",
+    "provider": "local_reproducible",
+    "top_k": 3,
+    "random_seed": 42,
+    "ablation_configs": [
+      "Config_A_Baseline_Naive400",
+      "Config_B_Corpus_And_Chunking_Fixed",
+      "Config_C_BM25_Sparse_Lexical",
+      "Config_D_Hybrid_RRF",
+      "Config_E_Hybrid_RRF_Rerank_ContextV2"
+    ]
+  },
+  "dataset_hashes": {
+    "agricultural_qa.jsonl": "88ebe45e676c7477a3425c4c5ea26d24cb9d6e2a24fb110c64d92f91621f20fb",
+    "retrieval_benchmark.jsonl": "35ce55fd32f8f54bc9bed215cdca90da3489fdccacb4c9bc505dadd8ad02cbe6"
+  },
+  "sample_counts": {
+    "total_predictions": 175
+  },
+  "notes": "Controlled 5-step RAG Ablation Study isolating Corpus Indexing, Heading-Aware Chunking, BM25 Sparse, Hybrid RRF + Query Expansion, and Cross-Feature Reranking."
+}

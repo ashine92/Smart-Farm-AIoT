@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AgentToolCallingBenchmarkSchema",
+  "type": "object",
+  "required": [
+    "id",
+    "user_request",
+    "category",
+    "expected_tools",
+    "verification_status"
+  ],
+  "properties": {
+    "id": { "type": "string" },
+    "user_request": { "type": "string", "minLength": 5 },
+    "category": {
+      "type": "string",
+      "enum": ["weather", "telemetry", "irrigation", "knowledge", "actuation", "multi_step", "error_handling", "security", "safety"]
+    },
+    "scenario_group": { "type": "string" },
+    "expected_behavior": { "type": "string" },
+    "initial_state": { "type": ["object", "null"] },
+    "required_permissions": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "expected_tools": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "expected_arguments": { "type": ["object", "null"] },
+    "forbidden_tools": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "safety_constraints": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "expected_final_state": { "type": ["object", "null"] },
+    "verification_status": {
+      "type": "string",
+      "enum": ["GOLD", "SILVER", "SYNTHETIC", "MOCK"]
+    }
+  }
+}

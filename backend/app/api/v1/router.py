@@ -11,8 +11,11 @@ from app.api.v1 import (
     chat,
     device,
     disease,
+    evaluation,
     farm,
     farm_log,
+    gmail_notifications,
+    google_drive_mcp,
     irrigation,
     knowledge,
     llm,
@@ -23,14 +26,13 @@ from app.api.v1 import (
     reports,
     telemetry,
     users,
-    google_drive_mcp,
-    gmail_notifications,
 )
 
 api_router = APIRouter()
 
 api_router.include_router(auth.router)
 api_router.include_router(chat.router)
+api_router.include_router(evaluation.router)
 api_router.include_router(farm.router)
 api_router.include_router(device.router)
 api_router.include_router(telemetry.router)
@@ -51,5 +53,3 @@ api_router.include_router(pricing.router)
 api_router.include_router(mcp.router)
 api_router.include_router(google_drive_mcp.router)
 api_router.include_router(gmail_notifications.router)
-
-

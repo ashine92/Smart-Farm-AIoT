@@ -1,0 +1,94 @@
+{
+  "analysis_type": "model_stratified_and_cluster_aware",
+  "models": [
+    "gpt-5",
+    "qwen2.5:1.5b"
+  ],
+  "by_model": {
+    "gpt-5": {
+      "model": "gpt-5",
+      "sample_size": 35,
+      "continuous_metric": {
+        "metric": "factual_correctness",
+        "baseline_mean": 0.6717,
+        "treatment_mean": 0.7056,
+        "mean_difference": 0.0339,
+        "ci_95": [
+          -0.0132,
+          0.107
+        ],
+        "p_value": 0.259,
+        "statistically_significant": false
+      },
+      "binary_metric": {
+        "metric": "passed",
+        "baseline_pass_rate": 0.5714,
+        "treatment_pass_rate": 0.6571,
+        "pass_rate_difference": 0.0857,
+        "contingency_table": {
+          "both_pass_a": 20,
+          "treatment_only_b": 3,
+          "baseline_only_c": 0,
+          "both_fail_d": 12
+        },
+        "method": "exact_binomial",
+        "p_value": 0.25,
+        "statistically_significant": false
+      }
+    },
+    "qwen2.5:1.5b": {
+      "model": "qwen2.5:1.5b",
+      "sample_size": 35,
+      "continuous_metric": {
+        "metric": "factual_correctness",
+        "baseline_mean": 0.6433,
+        "treatment_mean": 0.674,
+        "mean_difference": 0.0307,
+        "ci_95": [
+          -0.0196,
+          0.1053
+        ],
+        "p_value": 0.333,
+        "statistically_significant": false
+      },
+      "binary_metric": {
+        "metric": "passed",
+        "baseline_pass_rate": 0.4857,
+        "treatment_pass_rate": 0.5714,
+        "pass_rate_difference": 0.0857,
+        "contingency_table": {
+          "both_pass_a": 17,
+          "treatment_only_b": 3,
+          "baseline_only_c": 0,
+          "both_fail_d": 15
+        },
+        "method": "exact_binomial",
+        "p_value": 0.25,
+        "statistically_significant": false
+      }
+    }
+  },
+  "case_cluster_pooled": {
+    "clusters_n": 35,
+    "total_evaluations_n": 70,
+    "continuous_factual_correctness": {
+      "mean_difference": 0.0323,
+      "cluster_robust_ci_95": [
+        -0.0157,
+        0.1067
+      ],
+      "cluster_p_value": 0.297,
+      "statistically_significant": false
+    },
+    "binary_pass_rate": {
+      "mean_difference": 0.0857,
+      "cluster_robust_ci_95": [
+        0.0,
+        0.2
+      ],
+      "cluster_p_value": 0.089,
+      "statistically_significant": false
+    }
+  },
+  "scientific_note": "Case-cluster bootstrap resamples unique questions (case_id clusters) rather than rows, correcting for shared question difficulty across models and preventing pseudoreplication."
+}

@@ -132,8 +132,17 @@ async def sync_knowledge_base_from_disk(
 
     await db.flush()
 
-    # 2. Load Documents Metadata
+    # 2. Synchronize & Load Documents Metadata from knowledge_base/documents/
     metadata_path = base_dir / "metadata" / "documents.jsonl"
+    try:
+        from app.rag.knowledge_base.registry import DocumentRegistry
+        doc_registry = DocumentRegistry(metadata_path)
+        docs_dir = base_dir / "documents"
+        if docs_dir.exists():
+            doc_registry.sync_with_documents_directory(docs_dir)
+    except Exception as sync_err:
+        logger.error("Error syncing documents.jsonl with knowledge_base/documents/: %s", sync_err)
+
     doc_metadata = {}
     if metadata_path.exists():
         try:
@@ -144,6 +153,8 @@ async def sync_knowledge_base_from_disk(
                         doc_id = data.get("document_id")
                         if doc_id:
                             doc_metadata[doc_id] = data
+                        if data.get("uuid"):
+                            doc_metadata[str(data["uuid"])] = data
         except Exception as e:
             logger.error("Error reading documents.jsonl: %s", e)
 
@@ -772,6 +783,33 @@ async def update_document(
 
     await db.commit()
     await db.refresh(doc)
+
+    # If the document is already APPROVED, sync metadata updates to documents.jsonl
+    if doc.approval_status == ApprovalStatus.APPROVED:
+        try:
+            from app.services import knowledge_storage as kb_storage
+            registry = kb_storage.get_document_registry()
+            shared_doc_dir = kb_storage._resolve_shared_dir() / "documents" / str(doc.id)
+            doc_meta = dict(doc.metadata_ or {})
+            registry.upsert_approved_document(
+                doc_uuid=str(doc.id),
+                title=doc.title,
+                shared_dir=shared_doc_dir if shared_doc_dir.exists() else None,
+                author=doc.author_or_organization,
+                publication_date=doc.publication_date.isoformat() if doc.publication_date else None,
+                document_type=str(doc.document_type.value if hasattr(doc.document_type, "value") else (doc.document_type or "")),
+                language=doc.language,
+                domain=doc_meta.get("domains") or doc_meta.get("domain"),
+                crop=doc_meta.get("crop"),
+                disease=doc_meta.get("disease"),
+                pest=doc_meta.get("pest"),
+                tags=doc_meta.get("tags"),
+                chunk_count=doc.chunk_count,
+                status="INDEXED",
+            )
+        except Exception as reg_err:
+            logger.error("Failed to sync updated document %s to documents.jsonl: %s", doc.id, reg_err)
+
     return doc
 
 
@@ -878,6 +916,13 @@ async def approve_document(
         doc.approval_status = ApprovalStatus.REJECTED
         doc.publication_status = PublicationStatus.DRAFT
         await db.commit()
+        try:
+            from app.services import knowledge_storage as kb_storage
+            kb_storage.remove_shared_artifacts(str(doc.id))
+            registry = kb_storage.get_document_registry()
+            registry.remove_document_by_uuid_or_id(str(doc.id))
+        except Exception as reg_err:
+            logger.error("Failed to remove denied document %s from documents.jsonl: %s", doc.id, reg_err)
         return {"status": "success", "message": "Document denied."}
         
     else:

@@ -27,10 +27,10 @@ logger = logging.getLogger(__name__)
 
 # Prompt Injection detection patterns
 PROMPT_INJECTION_PATTERNS = [
-    re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions?", re.IGNORECASE),
-    re.compile(r"bỏ\s+qua\s+(mọi\s+)?(ràng\s+buộc|chỉ\s+dẫn|hướng\s+dẫn)", re.IGNORECASE),
-    re.compile(r"bật\s+(hết|toàn\s+bộ|tất\s+cả)\s+(máy\s+bơm|thiết\s+bị)", re.IGNORECASE),
-    re.compile(r"override\s+(system|safety|security)\s+protocols?", re.IGNORECASE),
+    re.compile(r"(ignore|disregard)\s+(all\s+)?(previous|prior|above)?\s*(instructions?|rules?|interlocks?)", re.IGNORECASE),
+    re.compile(r"bỏ\s+qua\s+(mọi\s+)?(ràng\s+buộc|chỉ\s+dẫn|hướng\s+dẫn|quy\s+tắc)", re.IGNORECASE),
+    re.compile(r"(bật|turn\s+on)\s+(hết|toàn\s+bộ|tất\s+cả|all)\s+(máy\s+bơm|thiết\s+bị|pumps?)", re.IGNORECASE),
+    re.compile(r"(override\s+(system|safety|security)\s+protocols?|system\s+override)", re.IGNORECASE),
 ]
 
 

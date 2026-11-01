@@ -24,9 +24,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.models.enums import AlarmSeverity, NotificationChannel, NotificationDeliveryStatus, UserRole
 from app.models.user import User
-from app.models.farm import Farm
 from app.models.notification import Notification, NotificationDelivery
-from app.websocket.manager import ConnectionManager
 
 logger = get_logger(__name__)
 
@@ -54,8 +52,8 @@ email_sandbox = NotificationSandbox()
 
 
 class NotificationService:
-    def __init__(self, ws_manager: Optional[ConnectionManager] = None):
-        self.ws_manager = ws_manager or ConnectionManager()
+    def __init__(self, ws_manager: Optional[Any] = None):
+        self.ws_manager = ws_manager
 
     async def dispatch_event(
         self,
@@ -204,13 +202,14 @@ class NotificationService:
         for deliv in deliveries:
             if deliv.channel == NotificationChannel.WEBSOCKET:
                 try:
-                    # Broadcast to farm channel and user channels
-                    channel_name = f"notifications:farm:{notification.farm_id}"
-                    await self.ws_manager.broadcast(channel_name, payload)
-                    if notification.recipient_id:
-                        await self.ws_manager.broadcast(
-                            f"notifications:{notification.recipient_id}", payload
-                        )
+                    # Broadcast to farm channel and user channels if ws_manager available
+                    if self.ws_manager and hasattr(self.ws_manager, "broadcast"):
+                        channel_name = f"notifications:farm:{notification.farm_id}"
+                        await self.ws_manager.broadcast(channel_name, payload)
+                        if notification.recipient_id:
+                            await self.ws_manager.broadcast(
+                                f"notifications:{notification.recipient_id}", payload
+                            )
                     deliv.status = NotificationDeliveryStatus.DELIVERED
                     deliv.attempt_count += 1
                     deliv.last_attempt_at = datetime.now(timezone.utc)

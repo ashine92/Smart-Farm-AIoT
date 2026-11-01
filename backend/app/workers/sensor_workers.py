@@ -8,7 +8,6 @@ from app.core.database import get_session_context
 from app.core.tb_auth import get_tb_token
 from app.models.device import Device
 from app.services.telemetry_service import _metadata_value
-from app.websocket.manager import ws_manager
 
 SENSOR_KEYS = "temperature,sht_temp,humidity,sht_hum,soil_moisture,moisture,ph,pH,ec,conductivity,npk_n,nitrogen,npk_p,phosphorus,npk_k,potassium,light,pump,pump_status"
 
@@ -204,8 +203,8 @@ async def fetch_and_broadcast_live_data():
                     payload["timestamp"] = max(payload["timestamp"], point["ts"])
 
                 if len(payload) > 2:
-                    await ws_manager.broadcast_all(message=payload)
-                    print(f"Đã phát dữ liệu mới qua Socket: {payload}")
+                    # Telemetry refreshed and ready for API queries
+                    pass
 
         except Exception as e:
             print(f"Lỗi lấy dữ liệu ThingsBoard trong Worker: {e}")

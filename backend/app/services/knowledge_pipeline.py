@@ -190,6 +190,39 @@ class KnowledgePipelineService:
             doc.chunker_version = self.doc_processor.CHUNKER_VERSION
             doc.error_code = None
             doc.error_message = None
+
+            # ── Step 3: Automatically synchronize knowledge_base/metadata/documents.jsonl ──
+            try:
+                registry = storage.get_document_registry()
+                shared_doc_dir = Path(shared_content).parent
+                doc_meta = dict(doc.metadata_ or {})
+                reg_entry = registry.upsert_approved_document(
+                    doc_uuid=str(doc.id),
+                    title=doc.title,
+                    shared_dir=shared_doc_dir,
+                    author=doc.author_or_organization,
+                    publication_date=doc.publication_date.isoformat() if doc.publication_date else None,
+                    document_type=str(doc.document_type.value if hasattr(doc.document_type, "value") else (doc.document_type or "")),
+                    language=doc.language,
+                    domain=doc_meta.get("domains") or doc_meta.get("domain"),
+                    crop=doc_meta.get("crop"),
+                    disease=doc_meta.get("disease"),
+                    pest=doc_meta.get("pest"),
+                    tags=doc_meta.get("tags"),
+                    reviewer=str(doc.reviewed_by_user_id) if doc.reviewed_by_user_id else "agricultural_expert",
+                    review_note=doc.review_note,
+                    chunk_count=chunks_created,
+                    status="INDEXED",
+                )
+                doc_meta["document_id"] = reg_entry.get("document_id")
+                doc.metadata_ = doc_meta
+                logger.info(
+                    "Synchronized approved document %s (%s) into documents.jsonl",
+                    doc.id,
+                    reg_entry.get("document_id"),
+                )
+            except Exception as reg_err:
+                logger.error(f"Failed to sync documents.jsonl on approval for {document_id}: {reg_err}", exc_info=True)
             
             await db.commit()
 
@@ -253,7 +286,7 @@ class KnowledgePipelineService:
             doc.error_message = str(e)
             await db.commit()
 
-        # 4. Remove physical files
+        # 4. Remove physical files and remove from knowledge_base/metadata/documents.jsonl
         files_ok = True
         try:
             storage.remove_review_artifacts(str(doc.id))
@@ -263,6 +296,15 @@ class KnowledgePipelineService:
                     p = Path(path_attr)
                     if p.exists() and p.is_file():
                         p.unlink(missing_ok=True)
+            # Automatically remove from documents.jsonl
+            try:
+                registry = storage.get_document_registry()
+                removed_entry = registry.remove_document_by_uuid_or_id(str(doc.id))
+                if not removed_entry and doc.metadata_ and doc.metadata_.get("document_id"):
+                    registry.remove_document_by_uuid_or_id(str(doc.metadata_["document_id"]))
+                logger.info(f"Removed document {document_id} from documents.jsonl")
+            except Exception as reg_err:
+                logger.error(f"Failed to remove {document_id} from documents.jsonl: {reg_err}")
         except Exception as e:
             logger.error(f"Filesystem cleanup failed during hard delete of {document_id}: {e}")
             files_ok = False

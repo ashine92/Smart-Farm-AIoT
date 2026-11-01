@@ -21,8 +21,6 @@ from app.core.exceptions import (
 )
 from app.core.logging import setup_logging
 from app.schemas.common import HealthResponse
-from app.websocket.handlers import ws_router
-from app.websocket.manager import ws_manager
 from app.workers.recommendation_worker import recommendation_worker
 from app.services.thingsboard_snapshot import thingsboard_snapshot_service
 from app.workers.sensor_workers import fetch_and_broadcast_live_data
@@ -65,7 +63,6 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log.error(f"Failed to sync MCP tools: {e}")
 
-    await ws_manager.start()
     await recommendation_worker.start()
     
     # Warm up BGE-M3 model in the background to avoid 40s cold-start on the first user query
@@ -97,7 +94,6 @@ async def lifespan(app: FastAPI):
         await asyncio.gather(sensor_worker_task, return_exceptions=True)
     await thingsboard_snapshot_service.stop()
     await recommendation_worker.stop()
-    await ws_manager.stop()
     await close_db()
 
 
@@ -131,7 +127,6 @@ def create_app() -> FastAPI:
 
     # Include routers
     app.include_router(api_router, prefix="/api/v1")
-    app.include_router(ws_router)
 
     # Health check
     @app.get("/health", response_model=HealthResponse, tags=["System"])

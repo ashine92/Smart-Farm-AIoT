@@ -4,6 +4,7 @@ Coordinates Query Decomposition -> Attentive Routing -> BGE-M3 Hybrid Search -> 
 """
 
 import logging
+import re
 import time
 from typing import List, Dict, Any, Optional
 
@@ -119,8 +120,8 @@ class KnowledgeRetriever:
         if settings.reranker_enabled and candidate_pool:
             try:
                 candidate_pool = await self.reranker.rerank(query, candidate_pool, top_k=top_k)
-            except Exception as re:
-                logger.warning("Reranking failed (%s). Keeping standard hybrid scores.", re)
+            except Exception as rerank_err:
+                logger.warning("Reranking failed (%s). Keeping standard hybrid scores.", rerank_err)
         else:
             candidate_pool = candidate_pool[:top_k]
         retrieval_meta["latencies_ms"]["reranker"] = round((time.perf_counter() - t_rerank) * 1000, 2)
