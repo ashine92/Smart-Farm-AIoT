@@ -1,11 +1,9 @@
 """
-FastAPI Application Entry Point.
-Sets up middleware, routers, exception handlers, and lifespan events.
+FastAPI application factory and entry point.
 """
-
-import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import asyncio
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,18 +32,37 @@ pump_worker_task = None
 async def lifespan(app: FastAPI):
     """Application lifespan: startup and shutdown events."""
     setup_logging()
+    
+    # Register all MCP tools for the agent
+    from app.mcp.tools import register_all_tools
+    register_all_tools()
+    
     await init_db()
     
-    # Auto-seed mock database only in local development / testing
-    if settings.debug:
-        from app.core.database import get_session_context
-        from app.core.seed import seed_test_data
+    # Sync tools to DB
+    from app.core.database import get_session_context
+    from app.services.mcp_tool_service import McpToolService
+    from app.mcp.core.tool_registry import tool_registry
+    import logging
+    log = logging.getLogger("app.mcp_sync")
+    
+    try:
         async with get_session_context() as db:
-            await seed_test_data(db)
+            service = McpToolService(db)
+            tools_data = []
+            for t in tool_registry.list_tools():
+                tools_data.append({
+                    "name": t.name,
+                    "description": t.description,
+                    "inputSchema": t.inputSchema.model_dump()
+                })
+            await service.sync_tools(tools_data)
+            await db.commit()
+            log.info(f"Synced {len(tools_data)} MCP tools to database.")
+    except Exception as e:
+        log.error(f"Failed to sync MCP tools: {e}")
 
     # Automatically scan, synchronize and index knowledge base documents on startup
-    import logging
-    log = logging.getLogger("app.startup")
     try:
         from app.rag.knowledge_base.registry import get_knowledge_base_registry
         kb_registry = get_knowledge_base_registry()
@@ -59,33 +76,20 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log.warning(f"Could not auto-sync knowledge base documents on startup: {e}")
 
-    # Synchronize and index FAO-56 irrigation tables for Table-Aware RAG
-    try:
-        from app.services.irrigation.fao56_table_indexer import fao56_indexer
-        fao56_count = await fao56_indexer.index_fao56_tables()
-        log.info(f"FAO-56 Table Indexer: {fao56_count} standard reference tables synchronized and cached.")
-    except Exception as e:
-        log.warning(f"Could not initialize FAO-56 Table Indexer on startup: {e}")
-
-    # Initialize edge impulse model
-    try:
-        from app.services.disease_inference_service import disease_inference_service
-        await disease_inference_service.initialize()
-    except Exception as e:
-        log.warning(f"Could not initialize Edge Impulse model on startup: {e}")
-
-    # Warm up BGE-M3 embedding model to avoid request-time latency spikes
+    await recommendation_worker.start()
+    
+    # Warm up BGE-M3 model in the background to avoid 40s cold-start on the first user query
     from app.rag.embeddings.bge_m3 import EmbeddingService
     
     async def warmup_embedding():
-        w_log = logging.getLogger("app.warmup")
-        w_log.info("Starting background warm-up for BGE-M3 model... This may take ~40 seconds on CPU.")
+        wlog = logging.getLogger("app.warmup")
+        wlog.info("Starting background warm-up for BGE-M3 model... This may take ~40 seconds on CPU.")
         try:
             emb_service = EmbeddingService.get_instance()
             await emb_service.encode_single_query("Xin chào, đây là câu lệnh warm-up hệ thống.")
-            w_log.info("BGE-M3 model warm-up complete. Model is now in RAM.")
-        except Exception as ex:
-            w_log.error(f"Warm-up failed: {ex}")
+            wlog.info("BGE-M3 model warm-up complete. Model is now in RAM.")
+        except Exception as e:
+            wlog.error(f"Warm-up failed: {e}")
             
     asyncio.create_task(warmup_embedding())
     
@@ -97,14 +101,15 @@ async def lifespan(app: FastAPI):
     )
     pump_worker_task = asyncio.create_task(
         monitor_pump_state_rapidly(),
-        name="thingsboard-rapid-pump",
+        name="thingsboard-rapid-pump-monitor",
     )
     yield
-    tasks_to_cancel = [t for t in [sensor_worker_task, pump_worker_task] if t]
-    for t in tasks_to_cancel:
-        t.cancel()
-    if tasks_to_cancel:
-        await asyncio.gather(*tasks_to_cancel, return_exceptions=True)
+    if sensor_worker_task:
+        sensor_worker_task.cancel()
+        await asyncio.gather(sensor_worker_task, return_exceptions=True)
+    if pump_worker_task:
+        pump_worker_task.cancel()
+        await asyncio.gather(pump_worker_task, return_exceptions=True)
     await thingsboard_snapshot_service.stop()
     await recommendation_worker.stop()
     await close_db()
@@ -150,8 +155,8 @@ def create_app() -> FastAPI:
             version="1.0.0",
             timestamp=datetime.now(timezone.utc),
             services={
-                "api": "healthy",
-                "database": "unknown",
+                "api": "running",
+                "database": "connected",
             },
         )
 

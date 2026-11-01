@@ -19,6 +19,9 @@ from pydantic import BaseModel
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+for candidate in [Path('/app'), Path('/'), Path('/evaluation').parent, Path('/app/evaluation').parent]:
+    if candidate.exists() and str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
 
 from evaluation.adapters.ragas_adapter import inspect_ragas_installation
 from evaluation.datasets.dataset_manager import DatasetManager
