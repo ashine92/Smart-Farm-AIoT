@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import Irrigation3DSimulator from '../components/Irrigation3DSimulator';
+import DeviceManagement from './DeviceManagement';
+import FarmAnalytics from './FarmAnalytics';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import {
   Thermometer, Droplets, Sun, Activity, AlertTriangle, Cpu, Zap,
   Wind, CloudRain, Power, MoreVertical, CheckCircle2, Clock, Loader2,
   Sparkles, Leaf, ChevronRight, ChevronLeft, Search, Layers,
-  LayoutGrid, Eye, ArrowRight, ArrowLeft, X
+  LayoutGrid, LayoutDashboard, Eye, ArrowRight, ArrowLeft, X
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import api from '../lib/api';
@@ -23,6 +26,16 @@ export default function Dashboard() {
   const [farms, setFarms] = useState([]);
   const [activeFarm, setActiveFarm] = useState(null);
   const [farmUsers, setFarmUsers] = useState([]);
+
+  // Tab navigation states
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeMainTab = (rawTab === 'devices' || rawTab === 'analytics') ? rawTab : 'monitoring';
+
+  const handleMainTabChange = (newTab) => {
+    setSearchParams({ tab: newTab });
+  };
+  const [is3DModalOpen, setIs3DModalOpen] = useState(false);
 
   // Store devices
   const devices = useStore(state => state.devices);
@@ -683,8 +696,18 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Real-time Connection Status Chip */}
-        <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-border/50 px-4 py-2 rounded-xl shadow-sm">
+        {/* Top actions & Status Chip */}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIs3DModalOpen(true)}
+            className="flex items-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition shadow-sm cursor-pointer"
+          >
+            <Layers size={14} />
+            <span>Mô hình 3D</span>
+          </button>
+
+          <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-border/50 px-4 py-2 rounded-xl shadow-sm">
           {isConnected ? (
             <>
               <div className="relative flex h-3 w-3">
@@ -714,8 +737,75 @@ export default function Dashboard() {
               Cập nhật: {lastUpdated.toLocaleTimeString()}
             </span>
           )}
+          </div>
         </div>
       </motion.div>
+
+      {/* ── UNIFIED MODULE TABS (Bảng điều khiển - Quản lý thiết bị - Phân tích trang trại) ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/80 pb-4">
+        <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-border shadow-inner">
+          <button
+            type="button"
+            onClick={() => handleMainTabChange('monitoring')}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+              activeMainTab === 'monitoring'
+                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm font-bold"
+                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            )}
+          >
+            <LayoutDashboard size={15} className={activeMainTab === 'monitoring' ? "text-primary" : "text-slate-400"} />
+            <span>Bảng điều khiển</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleMainTabChange('devices')}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+              activeMainTab === 'devices'
+                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm font-bold"
+                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            )}
+          >
+            <Cpu size={15} className={activeMainTab === 'devices' ? "text-primary" : "text-slate-400"} />
+            <span>Quản lý thiết bị</span>
+            {devices.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-bold">
+                {devices.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleMainTabChange('analytics')}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+              activeMainTab === 'analytics'
+                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm font-bold"
+                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            )}
+          >
+            <Activity size={15} className={activeMainTab === 'analytics' ? "text-primary" : "text-slate-400"} />
+            <span>Phân tích trang trại & FAO-56</span>
+          </button>
+        </div>
+
+        <div className="text-xs text-muted-foreground flex items-center gap-2">
+          {activeMainTab === 'monitoring' && (
+            <span className="tabular-nums">Giám sát vi khí hậu đa trạm & điều khiển vận hành máy bơm (30-10-thoa-update)</span>
+          )}
+          {activeMainTab === 'devices' && (
+            <span className="tabular-nums">Đồng bộ ThingsBoard, trạng thái trạm & quản lý phần cứng</span>
+          )}
+          {activeMainTab === 'analytics' && (
+            <span className="tabular-nums">Thống kê đa chiều, tương quan Pearson & cân bằng ẩm độ FAO-56</span>
+          )}
+        </div>
+      </div>
+
+      {/* ── MONITORING TAB CONTENT ── */}
+      {activeMainTab === 'monitoring' && (
+        <div className="space-y-6">
 
       {/* ─── 2. SMART STATION NAVIGATION & SELECTION HUB ──────────────────── */}
       <div className="glass-card p-5 space-y-4 border border-border/60 shadow-md">
@@ -1759,6 +1849,26 @@ export default function Dashboard() {
           </div>
         </>
       )}
+        </div>
+      )}
+
+      {/* ── DEVICE MANAGEMENT MODULE ────────────────────────────────────────── */}
+      {activeMainTab === 'devices' && (
+        <DeviceManagement embedded={true} farmId={farmId} onSwitchTab={handleMainTabChange} />
+      )}
+
+      {/* ── FARM ANALYTICS MODULE ───────────────────────────────────────────── */}
+      {activeMainTab === 'analytics' && (
+        <FarmAnalytics embedded={true} farmId={farmId} onSwitchTab={handleMainTabChange} />
+      )}
+
+      {/* ── 3D IRRIGATION DECISION SIMULATOR MODAL ───────────────────────── */}
+      <Irrigation3DSimulator
+        isOpen={is3DModalOpen}
+        onClose={() => setIs3DModalOpen(false)}
+        farmId={farmId}
+        farmName={activeFarm?.name}
+      />
 
     </div>
   );
