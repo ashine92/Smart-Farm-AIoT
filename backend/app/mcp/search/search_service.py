@@ -105,6 +105,13 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     # Notifications
     "thông báo": ["notification.list", "notification.mark_read"],
     "hộp thư": ["notification.list"],
+
+    # Location & Coordinates
+    "tọa độ": ["farm_location_get", "farm_location_update"],
+    "vị trí": ["farm_location_get", "farm_location_update"],
+    "chuyển vị trí": ["farm_location_update"],
+    "đổi tọa độ": ["farm_location_update"],
+    "gps": ["farm_location_get", "farm_location_update"],
 }
 
 

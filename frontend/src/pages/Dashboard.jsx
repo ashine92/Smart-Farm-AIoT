@@ -2,6 +2,7 @@ import FarmMonitoringDashboard from '../components/FarmMonitoringDashboard';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Irrigation3DSimulator from '../components/Irrigation3DSimulator';
+import FarmLocationModal from '../components/FarmLocationModal';
 import DeviceManagement from './DeviceManagement';
 import FarmAnalytics from './FarmAnalytics';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,7 +10,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import {
   Thermometer, Droplets, Sun, Activity, AlertTriangle, Cpu, Zap,
   Wind, CloudRain, Power, MoreVertical, CheckCircle2, Clock, Loader2,
-  Sparkles, Leaf, ChevronRight, ChevronLeft, Search, Layers,
+  Sparkles, Leaf, ChevronRight, ChevronLeft, Search, Layers, MapPin,
   LayoutGrid, LayoutDashboard, Eye, ArrowRight, ArrowLeft, X
 } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -37,6 +38,7 @@ export default function Dashboard() {
     setSearchParams({ tab: newTab });
   };
   const [is3DModalOpen, setIs3DModalOpen] = useState(false);
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
   // Store devices
   const devices = useStore(state => state.devices);
@@ -708,6 +710,17 @@ export default function Dashboard() {
             <span>Mô hình 3D</span>
           </button>
 
+          {(userRole === 'ADMIN' || userRole === 'FARM_MANAGER') && activeFarm && (
+            <button
+              type="button"
+              onClick={() => setIsLocationModalOpen(true)}
+              className="flex items-center gap-2 px-3 py-2 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 rounded-xl text-xs font-semibold transition shadow-sm cursor-pointer"
+            >
+              <MapPin size={14} />
+              <span>Chỉnh sửa vị trí</span>
+            </button>
+          )}
+
           <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-border/50 px-4 py-2 rounded-xl shadow-sm">
             {isConnected ? (
               <>
@@ -828,6 +841,17 @@ export default function Dashboard() {
         onClose={() => setIs3DModalOpen(false)}
         farmId={farmId}
         farmName={activeFarm?.name}
+      />
+
+      {/* ── FARM LOCATION & LEAFLET MAP MODAL ──────────────────────────────── */}
+      <FarmLocationModal
+        isOpen={isLocationModalOpen}
+        onClose={() => setIsLocationModalOpen(false)}
+        farm={activeFarm}
+        onLocationUpdated={(updated) => {
+          setActiveFarm(updated);
+          setFarms(prev => prev.map(f => f.id === updated.id ? { ...f, ...updated } : f));
+        }}
       />
 
     </div>

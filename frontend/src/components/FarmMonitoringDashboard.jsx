@@ -14,6 +14,7 @@ import {
 import { cn } from '../lib/utils';
 import api from '../lib/api';
 import toast from 'react-hot-toast';
+import FarmLocationModal from './FarmLocationModal';
 
 // ---------------------------------------------------------------------------
 // Helpers & Formatters
@@ -298,6 +299,7 @@ export const SENSOR_META = {
     const [farms, setFarms] = useState([]);
     const [selectedFarmId, setSelectedFarmId] = useState(farmId || '');
     const [activeFarm, setActiveFarm] = useState(null);
+    const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
     const [devices, setDevices] = useState([]);
     const [selectedDeviceId, setSelectedDeviceId] = useState('all');
     const [timeRange, setTimeRange] = useState('24h'); // '1h' | '6h' | '24h' | '7d' | '30d' | 'custom'
@@ -471,6 +473,11 @@ export const SENSOR_META = {
         setLoadingWeather(false);
       }
     }, [selectedFarmId]);
+
+    const handleLocationUpdated = (updatedFarm) => {
+      setActiveFarm(updatedFarm);
+      fetchWeather();
+    };
 
     // Trigger loads
     useEffect(() => {
@@ -1274,13 +1281,23 @@ export const SENSOR_META = {
                       </p>
                     </div>
 
-                    <div className="text-xs text-muted-foreground font-mono flex items-center gap-1.5">
-                      <MapPin size={13} className="text-primary" />
-                      <span>
-                        {activeFarm?.latitude && activeFarm?.longitude
-                          ? `${Number(activeFarm.latitude).toFixed(4)}°B, ${Number(activeFarm.longitude).toFixed(4)}°Đ`
-                          : '10.8231°B, 106.6297°Đ'}
-                      </span>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="text-xs text-muted-foreground font-mono flex items-center gap-1.5 bg-muted/40 px-2.5 py-1 rounded-lg border border-border/40">
+                        <MapPin size={13} className="text-primary" />
+                        <span>
+                          {activeFarm?.latitude && activeFarm?.longitude
+                            ? `${Number(activeFarm.latitude).toFixed(4)}°B, ${Number(activeFarm.longitude).toFixed(4)}°Đ`
+                            : 'Chưa cấu hình GPS'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsLocationModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition cursor-pointer shadow-sm"
+                      >
+                        <MapPin size={12} />
+                        <span>Chỉnh sửa vị trí</span>
+                      </button>
                     </div>
                   </div>
 
@@ -1832,6 +1849,14 @@ export const SENSOR_META = {
                 </div>
               </div>
             )}
+
+            {/* ── Farm Geographic Coordinates & Leaflet Map Modal ── */}
+            <FarmLocationModal
+              isOpen={isLocationModalOpen}
+              onClose={() => setIsLocationModalOpen(false)}
+              farm={activeFarm}
+              onLocationUpdated={handleLocationUpdated}
+            />
           </div>
         );
       }

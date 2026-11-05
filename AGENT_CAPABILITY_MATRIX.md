@@ -39,3 +39,4 @@ Hệ thống Farm AI Agent được kiểm định theo 5 nhóm năng lực cố
 - **Số tiêu chí KHÔNG ĐẠT (FAIL)**: 0
 - **Số tiêu chí BỊ CHẶN (BLOCKED)**: 0
 - **Đánh giá mức độ sẵn sàng triển khai (Production Readiness)**: Hệ thống AI Agent đáp ứng đầy đủ tiêu chuẩn an toàn công nghiệp, tuân thủ nghiêm ngặt nguyên tắc Zero-Trust, phân quyền RBAC và kiểm soát tương tác người - máy (HITL).
+

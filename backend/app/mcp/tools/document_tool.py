@@ -149,3 +149,4 @@ def register_document_tools() -> None:
         additional_search_text="xem chunks phân đoạn tài liệu tri thức provenance get chunks",
         tags=["knowledge", "chunks", "rag"],
     )
+

@@ -203,6 +203,7 @@ async def get_farm_location(
 
 
 @router.put("/{farm_id}/location", response_model=ApiResponse[FarmLocationResponse])
+@router.patch("/{farm_id}/location", response_model=ApiResponse[FarmLocationResponse])
 async def update_farm_location(
     farm_id: UUID,
     loc_in: FarmLocationUpdate,
@@ -212,10 +213,28 @@ async def update_farm_location(
     """Update farm GPS coordinates and invalidate weather cache."""
     await require_farm_access(farm_id, current_user, db)
 
+    # Validate entity scope
+    if loc_in.entity_type and loc_in.entity_type.lower() != "farm":
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ cập nhật tọa độ thực thể 'farm' qua endpoint này.")
+
+    if loc_in.entity_id and loc_in.entity_id != farm_id:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="entity_id không khớp với farm_id trong đường dẫn URL.")
+
+    import math
+    if math.isnan(loc_in.latitude) or math.isinf(loc_in.latitude) or math.isnan(loc_in.longitude) or math.isinf(loc_in.longitude):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=422, detail="Tọa độ không hợp lệ (NaN hoặc Infinity).")
+
     repo = FarmRepository(db)
     farm = await repo.get_by_id(farm_id)
     if not farm:
         raise NotFoundException("Farm", str(farm_id))
+
+    old_lat = farm.latitude
+    old_lon = farm.longitude
+    old_location = farm.location
 
     farm.latitude = loc_in.latitude
     farm.longitude = loc_in.longitude
@@ -234,6 +253,39 @@ async def update_farm_location(
         logger = logging.getLogger(__name__)
         logger.warning(f"Could not invalidate weather cache for farm {farm_id}: {e}")
 
+    # Write Audit Trail to structured logger and FarmLog table
+    audit_logger = logging.getLogger("audit.farm.location")
+    audit_logger.info(
+        f"[AUDIT] Location update for farm={farm_id} ({farm.name}) by user={current_user.id} ({current_user.username}): "
+        f"({old_lat}, {old_lon}) -> ({farm.latitude}, {farm.longitude}), location='{farm.location}'"
+    )
+
+    try:
+        from app.models.farm_log import FarmLog
+        from app.models.enums import FarmActivityType
+        farm_log_entry = FarmLog(
+            farm_id=farm.id,
+            user_id=current_user.id,
+            activity_type=FarmActivityType.MAINTENANCE,
+            description=f"Cập nhật tọa độ GPS nông trại: ({farm.latitude:.6f}, {farm.longitude:.6f})",
+            metadata_={
+                "action": "UPDATE_LOCATION",
+                "old_latitude": old_lat,
+                "old_longitude": old_lon,
+                "new_latitude": farm.latitude,
+                "new_longitude": farm.longitude,
+                "old_location": old_location,
+                "new_location": farm.location,
+                "updated_by": str(current_user.id),
+                "username": current_user.username,
+            }
+        )
+        db.add(farm_log_entry)
+        await db.commit()
+    except Exception as e:
+        logger = logging.getLogger(__name__)
+        logger.warning(f"Could not write farm activity log for location update: {e}")
+
     data = FarmLocationResponse(
         farm_id=farm.id,
         name=farm.name,
@@ -243,7 +295,7 @@ async def update_farm_location(
         is_configured=True,
         updated_at=farm.updated_at,
     )
-    return ApiResponse(data=data, message="Farm coordinates updated successfully")
+    return ApiResponse(data=data, message="Tọa độ nông trại đã được cập nhật thành công.")
 
 
 @router.get("/{farm_id}/weather", response_model=ApiResponse[dict])

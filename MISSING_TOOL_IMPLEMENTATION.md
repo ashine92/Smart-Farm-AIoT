@@ -101,3 +101,4 @@ Tất cả các công cụ MCP mới được bổ sung đều tuân thủ chặ
   - `tests/test_agent_orchestration_approval.py`: **9/9 PASSED**.
   - `tests/test_agent_capabilities_e2e.py`: **11/11 PASSED**.
   - **Tổng cộng**: **20/20 PASSED (100%)**.
+

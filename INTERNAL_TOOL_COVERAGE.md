@@ -54,3 +54,4 @@
   11. `notification.list`
   12. `notification.mark_read`
 - **Tỷ lệ bao phủ hiện tại**: **95.8%** (23 / 24 nghiệp vụ, chỉ còn 1 năng lực chuyên sâu duyệt tri thức theo hàng đợi dành riêng cho chuyên gia nông học).
+
