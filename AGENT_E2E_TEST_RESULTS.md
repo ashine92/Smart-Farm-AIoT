@@ -119,3 +119,4 @@ Môi trường kiểm thử:
 ## 4. KẾT LUẬN
 
 Hệ sinh thái **Smart Farm AIoT** đã đạt bước tiến vượt bậc về kiến trúc điều phối đại lý thông minh (Agentic Orchestration). Việc kết hợp giữa **khám phá công cụ tự động**, **phê duyệt an toàn Zero-Trust** và **giải trình trực quan Workflow Trace** đưa hệ thống trở thành một nền tảng AIoT nông nghiệp chuẩn mực, sẵn sàng vận hành thực tế tại các vùng chuyên canh dứa MD2 công nghệ cao.
+

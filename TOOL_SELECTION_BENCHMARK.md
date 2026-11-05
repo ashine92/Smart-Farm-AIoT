@@ -78,3 +78,4 @@ Cơ chế khám phá công cụ tự động (Autonomous Tool Discovery Pipeline
 1. **Nâng cao trải nghiệm người dùng:** Người dùng chỉ cần trò chuyện tự nhiên bằng tiếng Việt; AI tự động điều phối công cụ phù hợp.
 2. **Loại bỏ nguy cơ chọn sót:** Tránh trường hợp người dùng quên tích chọn tool dẫn đến việc AI không có công cụ để trả lời.
 3. **An toàn tuyệt đối:** Việc tự động hóa chỉ áp dụng cho bước *tìm kiếm và đề xuất công cụ*; bước *thực thi các lệnh rủi ro cao* vẫn được bảo vệ 100% bằng cơ chế Zero-Trust Human-in-the-Loop Approval.
+

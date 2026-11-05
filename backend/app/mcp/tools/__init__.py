@@ -52,6 +52,18 @@ def register_all_tools() -> None:
     from app.mcp.tools.system_search_tool import register_system_search_tool
     register_system_search_tool()
 
+    # Farm & Plot Tools
+    from app.mcp.tools.farm_tool import register_farm_tools
+    register_farm_tools()
+
+    # User & Staff Administration Tools
+    from app.mcp.tools.user_tool import register_user_tools
+    register_user_tools()
+
+    # Knowledge Document & Chunk Tools
+    from app.mcp.tools.document_tool import register_document_tools
+    register_document_tools()
+
     # Load dynamically generated tools
     load_dynamic_tools()
 

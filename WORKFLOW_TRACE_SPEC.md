@@ -115,3 +115,4 @@ Giao diện `frontend/src/pages/Chat.jsx` hiển thị khối Workflow Trace the
 1. **Không rò rỉ System Prompts:** Tuyệt đối không đưa các chỉ dẫn hệ thống (`System Instructions`), prompt kỹ thuật hoặc context ẩn vào nội dung phản hồi hay trace.
 2. **Không rò rỉ Chain-of-Thought nội bộ:** Không xuất raw monologue suy nghĩ của mô hình LLM. Chỉ xuất kết quả hành động (`Action`) và bằng chứng thu thập được (`Observation`).
 3. **Mặt nạ hóa dữ liệu nhạy cảm:** Bất kỳ tham số nào chứa `access_token`, `refresh_token`, `password`, `api_key` đều phải được loại bỏ trước khi đóng gói `trace_entry`.
+

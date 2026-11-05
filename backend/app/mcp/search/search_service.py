@@ -77,6 +77,34 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     # Traceability & QR
     "truy xuất nguồn gốc": ["qr.generate"],
     "mã qr": ["qr.generate"],
+
+    # Farm & Plot management
+    "trang trại": ["farm.list", "farm.get"],
+    "nông trại": ["farm.list", "farm.get"],
+    "lô": ["plot.list"],
+    "thửa": ["plot.list"],
+    "phân khu": ["plot.list"],
+    "plot": ["plot.list"],
+
+    # User & Administration
+    "người dùng": ["user.list", "user.get"],
+    "nhân sự": ["user.list", "user.get"],
+    "tài khoản": ["user.list", "user.get"],
+    "vô hiệu hóa": ["user.deactivate"],
+    "khóa tài khoản": ["user.deactivate"],
+
+    # Knowledge Document & Chunks
+    "chunks": ["document.get_chunks", "knowledge.search"],
+    "đoạn trích": ["document.get_chunks", "knowledge.search"],
+    "chi tiết tài liệu": ["document.get", "document.get_chunks"],
+
+    # Pump history & Device detail
+    "lịch sử bơm": ["pump.get_history", "device.control"],
+    "chi tiết thiết bị": ["device.get_detail", "database.get_devices"],
+
+    # Notifications
+    "thông báo": ["notification.list", "notification.mark_read"],
+    "hộp thư": ["notification.list"],
 }
 
 

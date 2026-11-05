@@ -159,3 +159,4 @@ Workflow Trace được hiển thị ở cuối mỗi bong bóng tin nhắn củ
   - Tóm tắt tham số đầu vào.
   - Thời gian thực thi (`duration_ms`).
 - **An toàn thông tin:** Tuyệt đối không để lộ System Prompt, Chain-of-Thought nội bộ hay thông tin bí mật máy chủ.
+

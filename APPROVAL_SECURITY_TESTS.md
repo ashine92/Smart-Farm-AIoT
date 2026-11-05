@@ -134,3 +134,4 @@ Hệ thống bảo mật phê duyệt hành động hai bước (Zero-Trust Huma
 - **100%** bài kiểm thử bảo mật vượt qua thành công.
 - Không tồn tại đường vòng (bypass) nào cho phép kích hoạt phần cứng khi chưa có sự xác nhận của người có thẩm quyền.
 - Cơ chế từ chối (Decline) và khóa an toàn (Lockout) bảo vệ tuyệt đối hệ sinh thái cây trồng trước các rủi ro vận hành.
+

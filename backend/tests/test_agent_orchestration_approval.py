@@ -308,3 +308,4 @@ class TestToolRegistryConfirmationIntegration:
             assert "DECLINED" in str(res_confirm.content) or "cannot be processed" in str(res_confirm.content)
         finally:
             current_tool_context.reset(token)
+
