@@ -8,7 +8,8 @@ import {
   Thermometer, Droplets, Sun, Activity, AlertTriangle, ShieldCheck,
   ShieldAlert, Zap, Wind, CloudRain, Power, RefreshCw, Clock, Filter,
   Layers, ChevronRight, CheckCircle2, AlertOctagon, Sparkles, Sprout,
-  Calendar, MapPin, Cpu, Compass, Info
+  Calendar, MapPin, Cpu, Compass, Info, SlidersHorizontal, Check, X,
+  Search, Battery, Wifi, Gauge
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import api from '../lib/api';
@@ -48,10 +49,20 @@ function formatDuration(sec) {
 }
 
 // ---------------------------------------------------------------------------
-// Sensor KPI Definitions (B2)
+// Sensor KPI Definitions & Defaults (B2)
 // ---------------------------------------------------------------------------
 
-const SENSOR_META = {
+export const DEFAULT_VISIBLE_KEYS = [
+  'sht_temp',
+  'sht_hum',
+  'soil_temp',
+  'moisture',
+  'ph',
+  'conductivity',
+  'salinity',
+];
+
+export const SENSOR_META = {
   sht_temp: {
     label: 'Nhiệt độ không khí',
     unit: '°C',
@@ -161,6 +172,125 @@ const SENSOR_META = {
       return { label: 'Nguy cơ nhiễm mặn cao', color: 'bg-rose-500/10 text-rose-500 border-rose-500/20' };
     }
   },
+  npk_n: {
+    label: 'Hàm lượng Đạm (N)',
+    unit: 'mg/kg',
+    icon: Sprout,
+    color: 'text-blue-500',
+    bg: 'bg-blue-500/10 border-blue-500/20',
+    optimal: [120, 200],
+    normal: [80, 250],
+    eval: (v) => {
+      if (v === null || v === undefined) return { label: 'Chưa có dữ liệu', color: 'bg-muted text-muted-foreground' };
+      if (v >= 120 && v <= 200) return { label: 'Đạm tối ưu', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' };
+      if (v < 120) return { label: 'Thiếu đạm (N)', color: 'bg-amber-500/10 text-amber-500 border-amber-500/20' };
+      return { label: 'Dư thừa đạm', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' };
+    }
+  },
+  npk_p: {
+    label: 'Hàm lượng Lân (P)',
+    unit: 'mg/kg',
+    icon: Activity,
+    color: 'text-emerald-500',
+    bg: 'bg-emerald-500/10 border-emerald-500/20',
+    optimal: [40, 80],
+    normal: [30, 100],
+    eval: (v) => {
+      if (v === null || v === undefined) return { label: 'Chưa có dữ liệu', color: 'bg-muted text-muted-foreground' };
+      if (v >= 40 && v <= 80) return { label: 'Lân tối ưu', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' };
+      if (v < 40) return { label: 'Thiếu lân (P)', color: 'bg-amber-500/10 text-amber-500 border-amber-500/20' };
+      return { label: 'Dư thừa lân', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' };
+    }
+  },
+  npk_k: {
+    label: 'Hàm lượng Kali (K)',
+    unit: 'mg/kg',
+    icon: Zap,
+    color: 'text-purple-500',
+    bg: 'bg-purple-500/10 border-purple-500/20',
+    optimal: [150, 250],
+    normal: [100, 300],
+    eval: (v) => {
+      if (v === null || v === undefined) return { label: 'Chưa có dữ liệu', color: 'bg-muted text-muted-foreground' };
+      if (v >= 150 && v <= 250) return { label: 'Kali tối ưu', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' };
+      if (v < 150) return { label: 'Thiếu kali (K)', color: 'bg-amber-500/10 text-amber-500 border-amber-500/20' };
+      return { label: 'Dư thừa kali', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' };
+    }
+  },
+  pump: {
+    label: 'Trạng thái Máy Bơm',
+    unit: '',
+    icon: Power,
+    color: 'text-emerald-500',
+    bg: 'bg-emerald-500/10 border-emerald-500/20',
+    optimal: [0, 1],
+    normal: [0, 1],
+    eval: (v) => {
+      if (v === null || v === undefined) return { label: 'Không xác định', color: 'bg-muted text-muted-foreground' };
+      if (v === 1 || v === true || v === '1' || v === 'ON') return { label: 'Đang chạy (ON)', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' };
+      return { label: 'Đang tắt (OFF)', color: 'bg-slate-500/10 text-slate-500 border-slate-500/20' };
+    }
+  },
+  light: {
+    label: 'Cường độ Ánh sáng',
+    unit: 'lux',
+    icon: Sun,
+    color: 'text-yellow-500',
+    bg: 'bg-yellow-500/10 border-yellow-500/20',
+    optimal: [20000, 60000],
+    normal: [5000, 80000],
+    eval: (v) => {
+      if (v === null || v === undefined) return { label: 'Chưa có dữ liệu', color: 'bg-muted text-muted-foreground' };
+      if (v >= 20000 && v <= 60000) return { label: 'Quang hợp tốt', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' };
+      if (v < 20000) return { label: 'Ánh sáng yếu', color: 'bg-amber-500/10 text-amber-500 border-amber-500/20' };
+      return { label: 'Nắng gắt', color: 'bg-rose-500/10 text-rose-500 border-rose-500/20' };
+    }
+  },
+  co2: {
+    label: 'Nồng độ Khí CO2',
+    unit: 'ppm',
+    icon: Wind,
+    color: 'text-teal-500',
+    bg: 'bg-teal-500/10 border-teal-500/20',
+    optimal: [400, 1000],
+    normal: [350, 1500],
+    eval: (v) => {
+      if (v === null || v === undefined) return { label: 'Chưa có dữ liệu', color: 'bg-muted text-muted-foreground' };
+      if (v >= 400 && v <= 1000) return { label: 'Lý tưởng quang hợp', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' };
+      if (v > 1500) return { label: 'Nồng độ cao', color: 'bg-amber-500/10 text-amber-500 border-amber-500/20' };
+      return { label: 'Bình thường', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' };
+    }
+  },
+  battery: {
+    label: 'Điện áp / Mức pin',
+    unit: '%',
+    icon: Battery,
+    color: 'text-indigo-500',
+    bg: 'bg-indigo-500/10 border-indigo-500/20',
+    optimal: [50, 100],
+    normal: [20, 100],
+    eval: (v) => {
+      if (v === null || v === undefined) return { label: 'Chưa có dữ liệu', color: 'bg-muted text-muted-foreground' };
+      if (v > 50) return { label: 'Pin tốt', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' };
+      if (v >= 20) return { label: 'Pin trung bình', color: 'bg-amber-500/10 text-amber-500 border-amber-500/20' };
+      return { label: 'Pin yếu (<20%)', color: 'bg-rose-500/10 text-rose-500 border-rose-500/20' };
+    }
+  },
+  rssi: {
+    label: 'Tín hiệu mạng (RSSI)',
+    unit: 'dBm',
+    icon: Wifi,
+    color: 'text-sky-500',
+    bg: 'bg-sky-500/10 border-sky-500/20',
+    optimal: [-75, -30],
+    normal: [-90, -30],
+    eval: (v) => {
+      if (v === null || v === undefined) return { label: 'Chưa có dữ liệu', color: 'bg-muted text-muted-foreground' };
+      if (v >= -75) return { label: 'Sóng mạnh', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' };
+      if (v >= -90) return { label: 'Sóng ổn định', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' };
+      return { label: 'Sóng yếu', color: 'bg-rose-500/10 text-rose-500 border-rose-500/20' };
+    }
+  }
 };
 
   export default function FarmMonitoringDashboard({ farmId }) {
@@ -170,7 +300,6 @@ const SENSOR_META = {
     const [activeFarm, setActiveFarm] = useState(null);
     const [devices, setDevices] = useState([]);
     const [selectedDeviceId, setSelectedDeviceId] = useState('all');
-    const [selectedZone, setSelectedZone] = useState('all');
     const [timeRange, setTimeRange] = useState('24h'); // '1h' | '6h' | '24h' | '7d' | '30d' | 'custom'
     const [customStart, setCustomStart] = useState('');
     const [customEnd, setCustomEnd] = useState('');
@@ -182,7 +311,32 @@ const SENSOR_META = {
     const [loadingTelemetry, setLoadingTelemetry] = useState(false);
     const [lastRefreshedAt, setLastRefreshedAt] = useState(new Date());
 
-    // ── Weather & Water Balance State (B6) ───────────────────────────────────
+    // ── Visible Telemetry Cue Keys & Modal State ─────────────────────────────
+    const [visibleCueKeys, setVisibleCueKeys] = useState(() => {
+      try {
+        const saved = localStorage.getItem('smartfarm_cue_card_keys');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {
+        console.error('Failed reading cue card keys from localStorage:', e);
+      }
+      return DEFAULT_VISIBLE_KEYS;
+    });
+    const [showConfigModal, setShowConfigModal] = useState(false);
+    const [searchKeyQuery, setSearchKeyQuery] = useState('');
+    const [tempSelectedKeys, setTempSelectedKeys] = useState(DEFAULT_VISIBLE_KEYS);
+
+    const handleSaveVisibleKeys = (keys) => {
+      setVisibleCueKeys(keys);
+      try {
+        localStorage.setItem('smartfarm_cue_card_keys', JSON.stringify(keys));
+      } catch (e) {
+        console.error('Failed saving cue card keys:', e);
+      }
+    };
+
     // ── Pump Control State (ThingsBoard RPC) ─────────────────────────────────
     const [pumpPending, setPumpPending] = useState(false);
 
@@ -216,7 +370,6 @@ const SENSOR_META = {
       const f = farms.find(x => x.id === newFarmId);
       setActiveFarm(f || null);
       setSelectedDeviceId('all');
-      setSelectedZone('all');
     };
 
     // ── 2. Fetch Telemetry History & Pump Runtime (B2, B3, B4, B5) ─────────────
@@ -260,20 +413,25 @@ const SENSOR_META = {
           const chronological = [...rawItems].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
           setTelemetryItems(chronological);
 
-          // Normalize latest readings
+          // Normalize latest readings, preserving all incoming ThingsBoard telemetry fields
           const latest = data.latest || {};
           setLatestSensors({
-            sht_temp: latest.temperature ?? null,
-            sht_hum: latest.humidity ?? null,
-            moisture: latest.soil_moisture ?? null,
-            soil_temp: latest.soil_temperature ?? latest.soil_temp ?? null,
+            ...latest,
+            sht_temp: latest.sht_temp ?? latest.temperature ?? latest.temp ?? null,
+            sht_hum: latest.sht_hum ?? latest.humidity ?? latest.hum ?? null,
+            moisture: latest.moisture ?? latest.soil_moisture ?? null,
+            soil_temp: latest.soil_temp ?? latest.soil_temperature ?? null,
             ph: latest.ph ?? null,
-            conductivity: latest.ec ?? null,
+            conductivity: latest.conductivity ?? latest.ec ?? null,
             salinity: latest.salinity ?? null,
-            npk_n: latest.npk_n ?? null,
-            npk_p: latest.npk_p ?? null,
-            npk_k: latest.npk_k ?? null,
-            pump: latest.pump ?? 0,
+            npk_n: latest.npk_n ?? latest.nitrogen ?? null,
+            npk_p: latest.npk_p ?? latest.phosphorus ?? null,
+            npk_k: latest.npk_k ?? latest.potassium ?? null,
+            pump: latest.pump ?? (latest.pump_status === 'ON' ? 1 : 0),
+            light: latest.light ?? latest.lux ?? null,
+            co2: latest.co2 ?? null,
+            battery: latest.battery ?? latest.bat ?? latest.vbatt ?? null,
+            rssi: latest.rssi ?? latest.signal ?? null,
             recorded_at: latest.recorded_at,
             timestamp: latest.timestamp,
           });
@@ -294,25 +452,21 @@ const SENSOR_META = {
       }
     }, [selectedFarmId, selectedDeviceId, timeRange, customStart, customEnd]);
 
-    // ── 3. Fetch Weather & FAO-56 Water Balance (B6) ───────────────────────────
     // ── 3. Fetch Weather & FAO-56 Water Balance (Open-Meteo) ───────────────────
     const fetchWeather = useCallback(async () => {
       if (!selectedFarmId) return;
       try {
         setLoadingWeather(true);
-        const res = await api.get(`/farms/${selectedFarmId}/weather/water-balance?past_days=14&forecast_days=7`);
-        const data = res?.data || res;
         const [balanceRes, currentRes] = await Promise.all([
           api.get(`/farms/${selectedFarmId}/weather/water-balance?past_days=14&forecast_days=7`).catch(() => null),
           api.get(`/farms/${selectedFarmId}/weather`).catch(() => null),
         ]);
-        const data = balanceRes?.data || balanceRes;
-        setWeatherData(data);
-        const curr = currentRes?.data || currentRes;
-        setCurrentWeather(curr);
+        const balanceData = balanceRes?.data || balanceRes;
+        setWeatherData(balanceData);
+        const currData = currentRes?.data || currentRes;
+        setCurrentWeather(currData);
       } catch (err) {
-        console.error('Error fetching water balance:', err);
-        console.error('Error fetching weather data:', err);
+        console.error('Error fetching water balance & weather:', err);
       } finally {
         setLoadingWeather(false);
       }
@@ -326,320 +480,453 @@ const SENSOR_META = {
       }
     }, [selectedFarmId, fetchTelemetry, fetchWeather]);
 
-    // Extract distinct zones
-    const availableZones = useMemo(() => {
-      const s = new Set();
-      devices.forEach(d => {
-        if (d.zone) s.add(d.zone);
+    // Detect pump device for ThingsBoard control
+    const pumpDevice = useMemo(() => {
+      return devices.find(d =>
+        d.device_type === 'PUMP' ||
+        d.device_type === 'PUMP_CONTROLLER' ||
+        d.metadata?.thingsboard_id ||
+        d.metadata?.thingsboard_device_id
+      ) || (devices.length > 0 ? devices[0] : null);
+    }, [devices]);
+
+    const hasThingsBoardPump = useMemo(() => {
+      return Boolean(
+        pumpDevice?.metadata?.thingsboard_id ||
+        pumpDevice?.metadata?.thingsboard_device_id ||
+        pumpDevice?.metadata?.access_token ||
+        pumpDevice?.id
+      );
+    }, [pumpDevice]);
+
+    // Dynamic discovery of available telemetry keys from Thingsboard & Sensor Catalog
+    const availableTelemetryKeys = useMemo(() => {
+      const keys = new Set(Object.keys(SENSOR_META));
+
+      // Scan keys present in latestSensors
+      Object.keys(latestSensors).forEach(k => {
+        if (!['timestamp', 'recorded_at', 'id', 'device_id', 'farm_id', 'latitude', 'longitude', 'status'].includes(k)) {
+          // Normalize alias names
+          if (k === 'temperature') keys.add('sht_temp');
+          else if (k === 'humidity') keys.add('sht_hum');
+          else if (k === 'soil_temperature') keys.add('soil_temp');
+          else if (k === 'soil_moisture') keys.add('moisture');
+          else if (k === 'ec') keys.add('conductivity');
+          else keys.add(k);
+        }
       });
-      return Array.from(s);
-      // Detect pump device for ThingsBoard control
-      const pumpDevice = useMemo(() => {
-        return devices.find(d =>
-          d.device_type === 'PUMP' ||
-          d.device_type === 'PUMP_CONTROLLER' ||
-          d.metadata?.thingsboard_id ||
-          d.metadata?.thingsboard_device_id
-        ) || (devices.length > 0 ? devices[0] : null);
-      }, [devices]);
 
-      const hasThingsBoardPump = useMemo(() => {
-        return Boolean(
-          pumpDevice?.metadata?.thingsboard_id ||
-          pumpDevice?.metadata?.thingsboard_device_id ||
-          pumpDevice?.metadata?.access_token ||
-          pumpDevice?.id
-        );
-      }, [pumpDevice]);
-
-      // Handle pump toggle command via ThingsBoard RPC
-      const handlePumpControl = async (targetState) => {
-        if (pumpPending) return;
-        setPumpPending(true);
-        const stationName = pumpDevice?.name || 'Máy bơm nông trại';
-        try {
-          const payload = {
-            enabled: Boolean(targetState),
-            device_id: pumpDevice?.id,
-            tb_device_id: pumpDevice?.metadata?.thingsboard_id || pumpDevice?.metadata?.thingsboard_device_id,
-            soil_moisture_pct: latestSensors.moisture != null ? Number(latestSensors.moisture) : 25.0,
-            manual_override: true,
-          };
-
-          let res = await api.post('/devices/pump', payload);
-          // Auto confirm 2-step challenge if returned pending_confirmation
-          if (
-            (res?.data?.data?.status === 'pending_confirmation' && res?.data?.data?.action_id) ||
-            (res?.data?.status === 'pending_confirmation' && res?.data?.action_id)
-          ) {
-            const actionId = res?.data?.data?.action_id || res?.data?.action_id;
-            res = await api.post('/devices/pump', { ...payload, action_id: actionId });
+      // Scan keys in historical telemetry items
+      if (telemetryItems.length > 0) {
+        Object.keys(telemetryItems[0]).forEach(k => {
+          if (!['timestamp', 'timeLabel', 'recorded_at', 'id', 'device_id', 'farm_id'].includes(k)) {
+            if (k === 'temperature') keys.add('sht_temp');
+            else if (k === 'humidity') keys.add('sht_hum');
+            else if (k === 'soil_temperature') keys.add('soil_temp');
+            else if (k === 'soil_moisture') keys.add('moisture');
+            else if (k === 'ec') keys.add('conductivity');
+            else keys.add(k);
           }
+        });
+      }
 
-          toast.success(`Đã gửi lệnh ${targetState ? 'BẬT' : 'TẮT'} máy bơm (${stationName}) qua ThingsBoard RPC`);
-          setPumpAnalytics(prev => prev ? ({ ...prev, current_status: targetState ? 'ON' : 'OFF' }) : prev);
-          fetchTelemetry();
-        } catch (err) {
-          console.error('Lỗi gửi lệnh máy bơm:', err);
-          const msg = err.response?.data?.detail || err.message || 'Lỗi gửi lệnh RPC';
-          toast.error(`Không thể điều khiển máy bơm: ${msg}`);
-        } finally {
-          setPumpPending(false);
+      // Scan device metadata telemetry keys
+      if (selectedDeviceId !== 'all') {
+        const currentDev = devices.find(d => String(d.id || d.tb_id) === String(selectedDeviceId));
+        if (currentDev?.metadata?.telemetry_keys && Array.isArray(currentDev.metadata.telemetry_keys)) {
+          currentDev.metadata.telemetry_keys.forEach(k => keys.add(k));
+        }
+      }
+
+      return Array.from(keys);
+    }, [latestSensors, telemetryItems, devices, selectedDeviceId]);
+
+    // Helper to get metadata and fallback evaluation for any key
+    const getMetricMeta = useCallback((key) => {
+      if (SENSOR_META[key]) return SENSOR_META[key];
+
+      const cleanLabel = key
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, l => l.toUpperCase());
+
+      return {
+        label: cleanLabel,
+        unit: '',
+        icon: Gauge,
+        color: 'text-primary',
+        bg: 'bg-primary/10 border-primary/20',
+        optimal: [0, 100],
+        normal: [0, 100],
+        eval: (v) => {
+          if (v === null || v === undefined) return { label: 'Chưa có dữ liệu', color: 'bg-muted text-muted-foreground' };
+          return { label: 'ThingsBoard Live', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' };
         }
       };
+    }, []);
 
-      // Connectivity status calculation
-      const connectivityStatus = useMemo(() => {
-        const ts = latestSensors.timestamp;
-        if (!ts) return { text: 'Ngoại tuyến', color: 'text-rose-500 bg-rose-500/10 border-rose-500/20', dot: 'bg-rose-500' };
-        const diffMin = (Date.now() - ts) / (1000 * 60);
-        if (diffMin <= 15) return { text: 'Trực tuyến (Live)', color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20', dot: 'bg-emerald-500 animate-pulse' };
-        if (diffMin <= 60) return { text: 'Chậm cập nhật', color: 'text-amber-500 bg-amber-500/10 border-amber-500/20', dot: 'bg-amber-500' };
-        return { text: 'Mất tín hiệu (>1h)', color: 'text-rose-500 bg-rose-500/10 border-rose-500/20', dot: 'bg-rose-500' };
-      }, [latestSensors.timestamp]);
+    // Filtered keys for modal search
+    const filteredKeys = useMemo(() => {
+      const q = searchKeyQuery.toLowerCase().trim();
+      if (!q) return availableTelemetryKeys;
+      return availableTelemetryKeys.filter(k => {
+        const meta = getMetricMeta(k);
+        return (
+          k.toLowerCase().includes(q) ||
+          meta.label.toLowerCase().includes(q) ||
+          (meta.unit && meta.unit.toLowerCase().includes(q))
+        );
+      });
+    }, [availableTelemetryKeys, searchKeyQuery, getMetricMeta]);
 
-      // Format telemetry chart points (clean null values so no drop to 0)
-      const chartData = useMemo(() => {
-        return telemetryItems.map(it => {
-          const ts = it.timestamp;
-          return {
-            timestamp: ts,
-            timeLabel: formatChartTime(ts, timeRange),
-            temp: it.temperature !== null && it.temperature !== undefined ? Number(it.temperature.toFixed(1)) : null,
-            hum: it.humidity !== null && it.humidity !== undefined ? Number(it.humidity.toFixed(1)) : null,
-            moisture: it.soil_moisture !== null && it.soil_moisture !== undefined ? Number(it.soil_moisture.toFixed(1)) : null,
-            soil_temp: it.soil_temperature !== null && it.soil_temperature !== undefined ? Number(it.soil_temperature.toFixed(1)) : (it.soil_temp !== null && it.soil_temp !== undefined ? Number(it.soil_temp.toFixed(1)) : null),
-            ph: it.ph !== null && it.ph !== undefined ? Number(it.ph.toFixed(2)) : null,
-            ec: it.ec !== null && it.ec !== undefined ? Number(it.ec.toFixed(0)) : null,
-            salinity: it.salinity !== null && it.salinity !== undefined ? Number(it.salinity.toFixed(2)) : null,
-            npk_n: it.npk_n !== null && it.npk_n !== undefined ? Number(it.npk_n.toFixed(0)) : null,
-            npk_p: it.npk_p !== null && it.npk_p !== undefined ? Number(it.npk_p.toFixed(0)) : null,
-            npk_k: it.npk_k !== null && it.npk_k !== undefined ? Number(it.npk_k.toFixed(0)) : null,
-            pump: it.pump !== null && it.pump !== undefined ? (it.pump > 0.5 ? 1 : 0) : 0,
-          };
-        });
-      }, [telemetryItems, timeRange]);
+    // Handle pump toggle command via ThingsBoard RPC
+    const handlePumpControl = async (targetState) => {
+      if (pumpPending) return;
+      setPumpPending(true);
+      const stationName = pumpDevice?.name || 'Máy bơm nông trại';
+      try {
+        const payload = {
+          enabled: Boolean(targetState),
+          device_id: pumpDevice?.id,
+          tb_device_id: pumpDevice?.metadata?.thingsboard_id || pumpDevice?.metadata?.thingsboard_device_id,
+          soil_moisture_pct: latestSensors.moisture != null ? Number(latestSensors.moisture) : 25.0,
+          manual_override: true,
+        };
 
-      // Interlock status: lockout if soil moisture >= 38%
-      const isInterlockLocked = useMemo(() => {
-        return (latestSensors.moisture !== null && latestSensors.moisture >= 38.0);
-      }, [latestSensors.moisture]);
+        let res = await api.post('/devices/pump', payload);
+        // Auto confirm 2-step challenge if returned pending_confirmation
+        if (
+          (res?.data?.data?.status === 'pending_confirmation' && res?.data?.data?.action_id) ||
+          (res?.data?.status === 'pending_confirmation' && res?.data?.action_id)
+        ) {
+          const actionId = res?.data?.data?.action_id || res?.data?.action_id;
+          res = await api.post('/devices/pump', { ...payload, action_id: actionId });
+        }
 
-      // Today weather record from timeline
-      const todayRecord = useMemo(() => {
-        return (weatherData?.timeline || []).find(p => p.is_today) || (weatherData?.timeline || [])[0] || null;
-      }, [weatherData]);
+        toast.success(`Đã gửi lệnh ${targetState ? 'BẬT' : 'TẮT'} máy bơm (${stationName}) qua ThingsBoard RPC`);
+        setPumpAnalytics(prev => prev ? ({ ...prev, current_status: targetState ? 'ON' : 'OFF' }) : prev);
+        fetchTelemetry();
+      } catch (err) {
+        console.error('Lỗi gửi lệnh máy bơm:', err);
+        const msg = err.response?.data?.detail || err.message || 'Lỗi gửi lệnh RPC';
+        toast.error(`Không thể điều khiển máy bơm: ${msg}`);
+      } finally {
+        setPumpPending(false);
+      }
+    };
 
-      return (
-        <div className="space-y-6">
-          {/* ── B1: HEADER & FILTERS BAR ───────────────────────────────────────── */}
-          <div className="bg-card/70 backdrop-blur-md border border-border/60 rounded-2xl p-5 shadow-sm space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              {/* Title & Connectivity */}
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold shadow-sm">
-                  <Activity size={24} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                      Giám sát Nông trại & Vi khí hậu IoT
-                    </h1>
-                    <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-semibold border flex items-center gap-1.5", connectivityStatus.color)}>
-                      <span className={cn("w-2 h-2 rounded-full", connectivityStatus.dot)} />
-                      {connectivityStatus.text}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
-                    <span>Cập nhật: {latestSensors.recorded_at || formatTimestamp(lastRefreshedAt)}</span>
-                    <span>•</span>
-                    <span>ThingsBoard Cloud (Telemetry Live Grounding)</span>
-                  </p>
-                </div>
+    // Connectivity status calculation
+    const connectivityStatus = useMemo(() => {
+      const ts = latestSensors.timestamp;
+      if (!ts) return { text: 'Ngoại tuyến', color: 'text-rose-500 bg-rose-500/10 border-rose-500/20', dot: 'bg-rose-500' };
+      const diffMin = (Date.now() - ts) / (1000 * 60);
+      if (diffMin <= 15) return { text: 'Trực tuyến (Live)', color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20', dot: 'bg-emerald-500 animate-pulse' };
+      if (diffMin <= 60) return { text: 'Chậm cập nhật', color: 'text-amber-500 bg-amber-500/10 border-amber-500/20', dot: 'bg-amber-500' };
+      return { text: 'Mất tín hiệu (>1h)', color: 'text-rose-500 bg-rose-500/10 border-rose-500/20', dot: 'bg-rose-500' };
+    }, [latestSensors.timestamp]);
+
+    // Format telemetry chart points (clean null values so no drop to 0)
+    const chartData = useMemo(() => {
+      return telemetryItems.map(it => {
+        const ts = it.timestamp;
+        return {
+          timestamp: ts,
+          timeLabel: formatChartTime(ts, timeRange),
+          temp: it.temperature !== null && it.temperature !== undefined ? Number(it.temperature.toFixed(1)) : null,
+          hum: it.humidity !== null && it.humidity !== undefined ? Number(it.humidity.toFixed(1)) : null,
+          moisture: it.soil_moisture !== null && it.soil_moisture !== undefined ? Number(it.soil_moisture.toFixed(1)) : null,
+          soil_temp: it.soil_temperature !== null && it.soil_temperature !== undefined ? Number(it.soil_temperature.toFixed(1)) : (it.soil_temp !== null && it.soil_temp !== undefined ? Number(it.soil_temp.toFixed(1)) : null),
+          ph: it.ph !== null && it.ph !== undefined ? Number(it.ph.toFixed(2)) : null,
+          ec: it.ec !== null && it.ec !== undefined ? Number(it.ec.toFixed(0)) : null,
+          salinity: it.salinity !== null && it.salinity !== undefined ? Number(it.salinity.toFixed(2)) : null,
+          npk_n: it.npk_n !== null && it.npk_n !== undefined ? Number(it.npk_n.toFixed(0)) : null,
+          npk_p: it.npk_p !== null && it.npk_p !== undefined ? Number(it.npk_p.toFixed(0)) : null,
+          npk_k: it.npk_k !== null && it.npk_k !== undefined ? Number(it.npk_k.toFixed(0)) : null,
+          pump: it.pump !== null && it.pump !== undefined ? (it.pump > 0.5 ? 1 : 0) : 0,
+        };
+      });
+    }, [telemetryItems, timeRange]);
+
+    // Interlock status: lockout if soil moisture >= 38%
+    const isInterlockLocked = useMemo(() => {
+      return (latestSensors.moisture !== null && latestSensors.moisture >= 38.0);
+    }, [latestSensors.moisture]);
+
+    // Today weather record from timeline
+    const todayRecord = useMemo(() => {
+      return (weatherData?.timeline || []).find(p => p.is_today) || (weatherData?.timeline || [])[0] || null;
+    }, [weatherData]);
+
+    return (
+      <div className="space-y-6">
+        {/* ── B1: HEADER & FILTERS BAR ───────────────────────────────────────── */}
+        <div className="bg-card/70 backdrop-blur-md border border-border/60 rounded-2xl p-5 shadow-sm space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            {/* Title & Connectivity */}
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold shadow-sm">
+                <Activity size={24} />
               </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                    Giám sát Nông trại & Vi khí hậu IoT
+                  </h1>
+                  <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-semibold border flex items-center gap-1.5", connectivityStatus.color)}>
+                    <span className={cn("w-2 h-2 rounded-full", connectivityStatus.dot)} />
+                    {connectivityStatus.text}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
+                  <span>Cập nhật: {latestSensors.recorded_at || formatTimestamp(lastRefreshedAt)}</span>
+                  <span>•</span>
+                  <span>ThingsBoard Cloud (Telemetry Live Grounding)</span>
+                </p>
+              </div>
+            </div>
 
-              {/* Quick Actions */}
-              <div className="flex items-center gap-2">
-                {onOpen3D && (
-                  <button
-                    type="button"
-                    onClick={onOpen3D}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-all cursor-pointer shadow-sm"
-                  >
-                    <Sparkles size={14} />
-                    <span>3D Simulator</span>
-                  </button>
-                )}
+            {/* Quick Actions */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  fetchTelemetry();
+                  fetchWeather();
+                  toast.success('Đang làm mới dữ liệu cảm biến & thời tiết...');
+                }}
+                disabled={loadingTelemetry || loadingWeather}
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-card hover:bg-muted border border-border/60 text-foreground transition-all cursor-pointer shadow-sm"
+              >
+                <RefreshCw size={14} className={cn((loadingTelemetry || loadingWeather) && "animate-spin text-primary")} />
+                <span>Làm mới</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Filter Controls Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 pt-3 border-t border-border/40 items-end">
+            {/* Farm Selector (4 cols) */}
+            <div className="lg:col-span-4">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                Trang trại
+              </label>
+              <select
+                value={selectedFarmId}
+                onChange={(e) => handleFarmChange(e.target.value)}
+                className="w-full px-3 py-1.5 text-xs rounded-xl border border-border bg-card text-foreground font-medium cursor-pointer shadow-sm focus:ring-1 focus:ring-primary"
+              >
+                {farms.map(f => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Station / Device Selector + Config Cue Cards Button (4 cols) */}
+            <div className="lg:col-span-4">
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Trạm quan trắc (Station)
+                </label>
                 <button
                   type="button"
                   onClick={() => {
-                    fetchTelemetry();
-                    fetchWeather();
-                    toast.success('Đang làm mới dữ liệu cảm biến & thời tiết...');
+                    setTempSelectedKeys(visibleCueKeys);
+                    setSearchKeyQuery('');
+                    setShowConfigModal(true);
                   }}
-                  disabled={loadingTelemetry || loadingWeather}
-                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-card hover:bg-muted border border-border/60 text-foreground transition-all cursor-pointer shadow-sm"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:text-primary/80 transition-colors cursor-pointer"
+                  title="Cấu hình chọn các key telemetry từ Thingsboard để hiển thị trên thẻ Cue Card"
                 >
-                  <RefreshCw size={14} className={cn((loadingTelemetry || loadingWeather) && "animate-spin text-primary")} />
-                  <span>Làm mới</span>
+                  <SlidersHorizontal size={12} />
+                  <span>Cấu hình chỉ số ({visibleCueKeys.length})</span>
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={selectedDeviceId}
+                  onChange={(e) => setSelectedDeviceId(e.target.value)}
+                  className="flex-1 px-3 py-1.5 text-xs rounded-xl border border-border bg-card text-foreground font-medium cursor-pointer shadow-sm focus:ring-1 focus:ring-primary"
+                >
+                  <option value="all">Tất cả các trạm ({devices.length})</option>
+                  {devices.map(d => (
+                    <option key={d.id || d.tb_id} value={d.id || d.tb_id}>{d.name}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTempSelectedKeys(visibleCueKeys);
+                    setSearchKeyQuery('');
+                    setShowConfigModal(true);
+                  }}
+                  className="p-1.5 px-2.5 rounded-xl border border-border/80 bg-card hover:bg-muted text-foreground flex items-center gap-1.5 text-xs font-semibold shadow-sm transition-colors cursor-pointer shrink-0"
+                  title="Cấu hình thẻ đo Telemetry"
+                >
+                  <SlidersHorizontal size={13} className="text-primary" />
+                  <span className="hidden sm:inline text-[11px]">Chỉ số</span>
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-primary/20 text-primary font-bold">
+                    {visibleCueKeys.length}
+                  </span>
                 </button>
               </div>
             </div>
 
-            {/* Filter Controls Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 pt-3 border-t border-border/40">
-              {/* Farm Selector */}
-              <div className="lg:col-span-3">
-                <div className="lg:col-span-4">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                    Trang trại
-                  </label>
-                  <select
-                    value={selectedFarmId}
-                    onChange={(e) => handleFarmChange(e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs rounded-xl border border-border bg-card text-foreground font-medium cursor-pointer"
+            {/* Time Range Selector (4 cols) */}
+            <div className="lg:col-span-4">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                Khoảng thời gian
+              </label>
+              <div className="flex bg-muted/50 p-1 rounded-xl border border-border/50 gap-1">
+                {['1h', '6h', '24h', '7d', '30d', 'custom'].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setTimeRange(r)}
+                    className={cn(
+                      "flex-1 py-1 text-[11px] font-semibold rounded-lg transition-all cursor-pointer text-center",
+                      timeRange === r
+                        ? "bg-card text-foreground shadow-sm font-bold"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
                   >
-                    {farms.map(f => (
-                      <option key={f.id} value={f.id}>{f.name}</option>
-                    ))}
-                  </select>
-                </div>
+                    {r.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
 
-                {/* Zone/Plot Selector */}
-                <div className="lg:col-span-2">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                    Khu vực / Plot
-                  </label>
-                  <select
-                    value={selectedZone}
-                    onChange={(e) => setSelectedZone(e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs rounded-xl border border-border bg-card text-foreground font-medium cursor-pointer"
+          {/* Custom Date Pickers */}
+          {timeRange === 'custom' && (
+            <div className="flex flex-wrap items-center gap-3 pt-2 text-xs border-t border-border/30">
+              <span className="text-muted-foreground font-medium">Từ ngày:</span>
+              <input
+                type="datetime-local"
+                value={customStart}
+                onChange={(e) => setCustomStart(e.target.value)}
+                className="px-2 py-1 rounded-lg border border-border bg-card text-foreground text-xs"
+              />
+              <span className="text-muted-foreground font-medium">Đến ngày:</span>
+              <input
+                type="datetime-local"
+                value={customEnd}
+                onChange={(e) => setCustomEnd(e.target.value)}
+                className="px-2 py-1 rounded-lg border border-border bg-card text-foreground text-xs"
+              />
+              <button
+                type="button"
+                onClick={fetchTelemetry}
+                className="px-3 py-1 bg-primary text-primary-foreground font-semibold rounded-lg text-xs hover:bg-primary/90 transition-colors"
+              >
+                Áp dụng
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* ── B2: CURRENT SENSOR VALUES (DYNAMIC CUE CARDS FROM CONFIG) ──────── */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Layers size={15} className="text-primary" />
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Thẻ Chỉ Số Quan Trắc Thời Gian Thực ({visibleCueKeys.length} chỉ số được ghim)
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setTempSelectedKeys(visibleCueKeys);
+                setSearchKeyQuery('');
+                setShowConfigModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary/80 transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal size={13} />
+              <span>Tùy chọn chỉ số ThingsBoard</span>
+            </button>
+          </div>
+
+          {visibleCueKeys.length === 0 ? (
+            <div className="p-8 text-center bg-card/50 rounded-2xl border border-dashed border-border/80 text-muted-foreground">
+              <SlidersHorizontal size={32} className="mx-auto mb-2 text-muted-foreground/60" />
+              <p className="text-sm font-semibold">Chưa có chỉ số nào được chọn để hiển thị</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Bấm vào nút "Cấu hình chỉ số" ở phần trạm quan trắc để chọn các thông số telemetry từ ThingsBoard.
+              </p>
+              <button
+                type="button"
+                onClick={() => handleSaveVisibleKeys(DEFAULT_VISIBLE_KEYS)}
+                className="mt-3 px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer"
+              >
+                Khôi phục 7 chỉ số mặc định
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
+              {visibleCueKeys.map((key) => {
+                const meta = getMetricMeta(key);
+                const rawVal = latestSensors[key];
+                const hasValue = rawVal !== null && rawVal !== undefined;
+                let displayVal = '--';
+                if (hasValue) {
+                  if (typeof rawVal === 'boolean') {
+                    displayVal = rawVal ? 'ON' : 'OFF';
+                  } else if (typeof rawVal === 'number') {
+                    if (key === 'ph' || key === 'salinity') {
+                      displayVal = rawVal.toFixed(2);
+                    } else if (key === 'npk_n' || key === 'npk_p' || key === 'npk_k' || key === 'conductivity' || key === 'co2' || key === 'light' || key === 'pump') {
+                      displayVal = rawVal.toFixed(0);
+                    } else {
+                      displayVal = rawVal.toFixed(1);
+                    }
+                  } else {
+                    displayVal = String(rawVal);
+                  }
+                }
+                const evaluation = meta.eval ? meta.eval(rawVal) : { label: 'ThingsBoard Live', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' };
+                const Icon = meta.icon || Gauge;
+
+                return (
+                  <motion.div
+                    key={key}
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="bg-card/70 backdrop-blur-md border border-border/60 rounded-2xl p-4 shadow-sm hover:border-primary/40 transition-all flex flex-col justify-between"
                   >
-                    <option value="all">Toàn bộ trang trại</option>
-                    {availableZones.map(z => (
-                      <option key={z} value={z}>{z}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Station / Device Selector */}
-                <div className="lg:col-span-3">
-                  <div className="lg:col-span-4">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                      Trạm quan trắc (Station)
-                    </label>
-                    <select
-                      value={selectedDeviceId}
-                      onChange={(e) => setSelectedDeviceId(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs rounded-xl border border-border bg-card text-foreground font-medium cursor-pointer"
-                    >
-                      <option value="all">Tất cả các trạm ({devices.length})</option>
-                      {devices.map(d => (
-                        <option key={d.id || d.tb_id} value={d.id || d.tb_id}>{d.name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Time Range Selector */}
-                  <div className="lg:col-span-4">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                      Khoảng thời gian
-                    </label>
-                    <div className="flex bg-muted/50 p-1 rounded-xl border border-border/50 gap-1">
-                      {['1h', '6h', '24h', '7d', '30d', 'custom'].map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => setTimeRange(r)}
-                          className={cn(
-                            "flex-1 py-1 text-[11px] font-semibold rounded-lg transition-all cursor-pointer text-center",
-                            timeRange === r
-                              ? "bg-card text-foreground shadow-sm font-bold"
-                              : "text-muted-foreground hover:text-foreground"
-                          )}
-                        >
-                          {r.toUpperCase()}
-                        </button>
-                      ))}
+                    <div className="flex items-center justify-between">
+                      <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center font-bold", meta.bg)}>
+                        <Icon size={18} className={meta.color} />
+                      </div>
+                      <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full border", evaluation.color)}>
+                        {evaluation.label}
+                      </span>
                     </div>
-                  </div>
-                </div>
 
-                {/* Custom Date Pickers */}
-                {timeRange === 'custom' && (
-                  <div className="flex flex-wrap items-center gap-3 pt-2 text-xs">
-                    <span className="text-muted-foreground font-medium">Từ ngày:</span>
-                    <input
-                      type="datetime-local"
-                      value={customStart}
-                      onChange={(e) => setCustomStart(e.target.value)}
-                      className="px-2 py-1 rounded-lg border border-border bg-card text-foreground"
-                    />
-                    <span className="text-muted-foreground font-medium">Đến ngày:</span>
-                    <input
-                      type="datetime-local"
-                      value={customEnd}
-                      onChange={(e) => setCustomEnd(e.target.value)}
-                      className="px-2 py-1 rounded-lg border border-border bg-card text-foreground"
-                    />
-                    <button
-                      type="button"
-                      onClick={fetchTelemetry}
-                      className="px-3 py-1 bg-primary text-primary-foreground font-semibold rounded-lg text-xs"
-                    >
-                      Áp dụng
-                    </button>
-                  </div>
-                )}
-              </div>
+                    <div className="my-3">
+                      <div className="text-2xl font-black text-foreground tracking-tight tabular-nums flex items-baseline gap-1">
+                        <span>{displayVal}</span>
+                        {hasValue && meta.unit && <span className="text-xs font-semibold text-muted-foreground">{meta.unit}</span>}
+                      </div>
+                      <div className="text-xs font-semibold text-foreground/80 mt-0.5">{meta.label}</div>
+                      <div className="text-[10px] font-mono text-muted-foreground/70 mt-0.5">key: {key}</div>
+                    </div>
 
-              {/* ── B2: CURRENT SENSOR VALUES (6 KPI CARDS) ────────────────────────── */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
-                {Object.entries(SENSOR_META).map(([key, meta]) => {
-                  const rawVal = latestSensors[key];
-                  const hasValue = rawVal !== null && rawVal !== undefined;
-                  const displayVal = hasValue ? (typeof rawVal === 'number' ? rawVal.toFixed(key === 'ph' || key === 'salinity' ? 2 : 1) : rawVal) : '--';
-                  const evaluation = meta.eval(rawVal);
-                  const Icon = meta.icon;
-
-                  return (
-                    <motion.div
-                      key={key}
-                      initial={{ opacity: 0, scale: 0.98 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="bg-card/70 backdrop-blur-md border border-border/60 rounded-2xl p-4 shadow-sm hover:border-primary/40 transition-all flex flex-col justify-between"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center font-bold", meta.bg)}>
-                          <Icon size={18} className={meta.color} />
-                        </div>
-                        <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full border", evaluation.color)}>
-                          {evaluation.label}
+                    <div className="pt-2 border-t border-border/40 text-[10px] text-muted-foreground flex items-center justify-between">
+                      <span>{meta.normal ? `Ngưỡng: ${meta.normal[0]} - ${meta.normal[1]} ${meta.unit}` : 'ThingsBoard Telemetry'}</span>
+                      {hasValue ? (
+                        <span className="text-emerald-500 font-medium flex items-center gap-1">
+                          <CheckCircle2 size={11} /> Hợp lệ
                         </span>
-                      </div>
-
-                      <div className="my-3">
-                        <div className="text-2xl font-black text-foreground tracking-tight tabular-nums flex items-baseline gap-1">
-                          <span>{displayVal}</span>
-                          {hasValue && <span className="text-xs font-semibold text-muted-foreground">{meta.unit}</span>}
-                        </div>
-                        <div className="text-xs font-semibold text-foreground/80 mt-0.5">{meta.label}</div>
-                      </div>
-
-                      <div className="pt-2 border-t border-border/40 text-[10px] text-muted-foreground flex items-center justify-between">
-                        <span>Ngưỡng chuẩn: {meta.normal[0]} - {meta.normal[1]} {meta.unit}</span>
-                        {hasValue ? (
-                          <span className="text-emerald-500 font-medium flex items-center gap-1">
-                            <CheckCircle2 size={11} /> Hợp lệ
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">Mất dữ liệu</span>
-                        )}
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
+                      ) : (
+                        <span className="text-muted-foreground">Mất dữ liệu</span>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
               {/* ── B3: PUMP MONITORING & RUNTIME ANALYSIS ─────────────────────────── */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -708,85 +995,63 @@ const SENSOR_META = {
                     </div>
                   </div>
 
-                  {/* Safety Interlock Status */}
-                  <div className={cn(
-                    "p-3 rounded-xl border flex items-center gap-3 text-xs",
-                    isInterlockLocked
-                      ? "bg-rose-500/10 border-rose-500/30 text-rose-500 font-semibold"
-                      : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 font-medium"
-                  )}>
-                    {isInterlockLocked ? (
-                      <>
-                        <ShieldAlert size={20} className="shrink-0 text-rose-500" />
-                        <div>
-                          <div className="font-bold">Khóa liên động an toàn ĐANG KÍCH HOẠT</div>
-                          <div className="text-[11px] opacity-90">Độ ẩm đất ≥38% - Bơm tự động ngắt ngăn úng rễ MD2</div>
-                        </div>
-                      </>
-          {/* Safety Interlock Alert - Only displayed when interlock is ACTIVATED (LOCKED) */}
-                    {isInterlockLocked && (
-                      <div className="p-3 rounded-xl border flex items-center gap-3 text-xs bg-rose-500/10 border-rose-500/30 text-rose-500 font-semibold">
-                        <ShieldAlert size={20} className="shrink-0 text-rose-500" />
-                        <div>
-                          <div className="font-bold">Khóa liên động an toàn ĐANG KÍCH HOẠT</div>
-                          <div className="text-[11px] opacity-90">Độ ẩm đất ≥38% - Bơm tự động ngắt ngăn úng rễ MD2</div>
-                        </div>
+                  {/* Safety Interlock Alert - Only displayed when interlock is ACTIVATED (LOCKED) */}
+                  {isInterlockLocked && (
+                    <div className="p-3 rounded-xl border flex items-center gap-3 text-xs bg-rose-500/10 border-rose-500/30 text-rose-500 font-semibold">
+                      <ShieldAlert size={20} className="shrink-0 text-rose-500" />
+                      <div>
+                        <div className="font-bold">Khóa liên động an toàn ĐANG KÍCH HOẠT</div>
+                        <div className="text-[11px] opacity-90">Độ ẩm đất ≥38% - Bơm tự động ngắt ngăn úng rễ MD2</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Pump Control Button via ThingsBoard */}
+                  <div className="pt-2 border-t border-border/40 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-foreground">Điều khiển máy bơm:</span>
+                      <span className="text-[11px] text-muted-foreground font-mono truncate max-w-[150px]">
+                        {pumpDevice?.name || 'Trạm ThingsBoard'}
+                      </span>
+                    </div>
+
+                    {hasThingsBoardPump ? (
+                      <div className="flex items-center gap-2">
+                        {pumpAnalytics?.current_status === 'ON' ? (
+                          <button
+                            type="button"
+                            disabled={pumpPending}
+                            onClick={() => handlePumpControl(false)}
+                            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-all cursor-pointer"
+                          >
+                            <Power size={14} />
+                            <span>{pumpPending ? 'Đang gửi lệnh ngắt...' : 'TẮT MÁY BƠM (RPC)'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={pumpPending || isInterlockLocked}
+                            onClick={() => handlePumpControl(true)}
+                            className={cn(
+                              "w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm",
+                              isInterlockLocked
+                                ? "bg-muted text-muted-foreground cursor-not-allowed border border-border"
+                                : "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                            )}
+                          >
+                            <Power size={14} />
+                            <span>{pumpPending ? 'Đang phát lệnh kích hoạt...' : 'BẬT MÁY BƠM (RPC)'}</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="p-2.5 rounded-xl bg-muted/40 border border-border/50 text-[11px] text-muted-foreground flex items-center gap-2">
+                        <Info size={14} className="shrink-0 text-muted-foreground" />
+                        <span>Chưa có cấu hình máy bơm ThingsBoard RPC</span>
                       </div>
                     )}
-
-                    {/* Pump Control Button via ThingsBoard */}
-                    <div className="pt-2 border-t border-border/40 space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-foreground">Điều khiển máy bơm:</span>
-                        <span className="text-[11px] text-muted-foreground font-mono truncate max-w-[150px]">
-                          {pumpDevice?.name || 'Trạm ThingsBoard'}
-                        </span>
-                      </div>
-
-                      {hasThingsBoardPump ? (
-                        <div className="flex items-center gap-2">
-                          {pumpAnalytics?.current_status === 'ON' ? (
-                            <button
-                              type="button"
-                              disabled={pumpPending}
-                              onClick={() => handlePumpControl(false)}
-                              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-all cursor-pointer"
-                            >
-                              <Power size={14} />
-                              <span>{pumpPending ? 'Đang gửi lệnh ngắt...' : 'TẮT MÁY BƠM (RPC)'}</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={pumpPending || isInterlockLocked}
-                              onClick={() => handlePumpControl(true)}
-                              className={cn(
-                                "w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm",
-                                isInterlockLocked
-                                  ? "bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
-                                  : "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-                              )}
-                            >
-                              <Power size={14} />
-                              <span>{pumpPending ? 'Đang phát lệnh kích hoạt...' : 'BẬT MÁY BƠM (RPC)'}</span>
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-              <>
-                <ShieldCheck size={20} className="shrink-0 text-emerald-500" />
-                <div>
-                  <div className="font-bold">Khóa liên động an toàn SẴN SÀNG</div>
-                  <div className="text-[11px] opacity-90">Hệ thống chấp hành tưới trong ngưỡng bảo vệ an toàn</div>
-                </div>
-              </>
-              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-border/50 text-[11px] text-muted-foreground flex items-center gap-2">
-                <Info size={14} className="shrink-0 text-muted-foreground" />
-                <span>Chưa có cấu hình máy bơm ThingsBoard RPC</span>
-              </div>
-                      )}
-                    </div>
                   </div>
+                </div>
 
                   {/* Step Chart Timeline of Pump ON/OFF Transitions */}
                   <div className="lg:col-span-8 bg-card/70 backdrop-blur-md rounded-2xl border border-border/60 p-5 shadow-sm space-y-4">
@@ -1156,7 +1421,6 @@ const SENSOR_META = {
                       <div className="flex items-center gap-2">
                         <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
                           <CloudRain size={20} className="text-primary" />
-                          <span>Thời tiết & Cân bằng Nước Khí hậu (FAO-56 Water Balance)</span>
                           <span>Cân bằng Nước Vùng Rễ & Dự báo Nhu cầu Tưới (FAO-56)</span>
                         </h2>
                         <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold border border-primary/20">
@@ -1168,35 +1432,31 @@ const SENSOR_META = {
                       </p>
                     </div>
 
-                    {weatherData?.summary && (
-                      <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-2">
-                          {/* Toggle Show Calculation Details Button */}
-                          <button
-                            type="button"
-                            onClick={() => setShowFormulaDetails(!showFormulaDetails)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border text-xs font-semibold bg-card hover:bg-muted text-foreground transition-all cursor-pointer shadow-2xs"
-                          >
-                            <Info size={14} className="text-primary" />
-                            <span>{showFormulaDetails ? 'Ẩn cách tính' : 'Xem công thức & cách tính'}</span>
-                          </button>
+                    <div className="flex items-center gap-2">
+                      {/* Toggle Show Calculation Details Button */}
+                      <button
+                        type="button"
+                        onClick={() => setShowFormulaDetails(!showFormulaDetails)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border text-xs font-semibold bg-card hover:bg-muted text-foreground transition-all cursor-pointer shadow-2xs"
+                      >
+                        <Info size={14} className="text-primary" />
+                        <span>{showFormulaDetails ? 'Ẩn cách tính' : 'Xem công thức & cách tính'}</span>
+                      </button>
 
-                          {weatherData?.summary && (
-                            <span className={cn(
-                              "px-3 py-1.5 rounded-xl text-xs font-bold border",
-                              weatherData.summary.balance_status === 'DEFICIT'
-                                ? "bg-rose-500/10 text-rose-500 border-rose-500/20"
-                                : weatherData.summary.balance_status === 'SURPLUS'
-                                  ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
-                                  : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                            )}>
-                              {weatherData.summary.balance_status === 'DEFICIT' ? '⚠️ Thâm hụt ẩm' : (weatherData.summary.balance_status === 'SURPLUS' ? '🌧️ Thặng dư nước' : '✅ Cân bằng tối ưu')}
-                            </span>
-            </div>
-          )}
-            )}
-                      </div>
-        </div>
+                      {weatherData?.summary && (
+                        <span className={cn(
+                          "px-3 py-1.5 rounded-xl text-xs font-bold border",
+                          weatherData.summary.balance_status === 'DEFICIT'
+                            ? "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                            : weatherData.summary.balance_status === 'SURPLUS'
+                              ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                              : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                        )}>
+                          {weatherData.summary.balance_status === 'DEFICIT' ? '⚠️ Thâm hụt ẩm' : (weatherData.summary.balance_status === 'SURPLUS' ? '🌧️ Thặng dư nước' : '✅ Cân bằng tối ưu')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
 
                   {/* Expandable Calculation & Methodology Box */}
                   <AnimatePresence>
@@ -1342,82 +1602,237 @@ const SENSOR_META = {
                   </div>
 
                   {/* 7-Day Forecast Weather & Irrigation Decision Table */}
-                  <div className="space-y-2 pt-2 border-t border-border/40">
-                    <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                      Bảng Khuyến nghị Tưới 7 Ngày Tới (Forecast Decision Table)
-                      <div className="space-y-3 pt-2 border-t border-border/40">
-                        <div className="flex items-center justify-between">
-                          <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                            Bảng Khuyến nghị Tưới 7 Ngày Tới (Forecast Decision Table)
-                          </div>
-                          <span className="text-[11px] text-muted-foreground">
-                            Cập nhật đồng bộ Open-Meteo
-                          </span>
-                        </div>
-                        <div className="overflow-x-auto rounded-xl border border-border/60">
+                  <div className="space-y-3 pt-2 border-t border-border/40">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        Bảng Khuyến nghị Tưới 7 Ngày Tới (Forecast Decision Table)
+                      </div>
+                      <span className="text-[11px] text-muted-foreground">
+                        Cập nhật đồng bộ Open-Meteo
+                      </span>
+                    </div>
 
-                          <div className="overflow-x-auto rounded-xl border border-border/60 bg-card">
-                            <table className="w-full text-left text-xs">
-                              <thead className="bg-muted/40 border-b border-border/60 text-muted-foreground font-semibold">
-                                <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-border/60 text-muted-foreground font-semibold">
-                                  <tr>
-                                    <th className="p-2.5">Ngày</th>
-                                    <th className="p-2.5">Nhiệt độ (Min/Max)</th>
-                                    <th className="p-2.5">Mưa dự báo (P)</th>
-                                    <th className="p-2.5">Bốc thoát (ETo)</th>
-                                    <th className="p-2.5">Cân bằng ngày</th>
-                                    <th className="p-2.5">Khuyến nghị canh tác</th>
-                                    <th className="py-2.5 px-3">Ngày</th>
-                                    <th className="py-2.5 px-3">Nhiệt độ (Min - Max)</th>
-                                    <th className="py-2.5 px-3">Mưa dự báo (P)</th>
-                                    <th className="py-2.5 px-3">Bốc thoát (ETo)</th>
-                                    <th className="py-2.5 px-3">Cân bằng ngày</th>
-                                    <th className="py-2.5 px-3">Khuyến nghị tưới</th>
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border/40">
-                                  {(weatherData?.timeline || []).filter(p => p.is_forecast).slice(0, 7).map((day) => {
-                                    const isDeficit = day.daily_balance < 0;
-                                    return (
-                                      <tr key={day.date} className="hover:bg-muted/20">
-                                        <td className="p-2.5 font-bold text-foreground">{day.date}</td>
-                                        <td className="p-2.5 text-muted-foreground">
-                                          <span className="text-blue-500 font-semibold">{day.tmin_c}°C</span> - <span className="text-amber-500 font-semibold">{day.tmax_c}°C</span>
-                                          <tr key={day.date} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
-                                            <td className="py-2.5 px-3 font-semibold text-foreground font-mono">{day.date}</td>
-                                            <td className="py-2.5 px-3 text-muted-foreground font-mono">
-                                              {day.tmin_c}°C - {day.tmax_c}°C
-                                            </td>
-                                            <td className="p-2.5 font-semibold text-blue-500">{day.rain_mm} mm</td>
-                                            <td className="p-2.5 font-semibold text-amber-500">{day.et0_mm} mm</td>
-                                            <td className={cn("p-2.5 font-bold", isDeficit ? "text-rose-500" : "text-emerald-500")}>
-                                              <td className="py-2.5 px-3 font-mono text-foreground">{day.rain_mm} mm</td>
-                                              <td className="py-2.5 px-3 font-mono text-foreground">{day.et0_mm} mm</td>
-                                              <td className={cn("py-2.5 px-3 font-mono font-bold", isDeficit ? "text-rose-500" : "text-emerald-500")}>
-                                                {day.daily_balance > 0 ? '+' : ''}{day.daily_balance} mm
-                                              </td>
-                                              <td className="p-2.5 text-muted-foreground">
-                                                <td className="py-2.5 px-3 text-muted-foreground">
-                                                  {day.rain_mm >= 10 ? (
-                          <span className="text-amber-500 font-medium">Mưa lớn dự kiến: Dừng tưới & khai thông rãnh thoát</span>
-                          <span className="text-amber-600 dark:text-amber-400 font-medium">Hoãn tưới (Dự báo mưa lớn)</span>
-                                                  ) : isDeficit && Math.abs(day.daily_balance) >= 2.5 ? (
-                          <span className="text-blue-500 font-medium">Bốc thoát cao: Kích hoạt tưới nhỏ giọt 30 phút</span>
-                          <span className="text-blue-600 dark:text-blue-400 font-medium">Tưới nhỏ giọt (30 phút)</span>
-                                                  ) : (
-                          <span className="text-emerald-500 font-medium">Cân bằng ẩm ổn định: Duy trì chế độ bình thường</span>
-                          <span className="text-slate-600 dark:text-slate-400">Không cần tưới (Độ ẩm ổn định)</span>
-                                                  )}
-                                                </td>
-                                              </tr>
-                                              );
-                })}
-                                            </tbody>
-                                          </table>
-                                        </div>
-                                      </div>
-      </div>
+                    <div className="overflow-x-auto rounded-xl border border-border/60 bg-card">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-muted/40 border-b border-border/60 text-muted-foreground font-semibold">
+                          <tr>
+                            <th className="py-2.5 px-3">Ngày</th>
+                            <th className="py-2.5 px-3">Nhiệt độ (Min - Max)</th>
+                            <th className="py-2.5 px-3">Mưa dự báo (P)</th>
+                            <th className="py-2.5 px-3">Bốc thoát (ETo)</th>
+                            <th className="py-2.5 px-3">Cân bằng ngày</th>
+                            <th className="py-2.5 px-3">Khuyến nghị tưới</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/40">
+                          {(weatherData?.timeline || []).filter(p => p.is_forecast).slice(0, 7).map((day) => {
+                            const isDeficit = day.daily_balance < 0;
+                            return (
+                              <tr key={day.date} className="hover:bg-muted/20 transition-colors">
+                                <td className="py-2.5 px-3 font-semibold text-foreground font-mono">{day.date}</td>
+                                <td className="py-2.5 px-3 text-muted-foreground font-mono">
+                                  <span className="text-blue-500 font-semibold">{day.tmin_c}°C</span> - <span className="text-amber-500 font-semibold">{day.tmax_c}°C</span>
+                                </td>
+                                <td className="py-2.5 px-3 font-mono text-blue-500 font-semibold">{day.rain_mm} mm</td>
+                                <td className="py-2.5 px-3 font-mono text-amber-500 font-semibold">{day.et0_mm} mm</td>
+                                <td className={cn("py-2.5 px-3 font-mono font-bold", isDeficit ? "text-rose-500" : "text-emerald-500")}>
+                                  {day.daily_balance > 0 ? '+' : ''}{day.daily_balance} mm
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  {day.rain_mm >= 10 ? (
+                                    <span className="text-amber-600 dark:text-amber-400 font-medium">Hoãn tưới (Dự báo mưa lớn)</span>
+                                  ) : isDeficit && Math.abs(day.daily_balance) >= 2.5 ? (
+                                    <span className="text-blue-600 dark:text-blue-400 font-medium">Tưới nhỏ giọt (30 phút)</span>
+                                  ) : (
+                                    <span className="text-slate-600 dark:text-slate-400">Không cần tưới (Độ ẩm ổn định)</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+            {/* ── CẤU HÌNH CHỈ SỐ TELEMETRY THINGSBOARD MODAL ───────────────────── */}
+            {showConfigModal && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+                <div className="bg-card border border-border rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                  {/* Modal Header */}
+                  <div className="p-4 sm:p-5 border-b border-border flex items-center justify-between bg-muted/30">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <SlidersHorizontal size={20} />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-bold text-foreground">
+                          Cấu hình Thẻ Chỉ Số Đo (ThingsBoard Telemetry)
+                        </h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Chọn các khóa telemetry từ trạm quan trắc để ghim hiển thị lên các thẻ Cue Card
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowConfigModal(false)}
+                      className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+
+                  {/* Search & Bulk Actions */}
+                  <div className="p-4 border-b border-border/60 bg-card space-y-3">
+                    <div className="relative">
+                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                      <input
+                        type="text"
+                        placeholder="Tìm kiếm key telemetry, tên chỉ số (vd: soil, temp, NPK, pH...)"
+                        value={searchKeyQuery}
+                        onChange={(e) => setSearchKeyQuery(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-border bg-muted/40 focus:bg-card focus:border-primary text-foreground outline-none transition-all"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTempSelectedKeys(availableTelemetryKeys);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-medium transition-colors cursor-pointer"
+                        >
+                          Chọn tất cả ({availableTelemetryKeys.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTempSelectedKeys(DEFAULT_VISIBLE_KEYS);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-medium transition-colors cursor-pointer"
+                        >
+                          Mặc định (7 chỉ số)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTempSelectedKeys([]);
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-rose-500 hover:bg-rose-500/10 font-medium transition-colors cursor-pointer"
+                        >
+                          Bỏ chọn tất cả
+                        </button>
+                      </div>
+                      <span className="text-xs text-muted-foreground font-semibold">
+                        Đang chọn: <span className="text-primary font-bold">{tempSelectedKeys.length}</span> / {availableTelemetryKeys.length}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Keys Grid List */}
+                  <div className="p-4 overflow-y-auto max-h-[420px] space-y-2">
+                    {filteredKeys.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-muted-foreground">
+                        Không tìm thấy chỉ số telemetry nào khớp với từ khóa tìm kiếm.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {filteredKeys.map((key) => {
+                          const meta = getMetricMeta(key);
+                          const isSelected = tempSelectedKeys.includes(key);
+                          const rawVal = latestSensors[key];
+                          const hasVal = rawVal !== null && rawVal !== undefined;
+                          const displayVal = hasVal
+                            ? (typeof rawVal === 'number' ? rawVal.toFixed(key === 'ph' || key === 'salinity' ? 2 : 1) : String(rawVal))
+                            : '--';
+                          const Icon = meta.icon || Gauge;
+
+                          return (
+                            <div
+                              key={key}
+                              onClick={() => {
+                                setTempSelectedKeys(prev =>
+                                  prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
+                                );
+                              }}
+                              className={cn(
+                                "flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all select-none",
+                                isSelected
+                                  ? "border-primary bg-primary/5 shadow-xs"
+                                  : "border-border/60 hover:border-border hover:bg-muted/30"
+                              )}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className={cn(
+                                  "w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0",
+                                  isSelected
+                                    ? "bg-primary border-primary text-primary-foreground"
+                                    : "border-muted-foreground/40 bg-background"
+                                )}>
+                                  {isSelected && <Check size={12} strokeWidth={3} />}
+                                </div>
+                                <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center shrink-0", meta.bg)}>
+                                  <Icon size={16} className={meta.color} />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-foreground truncate">{meta.label}</div>
+                                  <div className="text-[10px] font-mono text-muted-foreground flex items-center gap-1.5 truncate">
+                                    <span>key: {key}</span>
+                                    {meta.unit && <span>• {meta.unit}</span>}
+                                  </div>
+                                </div>
                               </div>
-                              );
-}
+                              <div className="text-right shrink-0 pl-2">
+                                <span className="text-xs font-semibold text-foreground/80 font-mono">
+                                  {displayVal} {hasVal && meta.unit}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Modal Footer */}
+                  <div className="p-4 border-t border-border bg-muted/20 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTempSelectedKeys(DEFAULT_VISIBLE_KEYS);
+                      }}
+                      className="px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      Khôi phục mặc định
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowConfigModal(false)}
+                        className="px-4 py-2 text-xs font-semibold rounded-xl border border-border hover:bg-muted text-foreground transition-colors cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSaveVisibleKeys(tempSelectedKeys);
+                          setShowConfigModal(false);
+                          toast.success(`Đã lưu cấu hình: hiển thị ${tempSelectedKeys.length} thẻ chỉ số.`);
+                        }}
+                        className="px-4 py-2 text-xs font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm cursor-pointer"
+                      >
+                        Áp dụng ({tempSelectedKeys.length} chỉ số)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
 
