@@ -1566,6 +1566,24 @@ async def handle_irrigation_analysis(route: RouteResult, farm_id: str, **kw) -> 
         )
         return HandlerResult(status="success", response=response, trace=trace, data={"recommend_irrigation": False, "reason": "HIGH_MOISTURE_AND_HEAVY_RAIN"})
 
+    # Default case: Execute MCP tool irrigation.analyze_need
+    result_text, is_error, duration, data = await _execute_tool(
+        "irrigation.analyze_need", {"farm_id": farm_id, "crop_type": "Dứa MD2"}, context={"farm_id": farm_id}
+    )
+    trace = [_make_trace("irrigation.analyze_need", {"farm_id": farm_id, "crop_type": "Dứa MD2"}, duration, "error" if is_error else "success", result_text)]
+    if is_error or not data:
+        return HandlerResult(status="error", response=f"❌ Không thể phân tích nhu cầu tưới: {result_text}", trace=trace)
+
+    recommendation = data.get("recommendation", {}) if isinstance(data, dict) else {}
+    decision = recommendation.get("decision", "HOLD")
+    summary = recommendation.get("summary") or recommendation.get("reason") or "Đã hoàn thành tính toán cân bằng ẩm vùng rễ FAO-56."
+    response = (
+        f"### 🍍 Kết Quả Phân Tích Nhu Cầu Tưới (Chuẩn FAO-56)\n\n"
+        f"- **Khuyến nghị:** **{decision}**\n"
+        f"- **Đánh giá:** {summary}\n"
+    )
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
 
 async def handle_telemetry_history(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """TELEMETRY_HISTORY -> database.query_sensors(hours=24) -> statistical trend analysis."""
@@ -1869,13 +1887,13 @@ async def handle_vietgap_completeness(route: RouteResult, farm_id: str, **kw) ->
         f"- **Đánh giá chung:** {eval_text}\n\n"
         f"#### 📊 Chi tiết 04 biểu mẫu Phụ lục C:\n"
         f"- **C.1 (Đất, nước, sơ chế, sản phẩm):** {breakdown.get('c1_assessment', {}).get('count', 0)} bản ghi — "
-        f"{'✅ Đạt yêu cầu' if breakdown.get('c1_assessment', {}).get('status') == 'OK' else '⚠️ ' + breakdown.get('c1_assessment', {}).get('status')}\n"
+        f"{'✅ Đạt yêu cầu' if breakdown.get('c1_assessment', {}).get('status') == 'OK' else '⚠️ ' + str(breakdown.get('c1_assessment', {}).get('status') or 'Chưa hoàn thiện')}\n"
         f"- **C.2 (Vật tư đầu vào mua / tự SX):** {breakdown.get('c2_material', {}).get('count', 0)} bản ghi — "
-        f"{'✅ Đạt yêu cầu' if breakdown.get('c2_material', {}).get('status') == 'OK' else '⚠️ ' + breakdown.get('c2_material', {}).get('status')}\n"
+        f"{'✅ Đạt yêu cầu' if breakdown.get('c2_material', {}).get('status') == 'OK' else '⚠️ ' + str(breakdown.get('c2_material', {}).get('status') or 'Chưa hoàn thiện')}\n"
         f"- **C.3 (Quá trình sản xuất & tiêu thụ):** {breakdown.get('c3_production', {}).get('count', 0)} bản ghi — "
-        f"{'✅ Đạt yêu cầu' if breakdown.get('c3_production', {}).get('status') == 'OK' else '⚠️ ' + breakdown.get('c3_production', {}).get('status')}\n"
+        f"{'✅ Đạt yêu cầu' if breakdown.get('c3_production', {}).get('status') == 'OK' else '⚠️ ' + str(breakdown.get('c3_production', {}).get('status') or 'Chưa hoàn thiện')}\n"
         f"- **C.4 (Theo dõi sản phẩm ô nhiễm):** {breakdown.get('c4_contamination', {}).get('count', 0)} sự cố — "
-        f"{'✅ Đạt yêu cầu' if breakdown.get('c4_contamination', {}).get('status') == 'OK' else '⚠️ ' + breakdown.get('c4_contamination', {}).get('status')}\n\n"
+        f"{'✅ Đạt yêu cầu' if breakdown.get('c4_contamination', {}).get('status') == 'OK' else '⚠️ ' + str(breakdown.get('c4_contamination', {}).get('status') or 'Không có sự cố')}\n\n"
         f"#### 💡 Khuyến nghị cải tiến:\n"
         f"{recs_md}"
     )

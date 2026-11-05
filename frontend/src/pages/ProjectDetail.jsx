@@ -4,11 +4,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ArrowLeft, FileText, CheckCircle2, 
   Database, Upload, Loader2, Clock, Trash2, AlertTriangle, XCircle,
-  ArrowRightLeft, BookOpen, X
+  ArrowRightLeft, BookOpen, X, Eye
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
 import UploadDocumentModal from '../components/UploadDocumentModal';
+import DocumentDetailModal from '../components/DocumentDetailModal';
 
 export default function ProjectDetail() {
   const { id } = useParams();
@@ -143,6 +144,15 @@ export default function ProjectDetail() {
     }
   };
 
+  // Document Detail & Chunk Viewer Modal State
+  const [selectedDocForDetail, setSelectedDocForDetail] = useState(null);
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+
+  const handleOpenDocDetail = (doc) => {
+    setSelectedDocForDetail(doc);
+    setIsDetailModalOpen(true);
+  };
+
   const getStatusBadge = (doc) => {
     if (doc.publication_status === 'PUBLISHED') {
       return <span className="flex items-center gap-1 text-green-500"><CheckCircle2 size={12} /> Đã xác minh</span>;
@@ -217,20 +227,37 @@ export default function ProjectDetail() {
                 <div className="divide-y divide-border/50">
                   {project.documents.map((doc, idx) => (
                     <div key={doc.id || idx} className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                      <div 
+                        onClick={() => handleOpenDocDetail(doc)}
+                        className="flex items-center gap-4 cursor-pointer group flex-1 min-w-0 mr-3"
+                        title="Nhấp để xem chi tiết & phân đoạn Chunks của tài liệu này"
+                      >
+                        <div className="w-10 h-10 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                           <FileText size={20} />
                         </div>
-                        <div>
-                          <h4 className="font-semibold text-sm mb-0.5">{doc.title}</h4>
-                          <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
+                        <div className="min-w-0">
+                          <h4 className="font-semibold text-sm mb-0.5 group-hover:text-primary transition-colors truncate">{doc.title}</h4>
+                          <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1 flex-wrap">
                             <span>• {doc.metadata?.filename || doc.file_path?.split('/').pop() || doc.title}</span>
+                            <span>•</span>
+                            <span className="text-[11px] font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                              {doc.chunk_count || 0} chunks
+                            </span>
                             <span>•</span>
                             {getStatusBadge(doc)}
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDocDetail(doc)}
+                          className="text-xs px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+                          title="Xem toàn văn & chi tiết các phân đoạn vector chunks"
+                        >
+                          <Eye size={13} />
+                          <span>Chi tiết & Chunks</span>
+                        </button>
                         {canReview && doc.approval_status === 'PENDING_APPROVAL' && (
                           <button
                             onClick={() => navigate('/app/review-queue')}
@@ -433,6 +460,18 @@ export default function ProjectDetail() {
         onClose={() => setIsUploadModalOpen(false)}
         onUpload={handleFileUpload}
         isUploading={isUploading}
+      />
+
+      {/* Document Detail & Chunk Viewer Modal */}
+      <DocumentDetailModal
+        isOpen={isDetailModalOpen}
+        onClose={() => {
+          setIsDetailModalOpen(false);
+          setSelectedDocForDetail(null);
+        }}
+        documentId={selectedDocForDetail?.id}
+        documentTitle={selectedDocForDetail?.title}
+        initialDoc={selectedDocForDetail}
       />
     </div>
   );

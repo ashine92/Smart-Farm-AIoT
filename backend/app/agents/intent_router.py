@@ -365,10 +365,25 @@ class IntentRouter:
 
         # ── VietGAP Completeness Audit ──
         (re.compile(
-            r'(?:kiểm\s*tra|đánh\s*giá|tính|soát)\s*(?:độ\s*đầy\s*đủ|tính\s*đầy\s*đủ|hồ\s*sơ|tuân\s*thủ)\s*(?:vietgap|nhật\s*ký|phụ\s*lục\s*c|tcvn)'
-            r'|(?:độ\s*đầy\s*đủ|tuân\s*thủ)\s*(?:vietgap|hồ\s*sơ\s*vietgap)',
+            r'(?:kiểm\s*tra|đánh\s*giá|tính|soát)\s*(?:độ\s*đầy\s*đủ|tính\s*đầy\s*đủ|hồ\s*sơ|tuân\s*thủ)\s*(?:của\s*)?(?:hồ\s*sơ\s*)?(?:vietgap|nhật\s*ký|phụ\s*lục\s*c|tcvn)'
+            r'|(?:độ\s*đầy\s*đủ|tuân\s*thủ)\s*(?:của\s*)?(?:vietgap|hồ\s*sơ\s*vietgap)',
             re.IGNORECASE
         ), Intent.CHECK_VIETGAP_COMPLETENESS, _extract_vietgap_entity),
+
+        # ── Image Analysis / Vision (Edge Impulse Pineapple Disease Classification) ──
+        (re.compile(
+            r'(?:phân\s*tích|chẩn\s*đoán|nhận\s*diện|kiểm\s*tra|quét)\s*(?:qua\s*)?(?:hình\s*)?ảnh'
+            r'|(?:ảnh|hình)\s*(?:cây|lá)\s*(?:dứa)?.*?(?:bệnh|sâu|héo|thối|sao)'
+            r'|chẩn\s*đoán\s*bệnh\s*(?:qua\s*)?ảnh',
+            re.IGNORECASE
+        ), Intent.IMAGE_ANALYSIS, None),
+
+        # ── Web Search (Internet / Google / DuckDuckGo) ──
+        (re.compile(
+            r'(?:tìm\s*kiếm|tra\s*cứu|search)\s*(?:trên\s*)?(?:mạng|internet|web|google)'
+            r'|(?:tìm\s*trên\s*mạng|tin\s*tức\s*thị\s*trường\s*thế\s*giới|giá\s*thế\s*giới)',
+            re.IGNORECASE
+        ), Intent.WEB_SEARCH, None),
 
         # ── VietGAP Export PDF / Excel ──
         (re.compile(

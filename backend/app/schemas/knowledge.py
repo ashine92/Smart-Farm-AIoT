@@ -56,6 +56,10 @@ class KnowledgeChunkOut(BaseModel):
         serialization_alias="metadata",
     )
     created_at: datetime
+    text: Optional[str] = None
+    char_count: Optional[int] = None
+    token_count: Optional[int] = None
+    page: Optional[int] = None
 
     class Config:
         from_attributes = True

@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 from typing import Any, List, Optional
 import uuid
-import datetime
+from datetime import datetime, timezone, date
 
 import shutil
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, UploadFile, File, Form, Query
@@ -407,10 +407,137 @@ async def list_document_chunks(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("kb.view")),
 ) -> Any:
-    """List granular chunks and headings for a specific document."""
+    """List granular chunks and headings for a specific document with dual-source fallback."""
+    # 1. Primary source: PostgreSQL knowledge_chunks
     stmt = select(KnowledgeChunk).where(KnowledgeChunk.document_id == document_id).order_by(KnowledgeChunk.chunk_index)
     result = await db.execute(stmt)
-    return result.scalars().all()
+    chunks = result.scalars().all()
+    if chunks:
+        out = []
+        for c in chunks:
+            meta = dict(c.metadata_ or {})
+            chunk_text = meta.get("text") or c.text_preview or ""
+            char_cnt = meta.get("char_count") or len(chunk_text)
+            tok_cnt = meta.get("token_count") or max(1, len(chunk_text) // 4)
+            page_num = meta.get("page")
+            
+            out.append(KnowledgeChunkOut(
+                id=c.id,
+                document_id=c.document_id,
+                chunk_index=c.chunk_index,
+                chunk_type=c.chunk_type,
+                parent_chunk_id=c.parent_chunk_id,
+                qdrant_point_id=c.qdrant_point_id,
+                heading=c.heading,
+                section_path=c.section_path if isinstance(c.section_path, list) else [str(c.section_path)],
+                text_preview=c.text_preview or chunk_text[:280].strip(),
+                content_hash=c.content_hash,
+                metadata_=meta,
+                created_at=c.created_at,
+                text=chunk_text,
+                char_count=char_cnt,
+                token_count=tok_cnt,
+                page=page_num,
+            ))
+        return out
+
+    # 2. Secondary source: Qdrant Vector Store
+    try:
+        from qdrant_client import QdrantClient
+        from qdrant_client.http import models as qmodels
+
+        qc = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key or None)
+        filter_doc = qmodels.Filter(
+            must=[qmodels.FieldCondition(key="doc_id", match=qmodels.MatchValue(value=str(document_id)))]
+        )
+        points, _ = qc.scroll(
+            collection_name=settings.qdrant_collection,
+            scroll_filter=filter_doc,
+            limit=1000,
+            with_payload=True,
+        )
+        if points:
+            points.sort(key=lambda p: p.payload.get("chunk_index", 0))
+            out = []
+            for p in points:
+                text = p.payload.get("text") or ""
+                preview = text[:280].strip()
+                heading = p.payload.get("heading")
+                sec_path = p.payload.get("section_path") or []
+                c_type = p.payload.get("chunk_type") or "section"
+                c_idx = p.payload.get("chunk_index", 0)
+                meta = dict(p.payload.get("metadata") or {})
+                meta["text"] = text
+                meta["char_count"] = len(text)
+                meta["token_count"] = max(1, len(text) // 4)
+                
+                out.append(KnowledgeChunkOut(
+                    id=uuid.UUID(p.id) if isinstance(p.id, str) and len(p.id) == 36 else uuid.uuid4(),
+                    document_id=document_id,
+                    chunk_index=c_idx,
+                    chunk_type=str(c_type)[:20],
+                    parent_chunk_id=None,
+                    qdrant_point_id=str(p.id),
+                    heading=str(heading)[:255] if heading else None,
+                    section_path=sec_path if isinstance(sec_path, list) else [str(sec_path)],
+                    text_preview=preview,
+                    content_hash=p.payload.get("content_hash") or "",
+                    metadata_=meta,
+                    created_at=datetime.now(timezone.utc),
+                    text=text,
+                    char_count=len(text),
+                    token_count=max(1, len(text) // 4),
+                    page=p.payload.get("page") or meta.get("page"),
+                ))
+            return out
+    except Exception as e:
+        logger.warning(f"Fallback Qdrant query for doc {document_id} chunks failed: {e}")
+
+    # 3. Tertiary source: Dynamic Chunking from Document Content
+    doc = await db.get(KnowledgeDocument, document_id)
+    if doc:
+        content = ""
+        kb_dir = get_knowledge_base_dir()
+        for cand in [
+            doc.normalized_markdown_path,
+            kb_dir / "documents" / str(doc.id) / "content.md",
+            doc.file_path,
+        ]:
+            if cand and Path(cand).exists():
+                try:
+                    with open(cand, "r", encoding="utf-8", errors="ignore") as f:
+                        content = f.read()
+                        if content:
+                            break
+                except Exception:
+                    pass
+        if content:
+            from app.rag.ingestion.chunking import StructureAwareChunker
+            chunker = StructureAwareChunker(max_chunk_size=800, min_chunk_size=150)
+            c_results = chunker.chunk(content)
+            out = []
+            for idx, cr in enumerate(c_results):
+                out.append(KnowledgeChunkOut(
+                    id=uuid.uuid4(),
+                    document_id=document_id,
+                    chunk_index=idx,
+                    chunk_type=cr.chunk_type,
+                    parent_chunk_id=None,
+                    qdrant_point_id=f"gen_{idx}",
+                    heading=cr.heading,
+                    section_path=cr.section_path,
+                    text_preview=cr.text[:280].strip(),
+                    content_hash=hashlib.sha256(cr.text.encode()).hexdigest(),
+                    metadata_={"text": cr.text, "char_count": len(cr.text), "token_count": max(1, len(cr.text) // 4)},
+                    created_at=datetime.now(timezone.utc),
+                    text=cr.text,
+                    char_count=len(cr.text),
+                    token_count=max(1, len(cr.text) // 4),
+                    page=None,
+                ))
+            return out
+
+    return []
 
 
 @router.get("/documents/resolve")
@@ -419,29 +546,88 @@ async def resolve_document(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("kb.view")),
 ) -> Any:
-    """Find and return full document info and content by citation name, title, or filename."""
+    """Find and return full document info and content by citation name, title, DOC-XXX ID, or filename."""
     stmt = select(KnowledgeDocument)
     result = await db.execute(stmt)
     docs = result.scalars().all()
     clean_name = name.strip().lower()
 
-    matched = None
-    # 1. Exact match on title or filename
-    for d in docs:
-        d_title = (d.title or "").strip().lower()
-        d_file = (d.file_path or "").strip().lower()
-        if clean_name == d_title or clean_name == Path(d_file).name.lower() or clean_name == d_file:
-            matched = d
-            break
+    # Canonical mapping for DOC-XXX codes
+    from app.rag.knowledge_base.registry import CANONICAL_UUID_METADATA
+    doc_code_to_uuid = {}
+    for u_str, meta in CANONICAL_UUID_METADATA.items():
+        doc_code = meta.get("document_id", "").lower()
+        if doc_code:
+            doc_code_to_uuid[doc_code] = u_str
 
-    # 2. Substring match
+    matched = None
+
+    # 1. Exact UUID match
+    try:
+        query_uuid = uuid.UUID(name.strip())
+        for d in docs:
+            if d.id == query_uuid:
+                matched = d
+                break
+    except ValueError:
+        pass
+
+    # 2. DOC-XXX code match (e.g. "DOC-001", "DOC-004")
+    if not matched:
+        for code, u_str in doc_code_to_uuid.items():
+            if code in clean_name:
+                for d in docs:
+                    if str(d.id).lower() == u_str.lower():
+                        matched = d
+                        break
+                if matched:
+                    break
+
+    # 3. Exact match on title or filename
     if not matched:
         for d in docs:
             d_title = (d.title or "").strip().lower()
             d_file = (d.file_path or "").strip().lower()
-            if (clean_name in d_title) or (d_title and d_title in clean_name) or (clean_name in Path(d_file).name.lower()):
+            f_name = Path(d_file).name.lower()
+            f_stem = Path(d_file).stem.lower()
+            if clean_name == d_title or clean_name == f_name or clean_name == f_stem or clean_name == d_file:
                 matched = d
                 break
+
+    # 4. Scored best-match (token overlap & substring length) to prevent false VietGAP matches
+    if not matched:
+        best_score = 0.0
+        best_candidate = None
+        query_tokens = set(re.findall(r'[\w]+', clean_name))
+
+        for d in docs:
+            d_title = (d.title or "").strip().lower()
+            d_file = (d.file_path or "").strip().lower()
+            f_stem = Path(d_file).stem.lower()
+
+            # Direct containment check
+            if clean_name == d_title:
+                score = 1.0
+            elif clean_name in d_title or d_title in clean_name:
+                # Ratio of overlap length to avoid short words matching long unrelated titles
+                overlap_len = min(len(clean_name), len(d_title))
+                max_len = max(len(clean_name), len(d_title))
+                score = overlap_len / max_len if max_len > 0 else 0.0
+            else:
+                title_tokens = set(re.findall(r'[\w]+', d_title))
+                stem_tokens = set(re.findall(r'[\w]+', f_stem))
+                all_tokens = title_tokens | stem_tokens
+                intersection = query_tokens & all_tokens
+                union = query_tokens | all_tokens
+                score = len(intersection) / len(union) if union else 0.0
+
+            if score > best_score:
+                best_score = score
+                best_candidate = d
+
+        # Require a solid threshold of match (>= 0.3)
+        if best_candidate and best_score >= 0.3:
+            matched = best_candidate
 
     if matched:
         content = ""
@@ -472,6 +658,14 @@ async def resolve_document(
                             break
                     except Exception:
                         pass
+
+        # If file content empty, reconstruct from chunks in PostgreSQL
+        if not content:
+            c_stmt = select(KnowledgeChunk).where(KnowledgeChunk.document_id == matched.id).order_by(KnowledgeChunk.chunk_index)
+            c_res = await db.execute(c_stmt)
+            c_list = c_res.scalars().all()
+            if c_list:
+                content = "\n\n".join([(c.metadata_ or {}).get("text") or c.text_preview for c in c_list if ((c.metadata_ or {}).get("text") or c.text_preview)])
 
         return {
             "id": str(matched.id),
@@ -556,6 +750,14 @@ async def get_document_content(
                         break
                 except Exception:
                     pass
+
+    # If content still empty, reconstruct from chunks in PostgreSQL
+    if not content:
+        c_stmt = select(KnowledgeChunk).where(KnowledgeChunk.document_id == document_id).order_by(KnowledgeChunk.chunk_index)
+        c_res = await db.execute(c_stmt)
+        c_list = c_res.scalars().all()
+        if c_list:
+            content = "\n\n".join([(c.metadata_ or {}).get("text") or c.text_preview for c in c_list if ((c.metadata_ or {}).get("text") or c.text_preview)])
 
     return {
         "id": str(doc.id),
@@ -793,7 +995,7 @@ async def upload_document(
     file: UploadFile = File(...),
     title: str = Form(...),
     author_or_organization: str = Form(...),
-    publication_date: datetime.date = Form(...),
+    publication_date: date = Form(...),
     document_type: str = Form(...),
     description: Optional[str] = Form(None),
     publisher: Optional[str] = Form(None),
@@ -1181,8 +1383,7 @@ async def update_normalized_content(
                         doc.author_or_organization = val
                     elif key == "publication_date" and val:
                         try:
-                            import datetime
-                            doc.publication_date = datetime.date.fromisoformat(val)
+                            doc.publication_date = date.fromisoformat(val)
                         except ValueError:
                             pass
                     elif key == "document_type" and val:

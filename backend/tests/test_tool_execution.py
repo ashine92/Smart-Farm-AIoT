@@ -68,7 +68,7 @@ class TestToolRegistration:
         "filesystem.list_reports",
         "notification.send",
         "web.search",
-        "vision.detect_disease",
+        "classify_pineapple_disease",
         "forecast.predict_yield",
         "forecast.predict_environment",
         "knowledge.search",
@@ -79,6 +79,8 @@ class TestToolRegistration:
         registered = [t.name for t in tool_registry.list_tools()]
         for tool_name in self.EXPECTED_TOOLS:
             assert tool_name in registered, f"Tool '{tool_name}' not registered"
+        # Verify alias resolution
+        assert tool_registry.get_tool("vision.detect_disease") is not None
 
     def test_each_tool_has_description(self, tool_registry):
         """Each tool must have a non-empty description."""
@@ -246,18 +248,21 @@ class TestVisionTool:
 
     @pytest.mark.asyncio
     async def test_detect_disease_returns_structured(self, tool_registry):
-        """Vision tool should return structured detection result."""
+        """Vision tool should return structured detection result from Edge Impulse model."""
+        import base64
+        tiny_b64 = "data:image/jpeg;base64," + base64.b64encode(
+            b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00\xff\xdb\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t\x08\n\x0c\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f\x14\x1d\x1a\x1f\x1e\x1d\x1a\x1c\x1c $.' \",#\x1c\x1c(7),01444\x1f'9=82<.342\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xc4\x00\x1f\x00\x00\x01\x05\x01\x01\x01\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\xff\xda\x00\x08\x01\x01\x00\x00?\x00\xbf\x00\xff\xd9"
+        ).decode()
         result = await tool_registry.execute(
             "vision.detect_disease",
-            {"image_url": "https://example.com/test_image.jpg"}
+            {"image_url": tiny_b64}
         )
         assert result.isError is False
         
         data = json.loads(result.content[0]["text"])
-        assert "disease_name" in data
+        assert "predicted_class" in data
+        assert "scores" in data
         assert "confidence" in data
-        assert "treatment_recommendation" in data
-        assert "source" in data
 
 
 # ---------------------------------------------------------------------------

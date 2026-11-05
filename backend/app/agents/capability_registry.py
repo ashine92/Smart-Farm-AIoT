@@ -164,8 +164,8 @@ CAPABILITIES: Dict[str, Capability] = {
     "vision.disease_detection": Capability(
         name="vision.disease_detection",
         description="Phân tích hình ảnh cây trồng, phát hiện bệnh",
-        status=CapabilityStatus.MOCK,
-        tools=["vision.detect_disease"],
+        status=CapabilityStatus.ACTIVE,
+        tools=["classify_pineapple_disease"],
         required_inputs=["image_url"],
         output_format="table",
     ),

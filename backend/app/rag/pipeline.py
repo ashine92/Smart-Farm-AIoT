@@ -173,6 +173,42 @@ class RAGPipeline:
                 doc_id, file_path, len(payloads), e
             )
 
+        # 7. Persist chunks into PostgreSQL knowledge_chunks for relational integrity
+        try:
+            import uuid
+            import hashlib
+            from app.core.database import get_session_context
+            from app.models.knowledge_chunk import KnowledgeChunk
+            from sqlalchemy import delete
+
+            doc_uuid = uuid.UUID(doc_id)
+            async with get_session_context() as db_session:
+                await db_session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == doc_uuid))
+                for idx, p in enumerate(payloads):
+                    meta = dict(p.metadata or {})
+                    meta["text"] = p.text
+                    meta["char_count"] = len(p.text)
+                    meta["token_count"] = max(1, len(p.text) // 4)
+                    if hasattr(p, "page") and p.page:
+                        meta["page"] = p.page
+                    
+                    db_chunk = KnowledgeChunk(
+                        document_id=doc_uuid,
+                        chunk_index=p.chunk_index,
+                        chunk_type=str(p.chunk_type)[:20],
+                        qdrant_point_id=str(p.chunk_id),
+                        heading=str(p.heading)[:255] if p.heading else None,
+                        section_path=p.section_path if isinstance(p.section_path, list) else [str(p.section_path)],
+                        text_preview=p.text[:280].strip(),
+                        content_hash=p.content_hash or hashlib.sha256(p.text.encode()).hexdigest(),
+                        metadata_=meta,
+                    )
+                    db_session.add(db_chunk)
+                await db_session.commit()
+                logger.info("Successfully persisted %d chunks into PostgreSQL knowledge_chunks for doc_id '%s'.", len(payloads), doc_id)
+        except Exception as e:
+            logger.warning("Failed to persist chunks to PostgreSQL knowledge_chunks for doc_id '%s': %s", doc_id, e)
+
         return len(payloads)
 
     # Similarity score thresholds for tiered confidence

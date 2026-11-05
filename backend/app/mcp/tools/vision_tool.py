@@ -210,18 +210,8 @@ def register_vision_tools() -> None:
             },
             required=[],
         ),
-    )
-
-    # Legacy / alias registration
-    tool_registry.register(
-        name="vision.detect_disease",
-        description="Phân tích hình ảnh cây dứa MD2 qua mô hình Edge Impulse phát hiện bệnh héo rệp sáp, thối nõn, cháy lá",
-        handler=detect_disease,
-        input_schema=ToolInputSchema(
-            properties={
-                "image_url": {"type": "string", "description": "URL hoặc Base64 của ảnh cây dứa cần phân tích"},
-                "crop_type": {"type": "string", "description": "Loại cây trồng (mặc định: Ananas comosus cv. MD2)"},
-            },
-            required=["image_url"],
-        ),
+        category="vision",
+        aliases=["vision.detect_disease"],
+        additional_search_text="phân loại chẩn đoán sâu bệnh cây dứa md2 thối nõn héo đỏ cháy lá edge impulse",
+        tags=["vision", "disease", "edge-impulse", "pineapple"],
     )
