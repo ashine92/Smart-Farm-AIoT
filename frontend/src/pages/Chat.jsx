@@ -6,7 +6,7 @@ import {
   Database, FileText, UploadCloud, Settings2, Sliders, Layers, Box,
   Save, FolderOpen, Filter, Check, BookOpen, ExternalLink, RefreshCw,
   FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench, ShieldCheck,
-  PanelLeftClose, PanelLeftOpen, Volume2, VolumeX, Copy, Search
+  PanelLeftClose, PanelLeftOpen, Volume2, VolumeX, Copy, Search, Info, ShieldAlert, AlertCircle
 } from 'lucide-react';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import DocumentDetailModal from '../components/DocumentDetailModal';
@@ -434,6 +434,10 @@ export default function Chat() {
 
   const [llmStatus, setLlmStatus] = useState({ provider: 'ollama', model: 'qwen2.5:1.5b', available_providers: [] });
   const [actionRequired, setActionRequired] = useState(null);
+  const [showApprovalInfoModal, setShowApprovalInfoModal] = useState(false);
+  const [declineReason, setDeclineReason] = useState('');
+  const [showDeclineBox, setShowDeclineBox] = useState(false);
+  const [isActionSubmitting, setIsActionSubmitting] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState(null);
   const [showAssistantSettings, setShowAssistantSettings] = useState(false);
   const [memorySettings, setMemorySettings] = useState({
@@ -1091,12 +1095,124 @@ export default function Chat() {
     setToolStatus('');
   };
 
+  const getRiskBadge = (level = 'HIGH') => {
+    const norm = String(level).toUpperCase();
+    if (norm === 'CRITICAL') {
+      return {
+        label: 'RỦI RO NGHIÊM TRỌNG (CRITICAL)',
+        className: 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30',
+        icon: AlertTriangle,
+      };
+    }
+    if (norm === 'HIGH') {
+      return {
+        label: 'RỦI RO CAO (HIGH)',
+        className: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
+        icon: ShieldAlert,
+      };
+    }
+    if (norm === 'MEDIUM') {
+      return {
+        label: 'RỦI RO TRUNG BÌNH (MEDIUM)',
+        className: 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30',
+        icon: AlertCircle,
+      };
+    }
+    return {
+      label: 'RỦI RO THẤP (LOW)',
+      className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+      icon: CheckCircle2,
+    };
+  };
+
+  const handleConfirmAction = async () => {
+    if (!actionRequired || !actionRequired.action_id) return;
+    setIsActionSubmitting(true);
+    try {
+      const token = localStorage.getItem('accessToken');
+      const res = await fetch('/api/v1/chat/actions/confirm', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ action_id: actionRequired.action_id })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || data.message || "Lỗi khi phê duyệt hành động");
+      }
+      toast.success("Đã phê duyệt và kích hoạt thành công!");
+      const targetTool = actionRequired.tool || 'Hành động';
+      setActionRequired(null);
+      setShowDeclineBox(false);
+      setShowApprovalInfoModal(false);
+      setMessages(prev => {
+        const msgs = [...prev];
+        msgs.push({
+          role: 'assistant',
+          content: `✅ **ĐÃ XÁC NHẬN THỰC THI THÀNH CÔNG:** Thao tác \`${targetTool}\` đã được phê duyệt và kích hoạt an toàn trên hệ thống.`,
+          agent: 'farm_agent',
+        });
+        return msgs;
+      });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
+
+  const handleRejectAction = async () => {
+    if (!actionRequired || !actionRequired.action_id) return;
+    setIsActionSubmitting(true);
+    try {
+      const token = localStorage.getItem('accessToken');
+      const reasonText = declineReason.trim() || "Người dùng từ chối thao tác.";
+      const res = await fetch('/api/v1/chat/actions/reject', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          action_id: actionRequired.action_id,
+          reason: reasonText,
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || data.message || "Lỗi khi từ chối hành động");
+      }
+      toast.success("Đã từ chối hành động an toàn!");
+      const targetTool = actionRequired.tool || 'Hành động';
+      setActionRequired(null);
+      setShowDeclineBox(false);
+      setShowApprovalInfoModal(false);
+      setDeclineReason('');
+      setMessages(prev => {
+        const msgs = [...prev];
+        msgs.push({
+          role: 'assistant',
+          content: `⛔ **ĐÃ TỪ CHỐI THAO TÁC (SAFE LOCKOUT):** Thao tác \`${targetTool}\` đã bị hủy bỏ bởi người dùng.\n\n- **Lý do từ chối:** ${reasonText}\n- **Trạng thái an toàn:** Không có lệnh điều khiển RPC nào được phát tới phần cứng và không có dữ liệu nào bị thay đổi.`,
+          agent: 'farm_agent',
+        });
+        return msgs;
+      });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
+
   const handleSend = async (overrideInput = null, overrideTools = null) => {
     const textToSend = typeof overrideInput === 'string' ? overrideInput : input;
     if (!textToSend.trim() && !imageBase64 && !isStreaming) return;
     if (isStreaming) return;
 
-    const toolsToSend = overrideTools !== null ? overrideTools : selectedTools;
+    // In PROMPT-04: Dynamic autonomous tool discovery by Farm AI Agent
+    const toolsToSend = overrideTools !== null ? overrideTools : undefined;
 
     const userMsg = {
       role: 'user',
@@ -1688,12 +1804,74 @@ export default function Chat() {
                                   {(!msg.trace || msg.trace.length === 0) ? (
                                     <div className="text-xs text-muted-foreground italic py-1">Đại lý suy luận trực tiếp dựa trên tri thức nội tại chuyên sâu.</div>
                                   ) : (
-                                    <LatencyWaterfallChart
-                                      traceData={msg.trace}
-                                      totalDurationMs={msg.metrics?.total_duration_seconds ? msg.metrics.total_duration_seconds * 1000 : undefined}
-                                      title="Biểu đồ Waterfall / Gantt Thực thi MCP"
-                                      subtitle="Trực quan hóa độ trễ và tiến trình từng bước gọi công cụ MCP"
-                                    />
+                                    <>
+                                      <LatencyWaterfallChart
+                                        traceData={msg.trace}
+                                        totalDurationMs={msg.metrics?.total_duration_seconds ? msg.metrics.total_duration_seconds * 1000 : undefined}
+                                        title="Biểu đồ Waterfall / Gantt Thực thi MCP"
+                                        subtitle="Trực quan hóa độ trễ và tiến trình từng bước gọi công cụ MCP"
+                                      />
+
+                                      {/* Detailed Step Execution List (PROMPT-04 Spec) */}
+                                      <div className="mt-2 space-y-2 border-t border-border/40 pt-2.5">
+                                        <div className="text-[11px] font-bold text-foreground flex items-center justify-between">
+                                          <span>Tiến trình từng bước thực thi ({msg.trace.length} bước)</span>
+                                          <span className="text-[10px] text-muted-foreground font-normal">Xác thực nguồn & kết quả</span>
+                                        </div>
+                                        <div className="space-y-1.5">
+                                          {msg.trace.map((step, sIdx) => {
+                                            const statusUpper = (step.status || 'PASS').toUpperCase();
+                                            let badgeClass = 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30';
+                                            if (statusUpper === 'FAIL' || statusUpper === 'ERROR') badgeClass = 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30';
+                                            else if (statusUpper === 'BLOCKED') badgeClass = 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30';
+                                            else if (statusUpper === 'DECLINED') badgeClass = 'bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-500/30';
+                                            else if (statusUpper === 'RUNNING') badgeClass = 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30 animate-pulse';
+                                            else if (statusUpper === 'SKIPPED' || statusUpper === 'CANCELLED') badgeClass = 'bg-slate-500/15 text-slate-700 dark:text-slate-400 border-slate-500/30';
+
+                                            return (
+                                              <div key={sIdx} className="p-2.5 rounded-lg border border-border/60 bg-white/70 dark:bg-slate-800/40 text-xs flex flex-col gap-1.5 shadow-2xs">
+                                                <div className="flex items-center justify-between flex-wrap gap-1">
+                                                  <div className="flex items-center gap-2">
+                                                    <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-foreground">
+                                                      Bước {sIdx + 1}
+                                                    </span>
+                                                    <span className="font-semibold text-foreground font-mono">
+                                                      {step.tool || step.tool_name}
+                                                    </span>
+                                                  </div>
+                                                  <div className="flex items-center gap-2">
+                                                    <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full border", badgeClass)}>
+                                                      {statusUpper}
+                                                    </span>
+                                                    <span className="text-[10px] text-muted-foreground font-mono flex items-center gap-1">
+                                                      <Clock size={10} />
+                                                      {step.duration_ms ? `${step.duration_ms}ms` : step.duration ? `${Math.round(step.duration * 1000)}ms` : '0ms'}
+                                                    </span>
+                                                  </div>
+                                                </div>
+
+                                                <div className="flex items-center justify-between text-[11px] text-muted-foreground flex-wrap gap-1">
+                                                  <span className="flex items-center gap-1">
+                                                    <Database size={11} className="text-primary" /> Nguồn dữ liệu: <strong className="text-foreground">{step.data_source || 'Smart Farm Core'}</strong>
+                                                  </span>
+                                                  {step.args && Object.keys(step.args).length > 0 && (
+                                                    <span className="font-mono text-[10px] text-muted-foreground truncate max-w-xs" title={JSON.stringify(step.args)}>
+                                                      Tham số: {JSON.stringify(step.args)}
+                                                    </span>
+                                                  )}
+                                                </div>
+
+                                                {step.error && (
+                                                  <div className="text-[11px] text-red-600 dark:text-red-400 font-mono bg-red-500/10 p-1.5 rounded">
+                                                    Lỗi: {step.error}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    </>
                                   )}
                                 </div>
                               </details>
@@ -1727,122 +1905,154 @@ export default function Chat() {
                 </AnimatePresence>
 
                 {/* Action Required Prompts */}
-                {actionRequired && (
-                  <div className="mx-4 mt-6 p-4 rounded-xl border border-warning/50 bg-warning/5">
-                    {actionRequired.type === 'tool_approval' ? (
-                      <>
-                        <h3 className="font-bold text-warning flex items-center gap-2 mb-2"><ShieldCheck size={18} /> Phê duyệt công cụ</h3>
-                        <p className="text-sm text-foreground mb-4">
-                          AI cần sử dụng công cụ <strong>{actionRequired.tool}</strong> để xử lý yêu cầu nhưng chưa được cấp phép. Bạn có đồng ý cấp phép sử dụng công cụ này không?
-                        </p>
-                        <div className="flex gap-3">
+                {actionRequired && (() => {
+                  const riskInfo = getRiskBadge(actionRequired.risk_level || 'HIGH');
+                  const RiskIcon = riskInfo.icon;
+                  return (
+                    <div className="mx-4 mt-6 p-5 rounded-2xl border-2 border-amber-500/40 bg-amber-500/5 dark:bg-amber-950/20 shadow-md transition-all">
+                      {/* Header with Risk Badge and (i) Info Button */}
+                      <div className="flex items-center justify-between pb-3 border-b border-amber-500/20 mb-4 flex-wrap gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                            <ShieldCheck size={20} />
+                          </div>
+                          <div>
+                            <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                              Yêu Cầu Phê Duyệt Hành Động (Human-in-the-Loop)
+                            </h3>
+                            <span className="text-[11px] text-muted-foreground">Phê duyệt an toàn trước khi kích hoạt thiết bị phần cứng hoặc đồng bộ dữ liệu</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {/* Risk Badge */}
+                          <span className={cn("text-[11px] font-bold px-2.5 py-1 rounded-full border flex items-center gap-1.5", riskInfo.className)}>
+                            <RiskIcon size={13} />
+                            {riskInfo.label}
+                          </span>
+
+                          {/* Info Icon Button (i) */}
                           <button
-                            onClick={() => {
-                              const newTools = [...selectedTools, actionRequired.tool];
-                              setSelectedTools(newTools);
-                              setActionRequired(null);
-                              const lastUser = messages.slice().reverse().find(m => m.role === 'user');
-                              // Remove the current assistant message asking for approval
-                              setMessages(prev => prev.filter((m, i) => i !== prev.length - 1 || m.role !== 'assistant'));
-                              if (lastUser) {
-                                handleSend(lastUser.content, newTools);
-                              }
-                            }}
-                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors shadow-sm flex items-center gap-1.5"
+                            type="button"
+                            onClick={() => setShowApprovalInfoModal(true)}
+                            className="p-1.5 rounded-full bg-primary/10 hover:bg-primary/20 text-primary transition border border-primary/30 cursor-pointer"
+                            title="Nhấp để xem đánh giá rủi ro 8 tiêu chí chuyên sâu"
                           >
-                            <Check size={14} /> Cho phép
-                          </button>
-                          <button
-                            onClick={() => {
-                              setActionRequired(null);
-                              setMessages(prev => {
-                                const msgs = [...prev];
-                                msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: "Người dùng đã từ chối cấp phép công cụ." };
-                                return msgs;
-                              });
-                            }}
-                            className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5"
-                          >
-                            <X size={14} /> Từ chối
+                            <Info size={16} />
                           </button>
                         </div>
-                      </>
-                    ) : actionRequired.type === 'action_confirmation' ? (
-                      <>
-                        <h3 className="font-bold text-warning flex items-center gap-2 mb-2"><ShieldCheck size={18} /> Yêu cầu xác nhận hành động</h3>
-                        <p className="text-sm text-foreground mb-2">
-                          AI yêu cầu thực thi: <strong>{actionRequired.tool}</strong>
-                        </p>
-                        <p className="text-sm text-muted-foreground mb-4">
-                          {actionRequired.message || "Hành động này sẽ thay đổi dữ liệu hệ thống."}
-                        </p>
-                        <div className="bg-background/50 p-2 rounded text-xs font-mono mb-4 overflow-auto max-h-32">
-                          {JSON.stringify(actionRequired.args, null, 2)}
+                      </div>
+
+                      {/* Target, Tool, Action, Reason, Impact Grid */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 text-xs">
+                        <div className="bg-background/90 p-3 rounded-xl border border-border/50 shadow-2xs">
+                          <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Mục tiêu (Target)</div>
+                          <div className="font-bold text-foreground text-sm flex items-center gap-1.5">
+                            <Box size={14} className="text-primary" />
+                            {actionRequired.target || actionRequired.args?.device_id || actionRequired.tool}
+                          </div>
                         </div>
-                        <div className="flex gap-3">
+
+                        <div className="bg-background/90 p-3 rounded-xl border border-border/50 shadow-2xs">
+                          <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Thao tác yêu cầu (Action)</div>
+                          <div className="font-bold text-foreground text-sm flex items-center gap-1.5 font-mono">
+                            <Zap size={14} className="text-amber-500" />
+                            {actionRequired.action || actionRequired.args?.action ? String(actionRequired.action || actionRequired.args?.action).toUpperCase() : actionRequired.tool}
+                          </div>
+                        </div>
+
+                        <div className="bg-background/90 p-3 rounded-xl border border-border/50 md:col-span-2 shadow-2xs">
+                          <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Lý do đề xuất (Context & Reason)</div>
+                          <div className="text-foreground leading-relaxed">
+                            {actionRequired.reason || actionRequired.message || "Hệ thống yêu cầu xác nhận trước khi thực hiện thao tác có mức độ ảnh hưởng."}
+                          </div>
+                        </div>
+
+                        {actionRequired.impact && (
+                          <div className="bg-background/90 p-3 rounded-xl border border-border/50 md:col-span-2 shadow-2xs">
+                            <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Mức độ ảnh hưởng (System Impact)</div>
+                            <div className="text-muted-foreground leading-relaxed">
+                              {actionRequired.impact}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Arguments Summary */}
+                      <div className="mb-4">
+                        <div className="text-[11px] font-semibold text-muted-foreground mb-1.5 flex items-center gap-1">
+                          <Database size={12} /> Tham số truyền vào (Arguments Summary):
+                        </div>
+                        <div className="bg-slate-900 text-slate-100 p-2.5 rounded-xl text-xs font-mono overflow-auto max-h-28 border border-slate-800">
+                          {JSON.stringify(actionRequired.args || actionRequired.arguments || {}, null, 2)}
+                        </div>
+                      </div>
+
+                      {/* Decline Reason Box if opened */}
+                      {showDeclineBox && (
+                        <div className="mb-4 p-3 rounded-xl bg-background/90 border border-red-500/30 space-y-2">
+                          <label className="text-xs font-semibold text-red-600 dark:text-red-400 flex items-center gap-1">
+                            <X size={13} /> Nhập lý do từ chối (tùy chọn):
+                          </label>
+                          <input
+                            type="text"
+                            value={declineReason}
+                            onChange={(e) => setDeclineReason(e.target.value)}
+                            placeholder="Ví dụ: Chưa cần tưới, đất còn đủ ẩm, hoặc thiết bị đang bảo dưỡng..."
+                            className="w-full text-xs px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                          />
+                        </div>
+                      )}
+
+                      {/* Action Buttons */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <div className="flex gap-2.5">
+                          {/* Approve Button */}
                           <button
-                            onClick={async () => {
-                              try {
-                                const token = localStorage.getItem('token');
-                                const res = await fetch(`/api/v1/chat/actions/confirm`, {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                                  body: JSON.stringify({ action_id: actionRequired.action_id })
-                                });
-                                if (!res.ok) throw new Error("Lỗi khi xác nhận");
-                                setActionRequired(null);
-                                setMessages(prev => {
-                                  const msgs = [...prev];
-                                  msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: `Đã xác nhận hành động: ${actionRequired.tool}` };
-                                  return msgs;
-                                });
-                              } catch (err) {
-                                alert(err.message);
-                              }
-                            }}
-                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors shadow-sm flex items-center gap-1.5"
+                            onClick={handleConfirmAction}
+                            disabled={isActionSubmitting}
+                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                           >
-                            <Check size={14} /> Xác nhận
+                            {isActionSubmitting ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
+                            Xác nhận thực hiện
                           </button>
-                          <button
-                            onClick={async () => {
-                              try {
-                                const token = localStorage.getItem('token');
-                                await fetch(`/api/v1/chat/actions/reject`, {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                                  body: JSON.stringify({ action_id: actionRequired.action_id })
-                                });
-                                setActionRequired(null);
-                                setMessages(prev => {
-                                  const msgs = [...prev];
-                                  msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: `Đã hủy hành động: ${actionRequired.tool}` };
-                                  return msgs;
-                                });
-                              } catch (err) {
-                                alert("Lỗi khi hủy");
-                              }
-                            }}
-                            className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5"
-                          >
-                            <X size={14} /> Hủy
-                          </button>
+
+                          {/* Decline Button */}
+                          {!showDeclineBox ? (
+                            <button
+                              onClick={() => setShowDeclineBox(true)}
+                              disabled={isActionSubmitting}
+                              className="px-4 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 text-foreground rounded-xl text-xs font-semibold transition-all border border-border flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <X size={14} /> Từ chối
+                            </button>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={handleRejectAction}
+                                disabled={isActionSubmitting}
+                                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                              >
+                                {isActionSubmitting ? <RefreshCw size={14} className="animate-spin" /> : <X size={14} />}
+                                Xác nhận Từ chối
+                              </button>
+                              <button
+                                onClick={() => setShowDeclineBox(false)}
+                                className="px-3 py-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                              >
+                                Hủy
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      </>
-                    ) : (
-                      <>
-                        <h3 className="font-bold text-warning flex items-center gap-2 mb-2"><AlertTriangle size={18} /> Yêu cầu khởi tạo công cụ mới</h3>
-                        <p className="text-sm text-foreground mb-4">AI phát hiện cần bổ sung năng lực cho tác vụ: <strong>{actionRequired.task}</strong></p>
-                        <div className="flex gap-3">
-                          <button onClick={handleSend} disabled={isBuildingTool} className="px-4 py-2 bg-warning text-white rounded-lg text-sm font-medium hover:bg-amber-600 transition-colors shadow-sm shadow-warning/20">
-                            {isBuildingTool ? 'Đang tạo code...' : 'Tự động tạo Tool'}
-                          </button>
-                          <button onClick={() => setActionRequired(null)} className="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-foreground rounded-lg text-sm font-medium hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors">Bỏ qua</button>
+
+                        <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                          <Clock size={12} /> Hết hạn tự động sau 5 phút
                         </div>
-                      </>
-                    )}
-                  </div>
-                )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Quick Actions (displayed at beginning) */}
                 {messages.length <= 1 && !actionRequired && (
@@ -1902,98 +2112,23 @@ export default function Chat() {
                       <span>Cài đặt Trợ lý</span>
                     </button>
 
-                    <span className="text-muted-foreground font-medium flex items-center gap-1 ml-2">
-                      <Wrench size={13} className="text-blue-500" /> Công cụ AI:
+                    <span className="text-muted-foreground text-[11px] flex items-center gap-1.5 ml-2 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-full border border-border/50" title="Farm AI Agent tự động phát hiện, xếp hạng và điều phối công cụ MCP dựa trên thẩm quyền người dùng">
+                      <Sparkles size={12} className="text-primary" />
+                      <span className="font-medium text-foreground">MCP Tools: Tự động điều phối</span>
                     </span>
-                    <button
-                      onClick={() => setShowToolSelector(!showToolSelector)}
-                      className={cn(
-                        "px-2.5 py-1 rounded-full border transition-colors flex items-center gap-1.5 font-medium",
-                        selectedTools.length === 0
-                          ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
-                          : "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30"
-                      )}
-                    >
-                      <span>
-                        {selectedTools.length === 0 ? "⚡ Tự động (Auto)" : `🔧 Đã chọn ${selectedTools.length} tool`}
-                      </span>
-                      <ChevronDown size={12} />
-                    </button>
                   </div>
 
                   <div className="flex gap-3">
                     {selectedDocIds.length > 0 && (
                       <button
                         onClick={selectAllDocs}
-                        className="text-[11px] text-muted-foreground hover:text-primary underline"
+                        className="text-[11px] text-muted-foreground hover:text-primary underline cursor-pointer"
                       >
                         Tất cả tài liệu
                       </button>
                     )}
-                    {selectedTools.length > 0 && (
-                      <button
-                        onClick={() => setSelectedTools([])}
-                        className="text-[11px] text-muted-foreground hover:text-blue-500 underline"
-                      >
-                        Auto Tool
-                      </button>
-                    )}
                   </div>
                 </div>
-
-                {/* Tool Selector Dropdown Picker */}
-                <AnimatePresence>
-                  {showToolSelector && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="bg-white dark:bg-slate-900 border border-border rounded-xl p-3 shadow-lg space-y-2 overflow-hidden mb-2"
-                    >
-                      <div className="text-xs text-muted-foreground mb-2 flex justify-between">
-                        <span>Chọn cụ thể các công cụ (Tools) mà AI được phép gọi. Để "Tự động" để AI tự quyết định.</span>
-                      </div>
-                      <div className="max-h-48 overflow-y-auto space-y-1.5 pr-2 custom-scrollbar">
-                        {availableTools.map(tool => (
-                          <div
-                            key={tool.name}
-                            onClick={() => {
-                              if (selectedTools.includes(tool.name)) {
-                                setSelectedTools(selectedTools.filter(id => id !== tool.name));
-                              } else {
-                                setSelectedTools([...selectedTools, tool.name]);
-                              }
-                            }}
-                            className={cn(
-                              "flex items-start gap-2 p-2 rounded-lg cursor-pointer transition-colors border",
-                              selectedTools.includes(tool.name)
-                                ? "bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800"
-                                : "hover:bg-slate-50 dark:hover:bg-slate-800/50 border-transparent"
-                            )}
-                          >
-                            <div className={cn(
-                              "mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors",
-                              selectedTools.includes(tool.name)
-                                ? "bg-purple-500 border-purple-500 text-white"
-                                : "border-slate-300 dark:border-slate-600"
-                            )}>
-                              {selectedTools.includes(tool.name) && <Check size={12} />}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className={cn(
-                                "text-xs font-medium truncate",
-                                selectedTools.includes(tool.name) ? "text-purple-700 dark:text-purple-300" : "text-slate-700 dark:text-slate-300"
-                              )}>
-                                {tool.name}
-                              </p>
-                              <p className="text-[10px] text-muted-foreground line-clamp-1">{tool.description}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
 
                 {/* Selective RAG Dropdown Picker */}
                 <AnimatePresence>
@@ -2848,6 +2983,121 @@ export default function Chat() {
         initialDoc={selectedCitationDoc}
         initialSnippet={selectedCitationSnippet}
       />
+
+      {/* ========================================================================= */}
+      {/* HUMAN-IN-THE-LOOP DECISION & 8-POINT EXPLANATION MODAL                     */}
+      {/* ========================================================================= */}
+      {showApprovalInfoModal && actionRequired && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-border rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-border/80 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-primary/10 text-primary">
+                  <Info size={18} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-foreground">Chi Tiết Đánh Giá Rủi Ro & An Toàn (8 Tiêu Chí)</h3>
+                  <p className="text-[11px] text-muted-foreground">Khung giải trình Human-in-the-Loop trước khi phê duyệt thực thi</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowApprovalInfoModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-muted-foreground hover:text-foreground transition cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Body - 8 structured points */}
+            <div className="p-6 overflow-y-auto space-y-4 text-xs leading-relaxed divide-y divide-border/40 custom-scrollbar">
+              <div className="pt-2 first:pt-0">
+                <span className="font-bold text-foreground text-xs flex items-center gap-1.5 mb-1 text-primary">
+                  1. Tại sao AI Agent muốn thực hiện thao tác này?
+                </span>
+                <p className="text-muted-foreground pl-4">
+                  {actionRequired.explanation?.why || actionRequired.reason || "AI lập kế hoạch thực hiện thao tác nhằm giải quyết yêu cầu chuyên môn của người dùng."}
+                </p>
+              </div>
+
+              <div className="pt-3">
+                <span className="font-bold text-foreground text-xs flex items-center gap-1.5 mb-1 text-primary">
+                  2. Thao tác này sẽ làm gì?
+                </span>
+                <p className="text-muted-foreground pl-4">
+                  {actionRequired.explanation?.what || `Gọi công cụ '${actionRequired.tool}' với các tham số tương ứng.`}
+                </p>
+              </div>
+
+              <div className="pt-3">
+                <span className="font-bold text-foreground text-xs flex items-center gap-1.5 mb-1 text-primary">
+                  3. Các tham số được truyền vào (Arguments Detail)
+                </span>
+                <div className="pl-4 mt-1">
+                  <pre className="bg-slate-900 text-slate-100 p-2.5 rounded-lg text-[11px] font-mono overflow-auto max-h-32 border border-slate-800">
+                    {JSON.stringify(actionRequired.explanation?.params || actionRequired.args || {}, null, 2)}
+                  </pre>
+                </div>
+              </div>
+
+              <div className="pt-3">
+                <span className="font-bold text-foreground text-xs flex items-center gap-1.5 mb-1 text-primary">
+                  4. Thay đổi trạng thái hệ thống (State Changes)
+                </span>
+                <p className="text-muted-foreground pl-4">
+                  {actionRequired.explanation?.state_changes || "Trạng thái phần cứng hoặc dữ liệu hồ sơ sẽ được cập nhật."}
+                </p>
+              </div>
+
+              <div className="pt-3">
+                <span className="font-bold text-foreground text-xs flex items-center gap-1.5 mb-1 text-amber-600 dark:text-amber-400">
+                  5. Rủi ro tiềm ẩn nếu phê duyệt (Risk if Approved)
+                </span>
+                <p className="text-muted-foreground pl-4">
+                  {actionRequired.explanation?.risk_if_approved || "Có thể tiêu tốn điện năng, nước hoặc ảnh hưởng đến dữ liệu canh tác nếu điều kiện thực tế không phù hợp."}
+                </p>
+              </div>
+
+              <div className="pt-3">
+                <span className="font-bold text-foreground text-xs flex items-center gap-1.5 mb-1 text-blue-600 dark:text-blue-400">
+                  6. Hậu quả nếu người dùng từ chối (Consequences if Declined)
+                </span>
+                <p className="text-muted-foreground pl-4">
+                  {actionRequired.explanation?.consequences_if_declined || "Thao tác bị hủy bỏ hoàn toàn. Thiết bị và dữ liệu giữ nguyên hiện trạng, không có lệnh nào được phát."}
+                </p>
+              </div>
+
+              <div className="pt-3">
+                <span className="font-bold text-foreground text-xs flex items-center gap-1.5 mb-1 text-primary">
+                  7. Khả năng hoàn tác (Reversibility)
+                </span>
+                <p className="text-muted-foreground pl-4">
+                  {actionRequired.explanation?.reversibility || "Có thể hoàn tác ngay bằng lệnh đảo ngược hoặc kiểm tra thủ công."}
+                </p>
+              </div>
+
+              <div className="pt-3">
+                <span className="font-bold text-foreground text-xs flex items-center gap-1.5 mb-1 text-primary">
+                  8. Phương án thay thế khả thi (Alternative Options)
+                </span>
+                <p className="text-muted-foreground pl-4">
+                  {actionRequired.explanation?.alternatives || "Kiểm tra thực tế tại hiện trường trang trại hoặc thao tác tại bảng điều khiển phần cứng."}
+                </p>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-3 border-t border-border flex justify-end bg-slate-50/70 dark:bg-slate-800/40">
+              <button
+                onClick={() => setShowApprovalInfoModal(false)}
+                className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-xl hover:bg-primary-hover transition cursor-pointer"
+              >
+                Đã hiểu & Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

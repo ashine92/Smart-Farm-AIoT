@@ -1515,8 +1515,14 @@ class FarmAgent:
                                                 "action_id": parsed.get("action_id"),
                                                 "tool": parsed.get("tool"),
                                                 "message": parsed.get("message"),
-                                                "args": parsed.get("arguments")
-                                            })
+                                                "args": parsed.get("arguments"),
+                                                "risk_level": parsed.get("risk_level", "HIGH"),
+                                                "target": parsed.get("target"),
+                                                "reason": parsed.get("reason"),
+                                                "impact": parsed.get("impact"),
+                                                "explanation": parsed.get("explanation"),
+                                                "workflow_id": parsed.get("workflow_id"),
+                                            }, ensure_ascii=False)
                                             yield f"\n\n[ACTION_REQUIRED] {req_json}\n\n"
                                             break
                                     except:
@@ -1529,12 +1535,16 @@ class FarmAgent:
 
                         is_err = getattr(result, "isError", False)
                         
+                        from app.agents.handlers import _infer_data_source
                         trace_entry = {
                             "tool": tool_name,
+                            "tool_name": tool_name,
                             "args": tool_args,
                             "duration": tool_duration,
-                            "status": "error" if is_err else "success",
-                            "result_preview": result_str[:200],
+                            "duration_ms": int(round(tool_duration * 1000)),
+                            "status": "FAIL" if is_err else "PASS",
+                            "data_source": _infer_data_source(tool_name),
+                            "result_preview": result_str[:250],
                         }
                         
                         if tool_name == "knowledge.search":

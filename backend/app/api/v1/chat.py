@@ -239,6 +239,7 @@ async def delete_session(
 # ---------- Action Confirmation (AGT-05) ----------
 class ActionConfirmRequest(BaseModel):
     action_id: str
+    reason: Optional[str] = None
 
 @router.post("/actions/confirm")
 async def confirm_action(
@@ -253,6 +254,18 @@ async def confirm_action(
     action = get_pending_action(request.action_id)
     if not action:
         raise HTTPException(status_code=404, detail="Action not found or expired")
+    
+    if action.status == "DECLINED":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Thao tác đã bị từ chối trước đó (Lý do: {action.decline_reason or 'Không có'}). Không thể thực thi."
+        )
+
+    if action.status != "PENDING":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Thao tác không ở trạng thái chờ duyệt (Trạng thái hiện tại: {action.status})."
+        )
     
     if str(current_user.id) != action.user_id and current_user.role != "ADMIN":
         raise HTTPException(status_code=403, detail="Not authorized to confirm this action")
@@ -319,8 +332,14 @@ async def reject_action(
     
     token = current_tool_context.set(ctx)
     try:
-        result = await tool_registry.confirm_and_execute(request.action_id, "cancel")
-        return {"status": "success", "message": "Action rejected"}
+        reject_reason = request.reason or "Người dùng từ chối thao tác."
+        result = await tool_registry.confirm_and_execute(request.action_id, "reject", reason=reject_reason)
+        return {
+            "status": "declined",
+            "action_id": request.action_id,
+            "message": "Action rejected and safely blocked",
+            "reason": reject_reason,
+        }
     finally:
         current_tool_context.reset(token)
 

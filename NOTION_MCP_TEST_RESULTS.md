@@ -103,3 +103,4 @@ Toàn bộ **65 công cụ chính thức** của máy chủ Notion Hosted MCP đ
 - **Giao thức:** Streamable HTTP (`https://mcp.notion.com/mcp`)
 - **Lý do bị chặn hiện tại:** Token kiểm thử trước đây đã hết hạn.
 - **Khắc phục:** Người dùng chỉ cần vào trang **Quản lý MCP** (`/mcp`) và bấm **Connect Notion** (hoặc nhập Integration Token dạng `ntn_...` / `secret_...`) để kích hoạt lại toàn bộ 65 công cụ Notion.
+

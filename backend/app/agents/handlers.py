@@ -78,13 +78,60 @@ async def _execute_tool(tool_name: str, args: dict, timeout: float = 15.0, conte
         return str(e), True, duration, None
 
 
-def _make_trace(tool_name: str, args: dict, duration: float, status: str, preview: str = "") -> dict:
+def _infer_data_source(tool_name: str) -> str:
+    """Infer provenance data source from tool canonical name."""
+    t = (tool_name or "").lower()
+    if "weather" in t:
+        return "Open-Meteo Weather API"
+    if "sensor" in t or "telemetry" in t:
+        return "ThingsBoard Telemetry Engine"
+    if "control" in t or "pump" in t or "actuat" in t:
+        return "ThingsBoard RPC Gateway"
+    if "knowledge" in t or "search_doc" in t or "rag" in t:
+        return "Qdrant Vector Database (RAG)"
+    if "notion" in t:
+        return "Notion Cloud Workspace MCP"
+    if "drive" in t or "gdrive" in t:
+        return "Google Drive Cloud API"
+    if "image" in t or "vision" in t or "classify" in t or "disease" in t:
+        return "Edge Impulse ML Inference Model"
+    if "web" in t or "internet" in t or "search" in t:
+        return "DuckDuckGo Web Search Engine"
+    if "vietgap" in t:
+        return "VietGAP Agronomic Compliance DB"
+    if "alarm" in t:
+        return "IoT Alarm Monitoring System"
+    if "device" in t:
+        return "PostgreSQL Device Registry"
+    return "Smart Farm Core Backend"
+
+
+def _make_trace(
+    tool_name: str,
+    args: dict,
+    duration: float,
+    status: str,
+    preview: str = "",
+    data_source: Optional[str] = None,
+    error: Optional[str] = None,
+) -> dict:
+    """Construct a standardized workflow trace entry (PROMPT-04 compliant)."""
+    norm_status = status.upper() if status else "PASS"
+    if norm_status == "SUCCESS":
+        norm_status = "PASS"
+    elif norm_status == "ERROR":
+        norm_status = "FAIL"
+
     return {
         "tool": tool_name,
+        "tool_name": tool_name,
         "args": args,
         "duration": duration,
-        "status": status,
-        "result_preview": preview[:200],
+        "duration_ms": int(round(duration * 1000)),
+        "status": norm_status,
+        "data_source": data_source or _infer_data_source(tool_name),
+        "result_preview": preview[:250] if preview else "",
+        "error": error,
     }
 
 

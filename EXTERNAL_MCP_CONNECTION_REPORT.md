@@ -142,3 +142,4 @@ User ID: c57c7f92-fee7-4185-86f1-dc8d47bf0186
 1. **Về mặt Hạ tầng Giao vận**: Cả hai MCP client (Google Drive và Notion) đã được xây dựng hoàn chỉnh theo đúng chuẩn Model Context Protocol (Streamable HTTP, JSON-RPC, SSE fallback, safety challenge).
 2. **Về mặt Tương thích Dữ liệu**: Danh mục công cụ (8 tools của Drive và 65 tools của Notion) đã được nạp đầy đủ trong cơ sở dữ liệu `mcp_tools`, sẵn sàng cho Agent phân giải khi kết nối được kích hoạt.
 3. **Về mặt Vận hành Thực tế**: Hiện tại cả 2 kết nối đang ở trạng thái `EXPIRED` do token của người dùng kiểm thử đã hết hạn. Hệ thống hoạt động an toàn và chính xác khi từ chối thực thi dữ liệu giả lập, đưa ra thông báo rõ ràng cho người dùng yêu cầu tái kết nối tại tab **Quản lý MCP** trên giao diện Web.
+

@@ -156,3 +156,4 @@ Việt hóa mô tả chức năng công cụ Notion được thực hiện theo 
 2. **Tầng Giao diện Web (Frontend)**: Tệp `frontend/src/lib/mcpToolLocalization.js` đã mở rộng `MCP_TOOL_DICTIONARY` hỗ trợ cả hai khóa tra cứu (`notion-xxx` và `notion_xxx`), tích hợp với hàm `getLocalizedTool(tool)`.
 3. **Build Frontend**: Lệnh `npm run build` trên container `smartfarm-frontend` hoàn thành thành công trong **13.62s** không có lỗi cú pháp.
 4. **Hồi quy Kiểm thử AI Agent**: Chạy 15/15 unit test của Notion MCP và 15/15 unit test của Google Workspace $\rightarrow$ **100% PASS**.
+

@@ -343,17 +343,45 @@ class ToolRegistry:
         # Check confirmation if required (Interceptor Pattern)
         if tool.requires_confirmation:
             if not context or not context.get("is_confirmed"):
-                from app.core.action_confirmation import create_pending_action
+                from app.core.action_confirmation import (
+                    create_pending_action,
+                    get_pending_action,
+                    classify_risk_level,
+                    generate_action_explanation,
+                )
                 
                 c_user = str(exec_context.user_id) if exec_context else None
                 c_farm = str(exec_context.active_farm_id) if exec_context and exec_context.active_farm_id else None
+                c_session = str(exec_context.conversation_id) if exec_context else None
+                risk = classify_risk_level(name, sanitized_args)
+                target_str = str(sanitized_args.get("device_id") or sanitized_args.get("target") or f"Thiết bị trạm nông nghiệp (Farm {c_farm or 'nội bộ'})")
+                reason_str = f"Thao tác '{name}' có thể thay đổi trạng thái hoạt động của thiết bị/hệ thống."
+                impact_str = f"Phát lệnh điều khiển tới {target_str}. Có thể tiêu thụ điện hoặc nguồn nước."
+                explanation_obj = generate_action_explanation(name, sanitized_args, risk, target_str)
                 
-                action_id = create_pending_action(name, sanitized_args, c_user, c_farm)
+                action_id = create_pending_action(
+                    tool_name=name,
+                    arguments=sanitized_args,
+                    user_id=c_user,
+                    farm_id=c_farm,
+                    session_id=c_session,
+                    risk_level=risk,
+                    target=target_str,
+                    reason=reason_str,
+                    impact=impact_str,
+                    explanation=explanation_obj,
+                )
                 return MCPToolResult.json_result({
                     "status": "pending_confirmation",
+                    "type": "action_confirmation",
                     "action_id": action_id,
                     "tool": name,
                     "arguments": sanitized_args,
+                    "risk_level": risk,
+                    "target": target_str,
+                    "reason": reason_str,
+                    "impact": impact_str,
+                    "explanation": explanation_obj,
                     "message": "Hành động này cần được xác nhận trước khi thực hiện."
                 })
 
@@ -387,15 +415,42 @@ class ToolRegistry:
         )
         if is_mutating_notion:
             if not context or not context.get("is_confirmed"):
-                from app.core.action_confirmation import create_pending_action
+                from app.core.action_confirmation import (
+                    create_pending_action,
+                    classify_risk_level,
+                    generate_action_explanation,
+                )
                 c_user = str(exec_context.user_id) if exec_context else None
                 c_farm = str(exec_context.active_farm_id) if exec_context and exec_context.active_farm_id else None
-                action_id = create_pending_action(db_tool.name, arguments, c_user, c_farm)
+                c_session = str(exec_context.conversation_id) if exec_context else None
+                risk = classify_risk_level(db_tool.name, arguments)
+                target_str = "Không gian làm việc Notion (Notion Workspace)"
+                reason_str = f"Thao tác ghi Notion '{db_tool.remote_tool_name}' có thể tạo mới hoặc sửa đổi tài liệu/trang."
+                impact_str = "Thay đổi cấu trúc hoặc nội dung trong cơ sở dữ liệu Notion của người dùng."
+                explanation_obj = generate_action_explanation(db_tool.name, arguments, risk, target_str)
+                action_id = create_pending_action(
+                    tool_name=db_tool.name,
+                    arguments=arguments,
+                    user_id=c_user,
+                    farm_id=c_farm,
+                    session_id=c_session,
+                    risk_level=risk,
+                    target=target_str,
+                    reason=reason_str,
+                    impact=impact_str,
+                    explanation=explanation_obj,
+                )
                 return MCPToolResult.json_result({
                     "status": "pending_confirmation",
+                    "type": "action_confirmation",
                     "action_id": action_id,
                     "tool": db_tool.name,
                     "arguments": arguments,
+                    "risk_level": risk,
+                    "target": target_str,
+                    "reason": reason_str,
+                    "impact": impact_str,
+                    "explanation": explanation_obj,
                     "message": f"Thao tác ghi Notion '{db_tool.remote_tool_name}' có thể thay đổi dữ liệu trang. Bạn có chắc chắn muốn xác nhận thực thi không?"
                 })
 
@@ -441,15 +496,42 @@ class ToolRegistry:
         ):
             is_mutating_gdrive = db_tool.remote_tool_name in ("create_file", "update_file", "copy_file")
             if is_mutating_gdrive and (not context or not context.get("is_confirmed")):
-                from app.core.action_confirmation import create_pending_action
+                from app.core.action_confirmation import (
+                    create_pending_action,
+                    classify_risk_level,
+                    generate_action_explanation,
+                )
                 c_user = str(exec_context.user_id) if exec_context else None
                 c_farm = str(exec_context.active_farm_id) if exec_context and exec_context.active_farm_id else None
-                action_id = create_pending_action(db_tool.name, arguments, c_user, c_farm)
+                c_session = str(exec_context.conversation_id) if exec_context else None
+                risk = classify_risk_level(db_tool.name, arguments)
+                target_str = "Google Drive (Tài khoản Google liên kết)"
+                reason_str = f"Thao tác ghi Google Drive '{db_tool.remote_tool_name}' có thể tạo mới hoặc cập nhật tập tin."
+                impact_str = "Tạo mới hoặc sửa đổi nội dung tệp tin trong Google Drive của người dùng."
+                explanation_obj = generate_action_explanation(db_tool.name, arguments, risk, target_str)
+                action_id = create_pending_action(
+                    tool_name=db_tool.name,
+                    arguments=arguments,
+                    user_id=c_user,
+                    farm_id=c_farm,
+                    session_id=c_session,
+                    risk_level=risk,
+                    target=target_str,
+                    reason=reason_str,
+                    impact=impact_str,
+                    explanation=explanation_obj,
+                )
                 return MCPToolResult.json_result({
                     "status": "pending_confirmation",
+                    "type": "action_confirmation",
                     "action_id": action_id,
                     "tool": db_tool.name,
                     "arguments": arguments,
+                    "risk_level": risk,
+                    "target": target_str,
+                    "reason": reason_str,
+                    "impact": impact_str,
+                    "explanation": explanation_obj,
                     "message": f"Thao tác ghi Google Drive '{db_tool.remote_tool_name}' có thể tạo hoặc sửa đổi tài liệu. Bạn có chắc chắn muốn xác nhận thực thi không?"
                 })
 
@@ -508,9 +590,9 @@ class ToolRegistry:
             logger.error(f"External tool execution failed for {db_tool.name}: {e}")
             return MCPToolResult.error(f"Lỗi thực thi công cụ ngoại vi: {str(e)}")
 
-    async def confirm_and_execute(self, action_id: str, action: str) -> MCPToolResult:
+    async def confirm_and_execute(self, action_id: str, action: str, reason: Optional[str] = None) -> MCPToolResult:
         """Handle confirmation lifecycle and execute if valid."""
-        from app.core.action_confirmation import get_pending_action, update_action_status
+        from app.core.action_confirmation import get_pending_action, update_action_status, decline_pending_action
         from app.mcp.core.context import current_tool_context
         
         ctx = current_tool_context.get()
@@ -527,9 +609,13 @@ class ToolRegistry:
         if pending.user_id != str(ctx.user_id):
             return MCPToolResult.error("Authorization Error: Only the user who initiated the action can confirm it.")
             
-        if action == "cancel":
-            update_action_status(action_id, "CANCELLED")
-            return MCPToolResult.json_result({"status": "cancelled", "action_id": action_id})
+        if action in ("cancel", "reject", "decline"):
+            decline_pending_action(action_id, str(ctx.user_id), reason or "Người dùng từ chối thao tác.")
+            return MCPToolResult.json_result({
+                "status": "declined",
+                "action_id": action_id,
+                "reason": reason or "Người dùng từ chối thao tác."
+            })
             
         if action == "confirm":
             # Check if permission or farm scope was revoked before confirm

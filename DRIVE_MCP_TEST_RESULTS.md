@@ -104,3 +104,4 @@ Dự án hiện yêu cầu các scope Google OAuth sau:
 6. `https://www.googleapis.com/auth/gmail.send`: Gửi cảnh báo thời tiết và báo cáo khẩn cấp qua Gmail API.
 
 **Trạng thái kích hoạt:** Tài khoản Google hiện tại cần được người dùng đăng nhập lại qua màn hình Quản lý MCP để cấp lại Refresh Token mới.
+
