@@ -459,6 +459,22 @@ cd frontend
 npm run build
 ```
 
+### 5. Chạy Bộ Kiểm Chứng Độc Lập Toàn Diện Agentic AI Runtime (T01 - T16)
+Bộ kiểm toán độc lập 16 tiêu chí (T01 - T16) xác thực Native Tool Calling, Qwen Hybrid Orchestration, Data Grounding, ThingsBoard IoT Telemetry, Khóa An Toàn Zero-Trust và Parity CLI/Dashboard:
+```bash
+python evaluation/tests/run_agent_audit.py
+```
+*(Yêu cầu kết quả 16/16 PASS và báo cáo chi tiết tại `docs/audits/agent-runtime-remediation-report.md`)*
+
+### 6. Chạy Chat Benchmark Runner Đa Mô Hình (Qwen2.5 vs GPT-5)
+```bash
+# Chạy ở chế độ mô phỏng nghiệm thu (SIMULATED mode):
+python -c "import sys; sys.path.insert(0, 'backend'); from evaluation.runners.chat_benchmark_runner import FarmChatBenchmarkRunner; runner = FarmChatBenchmarkRunner(execution_mode='SIMULATED'); import asyncio; asyncio.run(runner.run())"
+
+# Chạy ở chế độ đánh giá trực tiếp với Azure OpenAI / Ollama (REAL_MODEL mode):
+python -c "import sys; sys.path.insert(0, 'backend'); from evaluation.runners.chat_benchmark_runner import FarmChatBenchmarkRunner; runner = FarmChatBenchmarkRunner(execution_mode='REAL_MODEL'); import asyncio; asyncio.run(runner.run())"
+```
+
 ---
 
 ## 8. Giấy Phép (License)

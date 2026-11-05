@@ -6,12 +6,13 @@ import {
   Globe, Power, Eye, Filter, Code2, ArrowUpRight, Cpu, Layers,
   ChevronRight, Sparkles, Send, Check, AlertCircle, Copy,
   BookOpen, ExternalLink, Link2, Unlink, FileText, Key, Info, Lock, HelpCircle,
-  Mail, HardDrive
+  Mail, HardDrive, Table, Activity, BarChart2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
 import { cn } from '../lib/utils';
+import LatencyWaterfallChart from '../components/LatencyWaterfallChart';
 import {
   getLocalizedTool,
   isGoogleDriveTool,
@@ -548,6 +549,7 @@ export default function McpWorkspace() {
   const [execFilterTool, setExecFilterTool] = useState('');
   const [execFilterStatus, setExecFilterStatus] = useState('');
   const [selectedExecDetail, setSelectedExecDetail] = useState(null);
+  const [execViewMode, setExecViewMode] = useState('waterfall'); // 'waterfall' | 'table'
 
   // Execution Console State
   const [consoleSelectedTool, setConsoleSelectedTool] = useState(null);
@@ -1906,6 +1908,32 @@ export default function McpWorkspace() {
                 <option value="FAILED">FAILED</option>
                 <option value="TIMEOUT">TIMEOUT</option>
               </select>
+
+              {/* View Mode Toggle */}
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-border/50 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setExecViewMode('waterfall')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 ${
+                    execViewMode === 'waterfall'
+                      ? 'bg-white dark:bg-slate-900 text-primary font-bold shadow-2xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Activity size={13} /> Biểu đồ Waterfall (Gantt)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExecViewMode('table')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 ${
+                    execViewMode === 'table'
+                      ? 'bg-white dark:bg-slate-900 text-primary font-bold shadow-2xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Table size={13} /> Bảng Audit
+                </button>
+              </div>
             </div>
 
             <span className="text-xs text-muted-foreground">
@@ -1913,7 +1941,14 @@ export default function McpWorkspace() {
             </span>
           </div>
 
-          <div className="border border-border/60 rounded-xl overflow-hidden bg-white dark:bg-slate-900/80 shadow-xs">
+          {execViewMode === 'waterfall' ? (
+            <LatencyWaterfallChart
+              traceData={executions}
+              title="Biểu đồ Gantt Phân bổ Độ trễ MCP Server"
+              subtitle="Trực quan hóa thời gian thực thi, điểm nghẽn và tiến trình từng bước gọi MCP"
+            />
+          ) : (
+            <div className="border border-border/60 rounded-xl overflow-hidden bg-white dark:bg-slate-900/80 shadow-xs">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-border/60 bg-slate-50 dark:bg-slate-800/50 text-muted-foreground font-semibold">
@@ -1942,6 +1977,7 @@ export default function McpWorkspace() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
       )}
 

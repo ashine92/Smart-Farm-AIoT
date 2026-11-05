@@ -9,6 +9,9 @@ import {
 import { cn } from '../lib/utils';
 import api from '../lib/api';
 import toast from 'react-hot-toast';
+import EmailAlerts from './EmailAlerts.jsx';
+import NotificationSettings from '../components/NotificationSettings.jsx';
+import { Sliders } from 'lucide-react';
 
 const EVENT_TYPE_LABELS = {
   SYSTEM: { label: 'Hệ thống', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' },
@@ -279,6 +282,32 @@ export default function Notifications() {
                 <span>Quản lý phát hành (Admin)</span>
               </button>
             )}
+
+            <button
+              onClick={() => setSearchParams({ tab: 'settings' })}
+              className={cn(
+                "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+                activeTab === 'settings'
+                  ? "bg-card text-foreground shadow-sm font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Sliders size={14} />
+              <span>Cấu hình thông báo</span>
+            </button>
+
+            <button
+              onClick={() => setSearchParams({ tab: 'email' })}
+              className={cn(
+                "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+                activeTab === 'email'
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Mail size={14} />
+              <span>Cảnh báo Email</span>
+            </button>
           </div>
         </div>
       </div>
@@ -726,6 +755,20 @@ export default function Notifications() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ── TAB: CẤU HÌNH THÔNG BÁO (NOTIFICATION SETTINGS) ──────────────── */}
+      {activeTab === 'settings' && (
+        <div className="mt-4">
+          <NotificationSettings />
+        </div>
+      )}
+
+      {/* ── TAB 3: EMAIL ALERTS ───────────────────────────────────────────── */}
+      {activeTab === 'email' && (
+        <div className="mt-4">
+          <EmailAlerts />
         </div>
       )}
     </div>

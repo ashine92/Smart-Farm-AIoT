@@ -41,6 +41,7 @@ from app.models.knowledge import KnowledgeProject, KnowledgeDocument  # noqa: F4
 from app.models.knowledge_chunk import KnowledgeChunk  # noqa: F401
 from app.models.batch import FarmBatch, BatchTimelineEvent  # noqa: F401
 from app.models.notification import Notification, NotificationDelivery  # noqa: F401
+from app.models.notification_settings import UserNotificationSettings  # noqa: F401
 from app.memory.models import AgentMemory, SessionSummary  # noqa: F401
 from app.models.mcp_tool import McpTool, ToolExecution  # noqa: F401
 from app.models.mcp_server import McpServer  # noqa: F401
@@ -53,6 +54,12 @@ from app.models.pricing import (  # noqa: F401
     PriceApprovalAudit,
 )
 from app.models.report_schedule import ReportSchedule, ReportScheduleExecution  # noqa: F401
+from app.models.vietgap import (  # noqa: F401
+    VietGAPC1Assessment,
+    VietGAPC2InputMaterial,
+    VietGAPC3ProductionSales,
+    VietGAPC4Contamination,
+)
 
 
 

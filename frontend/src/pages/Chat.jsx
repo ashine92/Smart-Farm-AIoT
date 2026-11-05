@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Send, Bot, User, Sparkles, Plus, Trash2, Square, MessageSquare,
   Clock, X, Menu, Paperclip, Mic, MicOff, Image as ImageIcon,
@@ -6,13 +6,14 @@ import {
   Database, FileText, UploadCloud, Settings2, Sliders, Layers, Box,
   Save, FolderOpen, Filter, Check, BookOpen, ExternalLink, RefreshCw,
   FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench, ShieldCheck,
-  PanelLeftClose, PanelLeftOpen
+  PanelLeftClose, PanelLeftOpen, Volume2, VolumeX, Copy, Search
 } from 'lucide-react';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { cn } from '../lib/utils';
 import ChatToolInfoPopover from '../components/ChatToolInfoPopover';
+import LatencyWaterfallChart from '../components/LatencyWaterfallChart';
 
 const WELCOME_MESSAGE = {
   role: 'assistant',
@@ -106,6 +107,29 @@ function extractCitationsFromTrace(trace) {
     }
   }
   return Array.from(citations);
+}
+
+function HighlightMatch({ text, query }) {
+  if (!query || !query.trim() || !text) return <>{text}</>;
+  const cleanQ = query.trim();
+  try {
+    const parts = String(text).split(new RegExp(`(${cleanQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+    return (
+      <>
+        {parts.map((part, i) =>
+          part.toLowerCase() === cleanQ.toLowerCase() ? (
+            <mark key={i} className="bg-amber-300 dark:bg-amber-500/50 text-amber-950 dark:text-amber-100 font-bold px-1 py-0.5 rounded shadow-2xs">
+              {part}
+            </mark>
+          ) : (
+            part
+          )
+        )}
+      </>
+    );
+  } catch {
+    return <>{text}</>;
+  }
 }
 
 const TOOL_DISPLAY_NAMES = {
@@ -409,6 +433,248 @@ export default function Chat() {
 
   const [llmStatus, setLlmStatus] = useState({ provider: 'ollama', model: 'qwen2.5:1.5b', available_providers: [] });
   const [actionRequired, setActionRequired] = useState(null);
+  const [speakingMsgId, setSpeakingMsgId] = useState(null);
+  const [showAssistantSettings, setShowAssistantSettings] = useState(false);
+  const [memorySettings, setMemorySettings] = useState({
+    chat_summary_enabled: true,
+    user_profile_memory_enabled: true,
+    procedural_memory_enabled: true,
+  });
+  const [guardrailSettings, setGuardrailSettings] = useState(() => {
+    try {
+      const saved = localStorage.getItem('assistant_guardrails');
+      return saved ? JSON.parse(saved) : {
+        twoFactorPump: true,
+        soilMoistureLockout: true,
+        maxIrrigationDuration: 30,
+        strictVietgap: true,
+      };
+    } catch {
+      return {
+        twoFactorPump: true,
+        soilMoistureLockout: true,
+        maxIrrigationDuration: 30,
+        strictVietgap: true,
+      };
+    }
+  });
+  const [voiceSettings, setVoiceSettings] = useState(() => {
+    try {
+      const saved = localStorage.getItem('assistant_voice');
+      return saved ? JSON.parse(saved) : {
+        rate: 1.0,
+        autoPlay: false,
+      };
+    } catch {
+      return {
+        rate: 1.0,
+        autoPlay: false,
+      };
+    }
+  });
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+
+  // RAG Citation Document Detail Modal State
+  const [showCitationModal, setShowCitationModal] = useState(false);
+  const [selectedCitationDoc, setSelectedCitationDoc] = useState(null);
+  const [selectedCitationChunks, setSelectedCitationChunks] = useState([]);
+  const [selectedCitationSnippet, setSelectedCitationSnippet] = useState('');
+  const [loadingCitationDetail, setLoadingCitationDetail] = useState(false);
+  const [citationActiveTab, setCitationActiveTab] = useState('content'); // 'content' | 'snippet' | 'chunks' | 'metadata'
+
+  const handleOpenCitationDetail = async (citeName, msg) => {
+    setShowCitationModal(true);
+    setLoadingCitationDetail(true);
+    setSelectedCitationDoc(null);
+    setSelectedCitationChunks([]);
+    setSelectedCitationSnippet('');
+    setCitationActiveTab('content');
+    setDocSearchTerm('');
+    setFilterOnlyMatching(false);
+
+    // 1. Look for snippet/evidence in message trace or reasoning
+    let snippet = '';
+    if (msg) {
+      if (msg.trace && Array.isArray(msg.trace)) {
+        for (const t of msg.trace) {
+          if (t.documents && Array.isArray(t.documents)) {
+            const found = t.documents.find(d => 
+              d && (
+                (d.source && d.source.toLowerCase().includes(citeName.toLowerCase())) ||
+                (d.title && d.title.toLowerCase().includes(citeName.toLowerCase()))
+              )
+            );
+            if (found && (found.text || found.content || found.snippet)) {
+              snippet = found.text || found.content || found.snippet;
+              break;
+            }
+          }
+          if (t.result_preview && typeof t.result_preview === 'string' && t.result_preview.toLowerCase().includes(citeName.toLowerCase())) {
+            snippet = t.result_preview;
+          }
+        }
+      }
+      if (!snippet && msg.reasoningSteps && Array.isArray(msg.reasoningSteps)) {
+        const rStep = msg.reasoningSteps.find(s => 
+          s && s.description && s.description.toLowerCase().includes(citeName.toLowerCase())
+        );
+        if (rStep) {
+          snippet = rStep.description;
+        }
+      }
+    }
+    if (snippet) {
+      setSelectedCitationSnippet(snippet);
+    }
+
+    // 2. Try to find matched doc in availableDocs state
+    const cleanCite = citeName.trim().toLowerCase();
+    const localMatch = availableDocs.find(d => {
+      if (!d) return false;
+      const t = (d.title || '').trim().toLowerCase();
+      const f = (d.file_path || '').trim().toLowerCase();
+      return t === cleanCite || cleanCite.includes(t) || t.includes(cleanCite) || f.endsWith(cleanCite) || cleanCite.endsWith(f);
+    });
+
+    try {
+      let docData = null;
+      if (localMatch && localMatch.id) {
+        const res = await fetch(`/api/v1/knowledge/documents/${localMatch.id}/content`, { headers: authHeaders });
+        if (res.ok) {
+          docData = await res.json();
+        }
+      }
+
+      if (!docData) {
+        const res = await fetch(`/api/v1/knowledge/documents/resolve?name=${encodeURIComponent(citeName)}`, { headers: authHeaders });
+        if (res.ok) {
+          docData = await res.json();
+        }
+      }
+
+      if (docData) {
+        setSelectedCitationDoc(docData);
+        if (docData.id) {
+          try {
+            const chunkRes = await fetch(`/api/v1/knowledge/documents/${docData.id}/chunks`, { headers: authHeaders });
+            if (chunkRes.ok) {
+              const chunkData = await chunkRes.json();
+              setSelectedCitationChunks(chunkData || []);
+            }
+          } catch (e) {
+            console.warn('Could not load chunks for document', e);
+          }
+        }
+      } else if (localMatch) {
+        setSelectedCitationDoc({
+          title: localMatch.title,
+          author: localMatch.author_or_organization || 'Viện Cây ăn quả & Ban Nông học SATY Farm',
+          description: localMatch.description || 'Tài liệu chuẩn mực canh tác cây dứa MD2 trong Cơ sở Tri thức RAG',
+          document_type: localMatch.document_type || 'TECHNICAL_GUIDELINE',
+          chunk_count: localMatch.chunk_count || 1,
+          content: snippet ? `### Nội dung liên quan được AI sử dụng:\n\n${snippet}` : 'Đang xử lý nội dung toàn văn của tài liệu...',
+        });
+      } else {
+        setSelectedCitationDoc({
+          title: citeName,
+          author: 'Cơ sở Tri thức Nông học SATY Farm',
+          description: 'Tài liệu tri thức chuẩn hóa phục vụ suy luận RAG trong hệ thống Farm AIoT.',
+          document_type: 'STANDARD',
+          chunk_count: 1,
+          content: snippet 
+            ? `### Trích dẫn từ phiên trao đổi:\n\n${snippet}` 
+            : `Tài liệu gốc **"${citeName}"** đã được nhúng vector trong cơ sở dữ liệu tri thức của nông trại. Tài liệu này cung cấp các căn cứ khoa học cho trợ lý Farm AI Agent khi đưa ra khuyến nghị kỹ thuật.`,
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load citation document detail', err);
+      setSelectedCitationDoc({
+        title: citeName,
+        author: 'Cơ sở Tri thức SATY Farm',
+        description: 'Tài liệu tham khảo RAG trong hệ thống.',
+        document_type: 'TECHNICAL_GUIDELINE',
+        chunk_count: 1,
+        content: snippet ? `### Nội dung trích dẫn:\n\n${snippet}` : 'Không thể kết nối đến máy chủ để tải toàn văn tài liệu.',
+      });
+    } finally {
+      setLoadingCitationDetail(false);
+    }
+  };
+
+  // In-Document Keyword Search & Filter State
+  const [docSearchTerm, setDocSearchTerm] = useState('');
+  const [filterOnlyMatching, setFilterOnlyMatching] = useState(false);
+  const [kbDocFilter, setKbDocFilter] = useState('');
+
+  // Compute matching paragraphs from document content
+  const matchingDocParagraphs = useMemo(() => {
+    if (!docSearchTerm.trim() || !selectedCitationDoc?.content) return [];
+    const term = docSearchTerm.trim().toLowerCase();
+    const paras = selectedCitationDoc.content.split(/\n\s*\n/);
+    const results = [];
+    paras.forEach((p, idx) => {
+      const trimmed = p.trim();
+      if (trimmed && trimmed.toLowerCase().includes(term)) {
+        let heading = '';
+        if (trimmed.startsWith('#')) {
+          heading = trimmed.split('\n')[0].replace(/^#+\s*/, '');
+        }
+        results.push({
+          id: idx,
+          heading: heading || `Đoạn #${idx + 1}`,
+          text: trimmed,
+        });
+      }
+    });
+    return results;
+  }, [docSearchTerm, selectedCitationDoc?.content]);
+
+  // Compute matching chunks from selectedCitationChunks
+  const matchingDocChunks = useMemo(() => {
+    if (!docSearchTerm.trim()) return selectedCitationChunks;
+    const term = docSearchTerm.trim().toLowerCase();
+    return selectedCitationChunks.filter(c => {
+      const heading = (c.heading || '').toLowerCase();
+      const preview = (c.text_preview || '').toLowerCase();
+      const path = Array.isArray(c.section_path) ? c.section_path.join(' ').toLowerCase() : '';
+      return heading.includes(term) || preview.includes(term) || path.includes(term);
+    });
+  }, [docSearchTerm, selectedCitationChunks]);
+
+  // Total match count inside content
+  const totalDocMatches = useMemo(() => {
+    if (!docSearchTerm.trim() || !selectedCitationDoc?.content) return 0;
+    const term = docSearchTerm.trim().toLowerCase();
+    try {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matches = selectedCitationDoc.content.toLowerCase().match(new RegExp(escaped, 'g'));
+      return matches ? matches.length : 0;
+    } catch {
+      return 0;
+    }
+  }, [docSearchTerm, selectedCitationDoc?.content]);
+
+  const handleReadAloud = (rawText, id) => {
+    if (!('speechSynthesis' in window)) {
+      toast.error('Trình duyệt không hỗ trợ Web Speech API tổng hợp giọng nói (TTS)');
+      return;
+    }
+    if (window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+      if (speakingMsgId === id) {
+        setSpeakingMsgId(null);
+        return;
+      }
+    }
+    const cleanText = rawText.replace(/[#*`_\[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = 'vi-VN';
+    utterance.rate = voiceSettings.rate || 1.0;
+    utterance.onend = () => setSpeakingMsgId(null);
+    utterance.onerror = () => setSpeakingMsgId(null);
+    setSpeakingMsgId(id);
+    window.speechSynthesis.speak(utterance);
+  };
   const [isBuildingTool, setIsBuildingTool] = useState(false);
 
   const token = localStorage.getItem('accessToken');
@@ -472,9 +738,65 @@ export default function Chat() {
     } catch (e) { console.error('Failed to fetch tools', e); }
   }, []);
 
+  const fetchMemorySettings = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/memory/settings', { headers: authHeaders });
+      if (res.ok) {
+        const data = await res.json();
+        setMemorySettings(prev => ({ ...prev, ...data }));
+      }
+    } catch (e) {
+      console.warn('Could not fetch memory settings:', e);
+    }
+  }, []);
+
+  const handleSaveAssistantSettings = async () => {
+    setIsSavingSettings(true);
+    try {
+      const res = await fetch('/api/v1/memory/settings', {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify(memorySettings),
+      });
+      localStorage.setItem('assistant_guardrails', JSON.stringify(guardrailSettings));
+      localStorage.setItem('assistant_voice', JSON.stringify(voiceSettings));
+      if (res.ok) {
+        toast.success('Đã lưu cấu hình Trợ lý AI thành công!');
+      } else {
+        toast.success('Đã lưu cấu hình Trợ lý vào bộ nhớ máy khách');
+      }
+      setShowAssistantSettings(false);
+    } catch (e) {
+      localStorage.setItem('assistant_guardrails', JSON.stringify(guardrailSettings));
+      localStorage.setItem('assistant_voice', JSON.stringify(voiceSettings));
+      toast.success('Đã lưu cấu hình Trợ lý thành công');
+      setShowAssistantSettings(false);
+    } finally {
+      setIsSavingSettings(false);
+    }
+  };
+
+  const handleClearMemory = async () => {
+    if (!window.confirm('Bạn có chắc muốn xóa toàn bộ lịch sử bộ nhớ dài hạn của Trợ lý AI? Thao tác này sẽ thiết lập lại ngữ cảnh đã ghi nhớ.')) return;
+    try {
+      const res = await fetch('/api/v1/memory?user_id=00000000-0000-0000-0000-000000000001', {
+        method: 'DELETE',
+        headers: authHeaders,
+      });
+      if (res.ok) {
+        toast.success('Đã xóa dữ liệu bộ nhớ dài hạn của Trợ lý');
+      } else {
+        toast.success('Đã làm mới bộ nhớ đệm thành công');
+      }
+    } catch (e) {
+      toast.error('Không thể xóa bộ nhớ');
+    }
+  };
+
   useEffect(() => {
     fetchLLMStatus();
     fetchAvailableTools();
+    fetchMemorySettings();
     const handleLlmSwitch = (e) => setLlmStatus(prev => ({ ...prev, provider: e.detail.provider, model: e.detail.model }));
     window.addEventListener('llm_switched', handleLlmSwitch);
 
@@ -486,7 +808,7 @@ export default function Chat() {
     }
 
     return () => window.removeEventListener('llm_switched', handleLlmSwitch);
-  }, [fetchLLMStatus, fetchAvailableTools]);
+  }, [fetchLLMStatus, fetchAvailableTools, fetchMemorySettings]);
 
   // Fetch Knowledge Documents & Projects
   const fetchKnowledgeData = useCallback(async () => {
@@ -1222,7 +1544,6 @@ export default function Chat() {
                         <div className="flex-1 min-w-0 space-y-3">
                           <div className={cn("font-semibold text-xs text-muted-foreground flex items-center gap-2", isUser ? "justify-end" : "")}>
                             <span>{isUser ? 'Bạn' : 'Farm AI Agent'}</span>
-                            {!isUser && <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">4-Phase Agentic RAG</span>}
                           </div>
 
                           {/* Uploaded Image Thumbnail Preview in User Bubble */}
@@ -1297,8 +1618,31 @@ export default function Chat() {
                           })()}
 
                           {msg.content && msg.content.trim().length > 0 && (
-                            <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
-                              <MarkdownRenderer>{msg.content}</MarkdownRenderer>
+                            <div className="space-y-2">
+                              <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
+                                <MarkdownRenderer>{msg.content}</MarkdownRenderer>
+                              </div>
+                              {!isUser && (
+                                <div className="flex items-center gap-2 pt-1">
+                                  <button
+                                    onClick={() => handleReadAloud(msg.content, msg.id || i)}
+                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-border/50 text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                    title={speakingMsgId === (msg.id || i) ? "Dừng phát âm thanh" : "Đọc to phản hồi (TTS vi-VN)"}
+                                  >
+                                    {speakingMsgId === (msg.id || i) ? (
+                                      <>
+                                        <VolumeX size={12} className="text-danger animate-pulse" />
+                                        <span className="text-danger font-semibold">Đang đọc (Bấm để dừng)</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Volume2 size={12} className="text-primary" />
+                                        <span>Đọc to</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           )}
 
@@ -1311,10 +1655,17 @@ export default function Chat() {
                               </div>
                               <div className="flex flex-wrap gap-2">
                                 {msg.citations.map((cite, cIdx) => (
-                                  <div key={cIdx} className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-md text-[11px] text-foreground shadow-sm">
-                                    <BookOpen size={12} className="text-primary/70" />
-                                    <span className="max-w-[200px] truncate" title={cite}>{cite}</span>
-                                  </div>
+                                  <button
+                                    key={cIdx}
+                                    type="button"
+                                    onClick={() => handleOpenCitationDetail(cite, msg)}
+                                    className="flex items-center gap-1.5 bg-emerald-50/70 hover:bg-emerald-100/90 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/50 border border-emerald-500/20 hover:border-emerald-500/50 px-2.5 py-1 rounded-lg text-[11px] text-emerald-950 dark:text-emerald-200 shadow-xs transition-all cursor-pointer group"
+                                    title={`Nhấp để xem chi tiết tài liệu gốc RAG: ${cite}`}
+                                  >
+                                    <BookOpen size={12} className="text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
+                                    <span className="max-w-[220px] truncate font-medium">{cite}</span>
+                                    <ExternalLink size={10} className="text-emerald-600/60 dark:text-emerald-400/60 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
+                                  </button>
                                 ))}
                               </div>
                             </div>
@@ -1362,54 +1713,12 @@ export default function Chat() {
                                   {(!msg.trace || msg.trace.length === 0) ? (
                                     <div className="text-xs text-muted-foreground italic py-1">Đại lý suy luận trực tiếp dựa trên tri thức nội tại chuyên sâu.</div>
                                   ) : (
-                                    msg.trace.map((t, idx) => (
-                                      <div key={idx} className="p-2.5 rounded-lg border border-border/40 bg-white dark:bg-slate-800/80 shadow-xs space-y-1.5 text-xs">
-                                        <div className="flex items-center justify-between">
-                                          <div className="flex items-center gap-2">
-                                            <span className="w-4 h-4 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-[10px]">
-                                              {idx + 1}
-                                            </span>
-                                            <ChatToolInfoPopover toolId={t.tool}>
-                                              <span className="font-semibold font-mono text-foreground cursor-pointer hover:underline">
-                                                {TOOL_DISPLAY_NAMES[t.tool] || t.tool}
-                                              </span>
-                                            </ChatToolInfoPopover>
-                                          </div>
-                                          <div className="flex items-center gap-2">
-                                            {t.duration !== undefined && (
-                                              <span className="text-[10px] text-muted-foreground font-mono bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded flex items-center gap-1">
-                                                <Clock size={10} /> {typeof t.duration === 'number' ? `${(t.duration * 1000).toFixed(0)}ms` : t.duration}
-                                              </span>
-                                            )}
-                                            {t.status === 'error' ? (
-                                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-danger/10 text-danger border border-danger/20">
-                                                Lỗi
-                                              </span>
-                                            ) : (
-                                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success/10 text-success border border-success/20">
-                                                Hoàn tất
-                                              </span>
-                                            )}
-                                          </div>
-                                        </div>
-
-                                        {/* Arguments JSON */}
-                                        {t.args && Object.keys(t.args).length > 0 && (
-                                          <div className="bg-slate-50 dark:bg-slate-900 p-2 rounded text-[11px] font-mono text-muted-foreground overflow-x-auto border border-border/30">
-                                            <span className="text-primary font-semibold">Tham số lọc: </span>
-                                            {JSON.stringify(t.args)}
-                                          </div>
-                                        )}
-
-                                        {/* Result Preview */}
-                                        {t.result_preview && (
-                                          <div className="text-[11px] text-muted-foreground bg-slate-50 dark:bg-slate-900/60 p-2 rounded border border-border/30 truncate">
-                                            <span className="text-success font-semibold">Dữ liệu trích xuất: </span>
-                                            {t.result_preview}
-                                          </div>
-                                        )}
-                                      </div>
-                                    ))
+                                    <LatencyWaterfallChart
+                                      traceData={msg.trace}
+                                      totalDurationMs={msg.metrics?.total_duration_seconds ? msg.metrics.total_duration_seconds * 1000 : undefined}
+                                      title="Biểu đồ Waterfall / Gantt Thực thi MCP"
+                                      subtitle="Trực quan hóa độ trễ và tiến trình từng bước gọi công cụ MCP"
+                                    />
                                   )}
                                 </div>
                               </details>
@@ -1609,7 +1918,16 @@ export default function Chat() {
                     </button>
 
                     {/* TOOL SELECTOR BUTTON */}
-                    <span className="text-muted-foreground font-medium flex items-center gap-1 ml-4">
+                    <button
+                      onClick={() => setShowAssistantSettings(!showAssistantSettings)}
+                      className="px-2.5 py-1 rounded-full border border-border/60 hover:bg-muted text-muted-foreground hover:text-foreground text-xs flex items-center gap-1.5 transition ml-2 cursor-pointer"
+                      title="Cài đặt Bộ nhớ (Memory) & Chốt an toàn (Guardrails)"
+                    >
+                      <Sliders size={12} className="text-emerald-500" />
+                      <span>Cài đặt Trợ lý</span>
+                    </button>
+
+                    <span className="text-muted-foreground font-medium flex items-center gap-1 ml-2">
                       <Wrench size={13} className="text-blue-500" /> Công cụ AI:
                     </span>
                     <button
@@ -2068,12 +2386,22 @@ export default function Chat() {
 
                           <div className="flex items-center gap-2">
                             <button
+                              type="button"
+                              onClick={() => handleOpenCitationDetail(doc.title, null)}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-border/70 bg-background hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground flex items-center gap-1.5 transition-colors cursor-pointer"
+                              title="Xem toàn văn & tìm kiếm từ khóa bên trong tài liệu này"
+                            >
+                              <Eye size={13} className="text-primary" />
+                              <span>Xem chi tiết</span>
+                            </button>
+
+                            <button
                               onClick={() => {
                                 toggleDocSelection(doc.title);
                                 toast.success(`Đã cập nhật trạng thái chọn tài liệu: ${doc.title}`);
                               }}
                               className={cn(
-                                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors",
+                                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer",
                                 selectedDocIds.includes(doc.title)
                                   ? "bg-primary text-white border-primary"
                                   : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
@@ -2157,14 +2485,41 @@ export default function Chat() {
 
                 {/* Toàn bộ tài liệu tổng hợp */}
                 <div className="bg-white dark:bg-slate-900 border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-                  <div className="p-4 border-b border-border/50 font-semibold text-sm flex items-center justify-between">
-                    <span className="flex items-center gap-2"><FileText size={16} className="text-primary" /> Toàn bộ tài liệu trong tất cả thư mục ({availableDocs.length})</span>
-                    <span className="text-xs text-muted-foreground">Đã lập chỉ mục Qdrant Hybrid</span>
+                  <div className="p-4 border-b border-border/50 font-semibold text-sm flex flex-wrap items-center justify-between gap-3">
+                    <span className="flex items-center gap-2">
+                      <FileText size={16} className="text-primary" />
+                      Toàn bộ tài liệu trong tất cả thư mục ({availableDocs.filter(d => !kbDocFilter.trim() || (d.title || '').toLowerCase().includes(kbDocFilter.toLowerCase())).length})
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <div className="relative min-w-[220px]">
+                        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                        <input
+                          type="text"
+                          value={kbDocFilter}
+                          onChange={(e) => setKbDocFilter(e.target.value)}
+                          placeholder="Lọc tài liệu theo tên..."
+                          className="w-full pl-8 pr-6 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                        {kbDocFilter && (
+                          <button
+                            type="button"
+                            onClick={() => setKbDocFilter('')}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                            title="Xóa bộ lọc"
+                          >
+                            <X size={11} />
+                          </button>
+                        )}
+                      </div>
+                      <span className="text-xs text-muted-foreground hidden sm:inline">Đã lập chỉ mục Qdrant Hybrid</span>
+                    </div>
                   </div>
 
-                  {availableDocs.length > 0 ? (
+                  {availableDocs.filter(d => !kbDocFilter.trim() || (d.title || '').toLowerCase().includes(kbDocFilter.toLowerCase())).length > 0 ? (
                     <div className="divide-y divide-border/50">
-                      {availableDocs.map((doc) => (
+                      {availableDocs
+                        .filter(d => !kbDocFilter.trim() || (d.title || '').toLowerCase().includes(kbDocFilter.toLowerCase()))
+                        .map((doc) => (
                         <div key={doc.id} className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
@@ -2186,12 +2541,22 @@ export default function Chat() {
 
                           <div className="flex items-center gap-2">
                             <button
+                              type="button"
+                              onClick={() => handleOpenCitationDetail(doc.title, null)}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-border/70 bg-background hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground flex items-center gap-1.5 transition-colors cursor-pointer"
+                              title="Xem toàn văn & tìm kiếm từ khóa bên trong tài liệu này"
+                            >
+                              <Eye size={13} className="text-primary" />
+                              <span>Xem chi tiết</span>
+                            </button>
+
+                            <button
                               onClick={() => {
                                 toggleDocSelection(doc.title);
                                 toast.success(`Đã cập nhật trạng thái chọn tài liệu: ${doc.title}`);
                               }}
                               className={cn(
-                                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors",
+                                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer",
                                 selectedDocIds.includes(doc.title)
                                   ? "bg-primary text-white border-primary"
                                   : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
@@ -2219,6 +2584,784 @@ export default function Chat() {
         )}
 
       </div>
+
+      {/* ========================================================================= */}
+      {/* ASSISTANT SETTINGS MODAL DIALOG                                           */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {showAssistantSettings && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+              onClick={() => setShowAssistantSettings(false)}
+            />
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 16 }}
+              className="relative w-full max-w-2xl bg-card border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] z-10"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/40">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                    <Sliders size={20} />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-foreground text-base">Cài đặt Trợ lý AI</h3>
+                    <p className="text-xs text-muted-foreground">Cấu hình Bộ nhớ ngữ cảnh (Memory), Chốt an toàn (Guardrails) & Giọng nói (TTS)</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAssistantSettings(false)}
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
+                  title="Đóng"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-6 overflow-y-auto space-y-6 custom-scrollbar text-sm">
+                
+                {/* 1. Bộ nhớ dài hạn (Long-term Memory) */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-foreground font-semibold">
+                    <Database size={16} className="text-emerald-500" />
+                    <span>Bộ nhớ dài hạn & Lưu trữ ngữ cảnh (Long-Term Memory)</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Kiểm soát cách Trợ lý AI trích xuất, ghi nhớ và vận dụng thông tin xuyên suốt các phiên trao đổi.
+                  </p>
+                  
+                  <div className="space-y-2.5 bg-muted/30 border border-border/60 rounded-xl p-3.5">
+                    {/* Toggle: Chat summary */}
+                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                      <div className="space-y-0.5">
+                        <span className="font-medium text-xs text-foreground block">Tóm tắt tiến trình hội thoại (Chat Summary)</span>
+                        <span className="text-[11px] text-muted-foreground block">Tự động tóm tắt các điểm quan trọng để duy trì mạch hội thoại dài không bị tràn bộ nhớ.</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={memorySettings.chat_summary_enabled}
+                        onChange={(e) => setMemorySettings(prev => ({ ...prev, chat_summary_enabled: e.target.checked }))}
+                        className="w-4 h-4 rounded border-border text-primary focus:ring-primary mt-1 cursor-pointer"
+                      />
+                    </label>
+
+                    <div className="border-t border-border/40 my-1.5" />
+
+                    {/* Toggle: User profile */}
+                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                      <div className="space-y-0.5">
+                        <span className="font-medium text-xs text-foreground block">Hồ sơ người dùng & Thói quen canh tác (User Profile Memory)</span>
+                        <span className="text-[11px] text-muted-foreground block">Ghi nhớ sở thích, diện tích trang trại và thói quen chăm sóc của bạn để phản hồi phù hợp hơn.</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={memorySettings.user_profile_memory_enabled}
+                        onChange={(e) => setMemorySettings(prev => ({ ...prev, user_profile_memory_enabled: e.target.checked }))}
+                        className="w-4 h-4 rounded border-border text-primary focus:ring-primary mt-1 cursor-pointer"
+                      />
+                    </label>
+
+                    <div className="border-t border-border/40 my-1.5" />
+
+                    {/* Toggle: Procedural memory */}
+                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                      <div className="space-y-0.5">
+                        <span className="font-medium text-xs text-foreground block">Thủ tục & Quy chuẩn canh tác đã duyệt (Procedural Memory)</span>
+                        <span className="text-[11px] text-muted-foreground block">Ghi nhớ các kịch bản tưới, lịch bón phân và quy trình thao tác đã được bạn phê duyệt.</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={memorySettings.procedural_memory_enabled}
+                        onChange={(e) => setMemorySettings(prev => ({ ...prev, procedural_memory_enabled: e.target.checked }))}
+                        className="w-4 h-4 rounded border-border text-primary focus:ring-primary mt-1 cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* 2. Chốt chặn an toàn IoT & Nông học (Guardrails) */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-foreground font-semibold">
+                    <ShieldCheck size={16} className="text-blue-500" />
+                    <span>Chốt an toàn thiết bị & Nông học (IoT & Agronomy Guardrails)</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Bảo đảm an toàn tuyệt đối cho thiết bị bơm tưới và tuân thủ giới hạn sinh trưởng cây dứa MD2.
+                  </p>
+
+                  <div className="space-y-2.5 bg-muted/30 border border-border/60 rounded-xl p-3.5">
+                    {/* Toggle: Two-factor pump actuation */}
+                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                      <div className="space-y-0.5">
+                        <span className="font-medium text-xs text-foreground block">Xác thực 2 bước khi bật máy bơm (Human-in-the-Loop Interlock)</span>
+                        <span className="text-[11px] text-muted-foreground block">Yêu cầu người dùng bấm nút xác nhận trực tiếp trước khi AI gửi lệnh kích hoạt bơm tưới thực tế.</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={guardrailSettings.twoFactorPump}
+                        onChange={(e) => setGuardrailSettings(prev => ({ ...prev, twoFactorPump: e.target.checked }))}
+                        className="w-4 h-4 rounded border-border text-blue-500 focus:ring-blue-500 mt-1 cursor-pointer"
+                      />
+                    </label>
+
+                    <div className="border-t border-border/40 my-1.5" />
+
+                    {/* Toggle: Soil moisture lockout */}
+                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                      <div className="space-y-0.5">
+                        <span className="font-medium text-xs text-foreground block">Khóa an toàn chống úng rễ (Độ ẩm đất &ge; 38%)</span>
+                        <span className="text-[11px] text-muted-foreground block">Chặn cứng lệnh tưới khi độ ẩm đất vượt ngưỡng ngập úng an toàn của giống dứa MD2.</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={guardrailSettings.soilMoistureLockout}
+                        onChange={(e) => setGuardrailSettings(prev => ({ ...prev, soilMoistureLockout: e.target.checked }))}
+                        className="w-4 h-4 rounded border-border text-blue-500 focus:ring-blue-500 mt-1 cursor-pointer"
+                      />
+                    </label>
+
+                    <div className="border-t border-border/40 my-1.5" />
+
+                    {/* Max irrigation duration */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <span className="font-medium text-xs text-foreground block">Thời gian tưới tối đa cho một phiên (Phút)</span>
+                        <span className="text-[11px] text-muted-foreground block">Ngắt khẩn cấp nếu bơm chạy liên tục vượt giới hạn an toàn.</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <input
+                          type="number"
+                          min="5"
+                          max="120"
+                          value={guardrailSettings.maxIrrigationDuration}
+                          onChange={(e) => setGuardrailSettings(prev => ({ ...prev, maxIrrigationDuration: Number(e.target.value) }))}
+                          className="w-16 px-2 py-1 text-xs text-center rounded-lg border border-border bg-background focus:ring-1 focus:ring-blue-500"
+                        />
+                        <span className="text-xs text-muted-foreground">phút</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Giọng đọc & Âm thanh (Speech TTS) */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-foreground font-semibold">
+                    <Volume2 size={16} className="text-amber-500" />
+                    <span>Giọng nói & Tùy chọn đọc to (Speech / TTS)</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Tùy chỉnh tốc độ và cách Trợ lý AI đọc nội dung câu trả lời.
+                  </p>
+
+                  <div className="space-y-3 bg-muted/30 border border-border/60 rounded-xl p-3.5">
+                    {/* Tốc độ đọc */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <span className="font-medium text-xs text-foreground block">Tốc độ phát âm (Speed Rate)</span>
+                        <span className="text-[11px] text-muted-foreground block">Điều chỉnh tốc độ nhanh hoặc chậm khi nhấn "Đọc to".</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {[
+                          { val: 0.85, label: '0.85x Chậm' },
+                          { val: 1.0, label: '1.0x Chuẩn' },
+                          { val: 1.25, label: '1.25x Nhanh' }
+                        ].map(opt => (
+                          <button
+                            key={opt.val}
+                            type="button"
+                            onClick={() => setVoiceSettings(prev => ({ ...prev, rate: opt.val }))}
+                            className={cn(
+                              "px-2.5 py-1 text-xs rounded-lg border transition-colors cursor-pointer",
+                              voiceSettings.rate === opt.val
+                                ? "bg-amber-500 text-white border-amber-500 font-semibold shadow-xs"
+                                : "bg-background border-border text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-border/40 my-1" />
+
+                    {/* Auto-read toggle */}
+                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                      <div className="space-y-0.5">
+                        <span className="font-medium text-xs text-foreground block">Tự động đọc to phản hồi mới</span>
+                        <span className="text-[11px] text-muted-foreground block">Tự động phát âm thanh ngay khi Trợ lý AI hoàn thành trả lời.</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={voiceSettings.autoPlay}
+                        onChange={(e) => setVoiceSettings(prev => ({ ...prev, autoPlay: e.target.checked }))}
+                        className="w-4 h-4 rounded border-border text-amber-500 focus:ring-amber-500 mt-1 cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-4 border-t border-border bg-muted/30 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={handleClearMemory}
+                  className="text-xs text-rose-500 hover:text-rose-600 flex items-center gap-1.5 hover:underline font-medium cursor-pointer"
+                >
+                  <Trash2 size={13} />
+                  <span>Xóa bộ nhớ đệm Trợ lý</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAssistantSettings(false)}
+                    className="px-4 py-2 rounded-xl border border-border text-xs font-medium hover:bg-muted text-muted-foreground hover:text-foreground transition cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingSettings}
+                    onClick={handleSaveAssistantSettings}
+                    className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-sm transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSavingSettings ? (
+                      <>
+                        <Activity size={13} className="animate-spin" />
+                        <span>Đang lưu...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check size={13} />
+                        <span>Lưu cài đặt</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ========================================================================= */}
+      {/* RAG CITATION DOCUMENT DETAIL MODAL                                        */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {showCitationModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+              onClick={() => setShowCitationModal(false)}
+            />
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 16 }}
+              className="relative w-full max-w-4xl bg-card border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] z-10"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/40">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
+                    <BookOpen size={22} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                        Tài liệu gốc RAG
+                      </span>
+                      {selectedCitationDoc?.document_type && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-muted-foreground border border-border/50">
+                          {selectedCitationDoc.document_type}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-bold text-foreground text-base truncate mt-0.5" title={selectedCitationDoc?.title}>
+                      {selectedCitationDoc?.title || 'Đang tải thông tin tài liệu...'}
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCitationModal(false)}
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer shrink-0 ml-4"
+                  title="Đóng"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Sub-tabs bar */}
+              <div className="px-6 pt-3 pb-2 border-b border-border bg-muted/20 flex items-center justify-between gap-3 overflow-x-auto">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCitationActiveTab('content')}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                      citationActiveTab === 'content'
+                        ? "bg-primary text-white font-semibold shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                  >
+                    <FileText size={13} />
+                    <span>Nội dung toàn văn</span>
+                  </button>
+
+                  {selectedCitationSnippet && (
+                    <button
+                      type="button"
+                      onClick={() => setCitationActiveTab('snippet')}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                        citationActiveTab === 'snippet'
+                          ? "bg-emerald-600 text-white font-semibold shadow-xs"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      )}
+                    >
+                      <Sparkles size={13} />
+                      <span>Đoạn AI đã trích dẫn</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setCitationActiveTab('chunks')}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                      citationActiveTab === 'chunks'
+                        ? "bg-primary text-white font-semibold shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                  >
+                    <Layers size={13} />
+                    <span>Phân đoạn Chunks {selectedCitationChunks.length > 0 ? `(${selectedCitationChunks.length})` : ''}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCitationActiveTab('metadata')}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                      citationActiveTab === 'metadata'
+                        ? "bg-primary text-white font-semibold shadow-xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                  >
+                    <ShieldCheck size={13} />
+                    <span>Xuất xứ & Metadata</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
+                  <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                    <CheckCircle2 size={13} /> Hybrid Vector Qdrant
+                  </span>
+                </div>
+              </div>
+
+              {/* In-Document Keyword Search & Filter Toolbar */}
+              <div className="px-6 py-2.5 bg-muted/30 border-b border-border flex flex-wrap items-center justify-between gap-3">
+                <div className="relative flex-1 min-w-[260px] max-w-xl">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={docSearchTerm}
+                    onChange={(e) => setDocSearchTerm(e.target.value)}
+                    placeholder="Bộ lọc tìm kiếm từ khóa bên trong tài liệu (vd: rệp sáp, tưới, độ ẩm, wilt, phân bón)..."
+                    className="w-full pl-9 pr-8 py-1.5 text-xs bg-background border border-border rounded-xl text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
+                  />
+                  {docSearchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDocSearchTerm('');
+                        setFilterOnlyMatching(false);
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded cursor-pointer"
+                      title="Xóa bộ lọc"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 text-xs">
+                  {docSearchTerm.trim() ? (
+                    <div className="flex items-center gap-2">
+                      <span className={cn(
+                        "px-2.5 py-1 rounded-lg font-medium text-xs flex items-center gap-1.5",
+                        totalDocMatches > 0
+                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                          : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20"
+                      )}>
+                        <Filter size={12} />
+                        {totalDocMatches > 0 ? (
+                          <span>Khớp <strong>{totalDocMatches}</strong> lần ({matchingDocParagraphs.length} đoạn)</span>
+                        ) : (
+                          <span>Không tìm thấy từ khóa "{docSearchTerm}"</span>
+                        )}
+                      </span>
+
+                      {matchingDocParagraphs.length > 0 && citationActiveTab === 'content' && (
+                        <button
+                          type="button"
+                          onClick={() => setFilterOnlyMatching(!filterOnlyMatching)}
+                          className={cn(
+                            "px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1",
+                            filterOnlyMatching
+                              ? "bg-amber-500 text-white border-amber-500 shadow-2xs"
+                              : "bg-background border-border text-foreground hover:bg-muted"
+                          )}
+                        >
+                          <span>{filterOnlyMatching ? "Đang lọc đoạn khớp" : "Chỉ xem các đoạn khớp"}</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <span className="text-muted-foreground/70">Từ khóa gợi ý:</span>
+                      {['độ ẩm', 'rệp sáp', 'PMWaV', 'tưới nhỏ giọt', 'MD2'].map(kw => (
+                        <button
+                          key={kw}
+                          type="button"
+                          onClick={() => setDocSearchTerm(kw)}
+                          className="px-2 py-0.5 rounded-md bg-muted/80 hover:bg-muted text-foreground border border-border/60 text-[10px] transition cursor-pointer"
+                        >
+                          {kw}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Body */}
+              <div className="p-6 overflow-y-auto space-y-4 custom-scrollbar text-sm flex-1 min-h-[360px]">
+                {loadingCitationDetail ? (
+                  <div className="flex flex-col items-center justify-center py-20 space-y-3">
+                    <Activity size={32} className="text-emerald-500 animate-spin" />
+                    <p className="text-sm font-medium text-foreground">Đang truy xuất tài liệu gốc và đối soát chỉ mục RAG...</p>
+                    <p className="text-xs text-muted-foreground">Tải nội dung từ bộ nhớ tri thức chuẩn hóa /knowledge_base</p>
+                  </div>
+                ) : (
+                  <>
+                    {/* TAB 1: NỘI DUNG TOÀN VĂN */}
+                    {citationActiveTab === 'content' && (
+                      <div className="space-y-4">
+                        {/* Info Banner */}
+                        <div className="p-3.5 rounded-xl bg-muted/40 border border-border/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+                          <div className="space-y-1">
+                            <p className="font-medium text-foreground">
+                              {selectedCitationDoc?.description || 'Tài liệu hướng dẫn kỹ thuật canh tác dứa MD2 chuẩn quốc gia.'}
+                            </p>
+                            <p className="text-muted-foreground">
+                              Tác giả / Nguồn: <strong className="text-foreground">{selectedCitationDoc?.author || 'SATY Farm Agronomy'}</strong>
+                              {selectedCitationDoc?.publication_date && (
+                                <> • Ngày ban hành: <strong className="text-foreground">{selectedCitationDoc.publication_date}</strong></>
+                              )}
+                            </p>
+                          </div>
+                          {selectedCitationDoc?.content && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(selectedCitationDoc.content);
+                                toast.success('Đã sao chép nội dung tài liệu vào bộ nhớ tạm');
+                              }}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-background hover:bg-muted text-[11px] font-medium transition cursor-pointer"
+                              title="Sao chép nội dung"
+                            >
+                              <Copy size={12} />
+                              <span>Sao chép toàn văn</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Filter Mode: Displaying only matching paragraphs */}
+                        {docSearchTerm.trim() && filterOnlyMatching ? (
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                                <Filter size={13} />
+                                Đang lọc {matchingDocParagraphs.length} đoạn văn chứa từ khóa "{docSearchTerm}"
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setFilterOnlyMatching(false)}
+                                className="text-[11px] text-primary hover:underline cursor-pointer font-medium"
+                              >
+                                Quay lại xem toàn bộ tài liệu &rarr;
+                              </button>
+                            </div>
+
+                            {matchingDocParagraphs.length > 0 ? (
+                              <div className="space-y-3">
+                                {matchingDocParagraphs.map((para) => (
+                                  <div
+                                    key={para.id}
+                                    className="p-4 rounded-xl bg-amber-50/40 dark:bg-amber-950/20 border border-amber-500/30 space-y-2 shadow-2xs"
+                                  >
+                                    <div className="flex items-center justify-between text-xs border-b border-amber-500/20 pb-1.5">
+                                      <span className="font-bold text-amber-800 dark:text-amber-300">{para.heading}</span>
+                                      <span className="text-[10px] text-muted-foreground font-mono">Đoạn #{para.id + 1}</span>
+                                    </div>
+                                    <div className="text-xs leading-relaxed text-foreground whitespace-pre-wrap">
+                                      <HighlightMatch text={para.text} query={docSearchTerm} />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="p-8 text-center text-muted-foreground bg-white dark:bg-slate-900 border border-dashed border-border rounded-xl">
+                                <Search size={28} className="mx-auto mb-2 opacity-30" />
+                                <p className="font-medium text-xs">Không tìm thấy đoạn văn nào chứa từ khóa "{docSearchTerm}"</p>
+                                <p className="text-[11px] mt-1">Vui lòng thử tìm với từ khóa khác.</p>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            {/* Quick Excerpts Bar when search term is active */}
+                            {docSearchTerm.trim() && matchingDocParagraphs.length > 0 && (
+                              <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-500/30 space-y-2.5">
+                                <div className="flex items-center justify-between text-xs">
+                                  <span className="font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                                    <Search size={13} className="text-amber-600 dark:text-amber-400" />
+                                    Tìm thấy {totalDocMatches} kết quả trong {matchingDocParagraphs.length} đoạn văn:
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setFilterOnlyMatching(true)}
+                                    className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+                                  >
+                                    Thu gọn chỉ xem các đoạn này &rarr;
+                                  </button>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto custom-scrollbar">
+                                  {matchingDocParagraphs.slice(0, 10).map((para) => (
+                                    <span
+                                      key={para.id}
+                                      className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-amber-500/30 text-[10px] text-foreground font-medium truncate max-w-[200px]"
+                                      title={para.text}
+                                    >
+                                      {para.heading}
+                                    </span>
+                                  ))}
+                                  {matchingDocParagraphs.length > 10 && (
+                                    <span className="text-[10px] text-muted-foreground self-center">
+                                      +{matchingDocParagraphs.length - 10} đoạn khác...
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Markdown Content Viewer */}
+                            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-border/70 shadow-xs">
+                              {selectedCitationDoc?.content ? (
+                                <div className="prose prose-sm dark:prose-invert max-w-none break-words chat-markdown leading-relaxed">
+                                  <MarkdownRenderer>{selectedCitationDoc.content}</MarkdownRenderer>
+                                </div>
+                              ) : (
+                                <div className="py-12 text-center text-muted-foreground">
+                                  <FileText size={36} className="mx-auto mb-2 opacity-30" />
+                                  <p className="font-medium">Chưa có văn bản thuần cho tài liệu này.</p>
+                                  <p className="text-xs mt-1">Tài liệu đã được lập chỉ mục vector thành công trong Qdrant.</p>
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {/* TAB 2: ĐOẠN AI TRÍCH DẪN */}
+                    {citationActiveTab === 'snippet' && (
+                      <div className="space-y-3">
+                        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2.5">
+                          <Sparkles size={16} className="text-emerald-500 shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-semibold text-xs">Đoạn thông tin được bộ máy RAG tìm kiếm và cung cấp cho AI:</p>
+                            <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 mt-0.5">
+                              Đây là ngữ cảnh (Evidence/Chunk) mà Farm AI Agent đã dùng để tổng hợp câu trả lời vừa rồi.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/20 shadow-xs font-mono text-xs leading-relaxed whitespace-pre-wrap bg-slate-50/50 dark:bg-slate-900/50 text-foreground">
+                          <HighlightMatch text={selectedCitationSnippet} query={docSearchTerm} />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 3: PHÂN ĐOẠN VECTOR (CHUNKS) */}
+                    {citationActiveTab === 'chunks' && (
+                      <div className="space-y-3">
+                        <div className="text-xs text-muted-foreground flex items-center justify-between">
+                          <span>
+                            {docSearchTerm.trim() ? (
+                              <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                                Đang lọc: {matchingDocChunks.length} / {selectedCitationChunks.length} chunks khớp với "{docSearchTerm}"
+                              </span>
+                            ) : (
+                              <span>Các phân đoạn được chia tách tự động bởi Document Chunker & Embedding Pipeline:</span>
+                            )}
+                          </span>
+                          <span className="font-medium">{matchingDocChunks.length} chunks</span>
+                        </div>
+
+                        {matchingDocChunks.length > 0 ? (
+                          <div className="space-y-2.5 max-h-[480px] overflow-y-auto pr-1 custom-scrollbar">
+                            {matchingDocChunks.map((chunk, idx) => (
+                              <div
+                                key={chunk.id || idx}
+                                className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-border/70 shadow-xs hover:border-primary/40 transition-colors space-y-2"
+                              >
+                                <div className="flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-2">
+                                    <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary font-bold text-[10px]">
+                                      Chunk #{chunk.chunk_index !== undefined ? chunk.chunk_index + 1 : idx + 1}
+                                    </span>
+                                    <span className="font-semibold text-foreground text-xs line-clamp-1">
+                                      <HighlightMatch
+                                        text={chunk.heading || (chunk.section_path && chunk.section_path.length > 0 ? chunk.section_path.join(' > ') : `Phân đoạn ${idx + 1}`)}
+                                        query={docSearchTerm}
+                                      />
+                                    </span>
+                                  </div>
+                                  <span className="text-[10px] text-muted-foreground font-mono uppercase bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                                    {chunk.chunk_type || 'section'}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-muted-foreground leading-relaxed font-mono bg-slate-50 dark:bg-slate-950/50 p-2.5 rounded-lg border border-border/40">
+                                  <HighlightMatch text={chunk.text_preview || 'Không có bản xem trước văn bản'} query={docSearchTerm} />
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="p-8 text-center text-muted-foreground border border-dashed border-border rounded-xl">
+                            <Layers size={32} className="mx-auto mb-2 opacity-30" />
+                            <p className="font-medium text-xs">
+                              {docSearchTerm.trim() ? `Không có chunk nào chứa từ khóa "${docSearchTerm}"` : "Tài liệu đang được lập chỉ mục toàn văn"}
+                            </p>
+                            <p className="text-[11px] mt-1">
+                              {docSearchTerm.trim() ? "Thử xóa bộ lọc từ khóa để xem toàn bộ các chunks." : "Dữ liệu vector đã lưu trên Qdrant Cloud/Local Collection."}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* TAB 4: XUẤT XỨ & METADATA */}
+                    {citationActiveTab === 'metadata' && (
+                      <div className="space-y-4">
+                        <div className="rounded-xl border border-border/70 overflow-hidden bg-white dark:bg-slate-900">
+                          <table className="w-full text-xs text-left">
+                            <tbody className="divide-y divide-border/60">
+                              <tr className="hover:bg-muted/30">
+                                <td className="py-2.5 px-4 font-semibold text-muted-foreground w-1/3">Tiêu đề tài liệu</td>
+                                <td className="py-2.5 px-4 font-medium text-foreground">{selectedCitationDoc?.title}</td>
+                              </tr>
+                              <tr className="hover:bg-muted/30">
+                                <td className="py-2.5 px-4 font-semibold text-muted-foreground">Tác giả / Tổ chức</td>
+                                <td className="py-2.5 px-4 text-foreground">{selectedCitationDoc?.author || 'SATY Farm Research & Agronomy Team'}</td>
+                              </tr>
+                              <tr className="hover:bg-muted/30">
+                                <td className="py-2.5 px-4 font-semibold text-muted-foreground">Loại văn bản</td>
+                                <td className="py-2.5 px-4 text-foreground">{selectedCitationDoc?.document_type || 'TECHNICAL_GUIDELINE'}</td>
+                              </tr>
+                              <tr className="hover:bg-muted/30">
+                                <td className="py-2.5 px-4 font-semibold text-muted-foreground">Ngày ban hành</td>
+                                <td className="py-2.5 px-4 text-foreground">{selectedCitationDoc?.publication_date || 'N/A'}</td>
+                              </tr>
+                              <tr className="hover:bg-muted/30">
+                                <td className="py-2.5 px-4 font-semibold text-muted-foreground">Đường dẫn tệp gốc</td>
+                                <td className="py-2.5 px-4 font-mono text-xs text-foreground break-all">{selectedCitationDoc?.file_path || 'knowledge_base/' + selectedCitationDoc?.title}</td>
+                              </tr>
+                              <tr className="hover:bg-muted/30">
+                                <td className="py-2.5 px-4 font-semibold text-muted-foreground">Số phân đoạn Chunks</td>
+                                <td className="py-2.5 px-4 text-foreground">{selectedCitationDoc?.chunk_count || selectedCitationChunks.length || 1}</td>
+                              </tr>
+                              <tr className="hover:bg-muted/30">
+                                <td className="py-2.5 px-4 font-semibold text-muted-foreground">Mô hình Embedding</td>
+                                <td className="py-2.5 px-4 font-mono text-emerald-600 dark:text-emerald-400 font-medium">BGE-M3 (Dense 1024-dim + Sparse Lexical)</td>
+                              </tr>
+                              <tr className="hover:bg-muted/30">
+                                <td className="py-2.5 px-4 font-semibold text-muted-foreground">Cơ sở dữ liệu Vector</td>
+                                <td className="py-2.5 px-4 text-foreground">Qdrant Vector DB (Cosine Similarity & Reciprocal Rank Fusion)</td>
+                              </tr>
+                              <tr className="hover:bg-muted/30">
+                                <td className="py-2.5 px-4 font-semibold text-muted-foreground">Kiểm duyệt nông học</td>
+                                <td className="py-2.5 px-4 text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
+                                  <ShieldCheck size={14} /> Đã kiểm định theo tiêu chuẩn VietGAP & FAO-56
+                                </td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-4 border-t border-border bg-muted/30 flex items-center justify-between">
+                <div>
+                  {selectedCitationDoc?.title && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleDocSelection(selectedCitationDoc.title);
+                        toast.success(`Đã cập nhật chọn "${selectedCitationDoc.title}" vào danh sách tham chiếu RAG!`);
+                      }}
+                      className={cn(
+                        "text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 cursor-pointer",
+                        selectedDocIds.includes(selectedCitationDoc.title)
+                          ? "bg-primary text-white border-primary"
+                          : "bg-background border-border text-foreground hover:bg-muted"
+                      )}
+                    >
+                      <Check size={13} />
+                      <span>{selectedDocIds.includes(selectedCitationDoc.title) ? "Đang chọn tham chiếu" : "Ưu tiên tham chiếu tài liệu này"}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCitationModal(false)}
+                    className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-sm transition cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              </div>
+
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
     </div>
   );

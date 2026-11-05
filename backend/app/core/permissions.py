@@ -65,6 +65,11 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         # MCP Administration
         "mcp.manage",
         "mcp.audit",
+        # VietGAP Annex C forms (TCVN 11892-1:2026)
+        "vietgap.view",
+        "vietgap.create",
+        "vietgap.manage",
+        "vietgap.export",
     },
     UserRole.FARM_MANAGER: {
         # Farm operations (scoped to assigned farms)
@@ -86,6 +91,11 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "farm_log.create",
         "ai.assistant.use",
         "ai.web_search.use",
+        # VietGAP Annex C forms
+        "vietgap.view",
+        "vietgap.create",
+        "vietgap.manage",
+        "vietgap.export",
     },
     UserRole.FARMER: {
         # Farm operations (scoped to own farm via farm_id)
@@ -102,6 +112,10 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "farm_log.create",
         "ai.assistant.use",
         "ai.web_search.use",
+        # VietGAP Annex C forms
+        "vietgap.view",
+        "vietgap.create",
+        "vietgap.export",
     },
     UserRole.AGRICULTURAL_EXPERT: {
         # Knowledge Base management — Expert is the ONLY role that can
@@ -114,6 +128,10 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "kb.delete",
         "ai.assistant.use",
         "ai.web_search.use",
+        # VietGAP Annex C forms
+        "vietgap.view",
+        "vietgap.create",
+        "vietgap.export",
     },
     UserRole.VIEWER: {
         "farm.view",
@@ -123,6 +141,8 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "recommendation.view",
         "farm_log.view",
         "ai.assistant.use",
+        "vietgap.view",
+        "vietgap.export",
     },
 }
 

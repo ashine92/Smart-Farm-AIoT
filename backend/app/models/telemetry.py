@@ -40,6 +40,9 @@ class Telemetry(BaseModel):
     soil_moisture: Mapped[float] = mapped_column(
         Float, nullable=True, comment="Soil moisture (%)",
     )
+    soil_temperature: Mapped[float] = mapped_column(
+        Float, nullable=True, comment="Soil temperature (°C)",
+    )
     ph: Mapped[float] = mapped_column(
         Float, nullable=True, comment="Soil / nutrient solution pH",
     )

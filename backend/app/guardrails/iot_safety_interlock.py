@@ -78,7 +78,7 @@ class IoTSafetyInterlock:
             }
 
         # 2. Agronomic Interlocks for Irrigation Pumps & Valves
-        is_actuation_on = action_norm in ("on", "start", "bật", "mở")
+        is_actuation_on = action_norm in ("on", "start", "bật", "mở", "turn_on", "turn-on", "activate", "open")
         is_irrigation_device = any(k in dev_type_norm for k in ("pump", "valve", "bơm", "van"))
 
         if is_irrigation_device and is_actuation_on:

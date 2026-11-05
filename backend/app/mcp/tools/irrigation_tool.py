@@ -400,4 +400,9 @@ def register_irrigation_tools() -> None:
                 },
             },
         ),
+        required_permission="irrigation.view",
+        aliases=["fao56_tool.calculate_crop_water_balance", "fao56.calculate"],
+        additional_search_text="nhu cầu nước tưới cân bằng nước fao56 etc et0 kc độ ẩm đất raw taw tưới bao nhiêu mm thời gian tưới",
+        tags=["irrigation", "fao56", "water_balance", "agronomy"],
+        category="irrigation",
     )

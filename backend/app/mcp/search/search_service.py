@@ -1,0 +1,182 @@
+"""
+Dynamic Tool Search Service (Microsoft Foundry Architecture).
+Performs BM25 search with agricultural domain synonym expansion,
+strict RBAC permission pre-filtering, and pinned tool inclusion.
+"""
+
+import logging
+import time
+from typing import Dict, List, Optional, Set, Tuple, Any
+
+from app.mcp.core.context import ToolExecutionContext
+from app.mcp.core.types import MCPTool
+from app.mcp.search.indexer import (
+    ToolCatalogIndexer,
+    normalize_search_text,
+    remove_vietnamese_accents,
+    tokenize,
+)
+
+logger = logging.getLogger(__name__)
+
+# Domain-specific Vietnamese agricultural synonym & intent mappings
+AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
+    # Soil moisture & telemetry
+    "độ ẩm đất": ["database.query_sensors", "soil_moisture", "telemetry", "cảm biến đất", "thingsboard"],
+    "đo ẩm": ["database.query_sensors", "soil_moisture"],
+    "độ ẩm": ["database.query_sensors", "telemetry"],
+    "nhiệt độ": ["database.query_sensors", "weather.get_current", "telemetry"],
+    "cảm biến": ["database.query_sensors", "database.get_devices"],
+    "thiết bị": ["database.get_devices"],
+    "lịch sử cảm biến": ["database.query_sensors"],
+    "telemetry": ["database.query_sensors"],
+
+    # Irrigation & Pump control
+    "bơm tưới": ["device.control", "irrigation.analyze_need", "bơm", "tưới"],
+    "bật bơm": ["device.control", "iot.pump_start"],
+    "tắt bơm": ["device.control", "iot.pump_stop"],
+    "nhu cầu nước": ["irrigation.analyze_need", "fao56"],
+    "tưới nước": ["irrigation.analyze_need", "device.control"],
+    "fao56": ["irrigation.analyze_need"],
+    "van tưới": ["device.control"],
+
+    # VietGAP Cultivation Journal (C.1 - C.4)
+    "nhật ký": ["vietgap.create_draft", "vietgap.get_form", "vietgap.confirm_record"],
+    "vietgap": ["vietgap.get_form", "vietgap.create_draft", "vietgap.check_completeness"],
+    "bón phân": ["vietgap.create_draft", "vietgap.get_form"],
+    "phun thuốc": ["vietgap.create_draft", "vietgap.get_form"],
+    "thu hoạch": ["vietgap.create_draft", "forecast.predict_yield"],
+    "làm đất": ["vietgap.create_draft", "vietgap.get_form"],
+    "giống dứa": ["vietgap.create_draft", "vietgap.get_form"],
+    "vật tư": ["vietgap.create_draft", "vietgap.check_completeness"],
+
+    # Pineapple diseases & RAG Knowledge
+    "bệnh thối nõn": ["knowledge.search", "classify_pineapple_disease", "vision.detect_disease", "phytophthora"],
+    "thối nõn": ["knowledge.search", "phytophthora", "classify_pineapple_disease"],
+    "thối tim": ["knowledge.search", "classify_pineapple_disease"],
+    "héo đỏ": ["knowledge.search", "classify_pineapple_disease"],
+    "sâu bệnh": ["knowledge.search", "classify_pineapple_disease", "vision.detect_disease"],
+    "chẩn đoán bệnh": ["classify_pineapple_disease", "vision.detect_disease", "knowledge.search"],
+    "triệu chứng": ["knowledge.search", "classify_pineapple_disease"],
+    "phytophthora": ["knowledge.search", "DOC-004"],
+    "quy trình": ["knowledge.search", "DOC-001"],
+    "tra cứu": ["knowledge.search"],
+    "tài liệu": ["knowledge.search"],
+
+    # Weather
+    "thời tiết": ["weather.get_current", "weather.get_forecast"],
+    "dự báo thời tiết": ["weather.get_forecast"],
+    "mưa": ["weather.get_forecast", "weather.get_current"],
+    "nắng": ["weather.get_current"],
+
+    # Reporting & Filesystem
+    "báo cáo": ["filesystem.write_report", "filesystem.list_reports"],
+    "xuất báo cáo": ["filesystem.write_report"],
+    "danh sách báo cáo": ["filesystem.list_reports"],
+
+    # Traceability & QR
+    "truy xuất nguồn gốc": ["qr.generate"],
+    "mã qr": ["qr.generate"],
+}
+
+
+class ToolSearchService:
+    """Orchestrates dynamic tool discovery with RBAC enforcement and BM25 ranking."""
+
+    def __init__(self, indexer: Optional[ToolCatalogIndexer] = None):
+        self.indexer = indexer or ToolCatalogIndexer()
+
+    def update_catalog(self, tools: List[MCPTool]) -> None:
+        """Re-indexes the tool catalog."""
+        self.indexer.build_index(tools)
+
+    def _expand_query_synonyms(self, query: str) -> List[str]:
+        """Expands user query with agricultural domain synonyms."""
+        query_norm = normalize_search_text(query)
+        expanded_terms = tokenize(query)
+
+        for phrase, targets in AGRONOMIC_TOOL_SYNONYMS.items():
+            phrase_norm = normalize_search_text(phrase)
+            if phrase_norm in query_norm:
+                for target in targets:
+                    expanded_terms.extend(tokenize(target))
+
+        return list(set(expanded_terms))
+
+    def _check_permission(self, tool: MCPTool, context: Optional[ToolExecutionContext]) -> bool:
+        """
+        Enforces Zero-Trust: If user lacks tool's required_permission,
+        it is NEVER exposed in the search candidates.
+        """
+        if not tool.required_permission:
+            return True
+        if not context:
+            # When context is missing, only allow L0 tools without permission
+            return False
+        # Admin has broad execution permissions
+        if getattr(context, "user_role", "").lower() == "admin":
+            return True
+        user_perms = set(getattr(context, "permissions", []))
+        return tool.required_permission in user_perms
+
+    def search_tools(
+        self,
+        query: str,
+        all_tools: List[MCPTool],
+        context: Optional[ToolExecutionContext] = None,
+        top_k: int = 5,
+        min_score: float = 0.05,
+    ) -> Tuple[List[MCPTool], Dict[str, Any]]:
+        """
+        Discovers the most relevant tools for a given user query.
+        Returns (ranked_tools, diagnostic_metadata).
+        """
+        t0 = time.perf_counter()
+        if not self.indexer.docs:
+            self.update_catalog(all_tools)
+
+        # 1. Expand query with domain synonyms
+        query_tokens = self._expand_query_synonyms(query)
+
+        # 2. Strict RBAC Pre-Filtering
+        authorized_tools = [t for t in all_tools if self._check_permission(t, context)]
+        unauthorized_count = len(all_tools) - len(authorized_tools)
+
+        # 3. Score all authorized tools
+        scores: Dict[str, float] = {}
+        for tool in authorized_tools:
+            bm25_score = self.indexer.score(query_tokens, tool.name)
+            
+            # Name exact/sub-match boost
+            norm_name = normalize_search_text(tool.name)
+            if any(t in norm_name for t in query_tokens):
+                bm25_score += 1.5
+
+            # Pinned read-only tools get a gentle boost
+            if tool.pin:
+                bm25_score += 0.5
+
+            if bm25_score >= min_score or tool.pin:
+                scores[tool.name] = bm25_score
+
+        # 4. Rank by relevance score descending
+        sorted_names = sorted(scores.keys(), key=lambda n: scores[n], reverse=True)
+        top_names = sorted_names[:top_k]
+
+        ranked_tools = [self.indexer.docs[name] for name in top_names if name in self.indexer.docs]
+
+        # 5. Measure latency & metadata
+        dur_ms = round((time.perf_counter() - t0) * 1000, 2)
+        meta = {
+            "query": query,
+            "query_tokens": query_tokens,
+            "total_tools_in_catalog": len(all_tools),
+            "authorized_tools_count": len(authorized_tools),
+            "unauthorized_filtered_count": unauthorized_count,
+            "candidates_found": len(ranked_tools),
+            "search_latency_ms": dur_ms,
+            "top_scores": {name: round(scores.get(name, 0.0), 3) for name in top_names},
+            "top_k": top_k,
+        }
+
+        return ranked_tools, meta

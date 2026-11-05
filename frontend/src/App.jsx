@@ -21,6 +21,8 @@ import PublicTraceability from './pages/PublicTraceability.jsx';
 import McpWorkspace from './pages/McpWorkspace.jsx';
 import McpConnect from './pages/McpConnect.jsx';
 import EmailAlerts from './pages/EmailAlerts.jsx';
+import VietGAPRecords from './pages/VietGAPRecords.jsx';
+import CultivationRecords from './pages/CultivationRecords.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
@@ -54,22 +56,29 @@ export default function App() {
             <Route path="devices" element={<Navigate to="/app/dashboard?tab=devices" replace />} />
             <Route path="analytics" element={<Navigate to="/app/dashboard?tab=analytics" replace />} />
             <Route path="docs" element={<Documentation />} />
+            <Route path="evaluation" element={<Navigate to="/app/docs?tab=evaluation" replace />} />
+            <Route path="observability" element={<Navigate to="/app/docs?tab=observability" replace />} />
             <Route path="knowledge" element={<KnowledgeBase />} />
             <Route path="review-queue" element={<ReviewQueue />} />
             <Route path="knowledge/:id" element={<ProjectDetail />} />
             <Route path="traceability" element={<Navigate to="/app/dashboard" replace />} />
             
-            {/* Unified Administration */}
-            <Route path="admin" element={<Administration />} />
-            <Route path="users" element={<Navigate to="/app/admin?tab=users" replace />} />
-            <Route path="staff" element={<Navigate to="/app/admin?tab=staff" replace />} />
-            <Route path="farms" element={<Navigate to="/app/admin?tab=farms" replace />} />
-            
-            {/* Notification Center */}
-            <Route path="notifications" element={<Notifications />} />
+            {/* Consolidated 1: Hồ sơ canh tác */}
+            <Route path="cultivation-records" element={<CultivationRecords />} />
+            <Route path="vietgap" element={<Navigate to="/app/cultivation-records?tab=vietgap" replace />} />
+            <Route path="reports" element={<Navigate to="/app/cultivation-records?tab=reports" replace />} />
 
-            <Route path="reports" element={<Reports />} />
-            <Route path="email-alerts" element={<EmailAlerts />} />
+            {/* Consolidated 2: Thông báo (In-app + Email alerts) */}
+            <Route path="notifications" element={<Notifications />} />
+            <Route path="email-alerts" element={<Navigate to="/app/notifications?tab=email" replace />} />
+
+            {/* Consolidated 3: Quản lý tài nguyên */}
+            <Route path="resources" element={<Administration />} />
+            <Route path="admin" element={<Navigate to="/app/resources" replace />} />
+            <Route path="users" element={<Navigate to="/app/resources?tab=users" replace />} />
+            <Route path="staff" element={<Navigate to="/app/resources?tab=staff" replace />} />
+            <Route path="farms" element={<Navigate to="/app/resources?tab=farms" replace />} />
+            <Route path="mcp" element={<Navigate to="/app/mcp-workspace" replace />} />
             <Route path="mcp-workspace" element={<McpWorkspace />} />
             <Route path="mcp-connect/:serverId" element={<McpConnect />} />
             <Route path="mcp-connect" element={<Navigate to="/app/mcp-workspace" replace />} />

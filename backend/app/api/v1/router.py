@@ -26,6 +26,10 @@ from app.api.v1 import (
     reports,
     telemetry,
     users,
+    vietgap,
+    speech,
+    memory,
+    observability,
 )
 
 api_router = APIRouter()
@@ -53,3 +57,7 @@ api_router.include_router(pricing.router)
 api_router.include_router(mcp.router)
 api_router.include_router(google_drive_mcp.router)
 api_router.include_router(gmail_notifications.router)
+api_router.include_router(vietgap.router)
+api_router.include_router(speech.router)
+api_router.include_router(memory.router)
+api_router.include_router(observability.router)

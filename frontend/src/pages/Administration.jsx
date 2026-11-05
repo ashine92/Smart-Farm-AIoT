@@ -1,12 +1,11 @@
 import React, { useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, UserCheck, Map, ShieldCheck, ChevronRight, Settings, BarChart3 } from 'lucide-react';
+import { Users, UserCheck, Map, ShieldCheck, ChevronRight, Settings } from 'lucide-react';
 import { cn } from '../lib/utils';
 import UserManagement from './UserManagement.jsx';
 import Staff from './Staff.jsx';
 import FarmManagement from './FarmManagement.jsx';
-import EvaluationDashboard from './EvaluationDashboard.jsx';
 
 export default function Administration() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -43,14 +42,6 @@ export default function Administration() {
       icon: Map,
       allowed: isAdmin || isManager || isFarmer,
     },
-    {
-      id: 'evaluation',
-      label: 'Đánh giá AI & RAG',
-      shortLabel: 'Evaluation',
-      description: 'Bảng điều khiển đánh giá thực nghiệm No-RAG vs Basic RAG vs Agentic RAG, chẩn đoán lỗi, thanh tra truy xuất và kiểm định thống kê',
-      icon: BarChart3,
-      allowed: isAdmin || isManager,
-    },
   ], [isAdmin, isManager, isFarmer]);
 
   // Determine active tab: query param `tab` or first permitted tab
@@ -79,10 +70,10 @@ export default function Administration() {
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
               <span className="flex items-center gap-1.5 font-medium">
                 <Settings size={14} className="text-primary" />
-                Hệ thống
+                Tài nguyên
               </span>
               <ChevronRight size={12} />
-              <span className="font-semibold text-foreground">Quản lý hệ thống</span>
+              <span className="font-semibold text-foreground">Quản lý tài nguyên</span>
               {currentTabObj && (
                 <>
                   <ChevronRight size={12} />
@@ -97,10 +88,10 @@ export default function Administration() {
               </div>
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                  Quản lý hệ thống
+                  Quản lý tài nguyên
                 </h1>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Quản trị tập trung người dùng, phân công nhân công, danh mục nông trại và đánh giá khoa học AI/RAG
+                  Quản trị tập trung người dùng, phân công nhân công và danh mục nông trại
                 </p>
               </div>
             </div>
@@ -173,16 +164,6 @@ export default function Administration() {
 
         {activeTab === 'farms' && (
           <FarmManagement />
-        )}
-
-        {activeTab === 'evaluation' && (
-          (isAdmin || isManager) ? (
-            <EvaluationDashboard />
-          ) : (
-            <div className="p-8 text-center bg-card rounded-2xl border border-border/60">
-              <p className="text-danger font-medium">Bạn không có quyền truy cập tab Đánh giá AI & RAG.</p>
-            </div>
-          )
         )}
       </div>
     </div>

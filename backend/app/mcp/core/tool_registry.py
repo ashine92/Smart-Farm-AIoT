@@ -37,8 +37,12 @@ class ToolRegistry:
         risk_level: Any = "L0",
         category: str = "general",
         aliases: Optional[List[str]] = None,
+        additional_search_text: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        pin: bool = False,
+        version: str = "1.0.0",
     ) -> None:
-        """Register a new tool with optional canonical aliases and risk policy."""
+        """Register a new tool with optional canonical aliases, search metadata, and risk policy."""
         from app.mcp.core.types import RiskLevel
         parsed_risk = risk_level if isinstance(risk_level, RiskLevel) else RiskLevel(str(risk_level))
         tool = MCPTool(
@@ -51,6 +55,10 @@ class ToolRegistry:
             risk_level=parsed_risk,
             category=category,
             aliases=aliases or [],
+            additional_search_text=additional_search_text,
+            tags=tags or [],
+            pin=pin,
+            version=version,
         )
         self._tools[name] = tool
         self._handlers[name] = handler
@@ -79,12 +87,16 @@ class ToolRegistry:
         from sqlalchemy import select
         
         try:
-            async with get_session_context() as db:
-                stmt = select(McpTool).where(McpTool.enabled == True)
-                result = await db.execute(stmt)
-                db_tools = result.scalars().all()
-                active_names = {t.name for t in db_tools}
-                return [t for t in self.list_tools() if t.name in active_names]
+            import os
+            if os.environ.get("EVALUATION_MODE") == "1" or os.environ.get("SKIP_DB_LOGGING") == "1":
+                return self.list_tools()
+            async with asyncio.timeout(0.5):
+                async with get_session_context() as db:
+                    stmt = select(McpTool).where(McpTool.enabled == True)
+                    result = await db.execute(stmt)
+                    db_tools = result.scalars().all()
+                    active_names = {t.name for t in db_tools}
+                    return [t for t in self.list_tools() if t.name in active_names]
         except Exception as e:
             logger.error(f"Error fetching active tools from DB: {e}")
             # Fallback to returning all tools if DB fails
@@ -142,70 +154,75 @@ class ToolRegistry:
         c_farm = str(exec_context.active_farm_id) if (exec_context and exec_context.active_farm_id) else None
         
         try:
-            async with get_session_context() as db:
-                # Check DB status
-                stmt = select(McpTool).where(McpTool.name == name)
-                db_tool = (await db.execute(stmt)).scalar_one_or_none()
-                if db_tool and not db_tool.enabled:
-                    return MCPToolResult.error(f"Công cụ '{name}' đã bị vô hiệu hóa.")
-                
-                tool_id = str(db_tool.id) if db_tool else None
-                
-                # Redact sensitive arguments
-                safe_args = self._redact_sensitive(arguments)
-                
-                # Log pending execution
-                execution = ToolExecution(
-                    execution_id=exec_id,
-                    tool_id=tool_id,
-                    tool_name=name,
-                    status="RUNNING",
-                    started_at=start_time,
-                    input_data=safe_args,
-                    user_id=c_user,
-                    farm_id=c_farm
-                )
-                db.add(execution)
-                await db.commit()
-                
-                # Execute
-                try:
-                    result = await self._execute_internal(name, arguments, timeout, context, exec_context)
+            import os
+            if os.environ.get("EVALUATION_MODE") == "1" or os.environ.get("SKIP_DB_LOGGING") == "1":
+                return await self._execute_internal(name, arguments, timeout, context, exec_context)
+
+            async with asyncio.timeout(0.5):
+                async with get_session_context() as db:
+                    # Check DB status
+                    stmt = select(McpTool).where(McpTool.name == name)
+                    db_tool = (await db.execute(stmt)).scalar_one_or_none()
+                    if db_tool and not db_tool.enabled:
+                        return MCPToolResult.error(f"Công cụ '{name}' đã bị vô hiệu hóa.")
                     
-                    # Update success
-                    execution.status = "SUCCESS" if not result.isError else "FAILED"
-                    execution.completed_at = time.time()
-                    execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                    tool_id = str(db_tool.id) if db_tool else None
                     
-                    # Extract text for logging output
-                    out_text = "\n".join([item.get("text", "") for item in result.content if item.get("type") == "text"])
-                    if len(out_text) > 2000:
-                        out_text = out_text[:2000] + "...(truncated)"
-                    execution.output_data = {"result": out_text}
+                    # Redact sensitive arguments
+                    safe_args = self._redact_sensitive(arguments)
                     
-                    if result.isError:
-                        execution.error_message = out_text
-                        
-                except asyncio.TimeoutError:
-                    execution.status = "TIMEOUT"
-                    execution.completed_at = time.time()
-                    execution.duration_ms = int((execution.completed_at - start_time) * 1000)
-                    execution.error_message = f"Timeout ({timeout}s)"
-                    result = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
-                    
-                except Exception as e:
-                    execution.status = "FAILED"
-                    execution.completed_at = time.time()
-                    execution.duration_ms = int((execution.completed_at - start_time) * 1000)
-                    execution.error_message = str(e)
-                    logger.error(f"Execution error for {name}: {traceback.format_exc()}")
-                    result = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(e)}")
-                    
-                finally:
+                    # Log pending execution
+                    execution = ToolExecution(
+                        execution_id=exec_id,
+                        tool_id=tool_id,
+                        tool_name=name,
+                        status="RUNNING",
+                        started_at=start_time,
+                        input_data=safe_args,
+                        user_id=c_user,
+                        farm_id=c_farm
+                    )
                     db.add(execution)
                     await db.commit()
                     
-                return result
+                    # Execute
+                    try:
+                        result = await self._execute_internal(name, arguments, timeout, context, exec_context)
+                        
+                        # Update success
+                        execution.status = "SUCCESS" if not result.isError else "FAILED"
+                        execution.completed_at = time.time()
+                        execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                        
+                        # Extract text for logging output
+                        out_text = "\n".join([item.get("text", "") for item in result.content if item.get("type") == "text"])
+                        if len(out_text) > 2000:
+                            out_text = out_text[:2000] + "...(truncated)"
+                        execution.output_data = {"result": out_text}
+                        
+                        if result.isError:
+                            execution.error_message = out_text
+                            
+                    except asyncio.TimeoutError:
+                        execution.status = "TIMEOUT"
+                        execution.completed_at = time.time()
+                        execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                        execution.error_message = f"Timeout ({timeout}s)"
+                        result = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
+                        
+                    except Exception as e:
+                        execution.status = "FAILED"
+                        execution.completed_at = time.time()
+                        execution.duration_ms = int((execution.completed_at - start_time) * 1000)
+                        execution.error_message = str(e)
+                        logger.error(f"Execution error for {name}: {traceback.format_exc()}")
+                        result = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(e)}")
+                        
+                    finally:
+                        db.add(execution)
+                        await db.commit()
+                        
+                    return result
         except Exception as db_err:
             logger.warning(f"Database logging unavailable for tool '{name}' ({db_err}); executing directly.")
             try:
@@ -258,9 +275,12 @@ class ToolRegistry:
         
         db_tool = None
         try:
-            async with get_session_context() as db:
-                stmt = select(McpTool).where(McpTool.name == name)
-                db_tool = (await db.execute(stmt)).scalar_one_or_none()
+            import os
+            if os.environ.get("EVALUATION_MODE") != "1":
+                async with asyncio.timeout(0.5):
+                    async with get_session_context() as db:
+                        stmt = select(McpTool).where(McpTool.name == name)
+                        db_tool = (await db.execute(stmt)).scalar_one_or_none()
         except Exception as e:
             logger.warning(f"Database lookup failed for tool '{name}': {e}; falling back to internal handler.")
             db_tool = None
@@ -277,6 +297,14 @@ class ToolRegistry:
         # Internal execution flow
         handler = self._handlers.get(name)
         tool = self._tools.get(name)
+
+        if handler is None or tool is None:
+            for k in self._tools.keys():
+                if k.replace(".", "_").replace("-", "_") == name:
+                    handler = self._handlers.get(k)
+                    tool = self._tools.get(k)
+                    name = k
+                    break
 
         if handler is None or tool is None:
             # Fuzzy matching: suggest similar tool names

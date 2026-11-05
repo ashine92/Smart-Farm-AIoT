@@ -1,0 +1,56 @@
+{
+  "tools": {
+    "knowledge.search": {
+      "canonical_name": "knowledge.search",
+      "aliases": ["rag_tool.search_knowledge", "knowledge_base.query"],
+      "parameters": {
+        "query": {"type": "string", "required": true},
+        "top_k": {"type": "integer", "default": 5}
+      },
+      "category": "rag"
+    },
+    "sensor_tool.get_latest_telemetry": {
+      "canonical_name": "database.query_sensors",
+      "aliases": ["sensor_tool.get_latest_telemetry"],
+      "parameters": {
+        "farm_id": {"type": "string", "required": false},
+        "hours": {"type": "integer", "default": 1}
+      },
+      "category": "iot_read"
+    },
+    "sensor_tool.get_telemetry_history": {
+      "canonical_name": "database.query_sensors",
+      "aliases": ["sensor_tool.get_telemetry_history"],
+      "parameters": {
+        "farm_id": {"type": "string", "required": false},
+        "hours": {"type": "integer", "default": 24}
+      },
+      "category": "iot_read"
+    },
+    "fao56_tool.calculate_crop_water_balance": {
+      "canonical_name": "irrigation.analyze_need",
+      "aliases": ["fao56_tool.calculate_crop_water_balance"],
+      "parameters": {
+        "kc": {"type": "number"},
+        "zr": {"type": "number"},
+        "et0": {"type": "number"},
+        "fc": {"type": "number"},
+        "pwp": {"type": "number"},
+        "theta": {"type": "number"}
+      },
+      "category": "agronomic_computation"
+    },
+    "device.control": {
+      "canonical_name": "device.control",
+      "aliases": ["iot.pump_start", "iot.pump_stop"],
+      "parameters": {
+        "device_id": {"type": "string", "required": true},
+        "action": {"type": "string", "enum": ["on", "off"], "required": true}
+      },
+      "side_effect": true,
+      "requires_confirmation": true,
+      "category": "actuation"
+    }
+  }
+}
+

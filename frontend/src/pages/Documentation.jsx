@@ -1,20 +1,38 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   BookOpen, Wrench, ShieldAlert, FileText, Server, Sparkles, CheckCircle2, 
-  ExternalLink, Download, Droplet, Sun, Layers, HelpCircle, Terminal, Cpu, ArrowRight
+  ExternalLink, Download, Droplet, Sun, Layers, HelpCircle, Terminal, Cpu, ArrowRight,
+  HardDrive, BarChart3, Activity
 } from 'lucide-react';
 import ToolGuide from '../components/ToolGuide';
 import NotionMcpGuide from '../components/NotionMcpGuide';
 import GoogleWorkspaceGuide from '../components/GoogleWorkspaceGuide';
 import Latex from '../components/Latex';
-import { HardDrive } from 'lucide-react';
+import EvaluationDashboard from './EvaluationDashboard';
+import AIObservability from './AIObservability';
 
 export default function Documentation() {
-  const [activeTab, setActiveTab] = useState('agronomy');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabFromUrl = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(tabFromUrl || 'agronomy');
+
+  useEffect(() => {
+    if (tabFromUrl && tabFromUrl !== activeTab) {
+      setActiveTab(tabFromUrl);
+    }
+  }, [tabFromUrl]);
+
+  const handleTabChange = (tabId) => {
+    setActiveTab(tabId);
+    setSearchParams({ tab: tabId });
+  };
 
   const tabs = [
     { id: 'agronomy', label: 'Cẩm nang Dứa MD2 & FAO-56', icon: Droplet },
+    { id: 'evaluation', label: 'Đánh giá AI & RAG', icon: BarChart3 },
+    { id: 'observability', label: 'Giám sát AI (Observability)', icon: Activity },
     { id: 'tools', label: 'Hệ thống AI Tools', icon: Wrench },
     { id: 'mcp', label: 'Kiến trúc MCP & Tích hợp', icon: Server },
     { id: 'notion', label: 'Kết nối Notion MCP', icon: FileText },
@@ -54,7 +72,7 @@ export default function Documentation() {
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleTabChange(tab.id)}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
                 isActive
                   ? 'bg-primary text-primary-foreground shadow-sm'
@@ -331,6 +349,30 @@ export default function Documentation() {
                 </div>
               </div>
             </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'evaluation' && (
+          <motion.div
+            key="evaluation"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="space-y-6"
+          >
+            <EvaluationDashboard />
+          </motion.div>
+        )}
+
+        {activeTab === 'observability' && (
+          <motion.div
+            key="observability"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="space-y-6"
+          >
+            <AIObservability />
           </motion.div>
         )}
 

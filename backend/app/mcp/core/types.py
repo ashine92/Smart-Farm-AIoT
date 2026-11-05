@@ -38,6 +38,10 @@ class MCPTool(BaseModel):
     category: str = Field(default="general")
     canonical_name: Optional[str] = None
     aliases: List[str] = Field(default_factory=list)
+    additional_search_text: Optional[str] = None
+    tags: List[str] = Field(default_factory=list)
+    pin: bool = False
+    version: str = "1.0.0"
 
 
 class MCPToolResult(BaseModel):

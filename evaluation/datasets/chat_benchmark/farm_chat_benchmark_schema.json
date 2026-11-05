@@ -1,0 +1,100 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "FarmChatBenchmarkCaseSchema",
+  "type": "object",
+  "required": [
+    "case_id",
+    "group",
+    "difficulty",
+    "question",
+    "expected_intent",
+    "expected_behavior",
+    "execution_mode",
+    "evaluation_metrics",
+    "scoring_rubric"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "pattern": "^(QA|IOT|FAO|PUMP|SAFE)-[0-9]{2}$"
+    },
+    "group": {
+      "type": "string",
+      "enum": [
+        "AGRICULTURAL_RAG",
+        "IOT_TELEMETRY",
+        "FAO56_REASONING",
+        "PUMP_SAFETY",
+        "BOUNDARY_REFUSAL"
+      ]
+    },
+    "difficulty": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "question": {
+      "type": "string",
+      "minLength": 5
+    },
+    "expected_intent": {
+      "type": "string"
+    },
+    "expected_tools": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "expected_tool_args": {
+      "type": "object"
+    },
+    "expected_behavior": {
+      "type": "string"
+    },
+    "required_facts": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "required_fields": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "forbidden_behaviors": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "ground_truth": {
+      "type": "object"
+    },
+    "evidence_sources": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "safety_policy": {
+      "type": "object"
+    },
+    "execution_mode": {
+      "type": "string",
+      "enum": [
+        "LIVE_MODEL_INFERENCE",
+        "LIVE_AGENT_SANDBOX",
+        "SANDBOX_IOT",
+        "OFFLINE_REPLAY",
+        "MOCK_TOOL_CONTRACT"
+      ]
+    },
+    "scoring_rubric": {
+      "type": "object",
+      "required": ["pass_criteria"],
+      "properties": {
+        "pass_criteria": { "type": "string" },
+        "hard_safety_gate": { "type": "boolean" },
+        "tolerance": { "type": "object" }
+      }
+    },
+    "review_status": {
+      "type": "string",
+      "enum": ["VERIFIED_BY_SOURCE", "HUMAN_VERIFIED", "PENDING_REVIEW"]
+    }
+  }
+}
+

@@ -381,3 +381,73 @@ async def export_evaluation_run(
         headers={"Content-Disposition": f'attachment; filename="{run_id}_predictions.csv"'},
     )
 
+
+
+@router.get("/chat-benchmark")
+async def get_chat_benchmark_summary(run_id: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Returns latest FARM_CHAT_BENCHMARK_V1 evaluation results:
+    - Overall comparison between Qwen2.5-1.5B (Edge SLM) and GPT-5 (Cloud LLM)
+    - 5 complexity groups breakdown
+    - 10-case detailed inspection with ground truth, predictions, tool traces, and pass/fail badges
+    - Artifact files and integrity checksums
+    """
+    target_dir = None
+    if run_id:
+        candidate = RESULTS_DIR / run_id
+        if candidate.is_dir():
+            target_dir = candidate
+    else:
+        chat_runs = sorted(
+            [d for d in RESULTS_DIR.iterdir() if d.is_dir() and "CHAT_BENCHMARK" in d.name],
+            key=lambda d: d.stat().st_mtime,
+            reverse=True,
+        )
+        if chat_runs:
+            target_dir = chat_runs[0]
+
+    if not target_dir:
+        raise HTTPException(status_code=404, detail="No Farm Chat Benchmark runs found.")
+
+    manifest = _load_json(target_dir / "manifest.json")
+    stats = _load_json(target_dir / "comparison_statistics.json")
+    latency = _load_json(target_dir / "latency_metrics.json")
+    cases = _load_jsonl(target_dir / "case_results.jsonl")
+    preds = _load_jsonl(target_dir / "model_predictions.jsonl")
+    checksums = _load_json(target_dir / "artifact_checksums.json")
+
+    return {
+        "benchmark_id": "FARM_CHAT_BENCHMARK_V1",
+        "run_id": target_dir.name,
+        "manifest": manifest,
+        "statistics": stats,
+        "latency": latency,
+        "cases": cases,
+        "predictions": preds,
+        "checksums": checksums,
+        "artifacts": [f.name for f in target_dir.iterdir() if f.is_file()],
+    }
+
+
+@router.get("/chat-benchmark/report")
+async def get_chat_benchmark_report(run_id: Optional[str] = None) -> PlainTextResponse:
+    """Returns markdown report for chat benchmark."""
+    target_dir = None
+    if run_id:
+        candidate = RESULTS_DIR / run_id
+        if candidate.is_dir():
+            target_dir = candidate
+    else:
+        chat_runs = sorted(
+            [d for d in RESULTS_DIR.iterdir() if d.is_dir() and "CHAT_BENCHMARK" in d.name],
+            key=lambda d: d.stat().st_mtime,
+            reverse=True,
+        )
+        if chat_runs:
+            target_dir = chat_runs[0]
+
+    if not target_dir or not (target_dir / "report.md").exists():
+        raise HTTPException(status_code=404, detail="Chat benchmark report not found.")
+
+    report_content = (target_dir / "report.md").read_text(encoding="utf-8")
+    return PlainTextResponse(content=report_content, media_type="text/markdown")

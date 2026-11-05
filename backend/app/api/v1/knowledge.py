@@ -13,7 +13,7 @@ import uuid
 import datetime
 
 import shutil
-from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, UploadFile, File, Form, Query
 from sqlalchemy import select, delete
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -411,6 +411,165 @@ async def list_document_chunks(
     stmt = select(KnowledgeChunk).where(KnowledgeChunk.document_id == document_id).order_by(KnowledgeChunk.chunk_index)
     result = await db.execute(stmt)
     return result.scalars().all()
+
+
+@router.get("/documents/resolve")
+async def resolve_document(
+    name: str = Query(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.view")),
+) -> Any:
+    """Find and return full document info and content by citation name, title, or filename."""
+    stmt = select(KnowledgeDocument)
+    result = await db.execute(stmt)
+    docs = result.scalars().all()
+    clean_name = name.strip().lower()
+
+    matched = None
+    # 1. Exact match on title or filename
+    for d in docs:
+        d_title = (d.title or "").strip().lower()
+        d_file = (d.file_path or "").strip().lower()
+        if clean_name == d_title or clean_name == Path(d_file).name.lower() or clean_name == d_file:
+            matched = d
+            break
+
+    # 2. Substring match
+    if not matched:
+        for d in docs:
+            d_title = (d.title or "").strip().lower()
+            d_file = (d.file_path or "").strip().lower()
+            if (clean_name in d_title) or (d_title and d_title in clean_name) or (clean_name in Path(d_file).name.lower()):
+                matched = d
+                break
+
+    if matched:
+        content = ""
+        if matched.normalized_markdown_path and os.path.exists(matched.normalized_markdown_path):
+            try:
+                with open(matched.normalized_markdown_path, "r", encoding="utf-8", errors="ignore") as f:
+                    content = f.read()
+            except Exception:
+                pass
+
+        if not content:
+            kb_dir = get_knowledge_base_dir()
+            alt_path = kb_dir / "documents" / str(matched.id) / "content.md"
+            if alt_path.exists():
+                try:
+                    with open(alt_path, "r", encoding="utf-8", errors="ignore") as f:
+                        content = f.read()
+                except Exception:
+                    pass
+
+        if not content and matched.file_path:
+            kb_dir = get_knowledge_base_dir()
+            for candidate in [Path(matched.file_path), kb_dir / matched.file_path, kb_dir / Path(matched.file_path).name]:
+                if candidate.exists() and candidate.is_file():
+                    try:
+                        with open(candidate, "r", encoding="utf-8", errors="ignore") as f:
+                            content = f.read()
+                            break
+                    except Exception:
+                        pass
+
+        return {
+            "id": str(matched.id),
+            "title": matched.title,
+            "content": content,
+            "description": matched.description,
+            "author": matched.author_or_organization or "Ban Kỹ thuật Nông nghiệp SATY Farm",
+            "publication_date": str(matched.publication_date) if matched.publication_date else None,
+            "document_type": matched.document_type.value if hasattr(matched.document_type, "value") else str(matched.document_type or "TECHNICAL_GUIDELINE"),
+            "chunk_count": matched.chunk_count,
+            "source_type": matched.source_type.value if hasattr(matched.source_type, "value") else str(matched.source_type or "LOCAL_FILE"),
+            "file_path": matched.file_path,
+            "source_url": matched.source_url,
+        }
+
+    # If no matched document in DB, scan disk in knowledge_base directory
+    kb_dir = get_knowledge_base_dir()
+    for root, _, files in os.walk(kb_dir):
+        for f in files:
+            if clean_name in f.lower() or f.lower().startswith(clean_name.split('.')[0]):
+                full_p = Path(root) / f
+                if full_p.suffix in [".md", ".txt", ".json", ".yaml"]:
+                    try:
+                        with open(full_p, "r", encoding="utf-8", errors="ignore") as fp:
+                            c = fp.read()
+                        rel = str(full_p.relative_to(kb_dir)) if full_p.is_relative_to(kb_dir) else str(full_p)
+                        return {
+                            "id": None,
+                            "title": f,
+                            "content": c,
+                            "description": "Tài liệu kỹ thuật nông nghiệp trích xuất từ thư mục tri thức gốc.",
+                            "author": "SATY Farm Agronomy",
+                            "publication_date": None,
+                            "document_type": "TECHNICAL_GUIDELINE",
+                            "chunk_count": 1,
+                            "source_type": "LOCAL_FILE",
+                            "file_path": rel,
+                            "source_url": None,
+                        }
+                    except Exception:
+                        pass
+
+    raise HTTPException(status_code=404, detail=f"Document '{name}' not found")
+
+
+@router.get("/documents/{document_id}/content")
+async def get_document_content(
+    document_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.view")),
+) -> Any:
+    """Get readable markdown content for viewing the original RAG document."""
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    content = ""
+    if doc.normalized_markdown_path and os.path.exists(doc.normalized_markdown_path):
+        try:
+            with open(doc.normalized_markdown_path, "r", encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+        except Exception:
+            pass
+
+    if not content:
+        kb_dir = get_knowledge_base_dir()
+        alt_path = kb_dir / "documents" / str(document_id) / "content.md"
+        if alt_path.exists():
+            try:
+                with open(alt_path, "r", encoding="utf-8", errors="ignore") as f:
+                    content = f.read()
+            except Exception:
+                pass
+
+    if not content and doc.file_path:
+        kb_dir = get_knowledge_base_dir()
+        for candidate in [Path(doc.file_path), kb_dir / doc.file_path, kb_dir / Path(doc.file_path).name]:
+            if candidate.exists() and candidate.is_file():
+                try:
+                    with open(candidate, "r", encoding="utf-8", errors="ignore") as f:
+                        content = f.read()
+                        break
+                except Exception:
+                    pass
+
+    return {
+        "id": str(doc.id),
+        "title": doc.title,
+        "content": content,
+        "description": doc.description,
+        "author": doc.author_or_organization or "Ban Kỹ thuật Nông nghiệp SATY Farm",
+        "publication_date": str(doc.publication_date) if doc.publication_date else None,
+        "document_type": doc.document_type.value if hasattr(doc.document_type, "value") else str(doc.document_type or "TECHNICAL_GUIDELINE"),
+        "chunk_count": doc.chunk_count,
+        "source_type": doc.source_type.value if hasattr(doc.source_type, "value") else str(doc.source_type or "LOCAL_FILE"),
+        "file_path": doc.file_path,
+        "source_url": doc.source_url,
+    }
 
 
 @router.get("/documents/{document_id}", response_model=KnowledgeDocumentOut)

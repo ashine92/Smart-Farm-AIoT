@@ -17,6 +17,7 @@ class TelemetryCreate(BaseModel):
     temperature: Optional[float] = Field(None, ge=-40, le=80)
     humidity: Optional[float] = Field(None, ge=0, le=100)
     soil_moisture: Optional[float] = Field(None, ge=0, le=100)
+    soil_temperature: Optional[float] = Field(None, ge=-20, le=70)
     ph: Optional[float] = Field(None, ge=0, le=14)
     ec: Optional[float] = Field(None, ge=0, le=20)
     npk_n: Optional[float] = Field(None, ge=0)
@@ -37,6 +38,7 @@ class TelemetryResponse(BaseModel):
     temperature: Optional[float] = None
     humidity: Optional[float] = None
     soil_moisture: Optional[float] = None
+    soil_temperature: Optional[float] = None
     ph: Optional[float] = None
     ec: Optional[float] = None
     npk_n: Optional[float] = None

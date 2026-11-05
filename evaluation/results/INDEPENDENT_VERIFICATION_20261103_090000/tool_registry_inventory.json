@@ -1,0 +1,470 @@
+{
+  "total_tools": 25,
+  "tools": [
+    {
+      "tool_name": "classify_pineapple_disease",
+      "description": "Phân loại bệnh hại trên cây dứa MD2 qua mô hình AI Edge Impulse chính thức. Phân tích 4 lớp: Fusarium (Thối nõn), Healthy (Khỏe mạnh), Leaf Blight (Cháy lá), Mealybug Wilt (Héo đỏ do rệp sáp). Trả về điểm số xác suất 4 lớp, độ tin cậy, thời gian suy luận (timing) và chỉ số bất định (uncertainty).",
+      "parameters": [
+        "image_id",
+        "image_url",
+        "farm_id",
+        "zone_id",
+        "crop_type"
+      ],
+      "required_parameters": [],
+      "required_permission": null,
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "database.get_alarms",
+      "description": "Get active alarms from the database",
+      "parameters": [
+        "farm_id",
+        "severity"
+      ],
+      "required_parameters": [],
+      "required_permission": "alarm.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "database.get_devices",
+      "description": "Get device list and status from the database",
+      "parameters": [
+        "farm_id",
+        "status"
+      ],
+      "required_parameters": [],
+      "required_permission": "device.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "database.query_sensors",
+      "description": "Query the latest ThingsBoard telemetry snapshot for a farm",
+      "parameters": [
+        "farm_id",
+        "hours",
+        "sensor_type"
+      ],
+      "required_parameters": [],
+      "required_permission": "telemetry.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "device.control",
+      "description": "Control a device by turning it on or off. State-changing action.",
+      "parameters": [
+        "device_id",
+        "action",
+        "farm_id"
+      ],
+      "required_parameters": [
+        "device_id",
+        "action"
+      ],
+      "required_permission": "device.control",
+      "requires_confirmation": true,
+      "risk_level": "L2",
+      "source_category": "iot",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "filesystem.list_reports",
+      "description": "List all generated report files",
+      "parameters": [],
+      "required_parameters": [],
+      "required_permission": "farm_log.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "filesystem.read_file",
+      "description": "Read a file from the filesystem",
+      "parameters": [
+        "filepath"
+      ],
+      "required_parameters": [
+        "filepath"
+      ],
+      "required_permission": "farm_log.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "filesystem.write_report",
+      "description": "Write a report file to the filesystem",
+      "parameters": [
+        "filename",
+        "content"
+      ],
+      "required_parameters": [
+        "filename",
+        "content"
+      ],
+      "required_permission": "farm_log.create",
+      "requires_confirmation": false,
+      "risk_level": "L1",
+      "source_category": "reporting",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "forecast.predict_environment",
+      "description": "Dự báo biến động môi trường vi khí hậu TRONG NHÀ MÀNG/NHÀ KÍNH (nhiệt độ, độ ẩm) bằng mô hình Time-series (LSTM). (KHÔNG sử dụng để dự báo thời tiết ngoài trời)",
+      "parameters": [
+        "farm_id",
+        "hours_ahead"
+      ],
+      "required_parameters": [
+        "farm_id"
+      ],
+      "required_permission": null,
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "forecast.predict_yield",
+      "description": "Dự báo sản lượng thu hoạch sử dụng AI/ML (XGBoost)",
+      "parameters": [
+        "farm_id",
+        "crop_type",
+        "days_ahead"
+      ],
+      "required_parameters": [
+        "farm_id",
+        "crop_type"
+      ],
+      "required_permission": null,
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "irrigation.analyze_need",
+      "description": "Phân tích nhu cầu tưới nước cho vườn dứa MD2 theo chuẩn khoa học FAO-56 Penman-Monteith, tính toán cân bằng nước vùng rễ (Dr, RAW, TAW, Ks), dự báo mưa và đưa ra khuyến nghị tưới lượng nước tối ưu.",
+      "parameters": [
+        "farm_id",
+        "plot_id",
+        "date",
+        "include_forecast",
+        "irrigated_area_m2",
+        "flow_rate_m3_h",
+        "simulated_days"
+      ],
+      "required_parameters": [],
+      "required_permission": "irrigation.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "knowledge.search",
+      "description": "Tra cứu cơ sở tri thức nông nghiệp, tài liệu quy trình canh tác dứa và cẩm nang sâu bệnh (đặc biệt là bệnh Wilt).",
+      "parameters": [
+        "query",
+        "limit",
+        "doc_ids",
+        "project_ids"
+      ],
+      "required_parameters": [
+        "query"
+      ],
+      "required_permission": "kb.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "research",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "notification.send",
+      "description": "Send a notification via email or webhook",
+      "parameters": [
+        "type",
+        "recipient",
+        "subject",
+        "message"
+      ],
+      "required_parameters": [
+        "type",
+        "recipient",
+        "subject",
+        "message"
+      ],
+      "required_permission": "alarm.manage",
+      "requires_confirmation": true,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "qr.generate",
+      "description": "Tạo mã QR (QR Code) từ dữ liệu văn bản, link URL hoặc ID thiết bị",
+      "parameters": [
+        "data",
+        "fill_color",
+        "back_color"
+      ],
+      "required_parameters": [
+        "data"
+      ],
+      "required_permission": null,
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "system.request_tool_creation",
+      "description": "Sử dụng công cụ này nếu người dùng yêu cầu một công việc mà bạn không có công cụ hỗ trợ. KHÔNG ĐƯỢC TỰ SUY ĐOÁN.",
+      "parameters": [
+        "task"
+      ],
+      "required_parameters": [
+        "task"
+      ],
+      "required_permission": null,
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "table.query",
+      "description": "Truy vấn và tính toán số liệu bảng kỹ thuật nông nghiệp một cách XÁC ĐỊNH (LOOKUP, SUM, AVG, MIN, MAX, COMPARE, COUNT). Sử dụng công cụ này khi người dùng hỏi các số liệu bảng biểu chính xác (ví dụ hệ số Kc, liều lượng phân bón NPK, mật độ trồng, chồi giống, ngưỡng IoT).",
+      "parameters": [
+        "query",
+        "operation",
+        "target_column",
+        "row_query",
+        "row_query_2",
+        "table_id",
+        "doc_ids",
+        "project_ids"
+      ],
+      "required_parameters": [
+        "query"
+      ],
+      "required_permission": "kb.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "toc.query",
+      "description": "Tra cứu vị trí chương, mục, tiểu mục và số trang trong Mục lục (Table of Contents) của tài liệu kỹ thuật. Sử dụng công cụ này khi người dùng hỏi các câu hỏi điều hướng cấu trúc tài liệu: 'Tài liệu có những chương nào?', 'Mục 2.4.3 có nội dung về chủ đề gì?', 'Quy trình chứng nhận VietGAP nằm ở mục nào?', 'Phần truy xuất nguồn gốc bắt đầu từ trang nào?'.",
+      "parameters": [
+        "query",
+        "doc_id",
+        "section_number"
+      ],
+      "required_parameters": [
+        "query"
+      ],
+      "required_permission": "kb.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "vietgap.check_completeness",
+      "description": "Kiểm tra mức độ đầy đủ của hồ sơ VietGAP trên toàn bộ 4 biểu mẫu C.1, C.2, C.3, C.4 theo TCVN 11892-1:2026.",
+      "parameters": [
+        "farm_id"
+      ],
+      "required_parameters": [],
+      "required_permission": "vietgap.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "vietgap.confirm_record",
+      "description": "Xác nhận ghi chính thức bản ghi VietGAP đã được duyệt vào cơ sở dữ liệu sau khi người dùng phê duyệt.",
+      "parameters": [
+        "form_code",
+        "draft_data",
+        "confirmation_token",
+        "farm_id"
+      ],
+      "required_parameters": [
+        "form_code",
+        "draft_data",
+        "confirmation_token"
+      ],
+      "required_permission": "vietgap.create",
+      "requires_confirmation": true,
+      "risk_level": "L2",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "vietgap.create_draft",
+      "description": "Trích xuất thông tin người dùng yêu cầu, kiểm tra dữ liệu bắt buộc theo TCVN 11892-1:2026, tạo bản ghi nháp (draft) cho biểu mẫu C1, C2, C3, hoặc C4 và trả về confirmation token để người dùng xác nhận.",
+      "parameters": [
+        "form_code",
+        "data",
+        "farm_id"
+      ],
+      "required_parameters": [
+        "form_code",
+        "data"
+      ],
+      "required_permission": "vietgap.create",
+      "requires_confirmation": false,
+      "risk_level": "L1",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "vietgap.get_form",
+      "description": "Lấy bảng dữ liệu biểu mẫu VietGAP theo TCVN 11892-1:2026 Phụ lục C (gồm C1, C2, C3, hoặc C4) với đầy đủ cấu trúc cột chuẩn, tiêu đề nhóm hai tầng, thông tin đầu bảng và chú thích.",
+      "parameters": [
+        "form_code",
+        "farm_id",
+        "plot_reference",
+        "start_date",
+        "end_date"
+      ],
+      "required_parameters": [
+        "form_code"
+      ],
+      "required_permission": "vietgap.view",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "vision.detect_disease",
+      "description": "Phân tích hình ảnh cây dứa MD2 qua mô hình Edge Impulse phát hiện bệnh héo rệp sáp, thối nõn, cháy lá",
+      "parameters": [
+        "image_url",
+        "crop_type"
+      ],
+      "required_parameters": [
+        "image_url"
+      ],
+      "required_permission": null,
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "weather.get_current",
+      "description": "Lấy dữ liệu thời tiết thực tế hiện tại tại vị trí nông trại từ dịch vụ khí tượng Open-Meteo API",
+      "parameters": [
+        "latitude",
+        "longitude"
+      ],
+      "required_parameters": [],
+      "required_permission": null,
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "weather.get_forecast",
+      "description": "Lấy dự báo thời tiết nhiều ngày tới tại vị trí nông trại từ dịch vụ khí tượng Open-Meteo API",
+      "parameters": [
+        "latitude",
+        "longitude",
+        "days"
+      ],
+      "required_parameters": [],
+      "required_permission": null,
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    },
+    {
+      "tool_name": "web.search",
+      "description": "Search the internet for real-time information or documentation",
+      "parameters": [
+        "query",
+        "max_results"
+      ],
+      "required_parameters": [
+        "query"
+      ],
+      "required_permission": "ai.web_search.use",
+      "requires_confirmation": false,
+      "risk_level": "L0",
+      "source_category": "general",
+      "registered_status": "REGISTERED",
+      "execution_type": "IN_PROCESS_PYTHON_FUNCTION",
+      "has_network_mcp_transport": false
+    }
+  ]
+}

@@ -17,10 +17,16 @@ from app.schemas.notification import (
     BroadcastNotificationIn,
     UnreadCountOut,
 )
+from app.schemas.notification_settings import (
+    NotificationSettingsResponse,
+    NotificationSettingsUpdate,
+)
 from app.services.notification_service import NotificationService
+from app.services.notification_settings_service import NotificationSettingsService
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 notification_service = NotificationService()
+settings_service = NotificationSettingsService()
 
 
 @router.get("", response_model=List[NotificationOut])
@@ -188,3 +194,37 @@ async def list_broadcast_history(
         )
 
     return await notification_service.get_broadcast_history(db=db, limit=limit)
+
+
+# ── NOTIFICATION SETTINGS (MODULE A) ──────────────────────────────────────
+
+@router.get("/settings", response_model=Dict[str, Any])
+async def get_notification_settings(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Retrieve 6-group notification settings for the authenticated user."""
+    settings = await settings_service.get_or_create_settings(db, current_user.id)
+    return settings.to_dict()
+
+
+@router.patch("/settings", response_model=Dict[str, Any])
+async def update_notification_settings(
+    payload: NotificationSettingsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update notification preferences for one or more functional groups."""
+    settings = await settings_service.update_settings(db, current_user.id, payload)
+    return settings.to_dict()
+
+
+@router.post("/settings/reset", response_model=Dict[str, Any])
+async def reset_notification_settings(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Reset user notification preferences back to default system settings."""
+    settings = await settings_service.reset_settings(db, current_user.id)
+    return settings.to_dict()
+

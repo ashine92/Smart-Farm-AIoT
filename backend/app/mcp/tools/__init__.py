@@ -38,12 +38,20 @@ def register_all_tools() -> None:
     register_qr_tools()
     register_irrigation_tools()
     
+    # VietGAP Annex C Tools (TCVN 11892-1:2026)
+    from app.mcp.tools.vietgap_tool import register_vietgap_tools
+    register_vietgap_tools()
+    
     # Table QA & Document Intelligence Tools
     from app.mcp.tools.table_tool import register_table_tools
     register_table_tools()
     from app.mcp.tools.toc_tool import register_toc_tools
     register_toc_tools()
     
+    # Dynamic Tool Search (Mode B)
+    from app.mcp.tools.system_search_tool import register_system_search_tool
+    register_system_search_tool()
+
     # Load dynamically generated tools
     load_dynamic_tools()
 

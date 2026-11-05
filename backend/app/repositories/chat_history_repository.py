@@ -157,8 +157,12 @@ class ChatHistoryRepository:
         # Ensure session exists
         session = await self.session_repo.get_by_id(session_id)
         if not session:
-            new_session = ChatSession(id=session_id, user_id=user_id, title="New Chat")
+            title = content.strip().split("\n")[0][:50] if role == "user" and content else "New Chat"
+            new_session = ChatSession(id=session_id, user_id=user_id, title=title)
             await self.session_repo.create(new_session)
+        elif session.title in ("New Chat", "New Conversation", "Cuộc trò chuyện mới", "") and role == "user" and content:
+            session.title = content.strip().split("\n")[0][:50]
+            await self.db.commit()
             
         new_msg = ChatMessage(
             session_id=session_id,

@@ -8,11 +8,13 @@ import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
 import { Toaster } from 'react-hot-toast';
 import api from '../lib/api';
+import { ErrorBoundary } from './ErrorBoundary';
 
 const translations = {
   vi: {
     aiAssistant: 'Trợ lý AI',
     tbDashboard: 'Bảng điều khiển',
+    vietgapRecords: 'Nhật ký VietGAP',
     deviceManagement: 'Quản lý thiết bị',
     farmAnalytics: 'Phân tích trang trại',
     emailAlerts: 'Cảnh báo Email',
@@ -54,6 +56,7 @@ const translations = {
   en: {
     aiAssistant: 'AI Assistant',
     tbDashboard: 'Dashboard',
+    vietgapRecords: 'VietGAP Records',
     deviceManagement: 'Device Management',
     farmAnalytics: 'Farm Analytics',
     emailAlerts: 'Email Alerts',
@@ -99,16 +102,16 @@ export default function Layout() {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
   const [sidebarOpen, setSidebarOpen] = useState(!isMobile);
   const [lang, setLang] = useState(() => localStorage.getItem('lang') || 'vi');
-  
+
   // Dropdown States
   const [showNotif, setShowNotif] = useState(false);
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const [showModelMenu, setShowModelMenu] = useState(false);
-  
+
   // Modal State
   const [showSettings, setShowSettings] = useState(false);
-  
+
   // LLM State
   const [llmStatus, setLlmStatus] = useState(null);
   const [llmSwitching, setLlmSwitching] = useState(false);
@@ -116,7 +119,7 @@ export default function Layout() {
 
   const location = useLocation();
   const navigate = useNavigate();
-  
+
   // Real Notification State
   const [unreadCount, setUnreadCount] = useState(0);
   const [headerNotifications, setHeaderNotifications] = useState([]);
@@ -140,20 +143,37 @@ export default function Layout() {
   const navItems = [
     { path: '/app/chat', label: t.aiAssistant, icon: MessageSquare, show: true },
     { path: '/app/dashboard', label: t.tbDashboard, icon: LayoutDashboard, show: !isExpert },
-    { path: '/app/reports', label: "Báo cáo", icon: FileText, show: isAdmin || isManager || isExpert },
-    { path: '/app/email-alerts', label: t.emailAlerts || "Cảnh báo Email", icon: Mail, show: isAdmin || isManager },
+    {
+      path: '/app/cultivation-records',
+      label: "Hồ sơ canh tác",
+      icon: ListChecks,
+      show: true,
+      matchPaths: ['/app/cultivation-records', '/app/vietgap', '/app/reports']
+    },
     { path: '/app/knowledge', label: t.knowledgeBase, icon: Database, show: isAdmin || isExpert },
     { path: '/app/review-queue', label: "Duyệt Tri thức", icon: FileCheck, show: isExpert },
     {
-      path: '/app/admin',
-      label: t.systemAdministration || "Quản lý hệ thống",
+      path: '/app/resources',
+      label: "Quản lý tài nguyên",
       icon: ShieldCheck,
       show: isAdmin || isManager || isFarmer,
-      matchPaths: ['/app/admin', '/app/users', '/app/staff', '/app/farms']
+      matchPaths: ['/app/resources', '/app/admin', '/app/users', '/app/staff', '/app/farms']
     },
-    { path: '/app/notifications', label: t.notifications || "Thông báo", icon: Bell, show: true },
-    { path: '/app/mcp-workspace', label: "Quản lý MCP", icon: Server, show: isAdmin },
-    { path: '/app/docs', label: t.docs, icon: BookOpen, show: true },
+    {
+      path: '/app/mcp-workspace',
+      label: "Quản lý MCP",
+      icon: Server,
+      show: true,
+      matchPaths: ['/app/mcp-workspace', '/app/mcp-connect']
+    },
+    {
+      path: '/app/notifications',
+      label: t.notifications || "Thông báo",
+      icon: Bell,
+      show: true,
+      matchPaths: ['/app/notifications', '/app/email-alerts']
+    },
+    { path: '/app/docs', label: t.docs, icon: BookOpen, show: true, matchPaths: ['/app/docs', '/app/evaluation', '/app/observability'] },
   ].filter(item => item.show);
 
   const pageTitle = navItems.find(i => i.path === location.pathname)?.label || t.appTitle;
@@ -191,7 +211,7 @@ export default function Layout() {
       } else {
         navigate('/app/notifications');
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   const handleHeaderMarkAllRead = async () => {
@@ -199,7 +219,7 @@ export default function Layout() {
       await api.post('/notifications/mark-all-read');
       setHeaderNotifications(prev => prev.map(n => ({ ...n, read_at: n.read_at || new Date().toISOString() })));
       setUnreadCount(0);
-    } catch (e) {}
+    } catch (e) { }
   };
 
   useEffect(() => {
@@ -217,7 +237,7 @@ export default function Layout() {
     if (!token) return;
     api.get('/llm/status')
       .then(data => setLlmStatus(data))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const handleLlmSwitch = async (provider) => {
@@ -278,7 +298,7 @@ export default function Layout() {
     <div className="flex h-screen bg-slate-50 dark:bg-background overflow-hidden relative">
       {/* Premium subtle noise overlay */}
       <div className="noise-overlay" />
-      
+
       {/* Sidebar Overlay for Mobile */}
       <AnimatePresence>
         {isMobile && sidebarOpen && (
@@ -293,7 +313,7 @@ export default function Layout() {
       </AnimatePresence>
 
       {/* Sidebar */}
-      <motion.aside 
+      <motion.aside
         initial={false}
         animate={{ x: sidebarOpen ? 0 : -320, width: sidebarOpen ? 280 : 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
@@ -326,7 +346,7 @@ export default function Layout() {
                 className={({ isActive }) => cn(
                   "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200 active:opacity-90",
                   (isActive || (item.matchPaths && item.matchPaths.some(p => location.pathname.startsWith(p))))
-                    ? "bg-primary text-primary-foreground shadow-primary" 
+                    ? "bg-primary text-primary-foreground shadow-primary"
                     : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-white/5 hover:text-foreground"
                 )}
                 onClick={() => {
@@ -341,17 +361,17 @@ export default function Layout() {
         </nav>
 
         <div className="p-4 border-t border-border/50 space-y-1">
-          <button 
+          <button
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-slate-100 dark:hover:bg-white/5 hover:text-foreground transition-colors active:opacity-90"
-            onClick={() => { 
-              setShowSettings(true); 
-              if (isMobile) setSidebarOpen(false); 
+            onClick={() => {
+              setShowSettings(true);
+              if (isMobile) setSidebarOpen(false);
             }}
           >
             <Settings size={18} />
             {t.settings}
           </button>
-          
+
           <div className="mt-4 pt-4 border-t border-border/50 flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold">
               {initials}
@@ -360,7 +380,7 @@ export default function Layout() {
               <span className="text-sm font-semibold">{username}</span>
               <span className="text-xs text-muted-foreground">{isAdmin ? t.admin : (userRole || 'User')}</span>
             </div>
-            <button 
+            <button
               className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-md transition-colors"
               onClick={() => {
                 localStorage.removeItem('accessToken');
@@ -389,9 +409,9 @@ export default function Layout() {
             </button>
             <h1 className="text-lg font-bold sm:text-xl truncate max-w-[150px] sm:max-w-none">{pageTitle}</h1>
           </div>
-          
+
           <div className="flex items-center gap-3">
-            
+
             {/* AI Model Switcher */}
             {llmStatus && (
               <div ref={modelRef} className="relative hidden sm:block">
@@ -399,8 +419,8 @@ export default function Layout() {
                   onClick={() => { toggleMenu('model'); setShowModelMenu(!showModelMenu); }}
                   className={cn(
                     "flex items-center gap-2 px-3 py-1.5 rounded-full border transition-colors text-sm font-medium",
-                    llmStatus.provider === 'azure' 
-                      ? "bg-primary/10 border-primary/20 text-primary hover:bg-primary/20" 
+                    llmStatus.provider === 'azure'
+                      ? "bg-primary/10 border-primary/20 text-primary hover:bg-primary/20"
                       : "bg-amber-500/10 border-amber-500/20 text-amber-500 hover:bg-amber-500/20"
                   )}
                 >
@@ -411,14 +431,14 @@ export default function Layout() {
                 </button>
                 <AnimatePresence>
                   {showModelMenu && (
-                    <motion.div 
+                    <motion.div
                       initial={{ opacity: 0, y: 10, scale: 0.95 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 10, scale: 0.95 }}
                       className="absolute right-0 mt-2 w-64 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
                     >
                       <div className="px-4 py-2 text-xs font-semibold text-muted-foreground mb-1">Mô hình AI</div>
-                      
+
                       <button
                         onClick={() => handleLlmSwitch('azure')}
                         disabled={llmSwitching || !llmStatus.available_providers?.includes('azure')}
@@ -432,7 +452,7 @@ export default function Layout() {
                           <Cloud size={18} className="text-primary" />
                           <div className="flex flex-col items-start">
                             <span className="font-semibold">Azure OpenAI</span>
-                            <span className="text-[10px] text-muted-foreground">GPT-4 Turbo</span>
+                            <span className="text-[10px] text-muted-foreground">GPT-5</span>
                           </div>
                         </div>
                         {llmStatus.provider === 'azure' && <Check size={16} />}
@@ -484,7 +504,7 @@ export default function Layout() {
               </button>
               <AnimatePresence>
                 {showThemeMenu && (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }}
                     className="absolute right-0 mt-2 w-40 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
                   >
@@ -494,7 +514,7 @@ export default function Layout() {
                       { id: 'dark', icon: Moon, label: t.dark },
                       { id: 'system', icon: Monitor, label: t.system }
                     ].map((item) => (
-                      <button 
+                      <button
                         key={item.id}
                         className={cn("w-full flex items-center justify-between px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors", theme === item.id && "text-primary font-medium")}
                         onClick={() => { setTheme(item.id); setShowThemeMenu(false); }}
@@ -513,7 +533,7 @@ export default function Layout() {
 
             {/* Language Toggle Dropdown */}
             <div ref={langRef} className="relative">
-              <button 
+              <button
                 className="w-10 h-10 rounded-full flex items-center justify-center text-muted-foreground hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
                 onClick={() => { toggleMenu('lang'); setShowLangMenu(!showLangMenu); }}
                 title={t.language}
@@ -522,19 +542,19 @@ export default function Layout() {
               </button>
               <AnimatePresence>
                 {showLangMenu && (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }}
                     className="absolute right-0 mt-2 w-40 glass-card rounded-xl shadow-lg border border-border/50 py-2 z-50 origin-top-right"
                   >
                     <div className="px-4 py-2 text-xs font-semibold text-muted-foreground mb-1">{t.language}</div>
-                    <button 
+                    <button
                       className={cn("w-full flex items-center justify-between px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors", lang === 'vi' && "text-primary font-medium")}
                       onClick={() => { setLang('vi'); setShowLangMenu(false); }}
                     >
                       <div className="flex items-center gap-3"><span className="text-xs font-semibold text-primary">VN</span> <span>{t.vietnamese}</span></div>
                       {lang === 'vi' && <Check size={14} />}
                     </button>
-                    <button 
+                    <button
                       className={cn("w-full flex items-center justify-between px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors", lang === 'en' && "text-primary font-medium")}
                       onClick={() => { setLang('en'); setShowLangMenu(false); }}
                     >
@@ -548,7 +568,7 @@ export default function Layout() {
 
             {/* Notifications Dropdown */}
             <div ref={notifRef} className="relative">
-              <button 
+              <button
                 className="relative w-10 h-10 rounded-full flex items-center justify-center text-muted-foreground hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
                 onClick={() => {
                   toggleMenu('notif');
@@ -567,7 +587,7 @@ export default function Layout() {
               </button>
               <AnimatePresence>
                 {showNotif && (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }}
                     className="absolute right-0 mt-2 w-84 sm:w-96 glass-card rounded-2xl shadow-xl border border-border/60 py-2 z-50 origin-top-right overflow-hidden"
                   >
@@ -590,7 +610,7 @@ export default function Layout() {
                         </button>
                       )}
                     </div>
-                    
+
                     <div className="max-h-[340px] overflow-y-auto custom-scrollbar divide-y divide-border/40">
                       {headerNotifications.length === 0 ? (
                         <div className="p-8 text-center text-xs text-muted-foreground">
@@ -601,8 +621,8 @@ export default function Layout() {
                         headerNotifications.map((n) => {
                           const isUnread = !n.read_at;
                           return (
-                            <div 
-                              key={n.id} 
+                            <div
+                              key={n.id}
                               onClick={() => handleHeaderMarkRead(n)}
                               className={cn(
                                 "px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer flex items-start gap-3",
@@ -643,21 +663,23 @@ export default function Layout() {
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 lg:p-8 custom-scrollbar">
-          <Outlet context={{ lang, t }} />
+          <ErrorBoundary>
+            <Outlet context={{ lang, t }} />
+          </ErrorBoundary>
         </main>
       </div>
 
       {/* Settings Modal (Simplified since theme and LLM moved out) */}
       <AnimatePresence>
         {showSettings && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
             onClick={() => setShowSettings(false)}
           >
-            <motion.div 
+            <motion.div
               initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
-              className="glass-card w-full max-w-md p-0 overflow-hidden" 
+              className="glass-card w-full max-w-md p-0 overflow-hidden"
               ref={settingsRef} onClick={e => e.stopPropagation()}
             >
               <div className="flex items-center justify-between p-4 border-b border-border/50 bg-slate-50 dark:bg-slate-800/50">

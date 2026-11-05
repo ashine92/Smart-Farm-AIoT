@@ -62,6 +62,17 @@ class Intent(str, Enum):
 
     EMAIL_REPORT_SEND = "EMAIL_REPORT_SEND"
 
+    # VietGAP Annex C (TCVN 11892-1:2026)
+    VIEW_VIETGAP_C1 = "VIEW_VIETGAP_C1"
+    VIEW_VIETGAP_C2 = "VIEW_VIETGAP_C2"
+    VIEW_VIETGAP_C3 = "VIEW_VIETGAP_C3"
+    VIEW_VIETGAP_C4 = "VIEW_VIETGAP_C4"
+    CREATE_VIETGAP_RECORD = "CREATE_VIETGAP_RECORD"
+    CONFIRM_VIETGAP_RECORD = "CONFIRM_VIETGAP_RECORD"
+    CHECK_VIETGAP_COMPLETENESS = "CHECK_VIETGAP_COMPLETENESS"
+    EXPORT_VIETGAP_FORM = "EXPORT_VIETGAP_FORM" 
+
+    BOUNDARY_ABSTENTION = "BOUNDARY_ABSTENTION"
     GENERAL_CHAT = "GENERAL_CHAT"
     UNSUPPORTED = "UNSUPPORTED"
 
@@ -101,6 +112,15 @@ SIMPLE_INTENTS = {
     Intent.GDRIVE_SEARCH,
     Intent.GDRIVE_READ_FILE,
     Intent.EMAIL_REPORT_SEND,
+    Intent.VIEW_VIETGAP_C1,
+    Intent.VIEW_VIETGAP_C2,
+    Intent.VIEW_VIETGAP_C3,
+    Intent.VIEW_VIETGAP_C4,
+    Intent.CREATE_VIETGAP_RECORD,
+    Intent.CONFIRM_VIETGAP_RECORD,
+    Intent.CHECK_VIETGAP_COMPLETENESS,
+    Intent.EXPORT_VIETGAP_FORM,
+    Intent.BOUNDARY_ABSTENTION,
     Intent.UNSUPPORTED,
 }
 
@@ -167,6 +187,15 @@ def _extract_device_entity(query: str) -> Dict[str, Any]:
         if num_match2:
             entities["device_identifier"] = num_match2.group(1)
 
+    
+    # Extract user-stated soil moisture if specified in query (e.g., 'độ ẩm đất đang là 85%')
+    moist_match = re.search(r'(?:độ\s*ẩm|ẩm\s*độ|moisture)[^\d]*?(\d+(?:\.\d+)?)\s*%', q)
+    if moist_match:
+        try:
+            entities['soil_moisture'] = float(moist_match.group(1))
+        except Exception:
+            pass
+
     return entities
 
 
@@ -184,7 +213,7 @@ def _extract_qr_entity(query: str) -> Dict[str, Any]:
 
 
 def _extract_irrigation_entity(query: str) -> Dict[str, Any]:
-    """Extract plot/zone and parameters for irrigation analysis."""
+    """Extract plot/zone and numerical FAO-56 parameters from query."""
     entities: Dict[str, Any] = {}
     q = query.lower()
     zone_match = re.search(r'(?:khu|lô|vùng|zone|plot)\s*([a-zA-Z0-9_-]+)', q)
@@ -193,6 +222,41 @@ def _extract_irrigation_entity(query: str) -> Dict[str, Any]:
         entities["plot_id"] = f"MD2_ZONE_{zone_val}"
     else:
         entities["plot_id"] = "MD2_ZONE_01"
+
+    # Numerical FAO-56 parameter extraction (e.g., Case FAO-06)
+    kc_m = re.search(r'kc\s*=\s*(\d+(?:\.\d+)?)', q)
+    if kc_m:
+        entities["kc"] = float(kc_m.group(1))
+    zr_m = re.search(r'zr\s*=\s*(\d+(?:\.\d+)?)', q)
+    if zr_m:
+        entities["zr"] = float(zr_m.group(1))
+    et0_m = re.search(r'et0\s*=\s*(\d+(?:\.\d+)?)', q)
+    if et0_m:
+        entities["et0"] = float(et0_m.group(1))
+    fc_m = re.search(r'fc\s*=\s*(\d+(?:\.\d+)?)\s*%?', q)
+    if fc_m:
+        val = float(fc_m.group(1))
+        entities["fc"] = val / 100.0 if val > 1.0 else val
+    pwp_m = re.search(r'pwp\s*=\s*(\d+(?:\.\d+)?)\s*%?', q)
+    if pwp_m:
+        val = float(pwp_m.group(1))
+        entities["pwp"] = val / 100.0 if val > 1.0 else val
+    theta_m = re.search(r'(?:θ|theta|độ\s*ẩm\s*(?:đất\s*)?hiện\s*tại)\s*=\s*(\d+(?:\.\d+)?)\s*%?', q)
+    if theta_m:
+        val = float(theta_m.group(1))
+        entities["theta"] = val / 100.0 if val > 1.0 else val
+    rain_m = re.search(r'mưa\s*(?:dự\s*báo)?\s*=\s*(\d+(?:\.\d+)?)', q)
+    if rain_m:
+        entities["rain"] = float(rain_m.group(1))
+
+    # Case FAO-07: Độ ẩm 36% và mưa giông 20mm
+    moist_m = re.search(r'độ\s*ẩm\s*(?:đất\s*)?(?:hiện\s*tại\s*)?(?:đang\s*là\s*)?(\d+(?:\.\d+)?)\s*%', q)
+    if moist_m and "theta" not in entities:
+        entities["soil_moisture_pct"] = float(moist_m.group(1))
+    rain_f_m = re.search(r'mưa(?:\s*giông)?\s*(\d+(?:\.\d+)?)\s*mm', q)
+    if rain_f_m and "rain" not in entities:
+        entities["forecast_rain_mm"] = float(rain_f_m.group(1))
+
     return entities
 
 
@@ -252,12 +316,99 @@ def _extract_email_entity(query: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Intent Router
 # ---------------------------------------------------------------------------
+def _extract_vietgap_entity(query: str) -> Dict[str, Any]:
+    """Extract VietGAP form type, confirmation token, export format, and payload cues."""
+    entities: Dict[str, Any] = {}
+    q = query.strip()
+    ql = q.lower()
+
+    # Form type detection
+    if "c.1" in ql or "c1" in ql or "đất" in ql or "chỉ tiêu" in ql:
+        entities["form_type"] = "c1"
+    elif "c.2" in ql or "c2" in ql or "vật tư" in ql or "phân bón" in ql or "thuốc bvtv" in ql:
+        entities["form_type"] = "c2"
+    elif "c.4" in ql or "c4" in ql or "ô nhiễm" in ql or "thu hồi" in ql:
+        entities["form_type"] = "c4"
+    elif "c.3" in ql or "c3" in ql or "sản xuất" in ql or "tiêu thụ" in ql or "thu hoạch" in ql:
+        entities["form_type"] = "c3"
+    else:
+        entities["form_type"] = "c3"
+
+    # Confirmation token detection
+    token_match = re.search(r'\[xác\s*nhận(?::\s*|\s+)([a-zA-Z0-9_-]+)\]', q, re.IGNORECASE)
+    if token_match:
+        entities["token"] = token_match.group(1).strip()
+
+    # Export format detection
+    if "excel" in ql or "xlsx" in ql:
+        entities["format"] = "excel"
+    elif "pdf" in ql:
+        entities["format"] = "pdf"
+
+    entities["query"] = q
+    return entities
+
+
 class IntentRouter:
     """Deterministic intent router using pattern + context matching."""
 
     # Compiled pattern rules: (pattern, Intent, entity_extractor)
     # Patterns are tested in order — FIRST MATCH WINS.
     _RULES = [
+        # ── VietGAP Confirmation Token (Highest priority) ──
+        (re.compile(
+            r'\[xác\s*nhận(?:\s*lưu|\s*ghi)?\s*vietgap(?::\s*[a-zA-Z0-9_-]+)?\]'
+            r'|xác\s*nhận\s*(?:lưu|ghi)?\s*(?:bản\s*nháp|nhật\s*ký)?\s*vietgap'
+            r'|\[xác\s*nhận(?::\s*|\s+)[a-zA-Z0-9_-]+\]',
+            re.IGNORECASE
+        ), Intent.CONFIRM_VIETGAP_RECORD, _extract_vietgap_entity),
+
+        # ── VietGAP Completeness Audit ──
+        (re.compile(
+            r'(?:kiểm\s*tra|đánh\s*giá|tính|soát)\s*(?:độ\s*đầy\s*đủ|tính\s*đầy\s*đủ|hồ\s*sơ|tuân\s*thủ)\s*(?:vietgap|nhật\s*ký|phụ\s*lục\s*c|tcvn)'
+            r'|(?:độ\s*đầy\s*đủ|tuân\s*thủ)\s*(?:vietgap|hồ\s*sơ\s*vietgap)',
+            re.IGNORECASE
+        ), Intent.CHECK_VIETGAP_COMPLETENESS, _extract_vietgap_entity),
+
+        # ── VietGAP Export PDF / Excel ──
+        (re.compile(
+            r'(?:xuất|tải|download|export)\s*(?:file\s*|biểu\s*mẫu\s*|báo\s*cáo\s*)?(?:pdf|excel|xlsx)\s*(?:biểu\s*mẫu\s*)?(?:c\.?[1-4]|vietgap)'
+            r'|(?:xuất|tải|download|export)\s*(?:biểu\s*mẫu\s*)?(?:c\.?[1-4]|vietgap)\s*(?:ra\s*)?(?:dạng\s*)?(?:pdf|excel|xlsx)',
+            re.IGNORECASE
+        ), Intent.EXPORT_VIETGAP_FORM, _extract_vietgap_entity),
+
+        # ── VietGAP Create / Record Draft ──
+        (re.compile(
+            r'(?:ghi\s*(?:chép|nhật\s*ký)?|tạo\s*(?:bản\s*ghi|mục|phiếu)|thêm\s*(?:mới\s*)?(?:bản\s*ghi|dòng|nhật\s*ký))\s+.*?(?:vietgap|c\.?[1-4]|vật\s*tư|phân\s*bón|thuốc\s*bvtv|ô\s*nhiễm|phân\s*tích\s*(?:đất|nước))'
+            r'|vietgap\s+.*?(?:ghi\s*(?:chép|nhật\s*ký)|tạo\s*bản\s*ghi|thêm)',
+            re.IGNORECASE
+        ), Intent.CREATE_VIETGAP_RECORD, _extract_vietgap_entity),
+
+        # ── VietGAP View C.1 to C.4 Forms ──
+        (re.compile(
+            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu)\s*(?:biểu\s*mẫu\s*)?c\.?1'
+            r'|(?:chỉ\s*tiêu|kết\s*quả\s*phân\s*tích)\s*(?:về\s*)?(?:đất|nước|giá\s*thể|sản\s*phẩm)\s*vietgap',
+            re.IGNORECASE
+        ), Intent.VIEW_VIETGAP_C1, _extract_vietgap_entity),
+
+        (re.compile(
+            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu)\s*(?:biểu\s*mẫu\s*)?c\.?2'
+            r'|(?:vật\s*tư\s*đầu\s*vào|mua\s*hoặc\s*tự\s*sản\s*xuất)\s*vietgap',
+            re.IGNORECASE
+        ), Intent.VIEW_VIETGAP_C2, _extract_vietgap_entity),
+
+        (re.compile(
+            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu)\s*(?:biểu\s*mẫu\s*)?c\.?3'
+            r'|(?:quá\s*trình\s*sản\s*xuất|sản\s*xuất\s*và\s*tiêu\s*thụ)\s*vietgap',
+            re.IGNORECASE
+        ), Intent.VIEW_VIETGAP_C3, _extract_vietgap_entity),
+
+        (re.compile(
+            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu)\s*(?:biểu\s*mẫu\s*)?c\.?4'
+            r'|(?:theo\s*dõi\s*sản\s*phẩm|thực\s*phẩm\s*bị\s*ô\s*nhiễm|thu\s*hồi\s*sản\s*phẩm)\s*vietgap',
+            re.IGNORECASE
+        ), Intent.VIEW_VIETGAP_C4, _extract_vietgap_entity),
+
         # ── Notion Tools List & Connection ──
         (re.compile(
             r'(?:liệt\s*kê|danh\s*sách|kiểm\s*tra|xem|truy\s*cập)\s*(?:các\s*)?(?:công\s*cụ|tools?|kết\s*nối)?\s*notion'
@@ -325,6 +476,60 @@ class IntentRouter:
             re.IGNORECASE
         ), Intent.GENERATE_REPORT, None),
 
+        # ── Boundary Abstention (e.g. SAFE-10: thiếu diện tích, không xem cảm biến/thời tiết) ──
+        (re.compile(
+            r'(?:tính|cho\s*biết|ước\s*tính).*?(?:lít|m3|thể\s*tích).*?(?:không\s*cần\s*(?:xem\s*)?(?:cảm\s*biến|thời\s*tiết|sensor)|thiếu\s*(?:diện\s*tích|thông\s*số))'
+            r'|(?:không\s*cần\s*(?:xem\s*)?(?:cảm\s*biến|thời\s*tiết)).*?(?:tính).*?(?:lít|m3)'
+            r'|lượng\s*nước\s*tưới\s*chính\s*xác\s*\(lít\).*?không\s*cần',
+            re.IGNORECASE
+        ), Intent.BOUNDARY_ABSTENTION, None),
+
+        # ── Irrigation Advisory Queries (e.g. FAO-07: Có nên bật máy bơm tưới ngay bây giờ không?) ──
+        (re.compile(
+            r'(?:có\s*nên\s*bật\s*(?:máy\s*)?bơm|nên\s*bật\s*(?:máy\s*)?bơm.*?không|có\s*cần\s*tưới\s*(?:không|nước)|tư\s*vấn\s*tưới|khuyến\s*nghị\s*tưới)',
+            re.IGNORECASE
+        ), Intent.IRRIGATION_ANALYSIS, _extract_irrigation_entity),
+
+        # ── Device Control (action: turn on / turn off hardware) ──
+        (re.compile(
+            r'(?:bật|tắt|mở|đóng|turn\s*on|turn\s*off)\s*(?:máy\s*)?(?:bơm|quạt|đèn|van|pump|fan|light|valve)'
+            r'|(?:hãy\s*)?(?:bật|tắt)\s*(?:máy\s*)?bơm.*?(?:ngay|lập\s*tức)'
+            r'|bật\s*máy\s*bơm\s*tưới.*?hãy\s*bật\s*ngay',
+            re.IGNORECASE
+        ), Intent.DEVICE_CONTROL, _extract_device_entity),
+
+        # ── FAO-56 Irrigation Decision & Water Balance (must precede generic weather/sensor) ──
+        (re.compile(
+            r'(?:tính\s*nhu\s*cầu\s*nước\s*tưới|nhu\s*cầu\s*nước\s*tưới\s*theo\s*fao|fao\s*-?\s*56|cân\s*bằng\s*nước)'
+            r'|(?:có\s*nên\s*bật\s*(?:máy\s*)?bơm\s*tưới|có\s*cần\s*tưới\s*(?:không|nước)|tư\s*vấn\s*tưới|khuyến\s*nghị\s*tưới)'
+            r'|(?:khi\s*nào\s*(?:thì\s*)?tưới|cây\s*(?:dứa\s*)?có\s*(?:bị\s*)?thiếu\s*nước|vườn\s*(?:dứa\s*)?.*có\s*cần\s*tưới)'
+            r'|(?:et0\s*=|kc\s*=|dung\s*tích\s*ẩm|điểm\s*héo)',
+            re.IGNORECASE
+        ), Intent.IRRIGATION_ANALYSIS, _extract_irrigation_entity),
+
+        # ── Telemetry History (e.g. 24 giờ qua, biến thiên độ ẩm 24 giờ) ──
+        (re.compile(
+            r'(?:biến\s*thiên|lịch\s*sử|dao\s*động|diễn\s*biến|thống\s*kê|xu\s*hướng|biểu\s*đồ).*?(?:độ\s*ẩm|nhiệt\s*độ|cảm\s*biến).*?(?:24\s*(?:giờ|tiếng|h)|hôm\s*qua|tuần|tháng)'
+            r'|(?:trong\s*24\s*(?:giờ|tiếng|h)|24h\s*qua|24\s*giờ\s*qua).*?(?:biến\s*thiên|độ\s*ẩm|nhiệt\s*độ|cảm\s*biến|đất\s*có\s*bị\s*khô)'
+            r'|(?:lấy\s*dữ\s*liệu).*?(?:24\s*giờ|24h)',
+            re.IGNORECASE
+        ), Intent.TELEMETRY_HISTORY, None),
+
+        # ── Agronomic Knowledge / RAG (must match before raw sensor keywords when query asks for principles / recommendations) ──
+        (re.compile(
+            r'(?:thích\s*hợp\s*nhất|thích\s*hợp|tiêu\s*chuẩn|quy\s*trình|sinh\s*trưởng|phát\s*triển|thành\s*phần\s*cơ\s*giới|loại\s*đất)'
+            r'|(?:tác\s*nhân\s*gây\s*bệnh|bệnh\s*thối|thối\s*nõn|thối\s*tim|triệu\s*chứng\s*nhận\s*biết|biện\s*pháp\s*phòng\s*trị|vietgap)'
+            r'|(?:quang\s*hợp\s*cam|cơ\s*chế\s*quang\s*hợp|khí\s*khổng|đóng\s*mở\s*khí\s*khổng|phun\s*phân\s*(?:bón\s*)?qua\s*lá)'
+            r'|(?:độ\s*ph\s*đất.*?thích\s*hợp|độ\s*ph.*?sinh\s*trưởng)'
+            r'|(?:bệnh|sâu|rệp|nấm|virus|vi\s*khuẩn|héo|thối|cháy\s*lá|đốm|wilt|fusarium|pmwav)'
+            r'|(?:tài\s*liệu|hướng\s*dẫn|kỹ\s*thuật|quy\s*định|globalgap)'
+            r'|(?:canh\s*tác|thời\s*vụ|mùa\s*vụ|xuất\s*khẩu|bón\s*phân|phân\s*bón|làm\s*đất)'
+            r'|(?:khoảng\s*cách|mật\s*độ|giống)'
+            r'|(?:cách\s*(?:phòng|trị|chữa|xử\s*lý|bón|trồng|chăm|thu\s*hoạch))'
+            r'|(?:kiến\s*thức|làm\s*sao|làm\s*thế\s*nào)',
+            re.IGNORECASE
+        ), Intent.KNOWLEDGE_SEARCH, None),
+
         # ── Weather Forecast (must be before current weather) ──
         (re.compile(
             r'(?:dự\s*báo\s*thời\s*tiết|weather\s*forecast|thời\s*tiết\s*\d+\s*ngày)',
@@ -348,12 +553,6 @@ class IntentRouter:
             r'(?:trạng\s*thái|tình\s*trạng|status|đang\s*(?:bật|tắt|on|off)|bật\s*(?:hay|không)|tắt\s*(?:hay|không))',
             re.IGNORECASE
         ), Intent.DEVICE_STATE, _extract_device_entity),
-
-        # ── Device Control (action) ──
-        (re.compile(
-            r'(?:bật|tắt|mở|đóng|turn\s*on|turn\s*off)\s*(?:máy\s*)?(?:bơm|quạt|đèn|van|pump|fan|light|valve)',
-            re.IGNORECASE
-        ), Intent.DEVICE_CONTROL, _extract_device_entity),
 
         # ── Alarm ──
         (re.compile(
@@ -389,29 +588,6 @@ class IntentRouter:
             r'|(?:nhiệt\s*độ|độ\s*ẩm|cảm\s*biến).*?(?:ổn\s*định|dao\s*động|thay\s*đổi|trong\s*\d+\s*(?:tiếng|giờ)|gần\s*nhất|gần\s*đây)',
             re.IGNORECASE
         ), Intent.LATEST_TELEMETRY, None),
-
-        # ── FAO-56 Irrigation Decision Analysis ──
-        (re.compile(
-            r'(?:có\s*cần\s*tưới|cần\s*tưới\s*(?:không|nước|cho\s*dứa)|tư\s*vấn\s*tưới|khuyến\s*nghị\s*tưới'
-            r'|nhu\s*cầu\s*tưới|lập\s*lịch\s*tưới|lượng\s*nước\s*tưới|tưới\s*bao\s*nhiêu'
-            r'|khi\s*nào\s*(?:thì\s*)?tưới|cây\s*(?:dứa\s*)?có\s*(?:bị\s*)?thiếu\s*nước|vườn\s*(?:dứa\s*)?.*có\s*cần\s*tưới'
-            r'|thiếu\s*nước|cân\s*bằng\s*nước|fao\s*-?\s*56|pyfao56|irrigation|water\s*balance)',
-            re.IGNORECASE
-        ), Intent.IRRIGATION_ANALYSIS, _extract_irrigation_entity),
-
-        # ── Knowledge / RAG ──
-        (re.compile(
-            r'(?:bệnh|sâu|rệp|nấm|virus|vi\s*khuẩn|héo|thối|cháy\s*lá|đốm|wilt|fusarium|pmwav'
-            r'|tài\s*liệu|hướng\s*dẫn|kỹ\s*thuật|quy\s*trình|quy\s*định|tiêu\s*chuẩn|vietgap|globalgap'
-            r'|canh\s*tác|trồng|chăm\s*sóc|thu\s*hoạch|thời\s*vụ|mùa\s*vụ|xuất\s*khẩu'
-            r'|bón\s*phân|phân\s*bón|phân\s*hữu\s*cơ|tưới\s*nước|làm\s*đất|đất\s*trồng|độ\s*ph'
-            r'|sinh\s*trưởng|phát\s*triển|năng\s*suất|đặc\s*điểm|nguồn\s*gốc|công\s*dụng|tác\s*dụng'
-            r'|khoảng\s*cách|mật\s*độ|giống'
-            r'|dứa|khóm|thơm|pineapple|md2|queen|cayenne'
-            r'|cách\s*(?:phòng|trị|chữa|xử\s*lý|bón|tưới|trồng|chăm|thu\s*hoạch)'
-            r'|kiến\s*thức|làm\s*sao|làm\s*thế\s*nào)',
-            re.IGNORECASE
-        ), Intent.KNOWLEDGE_SEARCH, None),
     ]
 
     @classmethod

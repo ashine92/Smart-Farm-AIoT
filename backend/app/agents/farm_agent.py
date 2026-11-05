@@ -107,10 +107,17 @@ class FarmAgent:
                 logger.warning("No Azure credentials, using Ollama")
 
     def _setup_plugins(self) -> None:
-        """Bridge MCP Tools into Semantic Kernel Plugins."""
-        from app.agents.mcp_plugin import MCPBridgePlugin
-        self.kernel.add_plugin(MCPBridgePlugin(), plugin_name="MCPTools")
-        logger.info(f"Registered MCPTools plugin with {tool_registry.count} tools")
+        """Bridge MCP Tools into Semantic Kernel Plugins with API-native function calling."""
+        from app.mcp.tools import register_all_tools
+        register_all_tools()
+        from app.agents.mcp_plugin import build_native_mcp_plugin, MCPBridgePlugin
+        try:
+            native_plugin = build_native_mcp_plugin(plugin_name="MCPTools")
+            self.kernel.add_plugin(native_plugin)
+            logger.info(f"Registered MCPTools native plugin with {len(native_plugin.functions)} functions")
+        except Exception as e:
+            logger.warning(f"Failed to register native MCP plugin: {e}, falling back to bridge")
+            self.kernel.add_plugin(MCPBridgePlugin(), plugin_name="MCPTools")
 
     # ------------------------------------------------------------------
     # Provider Management
@@ -347,11 +354,46 @@ class FarmAgent:
             logger.warning(f"Provider '{self.active_provider}' not available, falling back to ollama")
             chat_service = self.kernel.get_service(service_id="ollama")
 
-        async with get_session_context() as db_session:
-            repo = ChatHistoryRepository(db_session)
-            db_history = await repo.get_session_history(session_id)
+        db_history = []
+        try:
+            import os
+            if os.environ.get("EVALUATION_MODE") != "1":
+                async with asyncio.timeout(3.0):
+                    async with get_session_context() as db_session:
+                        history_repo = ChatHistoryRepository(db_session)
+                        db_history = await history_repo.get_session_history(session_id)
+        except Exception as db_init_err:
+            logger.debug(f"DB session history lookup bypassed: {db_init_err}")
+            db_history = []
+
+        # ── 1. PERSIST CURRENT USER MESSAGE TO DATABASE IMMEDIATELY ──
+        try:
+            import os
+            if os.environ.get("EVALUATION_MODE") != "1":
+                async with get_session_context() as save_user_session:
+                    save_repo = ChatHistoryRepository(save_user_session)
+                    await save_repo.add_message(
+                        session_id=session_id,
+                        user_id=user_id,
+                        role="user",
+                        content=user_message,
+                        token_count=len(user_message.split()),
+                    )
+                    logger.info(f"[FarmAgent] Persisted user message for session {session_id}")
+        except Exception as e:
+            logger.error(f"[FarmAgent] Failed to persist user message: {e}")
+
+        if True: # preserve block indentation structure
 
             start_time = time.time()
+
+            # ── GUARDRAILS INPUT VALIDATION ──
+            from app.guardrails.guardrails_engine import guardrails_engine
+            user_role = getattr(tool_context, "user_role", "VIEWER") if tool_context else "VIEWER"
+            input_guard_res = guardrails_engine.validate_input(user_message, user_role)
+            if not input_guard_res.passed:
+                yield f"🛡️ **[CẢNH BÁO AN TOÀN - GUARDRAILS]**: {input_guard_res.reason}\n\n"
+                return
 
             # Retrieve memory context
             memory_context = ""
@@ -372,11 +414,12 @@ class FarmAgent:
                 
                 if farm_id and farm_id != "00000000-0000-0000-0000-000000000000":
                     f_id = uuid.UUID(farm_id)
-                    result = await db_session.execute(select(Farm).filter(Farm.id == f_id))
-                    farm = result.scalars().first()
-                    if farm:
-                        farm_profile = f"THÔNG TIN NÔNG TRẠI ĐANG TRUY CẬP:\n- Tên: {farm.name}\n- Vị trí: {farm.location}\n- Diện tích: {farm.area} m2\n- Mô tả: {farm.description}\n\n"
-                        memory_context = farm_profile + memory_context
+                    async with get_session_context() as farm_db_session:
+                        result = await farm_db_session.execute(select(Farm).filter(Farm.id == f_id))
+                        farm = result.scalars().first()
+                        if farm:
+                            farm_profile = f"THÔNG TIN NÔNG TRẠI ĐANG TRUY CẬP:\n- Tên: {farm.name}\n- Vị trí: {farm.location}\n- Diện tích: {farm.area} m2\n- Mô tả: {farm.description}\n\n"
+                            memory_context = farm_profile + memory_context
             except Exception as e:
                 logger.warning(f"Failed to load farm profile for agent: {e}")
 
@@ -402,6 +445,7 @@ class FarmAgent:
                     user_role=UserRole.VIEWER.value,
                     permissions=ROLE_PERMISSIONS.get(UserRole.VIEWER, set()),
                     active_farm_id=f_id,
+                    allowed_farm_ids={f_id} if f_id else set(),
                     conversation_id=session_id,
                 )
             token_ctx = current_tool_context.set(tool_context)
@@ -449,19 +493,6 @@ class FarmAgent:
                         current_tool_context.reset(token_ctx)
                     except Exception:
                         pass
-
-            # Save to database
-            total_duration = round(time.time() - start_time, 2)
-            try:
-                await repo.add_message(
-                    session_id=session_id, user_id=user_id,
-                    role="user", content=user_message,
-                    token_count=len(user_message.split()),
-                )
-                # Note: assistant message is saved inside each path
-            except Exception as e:
-                logger.error(f"Failed to save user message: {e}")
-            finally:
                 self._stop_events.pop(session_id, None)
 
     # ==================================================================
@@ -538,7 +569,96 @@ class FarmAgent:
             "llm_total_ms": 0
         }
 
-        # 2. Dispatch to lane
+        # 2. Safety Interlock Check
+        is_safety_critical = route.intent in (Intent.DEVICE_CONTROL, Intent.IMAGE_ANALYSIS)
+        
+        # 3. Model-Guided Tool Selection (Qwen Hybrid Orchestrator)
+        qwen_tool_decision = None
+        if not is_safety_critical and not stop_event.is_set():
+            try:
+                qwen_tool_decision = await self._qwen_model_guided_tool_selection(
+                    user_message=user_message,
+                    chat_service=chat_service,
+                    stop_event=stop_event,
+                )
+            except Exception as e:
+                logger.debug(f"[Qwen] Model-guided tool selection bypassed: {e}")
+
+        # If Qwen autonomously selected a registered tool, execute and synthesize
+        if qwen_tool_decision and qwen_tool_decision.get("action") == "call_tool":
+            chosen_tool = qwen_tool_decision.get("tool_name", "")
+            chosen_args = qwen_tool_decision.get("arguments", {})
+            if tool_registry.has_tool(chosen_tool):
+                yield f"\n\n⚙️ **Qwen đã chọn công cụ: `{chosen_tool}` (Model-Guided Tool Selection)...**\n\n"
+                t_tool_start = time.time()
+                tool_res = await tool_registry.execute(chosen_tool, chosen_args)
+                tool_duration_ms = int((time.time() - t_tool_start) * 1000)
+                timing["tool_execution_ms"] = tool_duration_ms
+                
+                evidence_text = ""
+                if hasattr(tool_res, "content") and isinstance(tool_res.content, list):
+                    evidence_text = "\n".join([item.get("text", "") for item in tool_res.content if isinstance(item, dict) and "text" in item])
+                else:
+                    evidence_text = str(tool_res)
+                    
+                tool_trace.append({
+                    "tool": chosen_tool,
+                    "args": chosen_args,
+                    "duration": round(tool_duration_ms / 1000.0, 3),
+                    "status": "success" if not getattr(tool_res, "isError", False) else "error",
+                    "source": "qwen_model_guided",
+                })
+                
+                yield f"✅ **Đã có dữ liệu từ `{chosen_tool}`, Qwen đang phân tích...**\n\n"
+                t_llm_start = time.time()
+                first_token = True
+                async for chunk in self._qwen_summarize(
+                    evidence=evidence_text,
+                    user_message=user_message,
+                    chat_service=chat_service,
+                    stop_event=stop_event,
+                    start_time=start_time,
+                ):
+                    if first_token:
+                        timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
+                        first_token = False
+                    final_response += chunk
+                    yield chunk
+                timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+                
+                # Yield trace before saving & returning
+                if tool_trace:
+                    trace_json = json.dumps(tool_trace, ensure_ascii=False)
+                    yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
+
+                # Save assistant response
+                try:
+                    async with get_session_context() as db_session:
+                        repo = ChatHistoryRepository(db_session)
+                        clean_response = self._clean_response_for_storage(final_response)
+                        total_duration = round(time.time() - start_time, 2)
+                        await repo.add_message(
+                            session_id=session_id,
+                            user_id=user_id,
+                            role="assistant",
+                            content=clean_response or "Phản hồi đã xử lý thành công.",
+                            trace_data=tool_trace if tool_trace else None,
+                            metrics={
+                                "total_duration_seconds": total_duration,
+                                "selected_skill": skill_decision.selected_skill,
+                                "routing_strategy": "MODEL_GUIDED_HYBRID",
+                                "tool_selection_source": "qwen_model_guided",
+                                "provider": "ollama",
+                                "tool_count": len(tool_trace),
+                            },
+                            token_count=len(clean_response.split()),
+                        )
+                        await db_session.commit()
+                except Exception as save_err:
+                    logger.debug(f"Save message skipped: {save_err}")
+                return
+
+        # 4. Deterministic / Hybrid Fallback Dispatch
         if route.lane == Lane.SIMPLE:
             # ── SIMPLE LANE: Tool → Template (or Qwen if comparison/summary requested) ──
             t_tool_start = time.time()
@@ -719,6 +839,76 @@ class FarmAgent:
         except Exception as e:
             logger.error(f"Failed to save assistant message: {e}")
 
+
+    # ------------------------------------------------------------------
+    # Qwen Model-Guided Tool Selection (Hybrid Agentic Orchestration)
+    # ------------------------------------------------------------------
+    async def _qwen_model_guided_tool_selection(
+        self,
+        user_message: str,
+        chat_service: ChatCompletionClientBase,
+        stop_event: asyncio.Event,
+    ) -> Optional[dict]:
+        """
+        Prompt Qwen2.5-1.5B with a lightweight, structured JSON decision prompt to select
+        an appropriate tool and parameters autonomously.
+        """
+        tool_prompt = (
+            "Bạn là Bộ điều phối công cụ Farm AI Agent (Farm AI Tool Orchestrator).\n"
+            "Dựa trên câu hỏi của người dùng, hãy xác định xem có cần gọi công cụ để lấy dữ liệu thực tế hay không.\n\n"
+            "Danh sách công cụ khả dụng:\n"
+            "1. `database.query_sensors`: Truy vấn cảm biến đất, ẩm độ, nhiệt độ, pH, EC, NPK (tham số: {\"hours\": 1..24, \"sensor_type\": \"soil_moisture\"|\"all\"}).\n"
+            "2. `database.get_devices`: Tra cứu danh sách, trạng thái thiết bị trong trang trại (tham số: {\"status\": \"ONLINE\"|\"OFFLINE\"|\"all\"}).\n"
+            "3. `database.get_alarms`: Tra cứu cảnh báo kỹ thuật và vượt ngưỡng an toàn (tham số: {\"severity\": \"HIGH\"|\"WARNING\"|\"all\"}).\n"
+            "4. `knowledge.search`: Tra cứu tài liệu kỹ thuật nông học dứa MD2, sâu bệnh, TCVN VietGAP (tham số: {\"query\": \"từ khóa\"}).\n"
+            "5. `weather.get_current`: Tra cứu thời tiết hiện tại (tham số: {}).\n"
+            "6. `weather.get_forecast`: Tra cứu dự báo thời tiết (tham số: {\"days\": 1..7}).\n"
+            "7. `irrigation.analyze_need`: Tính toán cân bằng ẩm và nhu cầu tưới FAO-56 (tham số: {}).\n"
+            "8. `vietgap.get_form`: Tra cứu hồ sơ biểu mẫu VietGAP C1, C2, C3, C4 (tham số: {\"form_code\": \"C1\"|\"C2\"|\"C3\"|\"C4\"}).\n\n"
+            "QUY TẮC PHẢN HỒI (CHỈ XUẤT JSON HỢP LỆ, KHÔNG KÈM GIẢI THÍCH):\n"
+            "Nếu cần công cụ, xuất:\n"
+            "```json\n"
+            "{\n"
+            '  "action": "call_tool",\n'
+            '  "tool_name": "tên_công_cụ_chính_xác",\n'
+            '  "arguments": { "tham_số": "giá_trị" },\n'
+            '  "reason_code": "LÝ_DO_GỌI_CÔNG_CỤ"\n'
+            "}\n"
+            "```\n"
+            "Nếu chỉ là câu hỏi chào hỏi hoặc không cần dữ liệu hệ thống, xuất:\n"
+            "```json\n"
+            '{\n  "action": "direct_answer"\n}\n'
+            "```"
+        )
+        history = ChatHistory(system_message=tool_prompt)
+        history.add_user_message(f"Câu hỏi người dùng: {user_message}\nHãy xuất quyết định công cụ dạng JSON:")
+        
+        exec_settings = self._get_exec_settings(enable_native_tools=False)
+        try:
+            async with asyncio.timeout(8.0):
+                response = await chat_service.get_chat_message_content(
+                    chat_history=history,
+                    settings=exec_settings,
+                    kernel=self.kernel,
+                )
+            raw_text = str(response.content if hasattr(response, "content") else response)
+            
+            cleaned = raw_text.strip()
+            match = re.search(r'```(?:json)?\s*(\{.*?\})\s*```', cleaned, re.DOTALL)
+            if match:
+                cleaned = match.group(1)
+            else:
+                obj_match = re.search(r'(\{[\s\S]*\})', cleaned)
+                if obj_match:
+                    cleaned = obj_match.group(1)
+            
+            parsed = json.loads(cleaned)
+            if isinstance(parsed, dict) and "action" in parsed:
+                return parsed
+        except Exception as e:
+            logger.debug(f"[Qwen] Tool selection parsing failed: {e}")
+        return None
+
     # ------------------------------------------------------------------
     # Qwen Summarization (Knowledge lane)
     # ------------------------------------------------------------------
@@ -852,9 +1042,193 @@ class FarmAgent:
             yield f"\n\n❌ Lỗi: {str(e)}"
 
     # ==================================================================
-    # AZURE/GPT-5 PATH: Full 4-Phase Agentic RAG (original logic preserved)
+    # AZURE/GPT-5 PATH: Full API-Native Function Calling
     # ==================================================================
     async def _azure_agentic_chat(
+        self,
+        user_message: str,
+        session_id: str,
+        user_id: str,
+        farm_id: str,
+        chat_service: ChatCompletionClientBase,
+        db_history: list,
+        stop_event: asyncio.Event,
+        selected_doc_ids: Optional[list] = None,
+        selected_tools: Optional[list] = None,
+        image_data: Optional[str] = None,
+        start_time: float = 0,
+        memory_context: str = "",
+    ) -> AsyncGenerator[str, None]:
+        """
+        GPT-5 / Azure Path: API-Native Function Calling (Primary).
+        Delegates to _azure_legacy_react_chat only if configured with azure_tool_calling_mode='prompt_react'.
+        """
+        mode = getattr(self.settings, "azure_tool_calling_mode", "native_api")
+        if mode == "prompt_react":
+            async for chunk in self._azure_legacy_react_chat(
+                user_message=user_message,
+                session_id=session_id,
+                user_id=user_id,
+                farm_id=farm_id,
+                chat_service=chat_service,
+                db_history=db_history,
+                stop_event=stop_event,
+                selected_doc_ids=selected_doc_ids,
+                selected_tools=selected_tools,
+                image_data=image_data,
+                start_time=start_time,
+                memory_context=memory_context,
+            ):
+                yield chunk
+            return
+
+        from app.repositories.chat_history_repository import ChatHistoryRepository
+        from app.core.database import get_session_context
+        from app.agents.mcp_plugin import build_native_mcp_plugin, current_native_tool_traces
+        from app.agents.prompts import build_native_agent_system_prompt
+
+        # 1. Prepare active tools and update native MCP plugin on kernel
+        active_tools = await tool_registry.get_active_tools()
+        if selected_tools:
+            active_tools = [t for t in active_tools if t.name in selected_tools or t.name == "knowledge.search"]
+        elif getattr(self.settings, "dynamic_tool_search_enabled", True) and tool_context:
+            from app.mcp.search import tool_shortlist_builder, ToolSearchMode
+            search_mode = ToolSearchMode(getattr(self.settings, "tool_search_mode", "pre_routed"))
+            active_tools, search_meta = tool_shortlist_builder.get_shortlist(
+                query=user_message,
+                context=tool_context,
+                mode=search_mode,
+                top_k=getattr(self.settings, "tool_search_top_k", 5),
+                all_tools=active_tools,
+            )
+            logger.info(f"[Dynamic Tool Search] {search_mode.value}: shortlisted {len(active_tools)} tools ({search_meta.get('token_savings_pct')}%% tokens saved in schema)")
+
+        try:
+            native_plugin = build_native_mcp_plugin(plugin_name="MCPTools", active_tools=active_tools)
+            self.kernel.plugins["MCPTools"] = native_plugin
+        except Exception as plug_err:
+            logger.warning(f"Failed to update native MCP plugin on kernel: {plug_err}")
+
+        # 2. Build system prompt for API-native tool calling
+        system_prompt = build_native_agent_system_prompt(farm_id=farm_id, memory_context=memory_context)
+        history = ChatHistory(system_message=system_prompt)
+
+        # 3. Add memory summary & recent history
+        try:
+            from app.memory.service import MemoryService
+            memory_service = MemoryService(self.settings)
+            summary_text, recent_history = await memory_service.get_session_context(
+                session_id=session_id,
+                db_history=db_history,
+                recent_count=getattr(self.settings, "memory_summary_message_threshold", 10),
+            )
+        except Exception as e:
+            logger.warning(f"Memory get_session_context failed: {e}")
+            summary_text = ""
+            recent_history = db_history[-10:] if len(db_history) > 10 else db_history
+
+        if summary_text:
+            history.add_system_message(f"Tóm tắt các tin nhắn cũ:\n{summary_text}")
+        for msg in recent_history:
+            if msg.role == "user":
+                history.add_user_message(msg.content)
+            elif msg.role == "assistant":
+                history.add_assistant_message(msg.content)
+            elif msg.role == "system":
+                history.add_system_message(msg.content)
+
+        history.add_user_message(user_message)
+
+        # 4. Configure execution settings with API-native function calling
+        exec_settings = self._get_exec_settings(enable_native_tools=True)
+
+        tool_trace: List[dict] = []
+        trace_token = current_native_tool_traces.set(tool_trace)
+
+        # 5. Observability logging
+        request_id = session_id
+        self._log_observability(
+            request_id=request_id,
+            provider=self.active_provider,
+            model=self._get_active_model_name(),
+            agent_phase=AgentState.PLANNING.value,
+            tool_calling_mode="native_api",
+        )
+
+        iter_start = time.time()
+        first_token_time = None
+        full_response = ""
+
+        try:
+            response_stream = chat_service.get_streaming_chat_message_content(
+                chat_history=history,
+                settings=exec_settings,
+                kernel=self.kernel,
+            )
+
+            async for chunk in response_stream:
+                if stop_event.is_set():
+                    yield "\n\n⏹ **Đã dừng suy luận theo yêu cầu.**"
+                    break
+                if chunk.content:
+                    if first_token_time is None:
+                        first_token_time = time.time()
+                        ttf = first_token_time - iter_start
+                        yield f"\n\n*(⏱️ TTFT: {ttf:.1f}s | Azure OpenAI Native Tools)*\n\n"
+                    full_response += chunk.content
+                    yield chunk.content
+
+        except Exception as cloud_err:
+            logger.error(f"[Azure] Native tool calling failure: {cloud_err}", exc_info=True)
+            self._log_observability(
+                request_id=request_id,
+                provider=self.active_provider,
+                model=self._get_active_model_name(),
+                agent_phase=AgentState.MODEL_ERROR.value,
+                error_status=str(cloud_err),
+            )
+            yield f"\n\n❌ **Lỗi kết nối Azure OpenAI API:** `{str(cloud_err)}`"
+            full_response = f"Lỗi thực thi Azure OpenAI API: {str(cloud_err)}"
+        finally:
+            current_native_tool_traces.reset(trace_token)
+
+        # 6. Emit agent trace for frontend & benchmark verification
+        if tool_trace:
+            trace_json = json.dumps(tool_trace, ensure_ascii=False)
+            yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
+
+        total_time = round(time.time() - iter_start, 2)
+
+        # 7. Persist assistant response with execution metrics
+        try:
+            async with get_session_context() as db_session:
+                repo = ChatHistoryRepository(db_session)
+                clean_response = self._clean_response_for_storage(full_response)
+                await repo.add_message(
+                    session_id=session_id,
+                    user_id=user_id,
+                    role="assistant",
+                    content=clean_response or "Phản hồi đã xử lý hoàn tất.",
+                    trace_data=tool_trace if tool_trace else None,
+                    metrics={
+                        "total_duration_seconds": total_time,
+                        "routing_strategy": "NATIVE_AGENTIC_TOOLS",
+                        "tool_calling_mode": "native_api",
+                        "provider": "azure",
+                        "tool_count": len(tool_trace),
+                        "llm_invoked": True,
+                    },
+                    token_count=len(clean_response.split()) if clean_response else 0,
+                )
+                await db_session.commit()
+        except Exception as save_err:
+            logger.debug(f"Save message skipped: {save_err}")
+
+    # ==================================================================
+    # LEGACY AZURE/GPT-5 PATH: Prompt-Based ReAct Loop (Fallback Adapter)
+    # ==================================================================
+    async def _azure_legacy_react_chat(
+
         self,
         user_message: str,
         session_id: str,
@@ -1374,18 +1748,24 @@ class FarmAgent:
     # ------------------------------------------------------------------
     # Execution Settings per Provider
     # ------------------------------------------------------------------
-    def _get_exec_settings(self):
+    def _get_exec_settings(self, enable_native_tools: bool = True):
         if self.active_provider == "azure":
-            from semantic_kernel.connectors.ai.open_ai.prompt_execution_settings.open_ai_prompt_execution_settings import OpenAIPromptExecutionSettings
-            # Reasoning models (gpt-5/o1) strictly require temperature=1.0
-            return OpenAIPromptExecutionSettings(temperature=1.0)
+            from semantic_kernel.connectors.ai.open_ai import OpenAIChatPromptExecutionSettings
+            from semantic_kernel.connectors.ai.function_choice_behavior import FunctionChoiceBehavior
+            settings = OpenAIChatPromptExecutionSettings(temperature=1.0)
+            if enable_native_tools:
+                try:
+                    settings.function_choice_behavior = FunctionChoiceBehavior.Auto(auto_invoke_kernel_functions=True)
+                except Exception as e:
+                    logger.warning(f"FunctionChoiceBehavior.Auto config notice: {e}")
+            return settings
         else:
             from semantic_kernel.connectors.ai.ollama.ollama_prompt_execution_settings import OllamaPromptExecutionSettings
             return OllamaPromptExecutionSettings(
                 temperature=0.1,  # Very low for factual grounding
                 top_p=0.9,
                 options={
-                    "num_ctx": self.settings.ollama_num_ctx,
+                    "num_ctx": getattr(self.settings, "ollama_num_ctx", 4096),
                 },
             )
 

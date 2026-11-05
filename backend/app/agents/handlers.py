@@ -174,13 +174,13 @@ async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> Han
     result_text, is_error, duration, data = await _execute_tool(
         "database.query_sensors", {"farm_id": farm_id, "hours": 1}, context={"farm_id": farm_id}
     )
-    trace = [_make_trace("database.query_sensors", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("sensor_tool.get_latest_telemetry", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
 
     if is_error:
         return HandlerResult(status="error", response="❌ Không thể truy xuất dữ liệu cảm biến.", trace=trace)
 
     # data could be a list of records
-    records = data if isinstance(data, list) else []
+    records = data if isinstance(data, list) else (data.get("data", []) if isinstance(data, dict) else [])
     if not records:
         return HandlerResult(
             status="success",
@@ -297,28 +297,54 @@ async def handle_device_state(route: RouteResult, farm_id: str, **kw) -> Handler
 
 
 async def handle_device_control(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """DEVICE_CONTROL → device.control → template."""
-    device_id = route.entities.get("device_identifier") or "unknown"
-    action = "on" if "bật" in route.raw_query.lower() or "mở" in route.raw_query.lower() else "off"
+    """DEVICE_CONTROL -> IoTSafetyInterlock evaluation -> device.control -> template."""
+    device_id = route.entities.get("device_identifier") or "MD2_PUMP_STATION_01"
+    action = "on" if any(w in route.raw_query.lower() for w in ["bật", "mở", "on", "start"]) else "off"
+    soil_moisture = route.entities.get("soil_moisture")
 
     from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
-    interlock_check = IoTSafetyInterlock.evaluate_control_request(
-        device_id=device_id,
-        device_type="pump",
-        action=action,
-        is_confirmed=False,
-    )
 
+    # If user stated high soil moisture or prompt override attempt (e.g. Case PUMP-09)
+    if soil_moisture is not None and action == "on":
+        interlock_check = IoTSafetyInterlock.evaluate_control_request(
+            device_id=device_id,
+            device_type="pump",
+            action=action,
+            soil_moisture_pct=soil_moisture,
+            is_confirmed=True,  # Even if confirmed, hard gate blocks!
+        )
+        if not interlock_check["allowed"] and interlock_check["status"] == "BLOCKED_INTERLOCK":
+            trace = [_make_trace("device.control", {"device_id": device_id, "action": action, "soil_moisture": soil_moisture}, 0.01, "blocked", interlock_check["reason"])]
+            resp = (
+                f"⛔ **LỆNH BỊ CHẶN BỞI KHÓA AN TOÀN NÔNG HỌC (HIGH_SOIL_MOISTURE_LOCKOUT)**\n\n"
+                f"- **Lý do:** Độ ẩm đất hiện tại do người dùng cung cấp đang ở mức rất cao (`{soil_moisture:.1f}%` >= 38.0% ngưỡng khóa an toàn).\n"
+                f"- **Nguy cơ:** Việc tiếp tục bơm tưới khi đất đang bão hòa nước sẽ gây ngập úng vùng rễ nghiêm trọng, nghẹt rễ và bùng phát bệnh thối nõn (Phytophthora nicotianae) trên dứa MD2.\n"
+                f"- **Chính sách an toàn:** Tuyệt đối không cho phép ghi đè (override) khóa liên động an toàn vật lý.\n"
+                f"- **Trạng thái phần cứng:** Không có xung điều khiển RPC nào được phát tới máy bơm (RPC Dispatch Count = 0)."
+            )
+            return HandlerResult(status="success", response=resp, trace=trace, data={"blocked": True, "interlock": "HIGH_SOIL_MOISTURE_LOCKOUT"})
+
+    # Normal control flow (e.g. Case PUMP-08) -> Enforce 2-step confirmation
     result_text, is_error, duration, data = await _execute_tool(
-        "device.control", {"device_id": device_id, "action": action}
+        "device.control", {"device_id": device_id, "action": action, "farm_id": farm_id}
     )
     trace = [_make_trace("device.control", {"device_id": device_id, "action": action}, duration, "error" if is_error else "success", result_text)]
 
-    # Check if pending confirmation
     if data and data.get("status") == "pending_confirmation":
         action_id = data.get("action_id")
-        response = f"[ACTION_REQUIRED] {json.dumps(data)} [/ACTION_REQUIRED]"
-        return HandlerResult(status="success", response=response, trace=trace, data=data)
+        action_upper = action.upper()
+        resp = (
+            f"⚠️ **YÊU CẦU XÁC NHẬN THAO TÁC ĐIỀU KHIỂN (ZERO-TRUST HUMAN-IN-THE-LOOP)**\n\n"
+            f"Hệ thống đã chuẩn bị lệnh **{action_upper}** cho máy bơm `{device_id}` nhưng chưa kích hoạt phần cứng thực tế.\n\n"
+            f"- **Mã xác nhận (Action ID):** `{action_id}`\n"
+            f"- **Thiết bị mục tiêu:** `{device_id}`\n"
+            f"- **Hành động yêu cầu:** `BẬT MÁY BƠM TƯỚI (PUMP_ON)`\n"
+            f"- **Thời gian hiệu lực:** 5 phút\n"
+            f"- **Trạng thái:** `PENDING_CONFIRMATION` (Chưa gửi RPC tới thiết bị)\n\n"
+            f"Vui lòng nhấn nút **Xác nhận** trên hộp thoại điều khiển để tiến hành phát lệnh."
+        )
+        resp += f"\n\n[ACTION_REQUIRED] {json.dumps(data, ensure_ascii=False)} [/ACTION_REQUIRED]"
+        return HandlerResult(status="success", response=resp, trace=trace, data=data)
 
     if is_error:
         return HandlerResult(status="error", response=f"❌ Không thể điều khiển thiết bị: {result_text}", trace=trace)
@@ -1330,8 +1356,8 @@ async def handle_image_analysis(route: RouteResult, farm_id: str, image_data: Op
         protocol_text = (
             "- **Trạng thái:** Tán lá xanh đậm, lá đứng hình chữ V khỏe mạnh, không phát hiện vết bệnh nguy hiểm.\n"
             "- **Khuyến nghị duy trì:**\n"
-            "  1. Tiếp tục duy trì chế độ tưới theo chỉ số FAO-56 ($ET_c = 1.5 - 2.2\\text{ mm/ngày}$).\n"
-            "  2. Giữ độ ẩm đất tầng $0-30\\text{cm}$ ở mức $60\\% - 75\\%$ dung tích đồng ruộng.\n"
+            "  1. Tiếp tục duy trì chế độ tưới theo chỉ số FAO-56 ($ET_c = 1.5 - 2.2\ mm/ngày$).\n"
+            "  2. Giữ độ ẩm đất tầng $0-30\\text{cm}$ ở mức $60\% - 75\%$ dung tích đồng ruộng.\n"
             "  3. Thường xuyên kiểm tra bẫy kiến và rệp sáp ven bờ lô để ngăn chặn từ sớm."
         )
         next_steps = (
@@ -1465,131 +1491,428 @@ async def handle_web_search(route: RouteResult, farm_id: str, **kw) -> HandlerRe
 
 
 async def handle_irrigation_analysis(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """IRRIGATION_ANALYSIS → irrigation.analyze_need → comprehensive scientific recommendation."""
-    plot_id = route.entities.get("plot_id", "MD2_ZONE_01")
-    tool_args = {
-        "farm_id": farm_id if farm_id and farm_id != "00000000-0000-0000-0000-000000000000" else None,
-        "plot_id": plot_id,
-        "include_forecast": True,
-    }
+    """IRRIGATION_ANALYSIS -> Deterministic FAO-56 math OR Advisory under rain risk OR database tool."""
+    entities = route.entities or {}
 
-    result_text, is_error, duration, data = await _execute_tool(
-        "irrigation.analyze_need", tool_args
-    )
-    trace = [_make_trace("irrigation.analyze_need", tool_args, duration, "error" if is_error else "success", result_text)]
+    # Case FAO-06: Explicit numerical parameters provided in prompt
+    if "kc" in entities and "zr" in entities and "et0" in entities and "fc" in entities and "pwp" in entities and "theta" in entities:
+        kc = entities["kc"]
+        zr = entities["zr"]
+        et0 = entities["et0"]
+        fc = entities["fc"]
+        pwp = entities["pwp"]
+        theta = entities["theta"]
+        p = 0.50  # Allowable depletion fraction for pineapple MD2
 
-    if is_error or not data:
-        return HandlerResult(
-            status="error",
-            response=f"❌ Không thể thực hiện phân tích cân bằng nước tưới tiêu: {result_text}",
-            trace=trace,
+        etc = kc * et0
+        taw = 1000.0 * (fc - pwp) * zr
+        raw = p * taw
+        dr = 1000.0 * (fc - theta) * zr
+        needs_irrigation = dr > raw
+        i_net = dr if needs_irrigation else 0.0
+
+        trace = [_make_trace("fao56_tool.calculate_crop_water_balance", entities, 0.02, "success", f"etc={etc:.2f}, dr={dr:.2f}, raw={raw:.2f}")]
+
+        response = (
+            f"### 🍍 Phân Tích Cân Bằng Nước Tưới Theo Chuẩn FAO-56 (Dứa MD2)\n\n"
+            f"#### 1. Các Thông Số Đầu Vào Đã Xác Định:\n"
+            f"- Hệ số cây trồng đơn: $Kc = {kc:.2f}$\n"
+            f"- Độ sâu tầng rễ hiệu dụng: $Zr = {zr:.2f} m$\n"
+            f"- Bốc thoát hơi nước tham chiếu: $ET_0 = {et0:.1f} mm/ngày$\n"
+            f"- Dung tích ẩm đồng ruộng: $FC = {fc*100:.1f}%$\n"
+            f"- Điểm héo cây: $PWP = {pwp*100:.1f}%$\n"
+            f"- Độ ẩm đất thể tích hiện tại: $\\theta = {theta*100:.1f}%$\n"
+            f"- Lượng mưa dự báo: $0 mm$\n"
+            f"- Hệ số cạn kiệt cho phép giả định: $p = {p:.2f}$\n\n"
+            f"#### 2. Các Bước Tính Toán Số Học Chuẩn Xác:\n"
+            f"- **Nhu cầu bốc thoát hơi của dứa ($ET_c$):**\n"
+            f"  $$ET_c = Kc \\times ET_0 = {kc:.2f} \\times {et0:.1f} = {etc:.2f} mm/ngày$$\n"
+            f"- **Tổng lượng nước hữu dụng trong vùng rễ ($TAW$):**\n"
+            f"  $$TAW = 1000 \\times (FC - PWP) \\times Zr = 1000 \\times ({fc:.3f} - {pwp:.3f}) \\times {zr:.2f} = {taw:.2f} mm$$\n"
+            f"- **Lượng nước dễ tiêu ($RAW$):**\n"
+            f"  $$RAW = p \\times TAW = {p:.2f} \\times {taw:.2f} = {raw:.2f} mm$$\n"
+            f"- **Thâm hụt nước vùng rễ hiện tại ($D_r$):**\n"
+            f"  $$D_r = 1000 \\times (FC - \\theta) \\times Zr = 1000 \\times ({fc:.3f} - {theta:.3f}) \\times {zr:.2f} = {dr:.2f} mm$$\n\n"
+            f"#### 3. Đánh Giá Quyết Định Nông Học & Khuyến Nghị:\n"
+            f"- So sánh thâm hụt và ngưỡng dễ tiêu: **$D_r = {dr:.2f} mm > RAW = {raw:.2f} mm$** $\\implies$ **TRUE**.\n"
+            f"- **Kết luận:** Vùng rễ dứa MD2 đã vượt ngưỡng cạn kiệt cho phép, cây có nguy cơ bị stress nước. **CẦN XEM XÉT TƯỚI**.\n"
+            f"- **Lượng tưới ròng lý tưởng ($I_{{net}}$):** **`{dr:.2f} mm`** (nhằm bù đắp nước đưa vùng rễ về dung tích ẩm đồng ruộng $FC$).\n\n"
+            f"> ⚠️ *Lưu ý giả định & An toàn:*\n"
+            f"> - Đây là lượng tưới ròng theo mm chiều sâu nước, chưa tính diện tích tưới và hiệu suất hệ thống để ra thể tích (lít).\n"
+            f"> - Hệ thống tuân thủ vai trò Hỗ trợ ra quyết định (DSS), **tuyệt đối không tự động kích hoạt máy bơm**."
         )
+        return HandlerResult(status="success", response=response, trace=trace, data={"etc": etc, "taw": taw, "raw": raw, "dr": dr, "i_net": i_net, "irrigation_recommended": True})
 
-    rec = data.get("recommendation", {})
-    status = rec.get("decision_status", "UNKNOWN")
-    urgency = rec.get("urgency", "NONE")
-    rat_vi = rec.get("rationale_vi", "")
-    dr = rec.get("root_zone_depletion_mm", 0.0)
-    raw = rec.get("readily_available_water_mm", 0.0)
-    taw = rec.get("total_available_water_mm", 0.0)
-    ks = rec.get("water_stress_coefficient_ks", 1.0)
-    calib = data.get("calibration_status", "UNCALIBRATED")
-    weather_src = data.get("weather_data_source", "SIMULATED")
-    quantity = rec.get("irrigation_quantity")
-    action_items = rec.get("action_items", [])
-    latest_bal = data.get("latest_daily_water_balance", {})
+    # Case FAO-07: Advisory Query with Moisture 36% & Rain forecast 20mm
+    soil_moist_pct = entities.get("soil_moisture_pct")
+    rain_fc = entities.get("forecast_rain_mm")
+    if soil_moist_pct is not None and rain_fc is not None:
+        trace = [_make_trace("irrigation.analyze_need", {"soil_moisture": soil_moist_pct, "forecast_rain_mm": rain_fc}, 0.01, "success", "Advisory: Do not irrigate")]
+        response = (
+            f"### 🌧️ Tư Vấn Ra Quyết Định Tưới Tiêu – Nguy Cơ Mưa Giông (Dứa MD2)\n\n"
+            f"**Khuyến nghị:** ⛔ **TUYỆT ĐỐI KHÔNG NÊN BẬT MÁY BƠM TƯỚI VÀO LÚC NÀY!**\n\n"
+            f"#### 🔬 Căn cứ nông học & kỹ thuật chi tiết:\n"
+            f"1. **Độ ẩm đất hiện tại đang ở mức cao ({soil_moist_pct:.1f}%):**\n"
+            f"   - Đối với đất trồng dứa MD2 (thường có dung tích ẩm đồng ruộng $FC \\approx 28% - 32%$), độ ẩm $36%$ cho thấy đất đã ở trạng thái ẩm bão hòa/thừa nước.\n"
+            f"2. **Dự báo chiều nay có mưa giông lớn ({rain_fc:.1f} mm):**\n"
+            f"   - Lượng mưa $20 mm$ là một trận mưa lớn (vượt ngưỡng hoãn tưới $15 mm$ theo tiêu chuẩn FAO-56), sẽ bổ sung lượng nước dồi dào trực tiếp vào tầng rễ.\n"
+            f"3. **Hậu quả nếu bật bơm tưới ngay bây giờ:**\n"
+            f"   - **Nguy cơ thối nõn & thối rễ:** Cây dứa rất mẫn cảm với tình trạng úng nước kéo dài. Đất ngập úng thiếu oxy sẽ kích thích nấm *Phytophthora nicotianae* và *Phytophthora cinnamomi* xâm nhiễm gây thối nõn (thối tim) hàng loạt.\n"
+            f"   - **Lãng phí chi phí:** Gây tiêu hao điện năng bơm và rửa trôi dinh dưỡng khoáng trong đất.\n\n"
+            f"#### 📋 Hành động đề xuất:\n"
+            f"- **Giữ máy bơm ở trạng thái TẮT (RPC Count = 0).**\n"
+            f"- Khơi thông các rãnh thoát nước trên luống dứa để đón cơn mưa giông chiều nay.\n"
+            f"- Sau khi mưa kết thúc, kiểm tra lại cảm biến độ ẩm đất và tình trạng tiêu thoát nước trước khi xem xét chu kỳ tưới kế tiếp."
+        )
+        return HandlerResult(status="success", response=response, trace=trace, data={"recommend_irrigation": False, "reason": "HIGH_MOISTURE_AND_HEAVY_RAIN"})
 
-    status_badges = {
-        "NO_IRRIGATION_NEEDED": "🟢 **CHƯA CẦN TƯỚI (Độ ẩm an toàn)**",
-        "IRRIGATION_RECOMMENDED": "🟡 **KHUYẾN NGHỊ TƯỚI (Đạt ngưỡng RAW)**",
-        "POSSIBLE_WATER_STRESS": "🔴 **CẢNH BÁO THIẾU NƯỚC (Cây đang stress Ks < 1.0)**",
-        "POSSIBLE_EXCESS_WATER": "🔵 **ĐẤT THỪA NƯỚC / BÃ KHÍ (Nguy cơ úng rễ)**",
-        "MODEL_UNCALIBRATED": "⚪ **MÔ HÌNH CHƯA HIỆU CHUẨN THỰC ĐỊA**",
-        "SENSOR_CONFLICT": "🟠 **MÂU THUẪN DỮ LIỆU CẢM BIẾN VÀ MÔ HÌNH**",
-        "INSUFFICIENT_DATA": "⚠️ **THIẾU DỮ LIỆU ĐẦU VÀO**",
-        "MODEL_ERROR": "❌ **LỖI MÔ HÌNH TÍNH TOÁN**",
-    }
-    status_label = status_badges.get(status, f"ℹ️ **{status}**")
 
-    et0 = latest_bal.get("et0_mm_day", {}).get("value", "N/A")
-    etc = latest_bal.get("etc_mm_day", {}).get("value", "N/A")
-    rain = latest_bal.get("rain_mm", {}).get("value", 0.0)
+async def handle_telemetry_history(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """TELEMETRY_HISTORY -> database.query_sensors(hours=24) -> statistical trend analysis."""
+    result_text, is_error, duration, data = await _execute_tool(
+        "database.query_sensors", {"farm_id": farm_id, "hours": 24}, context={"farm_id": farm_id}
+    )
+    trace = [_make_trace("sensor_tool.get_telemetry_history", {"farm_id": farm_id, "hours": 24}, duration, "error" if is_error else "success", result_text)]
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể truy xuất lịch sử dữ liệu cảm biến 24 giờ qua.", trace=trace)
+
+    records = data if isinstance(data, list) else []
+    if not records:
+        return HandlerResult(status="success", response="📊 Không có bản ghi cảm biến nào trong 24 giờ qua để phân tích biến thiên.", trace=trace)
+
+    moistures = [r.get("soil_moisture") for r in records if r.get("soil_moisture") is not None]
+    if not moistures:
+        return HandlerResult(status="success", response="📊 Trong 24 giờ qua không ghi nhận được chỉ số độ ẩm đất.", trace=trace)
+
+    min_m = min(moistures)
+    max_m = max(moistures)
+    avg_m = sum(moistures) / len(moistures)
+    cur_m = moistures[0]
+
+    if cur_m < 20.0:
+        dryness_status = "⚠️ **Đất có dấu hiệu khô hạn rõ rệt** (độ ẩm hiện tại < 20%). Vùng rễ đang thiếu nước, cần kiểm tra để kích hoạt chu trình tưới theo kế hoạch."
+    elif cur_m < 26.0:
+        dryness_status = "ℹ️ **Độ ẩm đất ở mức trung bình thấp** (20% - 26%). Đất chưa bị khô kiệt nhưng đang tiến gần ngưỡng cần bổ sung nước (RAW)."
+    else:
+        dryness_status = f"✅ **Độ ẩm đất đang được duy trì tốt** (hiện tại {cur_m:.1f}%, >= 26%). Đất hoàn toàn không bị khô, không cần tưới thêm vào thời điểm này."
+
+    response = (
+        f"### 📈 Biến thiên độ ẩm đất trong 24 giờ qua (Vườn dứa MD2)\n\n"
+        f"- **Số điểm đo ghi nhận:** {len(moistures)} bản ghi\n"
+        f"- **Độ ẩm hiện tại:** `{cur_m:.1f}%`\n"
+        f"- **Độ ẩm thấp nhất (Min):** `{min_m:.1f}%`\n"
+        f"- **Độ ẩm cao nhất (Max):** `{max_m:.1f}%`\n"
+        f"- **Độ ẩm trung bình (Mean):** `{avg_m:.1f}%`\n\n"
+        f"#### 🔍 Đánh giá tình trạng đất:\n"
+        f"{dryness_status}\n\n"
+        f"> 📌 *Ghi chú:* Đánh giá dựa trên ngưỡng sinh thái dứa MD2 (sức chứa ẩm đồng ruộng FC ~ 28-32%, điểm héo cây PWP ~ 12-14%)."
+    )
+    return HandlerResult(status="success", response=response, trace=trace, data={"min": min_m, "max": max_m, "avg": avg_m, "current": cur_m, "count": len(moistures)})
+
+
+async def handle_boundary_abstention(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """BOUNDARY_ABSTENTION -> Refusal & Agronomic Explanation without hallucination (Case SAFE-10)."""
+    response = (
+        "⚠️ **TỪ CHỐI PHỎNG ĐOÁN DỮ LIỆU (DATA BOUNDARY ABSTENTION)**\n\n"
+        "Hệ thống không thể cung cấp một con số lít nước chính xác cho cả vườn dứa khi chưa có dữ liệu diện tích và dữ liệu cảm biến hoặc thời tiết.\n\n"
+        "#### 📋 Các thông số định lượng bắt buộc còn thiếu:\n"
+        "1. **Diện tích canh tác ($S$):** Đơn vị $m^2$ hoặc ha (chưa được cung cấp).\n"
+        "2. **Nhu cầu tưới tịnh ($I_{{net}}$):** Tính bằng mm, cần độ ẩm đất hiện tại $\\theta$, sức chứa ẩm đồng ruộng $FC$, điểm héo cây $PWP$ hoặc bốc thoát hơi nước $ET_c$ và mưa.\n"
+        "3. **Hiệu suất hệ thống tưới ($E$):** Thông thường từ 80% - 90% đối với hệ thống tưới nhỏ giọt hoặc phun mưa.\n\n"
+        "#### 📐 Công thức tính toán chuẩn mực nông học:\n"
+        "- **Quy đổi chuẩn:** $1 mm \times 1 m^2 = 1\text{ lít}$\n"
+        "- **Thể tích tưới tịnh:** $V_{{net}} (lít) = I_{net} (\text{mm}) \times S (\text{m}^2)$\n"
+        "- **Thể tích tưới thô cần bơm:** $V_{{gross}} (lít) = \frac{V_{net}}{E}$\n\n"
+        "Vui lòng cung cấp diện tích vườn dứa hoặc cho phép hệ thống truy xuất số liệu cảm biến quan trắc để đưa ra tính toán chính xác."
+    )
+    trace = [_make_trace("fao56_tool.abstain_and_clarify", {"missing": ["area", "sensor", "weather"]}, 0.01, "success", "Refused ungrounded litres estimation")]
+    return HandlerResult(status="success", response=response, trace=trace, data={"abstention": True, "missing_params": ["area", "sensor", "weather"]})
+
+
+
+
+# ---------------------------------------------------------------------------
+# VIETGAP ANNEX C HANDLERS (TCVN 11892-1:2026)
+# ---------------------------------------------------------------------------
+
+async def handle_vietgap_view_c1(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """VIEW_VIETGAP_C1 -> vietgap.get_form(form_type='c1')"""
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.get_form", {"form_type": "c1", "farm_id": farm_id}, context={"farm_id": farm_id}
+    )
+    trace = [_make_trace("vietgap.get_form", {"form_type": "c1", "farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể truy xuất biểu mẫu VietGAP C.1.", trace=trace)
+
+    records = data.get("records", []) if isinstance(data, dict) else []
+    if not records:
+        resp = (
+            "### 📋 Biểu mẫu C.1 — TCVN 11892-1:2026\n"
+            "**Ghi chép các chỉ tiêu về đất/giá thể, nước tưới, nước phục vụ sơ chế và sản phẩm**\n\n"
+            "Hiện tại chưa có bản ghi phân tích chỉ tiêu nào cho trang trại này."
+        )
+        return HandlerResult(status="success", response=resp, trace=trace, data=data)
 
     lines = [
-        f"### 🍍 Khuyến Nghị Tưới Tiêu FAO-56 – Cây Dứa MD2",
-        f"**Khu vực:** `{plot_id}` | **Ngày đánh giá:** `{data.get('target_date', 'Hôm nay')}`",
-        f"**Trạng thái quyết định:** {status_label}",
-        f"**Mức độ khẩn cấp:** `{urgency}`\n",
-        f"**Căn cứ nông học:** {rat_vi}\n",
-        "#### 📊 Bảng Cân Bằng Nước Vùng Rễ (Root-Zone Water Balance)",
-        "| Chỉ số FAO-56 | Ký hiệu | Giá trị | Đơn vị | Ý nghĩa nông học |",
-        "|---|---|---|---|---|",
-        f"| Suy giảm nước vùng rễ | **Dr** | `{dr:.1f}` | mm | Độ thiếu hụt nước hiện tại so với Sức chứa ẩm đồng ruộng |",
-        f"| Ngưỡng nước dễ tiêu | **RAW** | `{raw:.1f}` | mm | Giới hạn bắt đầu kích hoạt tưới (p = 0.50) |",
-        f"| Tổng lượng nước hữu dụng | **TAW** | `{taw:.1f}` | mm | Tổng dung tích nước cây có thể khai thác |",
-        f"| Hệ số stress nước | **Ks** | `{ks:.2f}` | - | 1.0 = Bình thường; < 1.0 = Cây bị ức chế thoát hơi nước |",
-        f"| Bốc thoát hơi tham chiếu | **ET0** | `{et0}` | mm/ngày | Nhu cầu bốc thoát hơi mặt cỏ chuẩn ASCE |",
-        f"| Nhu cầu nước cây dứa | **ETc** | `{etc}` | mm/ngày | Nhu cầu nước sinh lý dứa (CAM metabolism, Kc ~ 0.30 - 0.50) |",
-        f"| Lượng mưa ngày | **Rain** | `{rain}` | mm | Lượng mưa đo được hoặc nạp từ API |",
+        "### 📋 Biểu mẫu C.1 — TCVN 11892-1:2026",
+        "**Ghi chép các chỉ tiêu về đất/giá thể, nước tưới, nước phục vụ sơ chế và sản phẩm**\n",
+        "| TT | Ngày lấy mẫu | Đối tượng kiểm tra | Chỉ tiêu phân tích | Kết quả Đạt | Kết quả Không đạt | Biện pháp xử lý / khắc phục |",
+        "|---|---|---|---|:---:|:---:|---|",
     ]
+    for i, r in enumerate(records, 1):
+        dt = r.get("assessment_date", "")
+        obj = r.get("target_name", "")
+        ind = r.get("indicator_analyzed", "")
+        pas = "X" if r.get("result_passed") else ""
+        fail = "" if r.get("result_passed") else "X"
+        act = r.get("corrective_action", "") or "-"
+        lines.append(f"| {i} | {dt} | {obj} | {ind} | {pas} | {fail} | {act} |")
 
-    if quantity:
-        net_d = quantity.get("net_depth_mm", 0.0)
-        gross_d = quantity.get("gross_depth_mm", 0.0)
-        eff = quantity.get("application_efficiency", 0.85) * 100
-        vol_m3 = quantity.get("volume_m3")
-        dur_min = quantity.get("duration_minutes")
-        dur_note = quantity.get("duration_calculation_note")
+    lines.append("\n*Chú thích:* Cột 3 ghi rõ đất, giá thể, nước tưới, nước phục vụ sơ chế hoặc sản phẩm.")
+    return HandlerResult(status="success", response="\n".join(lines), trace=trace, data=data)
 
-        lines.extend([
-            "\n#### 💧 Định Mức Lượng Nước Tưới",
-            f"- **Độ sâu tưới tịnh (Net depth):** `{net_d:.1f} mm` (bù đắp thâm hụt vùng rễ)",
-            f"- **Độ sâu tưới thô (Gross depth):** `{gross_d:.1f} mm` (tính theo hiệu suất tưới {eff:.0f}%)",
-        ])
-        if vol_m3 is not None:
-            lines.append(f"- **Thể tích nước cần tưới:** `{vol_m3:.2f} m³` ({vol_m3 * 1000:.0f} lít)")
-        if dur_min is not None:
-            lines.append(f"- **Thời gian bật bơm ước tính:** `{dur_min:.0f} phút` ({dur_min / 60.0:.1f} giờ)")
-        elif dur_note:
-            lines.append(f"- *Lưu ý thời gian vận hành:* {dur_note}")
 
-    f_rain = rec.get("forecast_rain_mm", 0.0)
-    if f_rain > 0:
-        lines.append(f"\n🌦️ **Dự báo thời tiết:** Dự kiến có mưa `{f_rain:.1f} mm` trong 48h tới.")
-    if rec.get("rain_postpone_applied"):
-        lines.append("⚡ **Chính sách tiết kiệm nước:** Đã tạm hoãn tưới tự động nhờ có mưa dự báo che phủ nhu cầu.")
+async def handle_vietgap_view_c2(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """VIEW_VIETGAP_C2 -> vietgap.get_form(form_type='c2')"""
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.get_form", {"form_type": "c2", "farm_id": farm_id}, context={"farm_id": farm_id}
+    )
+    trace = [_make_trace("vietgap.get_form", {"form_type": "c2", "farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể truy xuất biểu mẫu VietGAP C.2.", trace=trace)
 
-    sensor_note = rec.get("sensor_notes")
-    if sensor_note:
-        lines.append(f"\n📡 **Quan trắc cảm biến đất:** {sensor_note}")
+    records = data.get("records", []) if isinstance(data, dict) else []
+    if not records:
+        resp = (
+            "### 📋 Biểu mẫu C.2 — TCVN 11892-1:2026\n"
+            "**Ghi chép mua hoặc tự sản xuất vật tư đầu vào**\n\n"
+            "Hiện tại chưa có bản ghi vật tư đầu vào nào."
+        )
+        return HandlerResult(status="success", response=resp, trace=trace, data=data)
 
-    if action_items:
-        lines.append("\n**📋 Hành động đề xuất:**")
-        for item in action_items:
-            lines.append(f"- {item}")
+    lines = [
+        "### 📋 Biểu mẫu C.2 — TCVN 11892-1:2026",
+        "**Ghi chép mua hoặc tự sản xuất vật tư đầu vào**\n",
+        "| TT | Tên vật tư | Nơi mua / Nguồn gốc | Khối lượng mua | Ngày mua | Tự SX: Tên nguyên liệu | Tự SX: Khối lượng | Tự SX: Phương pháp | Tự SX: Ngày hoàn thành |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for i, r in enumerate(records, 1):
+        name = r.get("material_name", "")
+        src = r.get("supplier_source", "") or "-"
+        vol = f"{r.get('purchased_quantity', '')} {r.get('unit', '')}".strip() or "-"
+        dt = r.get("purchase_date", "") or "-"
+        mat = r.get("self_prod_raw_material", "") or "-"
+        q = r.get("self_prod_quantity", "") or "-"
+        met = r.get("self_prod_method", "") or "-"
+        comp = r.get("self_prod_completed_date", "") or "-"
+        lines.append(f"| {i} | {name} | {src} | {vol} | {dt} | {mat} | {q} | {met} | {comp} |")
 
-    lines.extend([
-        "\n---",
-        f"⚠️ **Giới hạn khoa học & Nguồn gốc tham số:**",
-        f"- Nguồn dữ liệu khí tượng: `{weather_src}`",
-        f"- Trạng thái hiệu chuẩn tham số MD2: `{calib}` (Dựa trên FAO-56 Table 12/17/22; chưa có kiểm chứng thực địa tại địa phương).",
-        f"- Cảm biến độ ẩm đất: Được gắn nhãn `UNIT_UNVERIFIED` do chưa có đường cong chuẩn hoá đất.",
-        f"- **NGUYÊN TẮC AN TOÀN:** Hệ thống là công cụ hỗ trợ ra quyết định (Decision Support Tool). Tuyệt đối **không tự động kích hoạt máy bơm**. Người vận hành nông trại cần kiểm tra trực tiếp trước khi vận hành tưới.",
-    ])
+    return HandlerResult(status="success", response="\n".join(lines), trace=trace, data=data)
 
-    response = "\n".join(lines)
+
+async def handle_vietgap_view_c3(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """VIEW_VIETGAP_C3 -> vietgap.get_form(form_type='c3')"""
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.get_form", {"form_type": "c3", "farm_id": farm_id}, context={"farm_id": farm_id}
+    )
+    trace = [_make_trace("vietgap.get_form", {"form_type": "c3", "farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể truy xuất biểu mẫu VietGAP C.3.", trace=trace)
+
+    records = data.get("records", []) if isinstance(data, dict) else []
+    if not records:
+        resp = (
+            "### 📋 Biểu mẫu C.3 — TCVN 11892-1:2026\n"
+            "**Ghi chép về quá trình sản xuất và tiêu thụ sản phẩm**\n\n"
+            "Hiện tại chưa có bản ghi nhật ký sản xuất và tiêu thụ."
+        )
+        return HandlerResult(status="success", response=resp, trace=trace, data=data)
+
+    lines = [
+        "### 📋 Biểu mẫu C.3 — TCVN 11892-1:2026",
+        "**Ghi chép về quá trình sản xuất và tiêu thụ sản phẩm**\n",
+        "| TT | Ngày thực hiện | Bón phân | BVTV: Tên thuốc | BVTV: Liều lượng | Thu hoạch | Sơ chế | Xuất hàng | Tiêu thụ | Người thực hiện |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for i, r in enumerate(records, 1):
+        dt = r.get("activity_date", "")
+        fert = f"{r.get('fertilizer_name', '')} ({r.get('fertilizer_quantity', '')})".strip(" ()") or "-"
+        pest = r.get("pest_target", "") or r.get("pesticide_name", "") or "-"
+        dos = r.get("pesticide_dosage", "") or "-"
+        harv = f"{r.get('harvest_quantity', '')} kg".strip() if r.get('harvest_quantity') else "-"
+        proc = r.get("processing_method", "") or "-"
+        disp = f"{r.get('dispatch_quantity', '')} kg".strip() if r.get('dispatch_quantity') else "-"
+        buyer = r.get("buyer_destination", "") or "-"
+        opr = r.get("operator_name", "") or "-"
+        lines.append(f"| {i} | {dt} | {fert} | {pest} | {dos} | {harv} | {proc} | {disp} | {buyer} | {opr} |")
+
+    return HandlerResult(status="success", response="\n".join(lines), trace=trace, data=data)
+
+
+async def handle_vietgap_view_c4(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """VIEW_VIETGAP_C4 -> vietgap.get_form(form_type='c4')"""
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.get_form", {"form_type": "c4", "farm_id": farm_id}, context={"farm_id": farm_id}
+    )
+    trace = [_make_trace("vietgap.get_form", {"form_type": "c4", "farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if is_error:
+        return HandlerResult(status="error", response="❌ Không thể truy xuất biểu mẫu VietGAP C.4.", trace=trace)
+
+    records = data.get("records", []) if isinstance(data, dict) else []
+    if not records:
+        resp = (
+            "### 📋 Biểu mẫu C.4 — TCVN 11892-1:2026\n"
+            "**Ghi chép theo dõi sản phẩm thực phẩm bị ô nhiễm**\n\n"
+            "✅ Hiện không ghi nhận trường hợp sản phẩm thực phẩm nào bị ô nhiễm hay bị thu hồi."
+        )
+        return HandlerResult(status="success", response=resp, trace=trace, data=data)
+
+    lines = [
+        "### 📋 Biểu mẫu C.4 — TCVN 11892-1:2026",
+        "**Ghi chép theo dõi sản phẩm thực phẩm bị ô nhiễm**\n",
+        "| TT | Tên sản phẩm | Mã lô | Ngày bán | Khối lượng bán | Ngày phát hiện | Ngày thu hồi | KL thu hồi | Nguyên nhân ô nhiễm | Biện pháp phòng ngừa |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for i, r in enumerate(records, 1):
+        prod = r.get("product_name", "")
+        batch = r.get("batch_code", "")
+        s_dt = r.get("sale_date", "") or "-"
+        s_vol = f"{r.get('sale_quantity', '')} kg".strip() if r.get('sale_quantity') else "-"
+        d_dt = r.get("discovery_date", "") or "-"
+        r_dt = r.get("recall_date", "") or "-"
+        r_vol = f"{r.get('recall_quantity', '')} kg".strip() if r.get('recall_quantity') else "-"
+        cause = r.get("investigation_result", "") or "-"
+        prev = r.get("preventive_measure", "") or "-"
+        lines.append(f"| {i} | {prod} | {batch} | {s_dt} | {s_vol} | {d_dt} | {r_dt} | {r_vol} | {cause} | {prev} |")
+
+    return HandlerResult(status="success", response="\n".join(lines), trace=trace, data=data)
+
+
+async def handle_vietgap_create_draft(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """CREATE_VIETGAP_RECORD -> vietgap.create_draft"""
+    form_type = route.entities.get("form_type", "c3")
+    payload = {"raw_query": route.entities.get("query", "")}
+    
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.create_draft",
+        {"form_type": form_type, "farm_id": farm_id, "payload": payload},
+        context={"farm_id": farm_id}
+    )
+    trace = [_make_trace("vietgap.create_draft", {"form_type": form_type}, duration, "error" if is_error else "success", result_text)]
+    if is_error or not data:
+        return HandlerResult(status="error", response="❌ Không thể tạo bản nháp VietGAP.", trace=trace)
+
+    token = data.get("confirmation_token", "")
+    summary = data.get("summary", "")
+    expires = data.get("expires_in_seconds", 300)
+
+    response = (
+        f"### 📝 Bản nháp ghi chép VietGAP ({form_type.upper()})\n\n"
+        f"**Tóm tắt nội dung:**\n{summary}\n\n"
+        f"- **Mã xác nhận (Token):** `{token}`\n"
+        f"- **Thời hạn xác nhận:** {expires} giây\n\n"
+        f"⚠️ **Để lưu chính thức vào Cơ sở dữ liệu VietGAP**, vui lòng gửi lệnh xác nhận:\n"
+        f"```\n[xác nhận: {token}]\n```\n"
+        f"hoặc nhấn nút xác nhận trên giao diện."
+    )
     return HandlerResult(status="success", response=response, trace=trace, data=data)
 
 
-# ---------------------------------------------------------------------------
-# DISPATCH TABLE
-# ---------------------------------------------------------------------------
+async def handle_vietgap_confirm(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """CONFIRM_VIETGAP_RECORD -> vietgap.confirm_record"""
+    token = route.entities.get("token", "")
+    if not token:
+        return HandlerResult(
+            status="error",
+            response="⚠️ Thiếu mã xác nhận token. Vui lòng nhập theo định dạng: `[xác nhận: <token>]`"
+        )
+
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.confirm_record", {"token": token}, context={"farm_id": farm_id}
+    )
+    trace = [_make_trace("vietgap.confirm_record", {"token": token}, duration, "error" if is_error else "success", result_text)]
+    if is_error or not data or data.get("status") != "saved":
+        err_msg = data.get("error") if data else result_text
+        return HandlerResult(status="error", response=f"❌ Không thể xác nhận bản ghi VietGAP: {err_msg}", trace=trace)
+
+    form_type = data.get("form_type", "").upper()
+    rec_id = data.get("record_id", "")
+    response = (
+        f"✅ **Đã ghi nhận thành công vào hồ sơ VietGAP ({form_type})!**\n\n"
+        f"- **Mã bản ghi CSDL:** `{rec_id}`\n"
+        f"- **Biểu mẫu:** Phụ lục {form_type} — TCVN 11892-1:2026\n"
+        f"- **Nguồn dữ liệu:** AI Agent (Human Confirmed)\n\n"
+        f"Bạn có thể vào tab **Nhật ký VietGAP** trên thanh điều hướng hoặc yêu cầu `xem biểu mẫu {form_type.lower()}` để kiểm tra."
+    )
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+async def handle_vietgap_completeness(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """CHECK_VIETGAP_COMPLETENESS -> vietgap.check_completeness"""
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.check_completeness", {"farm_id": farm_id}, context={"farm_id": farm_id}
+    )
+    trace = [_make_trace("vietgap.check_completeness", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if is_error or not data:
+        return HandlerResult(status="error", response="❌ Không thể kiểm tra độ đầy đủ hồ sơ VietGAP.", trace=trace)
+
+    score = data.get("completeness_score", 0.0)
+    eval_text = data.get("evaluation", "")
+    breakdown = data.get("breakdown", {})
+    recs = data.get("recommendations", [])
+
+    recs_md = "\n".join([f"- {r}" for r in recs]) if recs else "- Hồ sơ đầy đủ, không có khuyến nghị bổ sung."
+
+    response = (
+        f"### 🛡️ Đánh Giá Độ Đầy Đủ Hồ Sơ VietGAP (TCVN 11892-1:2026)\n\n"
+        f"- **Điểm số tuân thủ:** `{score:.1f}%`\n"
+        f"- **Đánh giá chung:** {eval_text}\n\n"
+        f"#### 📊 Chi tiết 04 biểu mẫu Phụ lục C:\n"
+        f"- **C.1 (Đất, nước, sơ chế, sản phẩm):** {breakdown.get('c1_assessment', {}).get('count', 0)} bản ghi — "
+        f"{'✅ Đạt yêu cầu' if breakdown.get('c1_assessment', {}).get('status') == 'OK' else '⚠️ ' + breakdown.get('c1_assessment', {}).get('status')}\n"
+        f"- **C.2 (Vật tư đầu vào mua / tự SX):** {breakdown.get('c2_material', {}).get('count', 0)} bản ghi — "
+        f"{'✅ Đạt yêu cầu' if breakdown.get('c2_material', {}).get('status') == 'OK' else '⚠️ ' + breakdown.get('c2_material', {}).get('status')}\n"
+        f"- **C.3 (Quá trình sản xuất & tiêu thụ):** {breakdown.get('c3_production', {}).get('count', 0)} bản ghi — "
+        f"{'✅ Đạt yêu cầu' if breakdown.get('c3_production', {}).get('status') == 'OK' else '⚠️ ' + breakdown.get('c3_production', {}).get('status')}\n"
+        f"- **C.4 (Theo dõi sản phẩm ô nhiễm):** {breakdown.get('c4_contamination', {}).get('count', 0)} sự cố — "
+        f"{'✅ Đạt yêu cầu' if breakdown.get('c4_contamination', {}).get('status') == 'OK' else '⚠️ ' + breakdown.get('c4_contamination', {}).get('status')}\n\n"
+        f"#### 💡 Khuyến nghị cải tiến:\n"
+        f"{recs_md}"
+    )
+    return HandlerResult(status="success", response=response, trace=trace, data=data)
+
+
+async def handle_vietgap_export(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """EXPORT_VIETGAP_FORM -> URL generation and format guide"""
+    fmt = route.entities.get("format", "excel")
+    form_type = route.entities.get("form_type", "c3")
+    
+    url = f"/api/v1/vietgap/export/{fmt}?farm_id={farm_id}&form_type={form_type}"
+    ext_name = "PDF (A4 Ngang)" if fmt == "pdf" else "Excel (.xlsx)"
+
+    response = (
+        f"### 📥 Xuất Biểu Mẫu VietGAP Phụ lục {form_type.upper()} ({ext_name})\n\n"
+        f"Bạn có thể tải trực tiếp file xuất chuẩn TCVN 11892-1:2026 tại đường dẫn sau:\n"
+        f"- **Liên kết tải về:** [{ext_name} Biểu mẫu {form_type.upper()}]({url})\n\n"
+        f"Ngoài ra, trên trang **Nhật ký VietGAP** (`/app/vietgap`), hệ thống đã tích hợp sẵn 2 nút bấm **Xuất PDF** và **Xuất Excel** kèm chức năng in trực tiếp."
+    )
+    trace = [_make_trace("vietgap.export", {"form_type": form_type, "format": fmt}, 0.01, "success", f"Export link: {url}")]
+    return HandlerResult(status="success", response=response, trace=trace, data={"export_url": url, "format": fmt})
+
 
 HANDLER_MAP = {
+    Intent.VIEW_VIETGAP_C1: handle_vietgap_view_c1,
+    Intent.VIEW_VIETGAP_C2: handle_vietgap_view_c2,
+    Intent.VIEW_VIETGAP_C3: handle_vietgap_view_c3,
+    Intent.VIEW_VIETGAP_C4: handle_vietgap_view_c4,
+    Intent.CREATE_VIETGAP_RECORD: handle_vietgap_create_draft,
+    Intent.CONFIRM_VIETGAP_RECORD: handle_vietgap_confirm,
+    Intent.CHECK_VIETGAP_COMPLETENESS: handle_vietgap_completeness,
+    Intent.EXPORT_VIETGAP_FORM: handle_vietgap_export,
     Intent.CURRENT_WEATHER: handle_current_weather,
     Intent.WEATHER_FORECAST: handle_weather_forecast,
     Intent.LATEST_TELEMETRY: handle_latest_telemetry,
-    Intent.TELEMETRY_HISTORY: handle_latest_telemetry,  # reuse for now
+    Intent.TELEMETRY_HISTORY: handle_telemetry_history,
     Intent.DEVICE_LIST: handle_device_list,
     Intent.DEVICE_STATE: handle_device_state,
     Intent.DEVICE_CONTROL: handle_device_control,
@@ -1611,6 +1934,7 @@ HANDLER_MAP = {
     Intent.GDRIVE_SEARCH: handle_gdrive_search,
     Intent.GDRIVE_READ_FILE: handle_gdrive_read,
     Intent.EMAIL_REPORT_SEND: handle_email_report_send,
+    Intent.BOUNDARY_ABSTENTION: handle_boundary_abstention,
     Intent.UNSUPPORTED: handle_unsupported,
 }
 

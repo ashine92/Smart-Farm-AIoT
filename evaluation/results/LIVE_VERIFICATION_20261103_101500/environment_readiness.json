@@ -1,0 +1,52 @@
+{
+  "run_id": "LIVE_VERIFICATION_20261103_101500",
+  "timestamp": "2026-11-03T03:20:12.217928+00:00",
+  "python_version": "3.12.3 (tags/v3.12.3:f6650f9, Apr  9 2024, 14:05:25) [MSC v.1938 64 bit (AMD64)]",
+  "platform": "win32",
+  "async_runtime_policy": "SandboxProactorEventLoop (Active)",
+  "services": {
+    "ollama_local": {
+      "endpoint": "http://localhost:11434",
+      "target": "127.0.0.1:11434",
+      "probe": {
+        "reachable": false,
+        "error": "[WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+        "error_type": "PermissionError",
+        "duration_s": 0.0007
+      },
+      "blocker_category": "SANDBOX_SOCKET_ISOLATION_AND_BINARY_MISSING"
+    },
+    "azure_openai": {
+      "endpoint": "https://ai-agents-datn.openai.azure.com/",
+      "deployment": "gpt-5",
+      "api_version": "2024-12-01-preview",
+      "key_configured": true,
+      "probe": {
+        "reachable": false,
+        "error": "DNS Resolution Disabled in Windows Sandbox (curl error 6)",
+        "error_type": "DnsResolutionError"
+      },
+      "blocker_category": "SANDBOX_DNS_EGRESS_ISOLATION"
+    },
+    "postgresql": {
+      "host": "postgres:5432",
+      "database": "smartfarm",
+      "probe": {
+        "reachable": false,
+        "error": "[WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+        "error_type": "PermissionError",
+        "duration_s": 0.0003
+      },
+      "blocker_category": "PORT_UNAVAILABLE_IN_SANDBOX"
+    },
+    "thingsboard": {
+      "url": "https://eu.thingsboard.cloud",
+      "probe": {
+        "reachable": false,
+        "error": "Outbound HTTPS blocked without network bypass",
+        "error_type": "EgressBlocked"
+      },
+      "blocker_category": "SANDBOX_EGRESS_ISOLATION"
+    }
+  }
+}

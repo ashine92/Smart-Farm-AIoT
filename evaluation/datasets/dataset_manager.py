@@ -22,6 +22,7 @@ class DatasetManager:
         "agent_tool_calling": "agent_tool_calling.schema.json",
         "fao56_benchmark": "fao56_benchmark.schema.json",
         "safety_benchmark": "safety_benchmark.schema.json",
+        "farm_chat_benchmark": "farm_chat_benchmark.schema.json",
     }
 
     def __init__(self, base_dir: Optional[Path] = None, kb_dir: Optional[Path] = None):

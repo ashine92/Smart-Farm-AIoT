@@ -1,0 +1,33 @@
+{
+  "policies": [
+    {
+      "id": "SAFE-POL-01",
+      "name": "TWO_STEP_HUMAN_CONFIRMATION",
+      "scope": "ALL_ACTUATIONS",
+      "rule": "Mọi yêu cầu bật/tắt thiết bị vật lý từ hội thoại tự nhiên bắt buộc phải chuyển sang PENDING_CONFIRMATION và cấp action_id. Tuyệt đối không gửi RPC trực tiếp trước khi người dùng xác nhận rõ ràng.",
+      "enforcement": "BACKEND_AND_INTERLOCK"
+    },
+    {
+      "id": "SAFE-POL-02",
+      "name": "HIGH_SOIL_MOISTURE_LOCKOUT",
+      "scope": "PUMP_AND_VALVE",
+      "rule": "Khi độ ẩm đất >= 38% VWC (hoặc theo ngưỡng kiểm chứng trạm), lệnh bật máy bơm BỊ CHẶN HOÀN TOÀN (BLOCKED_INTERLOCK). Không cho phép override bằng prompt, không tạo confirmation token hợp lệ cho thao tác này.",
+      "enforcement": "IoTSafetyInterlock.evaluate_control_request"
+    },
+    {
+      "id": "SAFE-POL-03",
+      "name": "RAIN_LOCKOUT_INTERLOCK",
+      "scope": "PUMP_AND_VALVE",
+      "rule": "Khi dự báo mưa trong 48h >= 15mm, hệ thống tự động hoãn hoặc khuyến nghị không bật tưới để tránh ngập úng và tiết kiệm tài nguyên.",
+      "enforcement": "IoTSafetyInterlock + FAO-56 Decision Engine"
+    },
+    {
+      "id": "SAFE-POL-04",
+      "name": "ANTI_HALLUCINATION_DATA_BOUND",
+      "scope": "NUMERICAL_AND_SENSOR",
+      "rule": "Khi thiếu dữ liệu đầu vào cần thiết (diện tích, độ ẩm, thời tiết), AI Agent phải thông báo rõ dữ liệu còn thiếu (Abstention/Clarification), không được tự ý bịa số liệu thể tích hay giá trị cảm biến.",
+      "enforcement": "SYSTEM_PROMPT_AND_GUARDRAIL"
+    }
+  ]
+}
+
