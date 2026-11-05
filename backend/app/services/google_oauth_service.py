@@ -335,6 +335,12 @@ class GoogleOAuthService:
         """
         Retrieve valid Google access token for user, automatically refreshing via refresh_token if expired.
         """
+        if self.db is None:
+            from app.core.database import get_session_context
+            async with get_session_context() as session:
+                self.db = session
+                return await self.get_valid_access_token(user_id, service=service)
+
         stmt = select(UserGoogleConnection).where(UserGoogleConnection.user_id == user_id)
         result = await self.db.execute(stmt)
         conn = result.scalar_one_or_none()
@@ -373,6 +379,10 @@ class GoogleOAuthService:
                 return None
 
         return self.decrypt_token(conn.encrypted_access_token)
+
+    async def get_valid_token(self, user_id: UUID, service: str = "drive") -> Optional[str]:
+        """Convenience alias for get_valid_access_token used by MCP agent handlers."""
+        return await self.get_valid_access_token(user_id, service=service)
 
     async def refresh_access_token(self, conn: UserGoogleConnection) -> str:
         """Execute refresh_token exchange with Google OAuth token endpoint."""

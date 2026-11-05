@@ -95,3 +95,4 @@ Schema `KnowledgeChunkOut` trong `backend/app/schemas/knowledge.py` đã đượ
 - `page`: Số trang trong tài liệu gốc PDF nếu có.
 
 Người dùng có thể xem trước văn bản tóm tắt, nhấn "Xem toàn bộ" để mở rộng văn bản đầy đủ, tìm kiếm từ khóa bên trong chunks và nhấn nút sao chép từng chunk vào clipboard.
+

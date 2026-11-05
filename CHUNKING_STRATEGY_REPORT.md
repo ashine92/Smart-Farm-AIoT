@@ -67,3 +67,4 @@ Phương pháp này **KHÔNG** sử dụng cắt lát ngây thơ theo số lư�
 
 ### 3.3. Đơn vị Đo lường Nông học
 - Giữ nguyên khối các đơn vị ghép: `mm/ngày`, `kg/ha`, `dS/m`, `°Brix`, `triệu chồi/ha`. Không ngắt câu giữa số lượng và đơn vị đo (ví dụ: `25 - 30` không bị tách rời khỏi `cm`).
+

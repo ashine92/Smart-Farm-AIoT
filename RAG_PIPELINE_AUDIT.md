@@ -81,3 +81,4 @@
 2. **Khả năng tự phục hồi (Self-Healing Fallback)**:
    - Nếu PostgreSQL thiếu chunks của một tài liệu, hệ thống tự động truy vấn từ Qdrant vector store.
    - Nếu Qdrant chưa được lập chỉ mục cho tài liệu đó, hệ thống sử dụng `StructureAwareChunker` bóc tách trực tiếp từ `content.md` trên đĩa theo thời gian thực (dưới 50ms) để hiển thị đầy đủ cho người dùng.
+

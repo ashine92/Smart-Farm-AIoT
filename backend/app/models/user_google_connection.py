@@ -56,3 +56,11 @@ class UserGoogleConnection(BaseModel):
 
     # Relationships
     user = relationship("User", backref="google_connection", lazy="joined")
+
+    @property
+    def is_connected(self) -> bool:
+        return self.drive_status == "CONNECTED" or self.gmail_status == "CONNECTED"
+
+    @property
+    def is_drive_connected(self) -> bool:
+        return self.drive_status == "CONNECTED" and self.has_drive_access

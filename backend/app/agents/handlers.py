@@ -642,7 +642,7 @@ async def handle_notion_tools_list(route: RouteResult, farm_id: str, user_id: Op
         result = await session.execute(stmt)
         conn = result.scalars().first()
 
-    if not conn or conn.connection_status != "connected":
+    if not conn or (conn.connection_status or "").lower() != "connected":
         return HandlerResult(
             status="unsupported",
             response=(
@@ -726,7 +726,7 @@ async def handle_notion_retrieval(route: RouteResult, farm_id: str, user_id: Opt
         result = await session.execute(stmt)
         conn = result.scalars().first()
 
-    if not conn or conn.connection_status != "connected":
+    if not conn or (conn.connection_status or "").lower() != "connected":
         return HandlerResult(
             status="error",
             response=(

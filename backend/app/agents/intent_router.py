@@ -443,9 +443,10 @@ class IntentRouter:
 
         # ── Notion Live Retrieval ──
         (re.compile(
-            r'(?:tìm|tra\s*cứu|đọc|xem|tóm\s*tắt|so\s*sánh)\s+.*notion'
+            r'(?:tìm|tra\s*cứu|đọc|xem|tóm\s*tắt|so\s*sánh|liệt\s*kê|danh\s*sách|tài\s*liệu|nội\s*dung)\s+.*notion'
+            r'|.*?(?:trên|trong|từ)\s*notion'
             r'|(?:đọc|xem|nội\s*dung)\s+(?:trang\s+)?notion'
-            r'|notion\s+.*(?:tìm|tra\s*cứu|tài\s*liệu|nhật\s*ký|quy\s*trình)',
+            r'|notion\s+.*(?:tìm|tra\s*cứu|tài\s*liệu|nhật\s*ký|quy\s*trình|nội\s*dung)',
             re.IGNORECASE
         ), Intent.NOTION_RETRIEVAL, _extract_notion_entity),
 
@@ -466,8 +467,9 @@ class IntentRouter:
 
         # ── Google Drive Search / Retrieval ──
         (re.compile(
-            r'(?:tìm|tra\s*cứu|tìm\s*kiếm|tóm\s*tắt|so\s*sánh)\s+.*(?:google\s*drive|gdrive|trên\s*drive|trong\s*drive)'
-            r'|(?:google\s*drive|gdrive)\s+.*(?:tìm|tra\s*cứu|tài\s*liệu|file|tệp)',
+            r'(?:tìm|tra\s*cứu|tìm\s*kiếm|tóm\s*tắt|so\s*sánh|liệt\s*kê|danh\s*sách|tài\s*liệu|nội\s*dung)\s+.*(?:google\s*drive|gdrive|trên\s*drive|trong\s*drive)'
+            r'|.*?(?:trên|trong|từ)\s*(?:google\s*drive|gdrive|drive)'
+            r'|(?:google\s*drive|gdrive)\s+.*(?:tìm|tra\s*cứu|tài\s*liệu|file|tệp|nội\s*dung)',
             re.IGNORECASE
         ), Intent.GDRIVE_SEARCH, _extract_gdrive_entity),
 

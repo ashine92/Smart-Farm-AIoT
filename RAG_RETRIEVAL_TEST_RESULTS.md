@@ -81,3 +81,4 @@
 | **Sao chép nội dung Chunk** | Bấm icon "Chép chunk" | Nội dung sao chép vào Clipboard, xuất hiện thông báo toast "Đã sao chép vào bộ nhớ tạm". | **PASS** |
 | **Chuyển đổi tài liệu A -> B -> A** | Bấm xem DOC-001 -> Đóng -> Bấm xem DOC-002 -> Đóng -> Bấm xem DOC-001 | Mỗi tài liệu hiển thị đúng tiêu đề, nội dung và chunks riêng biệt, không bị trùng DOC-004. | **PASS** |
 | **Xem trích dẫn từ phiên Chat** | Nhấp vào badge `[DOC-002]` trong câu trả lời của AI | Modal mở tab "Đoạn AI đã trích dẫn" hiển thị đúng trích đoạn evidence được sử dụng. | **PASS** |
+

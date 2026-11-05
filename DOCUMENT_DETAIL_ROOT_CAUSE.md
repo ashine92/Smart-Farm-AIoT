@@ -92,3 +92,4 @@ Kiểm thử chuyển đổi tài liệu `A -> B -> A` trên môi trường th�
 - **Truy vấn DOC-004**: Trả về chính xác *"Sổ tay Hướng dẫn kỹ thuật canh tác cây dứa theo VietGAP"* (ID: `f1b77d79-251d-4812-b9b8-437bfd0192c7`, 200 chunks).
 - **Chuyển đổi ngược lại DOC-001**: Trả về chính xác DOC-001, dữ liệu độc lập, không bị ghi đè, không lưu vết cache sai lệch.
 - **Khẳng định**: Lỗi Bug B đã được loại bỏ hoàn toàn 100%.
+
