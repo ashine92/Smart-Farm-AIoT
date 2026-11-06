@@ -166,15 +166,15 @@ async def resolve_active_thingsboard_device(db=None, farm_id: UUID | None = None
 SENSOR_ALIASES = {
     "temperature": ("sht_temp", "air_temp", "temp", "temperature", "Temperature"),
     "humidity": ("sht_hum", "air_hum", "hum", "humidity", "Humidity"),
-    "soil_moisture": ("soil_moisture", "moisture", "soilMoisture", "soil_hum"),
-    "soil_temperature": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature", "temperature_soil", "soil_temperature_c"),
-    "soil_temp": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature"),
-    "ph": ("ph", "pH", "soil_ph"),
-    "ec": ("ec", "conductivity", "EC", "soil_ec", "soil_ec_value"),
+    "soil_moisture": ("moisture", "soil_moisture", "soilMoisture", "soil_hum"),
+    "soil_temperature": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature", "temperature_soil", "soil_temperature_c", "temperature", "sht_temp"),
+    "soil_temp": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature", "temperature_soil", "temperature", "sht_temp"),
+    "ph": ("pH", "ph", "soil_ph"),
+    "ec": ("conductivity", "ec", "EC", "soil_ec", "soil_ec_value"),
     "salinity": ("salinity", "soil_salinity"),
-    "npk_n": ("npk_n", "nitrogen", "soil_nitrogen", "N", "n"),
-    "npk_p": ("npk_p", "phosphorus", "soil_phosphorus", "P", "p"),
-    "npk_k": ("npk_k", "potassium", "soil_potassium", "K", "k"),
+    "npk_n": ("nitrogen", "npk_n", "soil_nitrogen", "N", "n"),
+    "npk_p": ("phosphorus", "npk_p", "soil_phosphorus", "P", "p"),
+    "npk_k": ("potassium", "npk_k", "soil_potassium", "K", "k"),
     "light": ("light", "light_level", "Light"),
     "pump": ("pump", "pump_status", "pumpState", "setValue", "setPump"),
 }
@@ -459,6 +459,9 @@ async def get_hardware_history(
                 for field, aliases in SENSOR_ALIASES.items():
                     for alias in aliases:
                         for pt in series.get(alias, []):
+                            raw_val = pt.get("value")
+                            if raw_val is None or str(raw_val).strip() in ("", "None", "null"):
+                                continue
                             ts = int(pt["ts"])
                             if ts not in points_by_ts:
                                 dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
@@ -468,7 +471,6 @@ async def get_hardware_history(
                                     "iso_timestamp": dt.isoformat(),
                                     "devices_reported": set()
                                 }
-                            raw_val = pt.get("value")
                             if field == "pump":
                                 points_by_ts[ts][field] = 1.0 if str(raw_val).lower() in ("true", "1") else 0.0
                             else:
@@ -536,7 +538,7 @@ async def get_hardware_history(
     async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
         for dev, tb_id in active_tb_devices:
             needed = (str(getattr(dev, "device_type", "")).lower() in ("actuator", "pump", "relay") and latest_merged["pump"] is None) or \
-                     (str(getattr(dev, "device_type", "")).lower() in ("sensor", "sensor_node") and (latest_merged["temperature"] is None or latest_merged["soil_moisture"] is None))
+                     (str(getattr(dev, "device_type", "")).lower() in ("sensor", "sensor_node") and any(latest_merged.get(k) is None for k in ("soil_moisture", "ph", "ec", "soil_temp", "temperature", "humidity")))
             if needed:
                 try:
                     url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
@@ -552,20 +554,21 @@ async def get_hardware_history(
                                 continue
                             for alias in aliases:
                                 pts = series.get(alias, [])
-                                if pts:
+                                if pts and pts[0].get("value") is not None and str(pts[0].get("value")).strip() not in ("", "None", "null"):
                                     raw_val = pts[0].get("value")
                                     if field == "pump":
                                         latest_merged[field] = 1.0 if str(raw_val).lower() in ("true", "1") else 0.0
+                                        break
                                     else:
                                         try:
                                             latest_merged[field] = float(raw_val)
+                                            if latest_merged["recorded_at"] is None and pts[0].get("ts"):
+                                                dt = datetime.fromtimestamp(int(pts[0]["ts"]) / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
+                                                latest_merged["recorded_at"] = dt.strftime("%d-%m-%Y %H:%M:%S")
+                                                latest_merged["timestamp"] = int(pts[0]["ts"])
+                                            break
                                         except (TypeError, ValueError):
-                                            pass
-                                    if latest_merged["recorded_at"] is None and pts[0].get("ts"):
-                                        dt = datetime.fromtimestamp(int(pts[0]["ts"]) / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
-                                        latest_merged["recorded_at"] = dt.strftime("%d-%m-%Y %H:%M:%S")
-                                        latest_merged["timestamp"] = int(pts[0]["ts"])
-                                    break
+                                            continue
                 except Exception:
                     pass
 
