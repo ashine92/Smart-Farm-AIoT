@@ -485,6 +485,51 @@ async def get_hardware_history(
             except Exception as e:
                 logger.error("Error querying telemetry for device %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
 
+    # Fallback to latest available history if time window returned empty (e.g. offline since past days)
+    if not points_by_ts:
+        async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
+            for dev, tb_id in active_tb_devices:
+                url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
+                try:
+                    resp = await client.get(
+                        url,
+                        params={
+                            "keys": keys_param,
+                            "limit": limit,
+                        },
+                        headers={"X-Authorization": f"Bearer {token}"},
+                    )
+                    if resp.status_code != 200:
+                        continue
+                    series = resp.json()
+                    for field, aliases in SENSOR_ALIASES.items():
+                        for alias in aliases:
+                            for pt in series.get(alias, []):
+                                raw_val = pt.get("value")
+                                if raw_val is None or str(raw_val).strip() in ("", "None", "null"):
+                                    continue
+                                ts = int(pt["ts"])
+                                if ts not in points_by_ts:
+                                    dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
+                                    points_by_ts[ts] = {
+                                        "timestamp": ts,
+                                        "recorded_at": dt.strftime("%d-%m-%Y %H:%M:%S"),
+                                        "iso_timestamp": dt.isoformat(),
+                                        "devices_reported": set()
+                                    }
+                                if field == "pump":
+                                    points_by_ts[ts][field] = 1.0 if str(raw_val).lower() in ("true", "1") else 0.0
+                                else:
+                                    try:
+                                        val_float = float(raw_val)
+                                        if field not in points_by_ts[ts] or (points_by_ts[ts][field] == 0.0 and val_float != 0.0):
+                                            points_by_ts[ts][field] = val_float
+                                    except (TypeError, ValueError):
+                                        pass
+                                points_by_ts[ts]["devices_reported"].add(dev.name)
+                except Exception as e:
+                    logger.error("Error in fallback historical query for %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
+
     # Apply Forward-Fill (LOCF - Last Observation Carried Forward) chronologically
     sorted_ts = sorted(points_by_ts.keys())
     last_known: dict[str, float] = {}
