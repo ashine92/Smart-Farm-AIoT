@@ -580,58 +580,8 @@ export default function Chat() {
     setShowCitationModal(true);
   };
 
-  // In-Document Keyword Search & Filter State
-  const [docSearchTerm, setDocSearchTerm] = useState('');
-  const [filterOnlyMatching, setFilterOnlyMatching] = useState(false);
+  // Knowledge Base Document Picker Filter State
   const [kbDocFilter, setKbDocFilter] = useState('');
-
-  // Compute matching paragraphs from document content
-  const matchingDocParagraphs = useMemo(() => {
-    if (!docSearchTerm.trim() || !selectedCitationDoc?.content) return [];
-    const term = docSearchTerm.trim().toLowerCase();
-    const paras = selectedCitationDoc.content.split(/\n\s*\n/);
-    const results = [];
-    paras.forEach((p, idx) => {
-      const trimmed = p.trim();
-      if (trimmed && trimmed.toLowerCase().includes(term)) {
-        let heading = '';
-        if (trimmed.startsWith('#')) {
-          heading = trimmed.split('\n')[0].replace(/^#+\s*/, '');
-        }
-        results.push({
-          id: idx,
-          heading: heading || `Đoạn #${idx + 1}`,
-          text: trimmed,
-        });
-      }
-    });
-    return results;
-  }, [docSearchTerm, selectedCitationDoc?.content]);
-
-  // Compute matching chunks from selectedCitationChunks
-  const matchingDocChunks = useMemo(() => {
-    if (!docSearchTerm.trim()) return selectedCitationChunks;
-    const term = docSearchTerm.trim().toLowerCase();
-    return selectedCitationChunks.filter(c => {
-      const heading = (c.heading || '').toLowerCase();
-      const preview = (c.text_preview || '').toLowerCase();
-      const path = Array.isArray(c.section_path) ? c.section_path.join(' ').toLowerCase() : '';
-      return heading.includes(term) || preview.includes(term) || path.includes(term);
-    });
-  }, [docSearchTerm, selectedCitationChunks]);
-
-  // Total match count inside content
-  const totalDocMatches = useMemo(() => {
-    if (!docSearchTerm.trim() || !selectedCitationDoc?.content) return 0;
-    const term = docSearchTerm.trim().toLowerCase();
-    try {
-      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const matches = selectedCitationDoc.content.toLowerCase().match(new RegExp(escaped, 'g'));
-      return matches ? matches.length : 0;
-    } catch {
-      return 0;
-    }
-  }, [docSearchTerm, selectedCitationDoc?.content]);
 
   const handleReadAloud = (rawText, id) => {
     if (!('speechSynthesis' in window)) {
