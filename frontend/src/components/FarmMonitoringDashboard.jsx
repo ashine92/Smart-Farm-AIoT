@@ -15,6 +15,7 @@ import { cn } from '../lib/utils';
 import api from '../lib/api';
 import toast from 'react-hot-toast';
 import FarmLocationModal from './FarmLocationModal';
+import FarmLocationMap from './FarmLocationMap';
 
 // ---------------------------------------------------------------------------
 // Helpers & Formatters
@@ -1257,7 +1258,15 @@ export const SENSOR_META = {
                   </div>
                 </div>
 
-                {/* ── B6: WEATHER & WATER BALANCE (FAO-56 21-DAY MODEL) ─────────────── */}
+                {/* ── B6: FARM GEOLOCATION MAP & WEATHER (OPEN-METEO & FAO-56) ──────── */}
+                <FarmLocationMap
+                  farm={activeFarm}
+                  onLocationUpdated={handleLocationUpdated}
+                  currentWeather={currentWeather}
+                  loadingWeather={loadingWeather}
+                  onRefreshWeather={fetchWeather}
+                />
+
                 {/* ── B6.1: METEOROLOGICAL WEATHER METRICS (OPEN-METEO) ─────────────── */}
                 <div className="bg-card/70 backdrop-blur-md rounded-2xl border border-border/60 p-5 shadow-sm space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/40 pb-3">
