@@ -91,7 +91,7 @@ export default function App() {
           <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
           <Route path="/chat" element={<Navigate to="/app/chat" replace />} />
           <Route path="/devices" element={<Navigate to="/app/dashboard?tab=devices" replace />} />
-          <Route path="/analytics" element={<Navigate to="/app/dashboard?tab=analytics" replace />} />
+          <Route path="/analytics" element={<Navigate to="/app/dashboard" replace />} />
           <Route path="/docs" element={<Navigate to="/app/docs" replace />} />
           <Route path="/knowledge" element={<Navigate to="/app/knowledge" replace />} />
           

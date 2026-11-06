@@ -890,7 +890,6 @@ export const SENSOR_META = {
                     displayVal = String(rawVal);
                   }
                 }
-                const evaluation = meta.eval ? meta.eval(rawVal) : { label: 'ThingsBoard Live', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' };
                 const Icon = meta.icon || Gauge;
 
                 return (
@@ -904,9 +903,6 @@ export const SENSOR_META = {
                       <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center font-bold", meta.bg)}>
                         <Icon size={18} className={meta.color} />
                       </div>
-                      <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full border", evaluation.color)}>
-                        {evaluation.label}
-                      </span>
                     </div>
 
                     <div className="my-3">
@@ -915,7 +911,6 @@ export const SENSOR_META = {
                         {hasValue && meta.unit && <span className="text-xs font-semibold text-muted-foreground">{meta.unit}</span>}
                       </div>
                       <div className="text-xs font-semibold text-foreground/80 mt-0.5">{meta.label}</div>
-                      <div className="text-[10px] font-mono text-muted-foreground/70 mt-0.5">key: {key}</div>
                     </div>
 
                     <div className="pt-2 border-t border-border/40 text-[10px] text-muted-foreground flex items-center justify-between">

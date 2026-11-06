@@ -4,7 +4,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import Irrigation3DSimulator from '../components/Irrigation3DSimulator';
 import FarmLocationModal from '../components/FarmLocationModal';
 import DeviceManagement from './DeviceManagement';
-import FarmAnalytics from './FarmAnalytics';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import {
@@ -32,7 +31,7 @@ export default function Dashboard() {
   // Tab navigation states
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
-  const activeMainTab = (rawTab === 'devices' || rawTab === 'analytics') ? rawTab : 'monitoring';
+  const activeMainTab = rawTab === 'devices' ? 'devices' : 'monitoring';
 
   const handleMainTabChange = (newTab) => {
     setSearchParams({ tab: newTab });
@@ -729,13 +728,13 @@ export default function Dashboard() {
                   <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                 </div>
                 <span className="text-sm font-medium">
-                  WebSocket: <span className="text-emerald-500 font-bold">Live Stream</span>
+                  Đồng bộ: <span className="text-emerald-500 font-bold">HTTP Polling</span>
                 </span>
               </>
             ) : isReconnecting ? (
               <>
                 <Loader2 size={14} className="animate-spin text-amber-500" />
-                <span className="text-sm font-medium text-amber-500">Đang kết nối lại...</span>
+                <span className="text-sm font-medium text-amber-500">Đang đồng bộ...</span>
               </>
             ) : (
               <>
@@ -755,7 +754,7 @@ export default function Dashboard() {
         </div>
       </motion.div>
 
-      {/* ── UNIFIED MODULE TABS (Bảng điều khiển - Quản lý thiết bị - Phân tích trang trại) ── */}
+      {/* ── UNIFIED MODULE TABS (Bảng điều khiển - Quản lý thiết bị) ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/80 pb-4">
         <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-border shadow-inner">
           <button
@@ -789,19 +788,6 @@ export default function Dashboard() {
               </span>
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => handleMainTabChange('analytics')}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
-              activeMainTab === 'analytics'
-                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm font-bold"
-                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-            )}
-          >
-            <Activity size={15} className={activeMainTab === 'analytics' ? "text-primary" : "text-slate-400"} />
-            <span>Phân tích trang trại & FAO-56</span>
-          </button>
         </div>
 
         <div className="text-xs text-muted-foreground flex items-center gap-2">
@@ -810,9 +796,6 @@ export default function Dashboard() {
           )}
           {activeMainTab === 'devices' && (
             <span className="tabular-nums">Đồng bộ ThingsBoard, trạng thái trạm & quản lý phần cứng</span>
-          )}
-          {activeMainTab === 'analytics' && (
-            <span className="tabular-nums">Thống kê đa chiều, tương quan Pearson & cân bằng ẩm độ FAO-56</span>
           )}
         </div>
       </div>
@@ -828,11 +811,6 @@ export default function Dashboard() {
       {/* ── DEVICE MANAGEMENT MODULE ────────────────────────────────────────── */}
       {activeMainTab === 'devices' && (
         <DeviceManagement embedded={true} farmId={farmId} onSwitchTab={handleMainTabChange} />
-      )}
-
-      {/* ── FARM ANALYTICS MODULE ───────────────────────────────────────────── */}
-      {activeMainTab === 'analytics' && (
-        <FarmAnalytics embedded={true} farmId={farmId} onSwitchTab={handleMainTabChange} />
       )}
 
       {/* ── 3D IRRIGATION DECISION SIMULATOR MODAL ───────────────────────── */}

@@ -3,21 +3,19 @@ import useStore from '../store/useStore';
 import api from '../lib/api';
 
 /**
- * Production-ready hybrid Telemetry hook:
- * - Real-time WebSocket connection for instant sub-second push updates (rapid pump actuation, hardware events).
- * - Automatic background HTTP polling (15s interval) as a robust fallback.
+ * Production-ready Telemetry hook:
+ * - Automatic background HTTP polling (10s interval) from Thingsboard/Hardware history.
  * - Parses and normalizes all sensor telemetry: climate (temp, hum, SHT30), soil (moisture, temp, pH, EC, salinity),
  *   nutrients (NPK), and pump state (with requested/acknowledged/observed distinction).
+ * - WebSocket completely removed to avoid connection failure spam and ensure clean reliable polling.
  */
-export function useTelemetryWebSocket(farmId) {
+export function useTelemetry(farmId) {
   const liveData = useStore(state => state.telemetry);
   const updateTelemetry = useStore(state => state.updateTelemetry);
 
   const [isConnected, setIsConnected] = useState(false);
-  const [isReconnecting, setIsReconnecting] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
 
-  const wsRef = useRef(null);
   const isMountedRef = useRef(true);
 
   const parseNumber = useCallback((value) => {
@@ -109,82 +107,29 @@ export function useTelemetryWebSocket(farmId) {
     }
   }, [farmId, handleRawTelemetry]);
 
-  // WebSocket connection for real-time events
+  // Periodic HTTP polling for real-time telemetry updates
   useEffect(() => {
     isMountedRef.current = true;
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-    const wsBase = apiUrl.replace(/^http/, 'ws');
-    const wsUrl = `${wsBase}/ws/telemetry${farmId ? `?farm_id=${farmId}` : ''}`;
 
-    let reconnectTimer = null;
-
-    const connectWS = () => {
-      try {
-        if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
-          return;
-        }
-        const ws = new WebSocket(wsUrl);
-        wsRef.current = ws;
-
-        ws.onopen = () => {
-          if (isMountedRef.current) {
-            setIsConnected(true);
-            setIsReconnecting(false);
-          }
-        };
-
-        ws.onmessage = (event) => {
-          try {
-            const payload = JSON.parse(event.data);
-            const data = payload?.data || payload;
-            handleRawTelemetry(data);
-          } catch {
-            // ignore non-json
-          }
-        };
-
-        ws.onerror = () => {
-          // Will trigger onclose
-        };
-
-        ws.onclose = () => {
-          if (isMountedRef.current) {
-            wsRef.current = null;
-            setIsReconnecting(true);
-            reconnectTimer = setTimeout(connectWS, 5000);
-          }
-        };
-      } catch {
-        if (isMountedRef.current) {
-          setIsReconnecting(true);
-        }
-      }
-    };
-
-    connectWS();
+    // Fetch immediately on mount / farmId change
     fetchLatestTelemetry();
 
-    // Baseline polling every 15s
-    const pollInterval = setInterval(fetchLatestTelemetry, 15000);
+    // Regular polling interval (every 10s)
+    const pollInterval = setInterval(fetchLatestTelemetry, 10000);
 
     return () => {
       isMountedRef.current = false;
       clearInterval(pollInterval);
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
     };
-  }, [farmId, fetchLatestTelemetry, handleRawTelemetry]);
+  }, [farmId, fetchLatestTelemetry]);
 
   return {
     liveData,
     isConnected,
-    isReconnecting,
+    isReconnecting: false,
     lastUpdated,
     isPolling: true,
   };
 }
 
-export const useTelemetry = useTelemetryWebSocket;
+export const useTelemetryWebSocket = useTelemetry;
