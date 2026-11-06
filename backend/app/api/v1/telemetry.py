@@ -82,21 +82,28 @@ async def get_device_telemetry(
 
 @hardware_router.get("/history")
 async def get_hardware_history_api(
-    from_: datetime = Query(..., alias="from"),
-    to_: datetime = Query(..., alias="to"),
-    limit: int = Query(..., ge=1, le=10000),
+    from_: Optional[datetime] = Query(None, alias="from"),
+    to_: Optional[datetime] = Query(None, alias="to"),
+    limit: int = Query(100, ge=1, le=10000),
     farm_id: Optional[UUID] = Query(None),
     device_id: Optional[UUID] = Query(None),
     tb_device_id: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if from_ >= to_:
-        raise HTTPException(status_code=422, detail="from must be earlier than to")
-    if from_.tzinfo is None:
-        from_ = from_.replace(tzinfo=timezone.utc)
-    if to_.tzinfo is None:
+    from datetime import timedelta
+    if to_ is None:
+        to_ = datetime.now(timezone.utc)
+    elif to_.tzinfo is None:
         to_ = to_.replace(tzinfo=timezone.utc)
+
+    if from_ is None:
+        from_ = to_ - timedelta(hours=24)
+    elif from_.tzinfo is None:
+        from_ = from_.replace(tzinfo=timezone.utc)
+
+    if from_ >= to_:
+        from_ = to_ - timedelta(hours=24)
     target_farm_id = farm_id or current_user.farm_id
     if target_farm_id and current_user.role != UserRole.ADMIN:
         await require_farm_access(target_farm_id, current_user, db)

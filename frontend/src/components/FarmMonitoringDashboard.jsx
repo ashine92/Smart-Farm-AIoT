@@ -1261,7 +1261,9 @@ export const SENSOR_META = {
                 {/* ── B6: FARM GEOLOCATION MAP & WEATHER (OPEN-METEO & FAO-56) ──────── */}
                 <FarmLocationMap
                   farm={activeFarm}
+                  farms={farms}
                   onLocationUpdated={handleLocationUpdated}
+                  onFarmChange={handleFarmChange}
                   currentWeather={currentWeather}
                   loadingWeather={loadingWeather}
                   onRefreshWeather={fetchWeather}

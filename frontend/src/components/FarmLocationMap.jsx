@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   MapPin, Check, RotateCcw, AlertTriangle, Info,
   Compass, Navigation, Loader2, Globe, ShieldCheck,
-  Sun, Droplets, Wind, Sparkles, RefreshCw
+  Sun, Droplets, Wind, Sparkles, RefreshCw, Layers,
+  ExternalLink, Building2
 } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -46,19 +47,46 @@ function createCustomPinIcon(label = 'Farm') {
   });
 }
 
-// Coordinate presets for quick testing across Vietnam agricultural regions
-const LOCATION_PRESETS = [
-  { name: 'Tân Lập, Mộc Hóa, Long An (Vùng dứa MD2)', lat: 10.6500, lon: 105.9500 },
-  { name: 'Tân Phước, Tiền Giang (Chuyên canh dứa Queen/MD2)', lat: 10.4500, lon: 106.2500 },
-  { name: 'Đà Lạt, Lâm Đồng (Nông nghiệp công nghệ cao)', lat: 11.9404, lon: 108.4583 },
-  { name: 'Pleiku, Gia Lai (Vùng đất đỏ bazan Tây Nguyên)', lat: 13.9833, lon: 108.0000 },
-  { name: 'Cần Thơ (Đồng bằng Sông Cửu Long)', lat: 10.0452, lon: 105.7469 },
-  { name: 'TP. Hồ Chí Minh', lat: 10.8231, lon: 106.6297 },
-];
+// Available robust map tile layers (eliminates OSM connection refusal)
+const MAP_THEMES = {
+  voyager: {
+    name: 'Bản đồ đường phố (Voyager)',
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    subdomains: 'abcd',
+    maxZoom: 20,
+    attribution: '&copy; <a href="https://carto.com/" target="_blank">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+  },
+  satellite: {
+    name: 'Bản đồ vệ tinh (Esri Imagery)',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    subdomains: 'abc',
+    maxZoom: 19,
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
+  },
+  positron: {
+    name: 'Bản đồ sáng (Positron)',
+    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    subdomains: 'abcd',
+    maxZoom: 20,
+    attribution: '&copy; <a href="https://carto.com/" target="_blank">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+  },
+};
+
+// Fallback coordinates for known regions when farm has no lat/lon in DB
+const REGION_COORDINATES = {
+  'Tien Giang': { lat: 10.4500, lon: 106.2500 },
+  'Dong Nai': { lat: 10.9574, lon: 106.8427 },
+  'Dak Lak': { lat: 12.6667, lon: 108.0500 },
+  'Long An': { lat: 10.6500, lon: 105.9500 },
+  'Huyện Củ Chi': { lat: 10.8479, lon: 106.7864 },
+  'TP. Hồ Chí Minh': { lat: 10.8231, lon: 106.6297 },
+};
 
 export default function FarmLocationMap({
   farm,
+  farms: propFarms,
   onLocationUpdated,
+  onFarmChange,
   currentWeather,
   loadingWeather,
   onRefreshWeather,
@@ -66,6 +94,26 @@ export default function FarmLocationMap({
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markerRef = useRef(null);
+  const tileLayerRef = useRef(null);
+
+  // Database farms list (from prop or fetched)
+  const [dbFarms, setDbFarms] = useState(propFarms || []);
+  const [selectedDbFarmId, setSelectedDbFarmId] = useState(farm?.id || '');
+  const [mapTheme, setMapTheme] = useState('voyager');
+
+  // Load farms from database if not passed
+  useEffect(() => {
+    if (propFarms && propFarms.length > 0) {
+      setDbFarms(propFarms);
+    } else {
+      api.get('/farms?limit=100')
+        .then(res => {
+          const items = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+          setDbFarms(items);
+        })
+        .catch(err => console.error('Failed to load farms from database:', err));
+    }
+  }, [propFarms]);
 
   // Initial saved coordinates
   const initialLat = farm?.latitude != null ? Number(farm.latitude) : 10.8231;
@@ -79,9 +127,10 @@ export default function FarmLocationMap({
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
 
-  // Sync state when farm prop changes
+  // Sync state when active farm changes
   useEffect(() => {
     if (farm) {
+      setSelectedDbFarmId(farm.id);
       const lat = farm.latitude != null ? String(farm.latitude) : '10.8231';
       const lon = farm.longitude != null ? String(farm.longitude) : '106.6297';
       setLatInput(lat);
@@ -94,6 +143,12 @@ export default function FarmLocationMap({
       if (!isNaN(numLat) && !isNaN(numLon) && markerRef.current && mapInstanceRef.current) {
         markerRef.current.setLatLng([numLat, numLon]);
         mapInstanceRef.current.setView([numLat, numLon], 13);
+        markerRef.current.getPopup().setContent(`
+          <div style="font-family: inherit; font-size: 12px; line-height: 1.4;">
+            <b style="color: #059669; font-size: 13px;">${farm.name}</b><br/>
+            <span style="font-family: monospace; font-size: 11px;">${numLat.toFixed(5)}°B, ${numLon.toFixed(5)}°Đ</span>
+          </div>
+        `).openPopup();
       }
     }
   }, [farm?.id, farm?.latitude, farm?.longitude]);
@@ -149,11 +204,15 @@ export default function FarmLocationMap({
           attributionControl: true,
         });
 
-        // OpenStreetMap standard tile layer
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+        // Use CartoDB Voyager as default tile layer (robust, no ERR_CONNECTION_REFUSED)
+        const themeConfig = MAP_THEMES.voyager;
+        const tileLayer = L.tileLayer(themeConfig.url, {
+          subdomains: themeConfig.subdomains,
+          maxZoom: themeConfig.maxZoom,
+          attribution: themeConfig.attribution,
         }).addTo(map);
+
+        tileLayerRef.current = tileLayer;
 
         // Draggable Marker
         const marker = L.marker([centerLat, centerLon], {
@@ -212,6 +271,25 @@ export default function FarmLocationMap({
     };
   }, []);
 
+  // Change Map Theme Layer
+  const handleChangeMapTheme = (themeKey) => {
+    setMapTheme(themeKey);
+    const themeConfig = MAP_THEMES[themeKey];
+    if (!themeConfig || !mapInstanceRef.current) return;
+
+    if (tileLayerRef.current) {
+      mapInstanceRef.current.removeLayer(tileLayerRef.current);
+    }
+
+    const newLayer = L.tileLayer(themeConfig.url, {
+      subdomains: themeConfig.subdomains,
+      maxZoom: themeConfig.maxZoom,
+      attribution: themeConfig.attribution,
+    }).addTo(mapInstanceRef.current);
+
+    tileLayerRef.current = newLayer;
+  };
+
   // Sync marker and map center when input fields change manually
   const handleInputChange = (field, value) => {
     if (field === 'latitude') {
@@ -233,23 +311,55 @@ export default function FarmLocationMap({
     }
   };
 
-  // Apply a coordinate preset
-  const handleSelectPreset = (preset) => {
-    setLatInput(preset.lat.toFixed(6));
-    setLonInput(preset.lon.toFixed(6));
-    setLocationName(preset.name);
+  // Handle selecting a farm from database dropdown
+  const handleSelectDbFarm = (targetFarmId) => {
+    setSelectedDbFarmId(targetFarmId);
+    const targetFarm = dbFarms.find(f => f.id === targetFarmId);
+    if (!targetFarm) return;
+
+    // Check if farm already has saved lat/lon
+    let lat = targetFarm.latitude != null ? Number(targetFarm.latitude) : null;
+    let lon = targetFarm.longitude != null ? Number(targetFarm.longitude) : null;
+
+    // If farm has no coordinates in DB, attempt region lookup
+    if (lat == null || lon == null) {
+      const regionMatch = Object.entries(REGION_COORDINATES).find(([region]) =>
+        (targetFarm.location || '').toLowerCase().includes(region.toLowerCase()) ||
+        (targetFarm.name || '').toLowerCase().includes(region.toLowerCase())
+      );
+      if (regionMatch) {
+        lat = regionMatch[1].lat;
+        lon = regionMatch[1].lon;
+        toast.info(`Trang trại "${targetFarm.name}" chưa có GPS trong CSDL. Đã định vị theo khu vực "${regionMatch[0]}".`);
+      } else {
+        lat = 10.8231;
+        lon = 106.6297;
+        toast.info(`Trang trại "${targetFarm.name}" chưa cấu hình GPS. Vui lòng kéo ghim trên bản đồ để xác định vị trí.`);
+      }
+    } else {
+      toast.success(`Đã tải tọa độ CSDL của "${targetFarm.name}": ${lat.toFixed(5)}°B, ${lon.toFixed(5)}°Đ`);
+    }
+
+    setLatInput(lat.toFixed(6));
+    setLonInput(lon.toFixed(6));
+    setLocationName(targetFarm.location || targetFarm.name);
     setErrors({});
+
     if (markerRef.current && mapInstanceRef.current) {
-      markerRef.current.setLatLng([preset.lat, preset.lon]);
-      mapInstanceRef.current.setView([preset.lat, preset.lon], 13);
+      markerRef.current.setLatLng([lat, lon]);
+      mapInstanceRef.current.setView([lat, lon], 13);
       markerRef.current.getPopup().setContent(`
         <div style="font-family: inherit; font-size: 12px; line-height: 1.4;">
-          <b style="color: #059669; font-size: 13px;">${preset.name}</b><br/>
-          <span style="font-family: monospace; font-size: 11px;">${preset.lat}°B, ${preset.lon}°Đ</span>
+          <b style="color: #059669; font-size: 13px;">${targetFarm.name}</b><br/>
+          <span style="font-family: monospace; font-size: 11px;">${lat.toFixed(5)}°B, ${lon.toFixed(5)}°Đ</span>
         </div>
       `).openPopup();
     }
-    toast.success(`Đã chọn tọa độ ${preset.name}. Bấm "Lưu & Cập nhật API" để đồng bộ dữ liệu thời tiết.`);
+
+    // If switching active farm on dashboard
+    if (onFarmChange && targetFarm.id !== farm?.id) {
+      onFarmChange(targetFarm.id);
+    }
   };
 
   // Browser Geolocation
@@ -305,7 +415,8 @@ export default function FarmLocationMap({
   // Save coordinates and trigger API update
   const handleSave = async () => {
     if (!validate()) return;
-    if (!farm?.id) {
+    const targetFarmId = selectedDbFarmId || farm?.id;
+    if (!targetFarmId) {
       toast.error('Thiếu farm_id hợp lệ.');
       return;
     }
@@ -317,24 +428,28 @@ export default function FarmLocationMap({
         longitude: parseFloat(lonInput),
         location_name: locationName.trim() || undefined,
         entity_type: 'farm',
-        entity_id: farm.id,
+        entity_id: targetFarmId,
       };
 
       let res;
       try {
-        res = await api.patch(`/farms/${farm.id}/location`, payload);
+        res = await api.patch(`/farms/${targetFarmId}/location`, payload);
       } catch {
-        res = await api.put(`/farms/${farm.id}/location`, payload);
+        res = await api.put(`/farms/${targetFarmId}/location`, payload);
       }
 
       toast.success('Tọa độ nông trại đã được lưu & bộ nhớ đệm thời tiết đã làm mới!');
 
       const updatedFarm = {
-        ...farm,
+        ...(farm || {}),
+        id: targetFarmId,
         latitude: payload.latitude,
         longitude: payload.longitude,
-        location: payload.location_name || farm.location,
+        location: payload.location_name || farm?.location,
       };
+
+      // Update local dbFarms list
+      setDbFarms(prev => prev.map(f => f.id === targetFarmId ? { ...f, ...updatedFarm } : f));
 
       if (onLocationUpdated) {
         onLocationUpdated(updatedFarm);
@@ -360,11 +475,11 @@ export default function FarmLocationMap({
               <span>Bản đồ Định vị Nông trại & Trạm Khí tượng</span>
             </h2>
             <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-              <Globe size={11} /> WGS84 (EPSG:4326)
+              <Globe size={11} /> WGS84
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Điều chỉnh kinh độ, vĩ độ bằng click/kéo ghim hoặc nhập số để cập nhật tự động dữ liệu dự báo thời tiết Open-Meteo & mô hình FAO-56.
+            Chọn nông trại từ CSDL hoặc kéo ghim/click trên bản đồ để cập nhật tọa độ và tự động đồng bộ API thời tiết Open-Meteo & FAO-56.
           </p>
         </div>
 
@@ -372,13 +487,13 @@ export default function FarmLocationMap({
         <div className="flex flex-wrap items-center gap-2">
           {currentWeather?.current && (
             <div className="inline-flex items-center gap-3 bg-muted/40 px-3 py-1.5 rounded-xl border border-border/50 text-xs font-mono">
-              <span className="flex items-center gap-1 text-amber-500 font-bold">
+              <span className="flex items-center gap-1 text-amber-500 font-bold" title="Nhiệt độ hiện tại">
                 <Sun size={13} /> {currentWeather.current.temperature_c}°C
               </span>
-              <span className="flex items-center gap-1 text-blue-500 font-bold">
+              <span className="flex items-center gap-1 text-blue-500 font-bold" title="Độ ẩm không khí">
                 <Droplets size={13} /> {currentWeather.current.humidity_pct}%
               </span>
-              <span className="flex items-center gap-1 text-cyan-500 font-bold">
+              <span className="flex items-center gap-1 text-cyan-500 font-bold" title="Tốc độ gió chuẩn 2m">
                 <Wind size={13} /> {currentWeather.current.wind_speed_2m_ms} m/s
               </span>
             </div>
@@ -400,13 +515,47 @@ export default function FarmLocationMap({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* LEAFLET MAP VIEW */}
         <div className="lg:col-span-8 flex flex-col space-y-2">
-          <div className="relative w-full h-[320px] sm:h-[380px] rounded-2xl overflow-hidden border border-border/80 shadow-inner bg-slate-950">
+          <div className="relative w-full h-[320px] sm:h-[400px] rounded-2xl overflow-hidden border border-border/80 shadow-inner bg-slate-950">
             <div ref={mapContainerRef} className="w-full h-full z-0" />
 
             {/* Floating Map Help Overlay */}
             <div className="absolute top-3 left-14 z-[400] bg-background/90 dark:bg-slate-900/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-border/70 shadow-sm text-[11px] font-medium text-foreground flex items-center gap-1.5 pointer-events-none">
               <MapPin size={12} className="text-emerald-500" />
               <span>Click hoặc kéo thả ghim xanh để đặt tọa độ</span>
+            </div>
+
+            {/* Map Theme Switcher Pill */}
+            <div className="absolute top-3 right-3 z-[400] bg-background/90 dark:bg-slate-900/90 backdrop-blur-md p-1 rounded-xl border border-border/70 shadow-sm flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleChangeMapTheme('voyager')}
+                className={cn(
+                  "px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer",
+                  mapTheme === 'voyager' ? "bg-primary text-primary-foreground font-bold shadow-xs" : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Đường phố
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeMapTheme('satellite')}
+                className={cn(
+                  "px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer",
+                  mapTheme === 'satellite' ? "bg-primary text-primary-foreground font-bold shadow-xs" : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Vệ tinh
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeMapTheme('positron')}
+                className={cn(
+                  "px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer",
+                  mapTheme === 'positron' ? "bg-primary text-primary-foreground font-bold shadow-xs" : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Bản đồ sáng
+              </button>
             </div>
 
             {/* Center GPS Action Button */}
@@ -422,7 +571,7 @@ export default function FarmLocationMap({
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-muted-foreground px-1">
-            <span>Leaflet Maps • OpenStreetMap contributors</span>
+            <span>Bản đồ CARTO & OpenStreetMap CDN • Không giới hạn tốc độ</span>
             <span className="font-mono">
               Đang chọn: {isValidCoords ? `${parsedLat.toFixed(5)}°B, ${parsedLon.toFixed(5)}°Đ` : 'Tọa độ chưa hợp lệ'}
             </span>
@@ -432,15 +581,43 @@ export default function FarmLocationMap({
         {/* COORDINATE EDITING PANEL */}
         <div className="lg:col-span-4 flex flex-col justify-between space-y-4 bg-muted/20 rounded-2xl border border-border/60 p-4">
           <div className="space-y-3.5">
+            {/* Database Farms Selector Dropdown */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                  <Building2 size={13} className="text-primary" />
+                  <span>Chọn nông trại từ CSDL</span>
+                </label>
+                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                  {dbFarms.length} Trang trại
+                </span>
+              </div>
+              <select
+                value={selectedDbFarmId}
+                onChange={(e) => handleSelectDbFarm(e.target.value)}
+                className="w-full text-xs px-2.5 py-2 rounded-xl border border-border/80 bg-background text-foreground font-medium focus:outline-hidden focus:ring-2 focus:ring-primary/30"
+              >
+                {dbFarms.map((f) => {
+                  const hasGps = f.latitude != null && f.longitude != null;
+                  return (
+                    <option key={f.id} value={f.id}>
+                      {f.name} {hasGps ? `(${Number(f.latitude).toFixed(3)}°B, ${Number(f.longitude).toFixed(3)}°Đ)` : `[${f.location || 'Chưa GPS'}]`}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            {/* Farm Location Name */}
             <div>
               <label className="text-xs font-bold text-foreground block mb-1">
-                Tên địa danh / Nông trại
+                Địa danh / Địa chỉ nông trại
               </label>
               <input
                 type="text"
                 value={locationName}
                 onChange={(e) => setLocationName(e.target.value)}
-                placeholder="Ví dụ: Nông trường Dứa MD2 Mộc Hóa"
+                placeholder="Ví dụ: Huyện Mộc Hóa, Long An"
                 className="w-full text-xs px-3 py-2 rounded-xl border border-border/80 bg-background text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/30"
               />
             </div>
@@ -489,34 +666,12 @@ export default function FarmLocationMap({
               {errors.longitude && <p className="text-[10px] text-rose-500 mt-1">{errors.longitude}</p>}
             </div>
 
-            {/* Preset Selector */}
-            <div>
-              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                Vùng nông nghiệp mẫu (Presets)
-              </label>
-              <select
-                onChange={(e) => {
-                  const preset = LOCATION_PRESETS.find(p => p.name === e.target.value);
-                  if (preset) handleSelectPreset(preset);
-                }}
-                defaultValue=""
-                className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-border/80 bg-background text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/30"
-              >
-                <option value="" disabled>-- Chọn vùng canh tác để thử nghiệm API --</option>
-                {LOCATION_PRESETS.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name} ({p.lat.toFixed(2)}, {p.lon.toFixed(2)})
-                  </option>
-                ))}
-              </select>
-            </div>
-
             {/* Distance shift alert (>50km) */}
             {distanceShiftedKm > 50 && (
               <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-[11px] flex items-start gap-2">
                 <AlertTriangle size={15} className="shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold">Độ lệch: ~{distanceShiftedKm.toFixed(1)} km.</span> Dữ liệu khí tượng Open-Meteo và mô hình nước FAO-56 sẽ tự động làm mới theo vị trí mới.
+                  <span className="font-bold">Độ lệch: ~{distanceShiftedKm.toFixed(1)} km.</span> Dữ liệu thời tiết Open-Meteo và mô hình FAO-56 sẽ tự động làm mới theo vị trí mới.
                 </div>
               </div>
             )}

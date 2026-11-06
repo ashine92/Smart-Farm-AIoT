@@ -74,8 +74,15 @@ export function useTelemetry(farmId) {
     try {
       let rawData = null;
       try {
+        const now = new Date();
+        const fromDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
         const res = await api.get('/hardware/history', {
-          params: { farm_id: farmId, limit: 1 },
+          params: {
+            farm_id: farmId,
+            limit: 1,
+            from: fromDate.toISOString(),
+            to: now.toISOString(),
+          },
         });
         const resData = res?.data?.data || res?.data;
         if (resData?.latest) {
