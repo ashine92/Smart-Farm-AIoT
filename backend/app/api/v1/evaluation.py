@@ -17,21 +17,41 @@ from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+REPO_ROOT = Path(__file__).resolve().parents[4] if len(Path(__file__).resolve().parents) > 4 else PROJECT_ROOT
+for p in [str(REPO_ROOT), str(PROJECT_ROOT)]:
+    if p not in sys.path:
+        sys.path.insert(0, p)
 for candidate in [Path('/app'), Path('/'), Path('/evaluation').parent, Path('/app/evaluation').parent]:
     if candidate.exists() and str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from evaluation.adapters.ragas_adapter import inspect_ragas_installation
-from evaluation.datasets.dataset_manager import DatasetManager
-from evaluation.reports.report_generator import RESULTS_DIR
-from evaluation.run_integrity import (
-    EXPERIMENT_REGISTRY,
-    OfflineReplayEngine,
-    RunIntegrityChecker,
-)
-from evaluation.statistics.statistical_analyzer import StatisticalAnalyzer
+try:
+    from evaluation.adapters.ragas_adapter import inspect_ragas_installation
+    from evaluation.datasets.dataset_manager import DatasetManager
+    from evaluation.reports.report_generator import RESULTS_DIR
+    from evaluation.run_integrity import (
+        EXPERIMENT_REGISTRY,
+        OfflineReplayEngine,
+        RunIntegrityChecker,
+    )
+    from evaluation.statistics.statistical_analyzer import StatisticalAnalyzer
+    EVALUATION_MODULES_AVAILABLE = True
+except (ImportError, ModuleNotFoundError) as err:
+    import logging
+    logging.getLogger(__name__).warning("Evaluation modules not found: %s", err)
+    EVALUATION_MODULES_AVAILABLE = False
+    RESULTS_DIR = REPO_ROOT / "evaluation" / "results"
+    EXPERIMENT_REGISTRY = {}
+    class DatasetManager:
+        def list_available_datasets(self): return []
+        def load_dataset(self, *a, **kw): return [], {}
+    class RunIntegrityChecker:
+        def audit_manifest(self, *a, **kw): return {}
+    class OfflineReplayEngine:
+        def replay_experiment(self, *a, **kw): return {}
+    class StatisticalAnalyzer:
+        pass
+    def inspect_ragas_installation(): return {"available": False}
 
 router = APIRouter(prefix="/evaluation", tags=["Evaluation & Benchmarks"])
 

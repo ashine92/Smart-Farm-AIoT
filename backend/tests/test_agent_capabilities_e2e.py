@@ -294,14 +294,14 @@ async def test_capability_e_irrigation_recommendation_never_auto_starts_pump(sam
 
 @pytest.mark.asyncio
 async def test_new_internal_tools_farm_and_plot(sample_user_context):
-    """Verify farm.list, farm.get, and plot.list are registered and functional."""
+    """Verify farm.list and farm.get are registered and functional."""
     f_list = tool_registry.get_tool("farm.list")
     assert f_list is not None
     assert f_list.required_permission == "farm.view"
-    
-    p_list = tool_registry.get_tool("plot.list")
-    assert p_list is not None
-    assert p_list.required_permission == "farm.view"
+
+    f_get = tool_registry.get_tool("farm.get")
+    assert f_get is not None
+    assert f_get.required_permission == "farm.view"
 
 
 @pytest.mark.asyncio

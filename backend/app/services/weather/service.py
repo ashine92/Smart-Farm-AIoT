@@ -35,7 +35,7 @@ class WeatherService:
         secondary_provider: Optional[AbstractWeatherProvider] = None,
     ):
         self.primary_provider = primary_provider or OpenMeteoProvider()
-        self.secondary_provider = secondary_provider or OpenWeatherProvider()
+        self.secondary_provider = None  # OpenWeatherMap removed, pure Open-Meteo pipeline
 
     async def get_current_for_farm(
         self,
@@ -114,28 +114,17 @@ class WeatherService:
         forecast_days: int = 7,
     ) -> WeatherDatasetResult:
         """Fetch dataset with automatic fallback."""
-        # 1. Try Primary (Open-Meteo)
+        # 1. Try Open-Meteo
         try:
             logger.info("Fetching weather dataset from Open-Meteo for (%.4f, %.4f)", latitude, longitude)
             return await self.primary_provider.get_weather_dataset(
                 latitude, longitude, past_days=past_days, forecast_days=forecast_days
             )
         except Exception as e:
-            logger.warning("Primary weather provider (Open-Meteo) failed: %s; trying secondary.", e)
+            logger.warning("Weather provider (Open-Meteo) failed: %s", e)
 
-        # 2. Try Secondary (OpenWeatherMap)
-        try:
-            logger.info("Fetching weather dataset from OpenWeatherMap fallback for (%.4f, %.4f)", latitude, longitude)
-            res = await self.secondary_provider.get_weather_dataset(
-                latitude, longitude, past_days=past_days, forecast_days=min(5, forecast_days)
-            )
-            res.warnings.append("Fallback to OpenWeatherMap: Historical past days are estimated or unavailable.")
-            return res
-        except Exception as e2:
-            logger.warning("Secondary weather provider failed: %s", e2)
-
-        # 3. Graceful offline fallback: FAO-56 Climatological Baseline
-        logger.warning("All online weather providers failed; activating FAO-56 Climatological Baseline fallback.")
+        # 2. Fallback to offline FAO-56 Climatological Baseline
+        logger.warning("Open-Meteo online API failed; activating FAO-56 Climatological Baseline fallback.")
         return self._generate_offline_dataset(latitude, longitude, past_days, forecast_days)
 
     def _generate_offline_dataset(

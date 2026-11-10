@@ -143,8 +143,8 @@ CAPABILITIES: Dict[str, Capability] = {
     ),
     "analytics.env_forecast": Capability(
         name="analytics.env_forecast",
-        description="Dự báo vi khí hậu trong nhà màng",
-        status=CapabilityStatus.MOCK,
+        description="Dự báo biến động vi khí hậu theo giờ từ Open-Meteo API",
+        status=CapabilityStatus.ACTIVE,
         tools=["forecast.predict_environment"],
         required_inputs=["farm_id"],
         output_format="table",

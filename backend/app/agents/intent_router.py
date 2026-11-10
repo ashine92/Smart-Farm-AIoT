@@ -316,6 +316,77 @@ def _extract_email_entity(query: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Intent Router
 # ---------------------------------------------------------------------------
+def _extract_telemetry_entity(query: str) -> Dict[str, Any]:
+    """Extract hours window, farm selection, and monitoring station selection from telemetry queries."""
+    entities: Dict[str, Any] = {}
+    q = query.strip()
+    ql = q.lower()
+
+    # 1. Extract explicit hours window (e.g. "trong 6 giờ qua", "24h qua", "12 tiếng")
+    hr_match = re.search(r'(\d+)\s*(?:giờ|tiếng|h\b)', ql)
+    if hr_match:
+        try:
+            entities["hours"] = max(1, min(int(hr_match.group(1)), 720))
+        except Exception:
+            pass
+
+    # 2. Extract explicit bracketed tags from UI station/farm selector: [farm_id=...] [device_id=...] [station_name=...]
+    fid_match = re.search(r'\[farm_id=([0-9a-fA-F\-]{36}|ALL)\]', q, re.IGNORECASE)
+    if fid_match:
+        val = fid_match.group(1).strip()
+        entities["selected_farm_id"] = "ALL" if val.upper() == "ALL" else val
+
+    did_match = re.search(r'\[device_id=([^\]]+)\]', q)
+    if did_match:
+        entities["selected_device_id"] = did_match.group(1).strip()
+
+    sname_match = re.search(r'\[station_name=([^\]]+)\]', q)
+    if sname_match:
+        entities["selected_station_name"] = sname_match.group(1).strip()
+
+    fcode_match = re.search(r'\[form_code=([^\]]+)\]', q)
+    if fcode_match:
+        entities["form_code"] = fcode_match.group(1).strip().upper()
+        entities["form_type"] = fcode_match.group(1).strip().lower()
+
+    doc_match = re.search(r'\[document_id=([^\]]+)\]', q)
+    if doc_match:
+        entities["selected_document_id"] = doc_match.group(1).strip()
+
+    usr_match = re.search(r'\[user_target_id=([^\]]+)\]', q)
+    if usr_match:
+        entities["selected_user_id"] = usr_match.group(1).strip()
+
+    # 3. Extract natural language farm mentions if not explicitly tagged
+    if "selected_farm_id" not in entities:
+        if any(k in ql for k in ("tất cả nông trại", "tất cả các nông trại", "mọi nông trại", "all farms")):
+            entities["selected_farm_id"] = "ALL"
+        elif any(k in ql for k in ("nông trại dứa hcm", "dứa hcm", "củ chi", "hcm")):
+            entities["selected_farm_id"] = "11497658-c7a1-43a8-a1f2-a973af70537a"
+        elif any(k in ql for k in ("tiền giang", "tien giang")):
+            entities["selected_farm_id"] = "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+        elif any(k in ql for k in ("đồng nai", "dong nai", "pepper")):
+            entities["selected_farm_id"] = "320343a5-66a1-41f9-adea-72db7eb194ba"
+        elif any(k in ql for k in ("đắk lắk", "dak lak", "coffee")):
+            entities["selected_farm_id"] = "045d1537-2677-4963-b114-725fb50061db"
+
+    # 4. Extract natural language station mentions if not explicitly tagged
+    if "selected_device_id" not in entities:
+        if any(k in ql for k in ("sensor_2", "sensor 2", "trạm 2", "trạm số 2", "c33db4c0")):
+            entities["selected_device_id"] = "c33db4c0-cbbb-11f1-8030-1df5d66d741d"
+            entities["selected_station_name"] = "SENSOR_2"
+            entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
+        elif re.search(r'\btrạm\s*sensor\b|\btrạm\s*1\b|\btrạm\s*số\s*1\b|ac358130', ql):
+            entities["selected_device_id"] = "ac358130-c3c4-11f1-890c-f73439e59bea"
+            entities["selected_station_name"] = "sensor"
+            entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
+        elif any(k in ql for k in ("tất cả trạm", "tất cả các trạm", "mọi trạm", "all stations")):
+            entities["selected_device_id"] = "ALL"
+            entities["selected_station_name"] = "Tất cả trạm quan trắc"
+
+    return entities
+
+
 def _extract_vietgap_entity(query: str) -> Dict[str, Any]:
     """Extract VietGAP form type, confirmation token, export format, and payload cues."""
     entities: Dict[str, Any] = {}
@@ -401,25 +472,25 @@ class IntentRouter:
 
         # ── VietGAP View C.1 to C.4 Forms ──
         (re.compile(
-            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu)\s*(?:biểu\s*mẫu\s*)?c\.?1'
+            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu|phụ\s*lục)\s*(?:biểu\s*mẫu\s*)?(?:vietgap\s*)?(?:phụ\s*lục\s*)?c\.?1\b'
             r'|(?:chỉ\s*tiêu|kết\s*quả\s*phân\s*tích)\s*(?:về\s*)?(?:đất|nước|giá\s*thể|sản\s*phẩm)\s*vietgap',
             re.IGNORECASE
         ), Intent.VIEW_VIETGAP_C1, _extract_vietgap_entity),
 
         (re.compile(
-            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu)\s*(?:biểu\s*mẫu\s*)?c\.?2'
+            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu|phụ\s*lục)\s*(?:biểu\s*mẫu\s*)?(?:vietgap\s*)?(?:phụ\s*lục\s*)?c\.?2\b'
             r'|(?:vật\s*tư\s*đầu\s*vào|mua\s*hoặc\s*tự\s*sản\s*xuất)\s*vietgap',
             re.IGNORECASE
         ), Intent.VIEW_VIETGAP_C2, _extract_vietgap_entity),
 
         (re.compile(
-            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu)\s*(?:biểu\s*mẫu\s*)?c\.?3'
+            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu|phụ\s*lục)\s*(?:biểu\s*mẫu\s*)?(?:vietgap\s*)?(?:phụ\s*lục\s*)?c\.?3\b'
             r'|(?:quá\s*trình\s*sản\s*xuất|sản\s*xuất\s*và\s*tiêu\s*thụ)\s*vietgap',
             re.IGNORECASE
         ), Intent.VIEW_VIETGAP_C3, _extract_vietgap_entity),
 
         (re.compile(
-            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu)\s*(?:biểu\s*mẫu\s*)?c\.?4'
+            r'(?:xem|tra\s*cứu|danh\s*sách|bảng|biểu\s*mẫu|mẫu|phụ\s*lục)\s*(?:biểu\s*mẫu\s*)?(?:vietgap\s*)?(?:phụ\s*lục\s*)?c\.?4\b'
             r'|(?:theo\s*dõi\s*sản\s*phẩm|thực\s*phẩm\s*bị\s*ô\s*nhiễm|thu\s*hồi\s*sản\s*phẩm)\s*vietgap',
             re.IGNORECASE
         ), Intent.VIEW_VIETGAP_C4, _extract_vietgap_entity),
@@ -526,11 +597,11 @@ class IntentRouter:
 
         # ── Telemetry History (e.g. 24 giờ qua, biến thiên độ ẩm 24 giờ) ──
         (re.compile(
-            r'(?:biến\s*thiên|lịch\s*sử|dao\s*động|diễn\s*biến|thống\s*kê|xu\s*hướng|biểu\s*đồ).*?(?:độ\s*ẩm|nhiệt\s*độ|cảm\s*biến).*?(?:24\s*(?:giờ|tiếng|h)|hôm\s*qua|tuần|tháng)'
-            r'|(?:trong\s*24\s*(?:giờ|tiếng|h)|24h\s*qua|24\s*giờ\s*qua).*?(?:biến\s*thiên|độ\s*ẩm|nhiệt\s*độ|cảm\s*biến|đất\s*có\s*bị\s*khô)'
+            r'(?:biến\s*thiên|lịch\s*sử|dao\s*động|diễn\s*biến|thống\s*kê|xu\s*hướng|biểu\s*đồ).*?(?:độ\s*ẩm|nhiệt\s*độ|cảm\s*biến).*?(?:\d+\s*(?:giờ|tiếng|h)|hôm\s*qua|tuần|tháng)'
+            r'|(?:trong\s*\d+\s*(?:giờ|tiếng|h)|\d+h\s*qua|\d+\s*giờ\s*qua).*?(?:biến\s*thiên|lịch\s*sử|dao\s*động|đất\s*có\s*bị\s*khô)'
             r'|(?:lấy\s*dữ\s*liệu).*?(?:24\s*giờ|24h)',
             re.IGNORECASE
-        ), Intent.TELEMETRY_HISTORY, None),
+        ), Intent.TELEMETRY_HISTORY, _extract_telemetry_entity),
 
         # ── Agronomic Knowledge / RAG (must match before raw sensor keywords when query asks for principles / recommendations) ──
         (re.compile(
@@ -589,22 +660,24 @@ class IntentRouter:
             re.IGNORECASE
         ), Intent.ENV_FORECAST, None),
 
-        # ── Telemetry: soil-specific keywords ──
+        # ── Telemetry: soil-specific keywords or explicit station selector ──
         (re.compile(
             r'(?:nhiệt\s*độ\s*đất|độ\s*ẩm\s*đất|soil|moisture|cảm\s*biến\s*đất'
-            r'|ph\s*đất|ec\s*đất|npk|sensor\s*data|dữ\s*liệu\s*cảm\s*biến'
+            r'|ph\s*đất|ec\s*đất|npk|sensor\s*data|dữ\s*liệu\s*cảm\s*biến|telemetry'
+            r'|\[farm_id=[0-9a-fA-F\-]{36}\]'
+            r'|(?:xem|lấy|tra\s*cứu)\s*(?:dữ\s*liệu\s*|thông\s*tin\s*)?(?:trạm\s*)?(?:sensor_2|sensor\s*2|trạm\s*sensor|c33db4c0|ac358130)'
             r'|nhiệt\s*độ\s*(?:và|&)\s*độ\s*ẩm\s*(?:đất|hiện\s*tại|nông\s*trại)'
             r'|độ\s*ẩm\s*(?:và|&)\s*nhiệt\s*độ\s*(?:đất|hiện\s*tại|nông\s*trại))',
             re.IGNORECASE
-        ), Intent.LATEST_TELEMETRY, None),
+        ), Intent.LATEST_TELEMETRY, _extract_telemetry_entity),
 
         # ── Telemetry: generic sensor / recent history (after weather/device patterns consumed) ──
         (re.compile(
-            r'(?:cảm\s*biến|sensor|(?:nhiệt\s*độ|độ\s*ẩm)\s*(?:hiện\s*tại|nông\s*trại|trong\s*nhà|của\s*farm|của\s*trang\s*trại|farm))'
+            r'(?:cảm\s*biến|sensor|trạm\s*quan\s*trắc|(?:nhiệt\s*độ|độ\s*ẩm)\s*(?:hiện\s*tại|nông\s*trại|trong\s*nhà|của\s*farm|của\s*trang\s*trại|farm))'
             r'|(?:trong\s*\d+\s*(?:tiếng|giờ)|gần\s*nhất|gần\s*đây|vừa\s*qua).*?(?:nhiệt\s*độ|độ\s*ẩm|cảm\s*biến)'
             r'|(?:nhiệt\s*độ|độ\s*ẩm|cảm\s*biến).*?(?:ổn\s*định|dao\s*động|thay\s*đổi|trong\s*\d+\s*(?:tiếng|giờ)|gần\s*nhất|gần\s*đây)',
             re.IGNORECASE
-        ), Intent.LATEST_TELEMETRY, None),
+        ), Intent.LATEST_TELEMETRY, _extract_telemetry_entity),
     ]
 
     @classmethod
@@ -626,6 +699,9 @@ class IntentRouter:
         for pattern, intent, entity_extractor in cls._RULES:
             if pattern.search(q):
                 entities = entity_extractor(q) if entity_extractor else {}
+                common_db_entities = _extract_telemetry_entity(q)
+                for k, v in common_db_entities.items():
+                    entities.setdefault(k, v)
                 lane = cls._intent_to_lane(intent)
                 logger.info(f"Router: '{q[:50]}...' → {intent.value} (lane={lane.value})")
                 return RouteResult(

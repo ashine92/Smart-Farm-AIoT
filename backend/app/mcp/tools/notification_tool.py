@@ -127,6 +127,18 @@ async def list_notifications(
     if not ctx:
         return MCPToolResult.error("Security Error: Missing ToolExecutionContext")
 
+    if farm_id:
+        try:
+            import uuid
+            from app.models.enums import UserRole
+            req_uuid = uuid.UUID(str(farm_id))
+            if ctx.user_role not in ("ADMIN", UserRole.ADMIN) and ctx.allowed_farm_ids and req_uuid not in ctx.allowed_farm_ids:
+                return MCPToolResult.error(
+                    f"FORBIDDEN_FARM_SCOPE: Bạn không có quyền xem thông báo của nông trại {farm_id}."
+                )
+        except ValueError:
+            return MCPToolResult.error(f"Định dạng farm_id không hợp lệ: {farm_id}")
+
     if os.getenv("EVALUATION_MODE") == "1":
         from datetime import datetime, timezone, timedelta
         now = datetime.now(timezone.utc)
@@ -200,6 +212,18 @@ async def mark_notification_read(notification_id: str) -> MCPToolResult:
     ctx = current_tool_context.get()
     if not ctx:
         return MCPToolResult.error("Security Error: Missing ToolExecutionContext")
+
+    if farm_id:
+        try:
+            import uuid
+            from app.models.enums import UserRole
+            req_uuid = uuid.UUID(str(farm_id))
+            if ctx.user_role not in ("ADMIN", UserRole.ADMIN) and ctx.allowed_farm_ids and req_uuid not in ctx.allowed_farm_ids:
+                return MCPToolResult.error(
+                    f"FORBIDDEN_FARM_SCOPE: Bạn không có quyền xem thông báo của nông trại {farm_id}."
+                )
+        except ValueError:
+            return MCPToolResult.error(f"Định dạng farm_id không hợp lệ: {farm_id}")
 
     if os.getenv("EVALUATION_MODE") == "1":
         return MCPToolResult.json_result({

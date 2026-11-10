@@ -52,6 +52,7 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "alarm.view",
         "alarm.manage",
         "recommendation.view",
+        "irrigation.view",
         "farm_log.view",
         "farm_log.create",
         # Knowledge Base — ADMIN can manage/delete but NOT review/approve content
@@ -87,8 +88,10 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "alarm.view",
         "alarm.manage",
         "recommendation.view",
+        "irrigation.view",
         "farm_log.view",
         "farm_log.create",
+        "kb.view",
         "ai.assistant.use",
         "ai.web_search.use",
         # VietGAP Annex C forms
@@ -108,8 +111,10 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "telemetry.create",
         "alarm.view",
         "recommendation.view",
+        "irrigation.view",
         "farm_log.view",
         "farm_log.create",
+        "kb.view",
         "ai.assistant.use",
         "ai.web_search.use",
         # VietGAP Annex C forms
@@ -126,6 +131,8 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "kb.approve",
         "kb.review_content",  # view original + normalized markdown for review
         "kb.delete",
+        "recommendation.view",
+        "irrigation.view",
         "ai.assistant.use",
         "ai.web_search.use",
         # VietGAP Annex C forms
@@ -139,7 +146,9 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "telemetry.view",
         "alarm.view",
         "recommendation.view",
+        "irrigation.view",
         "farm_log.view",
+        "kb.view",
         "ai.assistant.use",
         "vietgap.view",
         "vietgap.export",

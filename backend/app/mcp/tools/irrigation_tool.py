@@ -265,6 +265,22 @@ async def analyze_irrigation_need(
         f"analyze_irrigation_need called for plot={plot_id}, farm={farm_id}, date={date}, days={simulated_days}"
     )
 
+    # 0. Farm scope validation
+    from app.mcp.core.context import current_tool_context
+    from app.models.enums import UserRole
+    ctx = current_tool_context.get()
+    if not farm_id and ctx and ctx.active_farm_id:
+        farm_id = str(ctx.active_farm_id)
+    if farm_id and ctx and ctx.user_role not in ("ADMIN", UserRole.ADMIN):
+        try:
+            f_uuid = UUID(str(farm_id))
+            if ctx.allowed_farm_ids and f_uuid not in ctx.allowed_farm_ids:
+                return MCPToolResult.error(
+                    f"FORBIDDEN_FARM_SCOPE: Bạn không có quyền phân tích tưới tiêu cho nông trại {farm_id}."
+                )
+        except ValueError:
+            return MCPToolResult.error(f"Định dạng farm_id không hợp lệ: {farm_id}")
+
     # 1. Parse target date
     if date:
         try:

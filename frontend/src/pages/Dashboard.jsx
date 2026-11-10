@@ -1,7 +1,6 @@
 import FarmMonitoringDashboard from '../components/FarmMonitoringDashboard';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import Irrigation3DSimulator from '../components/Irrigation3DSimulator';
 import FarmLocationModal from '../components/FarmLocationModal';
 import DeviceManagement from './DeviceManagement';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -36,7 +35,6 @@ export default function Dashboard() {
   const handleMainTabChange = (newTab) => {
     setSearchParams({ tab: newTab });
   };
-  const [is3DModalOpen, setIs3DModalOpen] = useState(false);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
   // Store devices
@@ -700,15 +698,6 @@ export default function Dashboard() {
 
         {/* Top actions & Status Chip */}
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setIs3DModalOpen(true)}
-            className="flex items-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition shadow-sm cursor-pointer"
-          >
-            <Layers size={14} />
-            <span>Mô hình 3D</span>
-          </button>
-
           {(userRole === 'ADMIN' || userRole === 'FARM_MANAGER') && activeFarm && (
             <button
               type="button"
@@ -728,7 +717,7 @@ export default function Dashboard() {
                   <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                 </div>
                 <span className="text-sm font-medium">
-                  Đồng bộ: <span className="text-emerald-500 font-bold">HTTP Polling</span>
+                  Đồng bộ
                 </span>
               </>
             ) : isReconnecting ? (
@@ -804,7 +793,6 @@ export default function Dashboard() {
       {activeMainTab === 'monitoring' && (
         <FarmMonitoringDashboard
           farmId={farmId}
-          onOpen3D={() => setIs3DModalOpen(true)}
         />
       )}
 
@@ -812,14 +800,6 @@ export default function Dashboard() {
       {activeMainTab === 'devices' && (
         <DeviceManagement embedded={true} farmId={farmId} onSwitchTab={handleMainTabChange} />
       )}
-
-      {/* ── 3D IRRIGATION DECISION SIMULATOR MODAL ───────────────────────── */}
-      <Irrigation3DSimulator
-        isOpen={is3DModalOpen}
-        onClose={() => setIs3DModalOpen(false)}
-        farmId={farmId}
-        farmName={activeFarm?.name}
-      />
 
       {/* ── FARM LOCATION & LEAFLET MAP MODAL ──────────────────────────────── */}
       <FarmLocationModal

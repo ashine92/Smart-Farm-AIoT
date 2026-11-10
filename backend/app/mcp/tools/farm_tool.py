@@ -1,9 +1,10 @@
 """
-Farm & Plot MCP Tools.
+Farm MCP Tools.
 Implements:
 - farm.list: List farms accessible to current user
 - farm.get: Retrieve farm details by ID
-- plot.list: List plots/zones in a farm
+- farm_location_get: Get GPS coordinates of a farm
+- farm_location_update: Update GPS coordinates of a farm
 Architecture: MCP Tool Handler -> FarmRepository/Service -> PostgreSQL
 """
 
@@ -122,45 +123,6 @@ async def get_farm(farm_id: Optional[str] = None) -> MCPToolResult:
             "longitude": farm.longitude,
             "description": farm.description,
             "device_count": len(farm.devices) if farm.devices else 0,
-        })
-
-
-async def list_plots(farm_id: Optional[str] = None) -> MCPToolResult:
-    """List plots/zones within a farm."""
-    try:
-        scope = _get_context_user_scope()
-    except ValueError as e:
-        return MCPToolResult.error(str(e))
-
-    target_id_str = farm_id or (str(scope["active_farm_id"]) if scope["active_farm_id"] else None)
-    if not target_id_str and scope["allowed_farm_ids"]:
-        target_id_str = str(next(iter(scope["allowed_farm_ids"])))
-
-    if not target_id_str:
-        return MCPToolResult.error("Vui lòng cung cấp farm_id để tra cứu danh sách lô/thửa.")
-
-    try:
-        f_uuid = uuid.UUID(target_id_str)
-    except ValueError:
-        return MCPToolResult.error("Định dạng farm_id không hợp lệ.")
-
-    async with get_session_context() as session:
-        repo = FarmRepository(session)
-        farm = await repo.get_by_id(f_uuid)
-        if not farm:
-            return MCPToolResult.error(f"Không tìm thấy nông trại: {target_id_str}")
-
-        # Return structured plot zones derived from farm configuration
-        plots = [
-            {"plot_id": "D1", "name": "Lô D1 - Dứa MD2 Giai đoạn phân hóa chồi", "area_m2": (farm.area_m2 or 10000) * 0.4, "crop": "Dứa MD2", "soil_type": "Đất đỏ bazan", "status": "Đang canh tác"},
-            {"plot_id": "D2", "name": "Lô D2 - Dứa MD2 Cây con 2 tháng tuổi", "area_m2": (farm.area_m2 or 10000) * 0.35, "crop": "Dứa MD2", "soil_type": "Đất đỏ bazan", "status": "Đang canh tác"},
-            {"plot_id": "D3", "name": "Lô D3 - Dứa Nữ hoàng chuẩn bị thu hoạch", "area_m2": (farm.area_m2 or 10000) * 0.25, "crop": "Dứa Queen", "soil_type": "Đất thịt nhẹ", "status": "Chuẩn bị thu hoạch"},
-        ]
-        return MCPToolResult.json_result({
-            "farm_id": target_id_str,
-            "farm_name": farm.name,
-            "total_plots": len(plots),
-            "plots": plots,
         })
 
 
@@ -355,22 +317,6 @@ def register_farm_tools() -> None:
         category="farm",
         additional_search_text="chi tiết trang trại thông tin nông trại farm detail get farm",
         tags=["farm", "management"],
-    )
-
-    tool_registry.register(
-        name="plot.list",
-        description="Liệt kê danh sách các lô/thửa (plots, zones) canh tác trong trang trại.",
-        handler=list_plots,
-        input_schema=ToolInputSchema(
-            properties={
-                "farm_id": {"type": "string", "description": "UUID của trang trại (tùy chọn nếu đã chọn farm)"},
-            },
-            required=[],
-        ),
-        required_permission="farm.view",
-        category="farm",
-        additional_search_text="danh sách lô thửa phân khu lô d1 lô d2 plots zones plot list",
-        tags=["plot", "zone", "farm"],
     )
 
     tool_registry.register(

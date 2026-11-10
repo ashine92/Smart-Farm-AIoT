@@ -61,19 +61,25 @@ function cleanAssistantContent(raw) {
   text = text.replace(/\[ACTION_REQUIRED\][^\n]*/g, '');
   text = text.replace(/\[Xin phép người dùng sử dụng công cụ:.*?\]/g, '');
   text = text.replace(/\[AGENT_TRACE\][\s\S]*?\[\/AGENT_TRACE\]/g, '');
+  text = text.replace(/\[TELEMETRY_SELECTOR\][\s\S]*?\[\/TELEMETRY_SELECTOR\]/g, '');
   text = text.replace(/\n{3,}/g, '\n\n');
   text = text.trim();
   return text;
 }
 
 function extractTraceFromContent(raw) {
-  if (!raw) return { content: '', trace: null };
+  if (!raw) return { content: '', trace: null, telemetrySelector: null };
   const traceMatch = raw.match(/\[AGENT_TRACE\]([\s\S]*?)\[\/AGENT_TRACE\]/);
   let trace = null;
   if (traceMatch) {
     try { trace = JSON.parse(traceMatch[1]); } catch { }
   }
-  return { content: cleanAssistantContent(raw), trace };
+  const selectorMatch = raw.match(/\[TELEMETRY_SELECTOR\]([\s\S]*?)\[\/TELEMETRY_SELECTOR\]/);
+  let telemetrySelector = null;
+  if (selectorMatch) {
+    try { telemetrySelector = JSON.parse(selectorMatch[1].trim()); } catch { }
+  }
+  return { content: cleanAssistantContent(raw), trace, telemetrySelector };
 }
 
 function extractCitationsFromTrace(trace) {
@@ -214,7 +220,340 @@ function stripUnclosedToolBlocks(text) {
   if (traceOpen > traceClose) {
     text = text.substring(0, traceOpen);
   }
+  const selOpen = text.lastIndexOf('[TELEMETRY_SELECTOR]');
+  const selClose = text.lastIndexOf('[/TELEMETRY_SELECTOR]');
+  if (selOpen > selClose) {
+    text = text.substring(0, selOpen);
+  }
   return text;
+}
+
+function TelemetryStationSelectorCard({ selectorData, onSelectStation, onSelectFarmOnly, disabled }) {
+  const farms = Array.isArray(selectorData?.farms) ? selectorData.farms : [];
+  const isConfirmAltMode = selectorData?.mode === 'confirm_alternative_station';
+  const isFarmOnlyMode = selectorData?.mode === 'select_farm_only';
+  const allowAllFarms = Boolean(selectorData?.allow_all_farms);
+  const emptyStation = selectorData?.empty_station || null;
+  const suggestedStations = Array.isArray(selectorData?.suggested_stations) ? selectorData.suggested_stations : [];
+  const defaultFarmId = selectorData?.preselected_farm_id || selectorData?.default_farm_id || farms[0]?.farm_id || '';
+  const [selectedFarmId, setSelectedFarmId] = useState(defaultFarmId);
+
+  const currentFarm = selectedFarmId === 'ALL'
+    ? { farm_id: 'ALL', name: selectorData?.all_farms_label || 'Tất cả nông trại được phân quyền', stations: [] }
+    : (farms.find(f => f.farm_id === selectedFarmId) || farms[0] || null);
+  const stations = Array.isArray(currentFarm?.stations) ? currentFarm.stations : [];
+
+  const getDefaultStation = (stList) => {
+    if (!stList || stList.length === 0) return 'ALL';
+    return stList[0]?.tb_id || 'ALL';
+  };
+
+  const [selectedStationTbId, setSelectedStationTbId] = useState(() => getDefaultStation(stations));
+
+  const handleFarmChange = (fid) => {
+    setSelectedFarmId(fid);
+    const nextFarm = farms.find(f => f.farm_id === fid);
+    setSelectedStationTbId(getDefaultStation(nextFarm?.stations || []));
+  };
+
+  if (!farms.length) return null;
+
+  if (isConfirmAltMode && currentFarm && suggestedStations.length > 0) {
+    return (
+      <div className="my-3 rounded-2xl border-2 border-amber-500/40 bg-gradient-to-br from-amber-50/80 via-white to-emerald-50/50 dark:from-slate-900/95 dark:via-slate-900 dark:to-amber-950/20 p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between border-b border-border/60 pb-2.5 flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <div className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              <AlertTriangle size={16} />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-foreground">
+                Xác nhận xem dữ liệu từ trạm quan trắc khác cùng nông trại
+              </div>
+              <div className="text-[11px] text-muted-foreground">
+                Trạm <strong className="text-foreground">{emptyStation?.name || 'đã chọn'}</strong> chưa có bản ghi cảm biến đất trong {selectorData?.hours || 6} giờ qua
+              </div>
+            </div>
+          </div>
+          <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+            {currentFarm.name}
+          </span>
+        </div>
+
+        <div className="text-xs text-foreground">
+          Bạn có muốn chuyển sang xem thông tin dữ liệu cảm biến mới nhất từ trạm quan trắc dưới đây không?
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {suggestedStations.map(st => (
+            <button
+              key={st.id || st.tb_id}
+              type="button"
+              disabled={disabled}
+              onClick={() => onSelectStation(currentFarm, st, selectorData?.hours || 6)}
+              className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <CheckCircle2 size={14} />
+              <span>Có, xem thông tin trạm {st.name}</span>
+              <span className="text-[10px] font-mono text-white/80">
+                ({String(st.tb_id).slice(0, 8)}...)
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (isFarmOnlyMode) {
+    return (
+      <div className="my-3 rounded-2xl border-2 border-primary/30 bg-gradient-to-br from-emerald-50/70 via-white to-slate-50/80 dark:from-slate-900/95 dark:via-slate-900 dark:to-emerald-950/20 p-4 shadow-sm space-y-3.5">
+        <div className="flex items-center justify-between border-b border-border/60 pb-2.5 flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <div className="p-1.5 rounded-lg bg-primary/15 text-primary">
+              <Database size={16} />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-foreground">
+                {selectorData?.task_title || 'Chọn Nông Trại Được Phân Quyền (RBAC)'}
+              </div>
+              <div className="text-[11px] text-muted-foreground">
+                Xác định tham số `farm_id` từ Cơ sở dữ liệu trước khi thực thi công cụ
+              </div>
+            </div>
+          </div>
+          <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+            {farms.length} nông trại khả dụng
+          </span>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <span>Chọn Nông Trại (Farm Scope):</span>
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {allowAllFarms && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setSelectedFarmId('ALL')}
+                className={cn(
+                  "sm:col-span-2 text-left p-2.5 rounded-xl border text-xs transition-all cursor-pointer flex items-center justify-between gap-2",
+                  selectedFarmId === 'ALL'
+                    ? "border-primary bg-primary/15 text-foreground font-semibold shadow-2xs"
+                    : "border-border/70 bg-background/80 hover:border-primary/40 text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-bold text-foreground">
+                    {selectorData?.all_farms_label || '🌐 Tất cả nông trại được phân quyền'}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground truncate">
+                    Tổng hợp dữ liệu trên toàn bộ {farms.length} nông trại bạn có quyền truy cập • <span className="font-mono">farm_id=ALL</span>
+                  </div>
+                </div>
+                <span className="shrink-0 text-[10px] px-2 py-0.5 rounded-full font-semibold border bg-primary/15 text-primary border-primary/30">
+                  Toàn hệ thống
+                </span>
+              </button>
+            )}
+            {farms.map(f => {
+              const isSel = f.farm_id === selectedFarmId;
+              const stCount = Array.isArray(f.stations) ? f.stations.length : 0;
+              const vgTotal = f.vietgap_counts?.total || 0;
+              return (
+                <button
+                  key={f.farm_id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setSelectedFarmId(f.farm_id)}
+                  className={cn(
+                    "text-left p-2.5 rounded-xl border text-xs transition-all cursor-pointer flex items-center justify-between gap-2",
+                    isSel
+                      ? "border-primary bg-primary/10 text-foreground font-semibold shadow-2xs"
+                      : "border-border/70 bg-background/80 hover:border-primary/40 text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-bold text-foreground">{f.name}</div>
+                    <div className="text-[10px] text-muted-foreground truncate">
+                      📍 {f.location || 'Việt Nam'} • <span className="font-mono">{f.farm_id.slice(0, 8)}...</span>
+                    </div>
+                  </div>
+                  <span className={cn(
+                    "shrink-0 text-[10px] px-2 py-0.5 rounded-full font-semibold border",
+                    (stCount > 0 || vgTotal > 0)
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                      : "bg-slate-200/70 dark:bg-slate-800 text-muted-foreground border-border"
+                  )}>
+                    { String(selectorData?.task_type || '').startsWith('vietgap')
+                      ? `${vgTotal} bản ghi`
+                      : `${stCount} thiết bị` }
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="pt-1 flex items-center justify-between flex-wrap gap-2">
+          <div className="text-[11px] text-muted-foreground font-mono truncate">
+            Đã chọn: <strong className="text-foreground">{currentFarm?.name}</strong>
+          </div>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onSelectFarmOnly && onSelectFarmOnly(currentFarm, selectorData)}
+            className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <Zap size={14} />
+            <span>{selectorData?.action_label || 'Thực hiện truy vấn'}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const chosenStationObj = stations.find(s => s.tb_id === selectedStationTbId) || (
+    selectedStationTbId === 'ALL'
+      ? { name: 'Tất cả trạm quan trắc', tb_id: 'ALL' }
+      : { name: stations[0]?.name || 'Trạm mặc định', tb_id: stations[0]?.tb_id || 'ALL' }
+  );
+
+  return (
+    <div className="my-3 rounded-2xl border-2 border-primary/30 bg-gradient-to-br from-emerald-50/70 via-white to-slate-50/80 dark:from-slate-900/95 dark:via-slate-900 dark:to-emerald-950/20 p-4 shadow-sm space-y-3.5">
+      <div className="flex items-center justify-between border-b border-border/60 pb-2.5 flex-wrap gap-2">
+        <div className="flex items-center gap-2">
+          <div className="p-1.5 rounded-lg bg-primary/15 text-primary">
+            <Activity size={16} />
+          </div>
+          <div>
+            <div className="text-xs font-bold text-foreground">
+              Chọn Nông Trại & Trạm Quan Trắc (ThingsBoard IoT)
+            </div>
+            <div className="text-[11px] text-muted-foreground">
+              Xác định `farm_id` và `device_id` trước khi truy xuất dữ liệu cảm biến mới nhất
+            </div>
+          </div>
+        </div>
+        <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+          Khung giờ: {selectorData?.hours || 6}h gần nhất
+        </span>
+      </div>
+
+      {/* Step 1: Select Farm */}
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+          <span>1. Chọn Nông Trại (Farm):</span>
+        </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {farms.map(f => {
+            const isSel = f.farm_id === selectedFarmId;
+            const stCount = Array.isArray(f.stations) ? f.stations.length : 0;
+            return (
+              <button
+                key={f.farm_id}
+                type="button"
+                disabled={disabled}
+                onClick={() => handleFarmChange(f.farm_id)}
+                className={cn(
+                  "text-left p-2.5 rounded-xl border text-xs transition-all cursor-pointer flex items-center justify-between gap-2",
+                  isSel
+                    ? "border-primary bg-primary/10 text-foreground font-semibold shadow-2xs"
+                    : "border-border/70 bg-background/80 hover:border-primary/40 text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-bold text-foreground">{f.name}</div>
+                  <div className="text-[10px] text-muted-foreground truncate">
+                    📍 {f.location || 'Việt Nam'} • <span className="font-mono">{f.farm_id.slice(0, 8)}...</span>
+                  </div>
+                </div>
+                <span className={cn(
+                  "shrink-0 text-[10px] px-2 py-0.5 rounded-full font-semibold border",
+                  stCount > 0
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                    : "bg-slate-200/70 dark:bg-slate-800 text-muted-foreground border-border"
+                )}>
+                  {stCount} trạm
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Step 2: Select Monitoring Station */}
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+          <span>2. Chọn Trạm Quan Trắc (Monitoring Station):</span>
+        </label>
+        {stations.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {stations.map(st => {
+              const isStSel = selectedStationTbId === st.tb_id;
+              return (
+                <button
+                  key={st.id || st.tb_id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setSelectedStationTbId(st.tb_id)}
+                  className={cn(
+                    "px-3 py-2 rounded-xl border text-xs transition-all cursor-pointer flex items-center gap-2",
+                    isStSel
+                      ? "border-primary bg-primary text-white font-semibold shadow-xs"
+                      : "border-border bg-background hover:border-primary/50 text-foreground"
+                  )}
+                >
+                  <span className={cn(
+                    "w-2 h-2 rounded-full",
+                    String(st.status).toLowerCase() === 'online' ? "bg-emerald-400" : "bg-amber-400"
+                  )} />
+                  <span>Trạm <strong>{st.name}</strong></span>
+                  <span className={cn("text-[10px] font-mono", isStSel ? "text-white/80" : "text-muted-foreground")}>
+                    ({String(st.tb_id).slice(0, 8)}...)
+                  </span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => setSelectedStationTbId('ALL')}
+              className={cn(
+                "px-3 py-2 rounded-xl border text-xs transition-all cursor-pointer flex items-center gap-1.5",
+                selectedStationTbId === 'ALL'
+                  ? "border-primary bg-primary text-white font-semibold shadow-xs"
+                  : "border-border bg-background hover:border-primary/50 text-foreground"
+              )}
+            >
+              <span>🌐 Tất cả các trạm ({stations.length})</span>
+            </button>
+          </div>
+        ) : (
+          <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5">
+            ⚠️ Nông trại <strong>{currentFarm?.name}</strong> hiện chưa gắn trạm cảm biến vật lý nào trong bảng `devices`. Bạn có thể chọn <strong>Nông trại Dứa HCM</strong> để tra cứu 2 trạm quan trắc đang có dữ liệu.
+          </div>
+        )}
+      </div>
+
+      {/* Step 3: Action Button */}
+      <div className="pt-1 flex items-center justify-between flex-wrap gap-2">
+        <div className="text-[11px] text-muted-foreground font-mono truncate">
+          Đã chọn: <strong className="text-foreground">{currentFarm?.name}</strong> → <strong className="text-primary">{chosenStationObj.name}</strong>
+        </div>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onSelectStation(currentFarm, chosenStationObj, selectorData?.hours || 6)}
+          className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+        >
+          <Zap size={14} />
+          <span>Lấy dữ liệu cảm biến mới nhất (Latest Data)</span>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -800,7 +1139,7 @@ export default function Chat() {
             .filter(m => m.role === 'user' || m.role === 'assistant')
             .map(m => {
               if (m.role === 'assistant') {
-                const { content, trace } = extractTraceFromContent(m.content);
+                const { content, trace, telemetrySelector } = extractTraceFromContent(m.content);
                 const actualTrace = m.trace_data || trace;
                 const citations = extractCitationsFromTrace(actualTrace);
                 return {
@@ -808,6 +1147,7 @@ export default function Chat() {
                   content,
                   agent: 'farm_agent',
                   trace: actualTrace,
+                  telemetrySelector,
                   citations: citations.length > 0 ? citations : ['Cơ sở tri thức SATY Farm'],
                   metrics: m.metrics,
                 };
@@ -1156,22 +1496,28 @@ export default function Chat() {
     }
   };
 
-  const handleSend = async (overrideInput = null, overrideTools = null) => {
+  const handleSend = async (overrideInput = null, overrideTools = null, addUserBubble = false) => {
     const textToSend = typeof overrideInput === 'string' ? overrideInput : input;
     if (!textToSend.trim() && !imageBase64 && !isStreaming) return;
     if (isStreaming) return;
 
     // In PROMPT-04: Dynamic autonomous tool discovery by Farm AI Agent
-    const toolsToSend = overrideTools !== null ? overrideTools : undefined;
+    const toolsToSend = overrideTools !== null ? overrideTools : selectedTools;
+
+    const cleanUserDisplay = textToSend
+      .replace(/\s*\[farm_id=[^\]]+\]/g, '')
+      .replace(/\s*\[device_id=[^\]]+\]/g, '')
+      .replace(/\s*\[station_name=[^\]]+\]/g, '')
+      .trim();
 
     const userMsg = {
       role: 'user',
-      content: textToSend,
+      content: cleanUserDisplay || textToSend,
       image: imageBase64,
     };
 
-    // Only add user message to UI if it's a new message (not a resend)
-    if (typeof overrideInput !== 'string') {
+    // Only add user message to UI if it's a new message (not a token-refresh resend)
+    if (typeof overrideInput !== 'string' || addUserBubble) {
       setMessages(prev => [...prev, userMsg]);
     }
 
@@ -1210,8 +1556,8 @@ export default function Chat() {
         message: userMsg.content,
         content: userMsg.content,
         session_id: sessionId,
-        selected_doc_ids: selectedDocIds.length > 0 ? selectedDocIds : undefined,
-        selected_tools: toolsToSend.length > 0 ? toolsToSend : undefined,
+        selected_doc_ids: Array.isArray(selectedDocIds) && selectedDocIds.length > 0 ? selectedDocIds : undefined,
+        selected_tools: Array.isArray(toolsToSend) && toolsToSend.length > 0 ? toolsToSend : undefined,
         image_data: imageBase64
       };
 
@@ -1360,7 +1706,7 @@ export default function Chat() {
       readerRef.current = null;
 
       // Extract final trace and citations
-      const { content: finalContent, trace: finalTrace } = extractTraceFromContent(rawAccumulator);
+      const { content: finalContent, trace: finalTrace, telemetrySelector: finalSelector } = extractTraceFromContent(rawAccumulator);
       const citations = extractCitationsFromTrace(finalTrace);
 
       const hasValidContent = Boolean(finalContent && finalContent.trim().length > 0);
@@ -1386,6 +1732,7 @@ export default function Chat() {
             ...newMsgs[lastIdx],
             content: fallbackContent,
             trace: finalTrace || newMsgs[lastIdx].trace,
+            telemetrySelector: finalSelector || newMsgs[lastIdx].telemetrySelector,
             citations: citations.length > 0 ? citations : (selectedDocIds.length > 0 ? selectedDocIds : []),
             reasoningSteps: [...reasoningSteps],
             isProcessing: false
@@ -1663,6 +2010,24 @@ export default function Chat() {
                               <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
                                 <MarkdownRenderer>{msg.content}</MarkdownRenderer>
                               </div>
+                              {/* Interactive Farm & Telemetry Station Selector Card */}
+                              {!isUser && msg.telemetrySelector && (
+                                <TelemetryStationSelectorCard
+                                  selectorData={msg.telemetrySelector}
+                                  disabled={isStreaming}
+                                  onSelectStation={(farm, station, hours) => {
+                                    const prompt = `Tra cứu dữ liệu cảm biến mới nhất (${hours || 6} giờ qua) tại ${farm.name} - Trạm ${station.name} [farm_id=${farm.farm_id}] [device_id=${station.tb_id}] [station_name=${station.name}]`;
+                                    handleSend(prompt, null, true);
+                                  }}
+                                  onSelectFarmOnly={(farm, selData) => {
+                                    const tpl = selData?.prompt_template || 'Thực hiện truy vấn tại {farm_name} [farm_id={farm_id}]';
+                                    const prompt = tpl
+                                      .replace('{farm_name}', farm?.name || 'Nông trại')
+                                      .replace('{farm_id}', farm?.farm_id || 'ALL');
+                                    handleSend(prompt, null, true);
+                                  }}
+                                />
+                              )}
                               {!isUser && (
                                 <div className="flex items-center gap-2 pt-1">
                                   <button

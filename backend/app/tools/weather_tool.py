@@ -27,7 +27,7 @@ class WeatherTool:
                 return StandardizedToolResult.error_result(
                     status=ToolStatus.UNAVAILABLE,
                     error_message=f"Dịch vụ thời tiết không phản hồi: {raw_res.content[0]['text']}",
-                    source="openweathermap_api",
+                    source="open_meteo_api",
                 )
 
             text = raw_res.content[0]["text"] if raw_res.content else "{}"
@@ -37,7 +37,7 @@ class WeatherTool:
                 return StandardizedToolResult.error_result(
                     status=ToolStatus.MISSING_DATA,
                     error_message="Dữ liệu thời tiết rỗng hoặc không đúng định dạng.",
-                    source="openweathermap_api",
+                    source="open_meteo_api",
                 )
 
             temp = data.get("temperature")
@@ -46,7 +46,7 @@ class WeatherTool:
                 return StandardizedToolResult.error_result(
                     status=ToolStatus.MISSING_DATA,
                     error_message="Dữ liệu thời tiết thiếu trường bắt buộc (nhiệt độ hoặc độ ẩm).",
-                    source="openweathermap_api",
+                    source="open_meteo_api",
                 )
 
             # AUDIT-020: Unit conversion check for wind speed
@@ -59,7 +59,6 @@ class WeatherTool:
                         wind_speed_2m_ms = round(w / 3.6, 2)
                         wind_speed_kmh = round(w, 2)
                     else:
-                        # OpenWeatherMap standard metric unit is m/s
                         wind_speed_2m_ms = round(w, 2)
                         wind_speed_kmh = round(w * 3.6, 2)
                 except (ValueError, TypeError):
@@ -69,8 +68,8 @@ class WeatherTool:
                 wind_speed_2m_ms = 2.0
                 wind_speed_kmh = 7.2
 
-            source = data.get("source", "openweathermap")
-            quality = DataQuality.VALIDATED if source == "openweathermap" else DataQuality.ESTIMATED
+            source = data.get("source", "open-meteo")
+            quality = DataQuality.VALIDATED
 
             return StandardizedToolResult.success(
                 data={
@@ -81,18 +80,17 @@ class WeatherTool:
                     "wind_speed_2m_ms": wind_speed_2m_ms,
                     "condition": data.get("condition") or data.get("description"),
                     "pressure_hpa": data.get("pressure", 1013.25),
-                    "data_mode": "MEASURED" if source == "openweathermap" else "SIMULATED",
+                    "data_mode": "MEASURED",
                 },
                 source=f"weather_service_{source}",
                 quality=quality,
-                notes="Dữ liệu mẫu mô phỏng phục vụ phát triển khi chưa cấp API key OpenWeatherMap." if source == "dữ liệu_mẫu" else None,
             )
         except Exception as e:
             logger.error(f"Weather query failed: {e}", exc_info=True)
             return StandardizedToolResult.error_result(
                 status=ToolStatus.EXECUTION_ERROR,
                 error_message=f"Lỗi truy vấn thời tiết: {str(e)}",
-                source="openweathermap_api",
+                source="open_meteo_api",
             )
 
     @staticmethod
@@ -104,7 +102,7 @@ class WeatherTool:
                 return StandardizedToolResult.error_result(
                     status=ToolStatus.UNAVAILABLE,
                     error_message=f"Không thể lấy dữ liệu dự báo thời tiết: {raw_res.content[0]['text']}",
-                    source="openweathermap_forecast",
+                    source="open_meteo_forecast",
                 )
 
             text = raw_res.content[0]["text"] if raw_res.content else "{}"
@@ -121,8 +119,8 @@ class WeatherTool:
                     except (ValueError, TypeError):
                         pass
 
-            source = data.get("source", "openweathermap")
-            quality = DataQuality.VALIDATED if source == "openweathermap" else DataQuality.ESTIMATED
+            source = data.get("source", "open-meteo")
+            quality = DataQuality.VALIDATED
 
             return StandardizedToolResult.success(
                 data={
@@ -139,5 +137,5 @@ class WeatherTool:
             return StandardizedToolResult.error_result(
                 status=ToolStatus.EXECUTION_ERROR,
                 error_message=f"Lỗi dự báo thời tiết: {str(e)}",
-                source="openweathermap_forecast",
+                source="open_meteo_forecast",
             )

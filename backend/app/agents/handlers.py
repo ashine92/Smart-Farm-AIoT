@@ -140,14 +140,49 @@ def _make_trace(
 # ---------------------------------------------------------------------------
 
 async def handle_current_weather(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """CURRENT_WEATHER → weather.get_current → template."""
-    result_text, is_error, duration, data = await _execute_tool("weather.get_current", {})
-    trace = [_make_trace("weather.get_current", {}, duration, "error" if is_error else "success", result_text)]
+    """CURRENT_WEATHER → interactive Farm selection (if unspecified) → weather.get_current → template."""
+    import os
+    entities = route.entities or {}
+    selected_farm_id = entities.get("selected_farm_id")
+    effective_farm_id = selected_farm_id or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            return _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type="current_weather",
+                title="🌤️ Chọn Nông Trại Để Tra Cứu Thời Tiết Hiện Tại",
+                description=(
+                    "Hệ thống có nhiều **Nông trại (`farm_id`)** với vị trí địa lý và dữ liệu khí tượng khác nhau trong CSDL. "
+                    "Vui lòng chọn nông trại bạn muốn xem thời tiết hiện tại:"
+                ),
+                action_label="Xem thời tiết hiện tại",
+                prompt_template="Thời tiết hiện tại tại {farm_name} [farm_id={farm_id}]",
+                allow_all_farms=False,
+                extra_col_header="Dữ liệu khí tượng trong CSDL",
+                extra_col_fn=lambda f: (
+                    "Có tọa độ GPS & bộ nhớ đệm Open-Meteo" if f.get("has_weather_cache") else f"Vị trí: {f.get('location') or 'Mặc định'}"
+                ),
+            )
+
+    tool_args = {"farm_id": effective_farm_id} if not is_zero_farm else {}
+    result_text, is_error, duration, data = await _execute_tool("weather.get_current", tool_args, context={"farm_id": effective_farm_id})
+    trace = [_make_trace("weather.get_current", tool_args, duration, "error" if is_error else "success", result_text)]
 
     if is_error or not data:
+        err_msg = result_text if (result_text and "MẤT KẾT NỐI" in result_text) else (
+            f"❌ **KHÔNG THỂ TRUY XUẤT THỜI TIẾT TỪ OPEN-METEO**\n\n"
+            f"- **Chi tiết:** {result_text or 'Dịch vụ Open-Meteo không phản hồi.'}\n\n"
+            f"💡 **Đề xuất hướng giải quyết:**\n"
+            f"1. **Xem dữ liệu cảm biến thực tế:** Gọi công cụ `database.query_sensors` bằng lệnh: `Tra cứu dữ liệu cảm biến mới nhất` để lấy nhiệt độ/độ ẩm trạm đo IoT.\n"
+            f"2. **Tìm kiếm thời tiết qua Internet:** Gọi công cụ `web.search` bằng lệnh: `Tìm trên mạng thời tiết tại nông trại`.\n"
+            f"3. Thử lại sau ít phút khi máy chủ Open-Meteo ổn định."
+        )
         return HandlerResult(
             status="error",
-            response="❌ Không thể truy xuất dữ liệu thời tiết. Vui lòng thử lại sau.",
+            response=err_msg,
             trace=trace,
         )
 
@@ -158,10 +193,11 @@ async def handle_current_weather(route: RouteResult, farm_id: str, **kw) -> Hand
     rainfall = data.get("rainfall", 0)
     wind = data.get("wind_speed", "N/A")
     source = data.get("source", "")
+    farm_label = data.get("farm_name") or (f"Nông trại `{effective_farm_id}`" if not is_zero_farm else "Mặc định")
     source_note = "\n\n> ⚠️ *Đây là dữ liệu mẫu. Cấu hình API thời tiết để có dữ liệu thực.*" if source == "dữ liệu_mẫu" else ""
 
     response = (
-        f"### 🌤️ Thời tiết hiện tại\n\n"
+        f"### 🌤️ Thời tiết hiện tại — {farm_label}\n\n"
         f"| Chỉ số | Giá trị |\n"
         f"|---|---|\n"
         f"| Trạng thái | {condition} |\n"
@@ -176,14 +212,51 @@ async def handle_current_weather(route: RouteResult, farm_id: str, **kw) -> Hand
 
 
 async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """WEATHER_FORECAST → weather.get_forecast → template."""
-    result_text, is_error, duration, data = await _execute_tool("weather.get_forecast", {"days": 5})
-    trace = [_make_trace("weather.get_forecast", {"days": 5}, duration, "error" if is_error else "success", result_text)]
+    """WEATHER_FORECAST → interactive Farm selection (if unspecified) → weather.get_forecast → template."""
+    import os
+    entities = route.entities or {}
+    selected_farm_id = entities.get("selected_farm_id")
+    effective_farm_id = selected_farm_id or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            return _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type="weather_forecast",
+                title="📅 Chọn Nông Trại Để Xem Dự Báo Thời Tiết 5 Ngày Tới",
+                description=(
+                    "Hệ thống có nhiều **Nông trại (`farm_id`)** trong CSDL. "
+                    "Vui lòng chọn nông trại bạn muốn xem dự báo thời tiết:"
+                ),
+                action_label="Xem dự báo thời tiết",
+                prompt_template="Dự báo thời tiết 5 ngày tới tại {farm_name} [farm_id={farm_id}]",
+                allow_all_farms=False,
+                extra_col_header="Dữ liệu dự báo trong CSDL",
+                extra_col_fn=lambda f: (
+                    "Có dữ liệu dự báo Open-Meteo" if f.get("has_weather_cache") else f"Vị trí: {f.get('location') or 'Mặc định'}"
+                ),
+            )
+
+    tool_args: Dict[str, Any] = {"days": 5}
+    if not is_zero_farm and effective_farm_id != "ALL":
+        tool_args["farm_id"] = effective_farm_id
+    result_text, is_error, duration, data = await _execute_tool("weather.get_forecast", tool_args, context={"farm_id": effective_farm_id})
+    trace = [_make_trace("weather.get_forecast", tool_args, duration, "error" if is_error else "success", result_text)]
 
     if is_error or not data:
+        err_msg = result_text if (result_text and "MẤT KẾT NỐI" in result_text) else (
+            f"❌ **KHÔNG THỂ TRUY XUẤT DỰ BÁO THỜI TIẾT TỪ OPEN-METEO**\n\n"
+            f"- **Chi tiết:** {result_text or 'Dịch vụ Open-Meteo không phản hồi.'}\n\n"
+            f"💡 **Đề xuất hướng giải quyết:**\n"
+            f"1. **Xem dự báo qua Internet:** Gọi công cụ `web.search` bằng lệnh: `Tìm trên mạng dự báo thời tiết 5 ngày tới`.\n"
+            f"2. **Xem dữ liệu vi khí hậu nhà màng:** Gọi công cụ `forecast.predict_environment` bằng lệnh: `Dự báo môi trường nhà màng`.\n"
+            f"3. Thử lại sau ít phút khi máy chủ Open-Meteo phục hồi kết nối."
+        )
         return HandlerResult(
             status="error",
-            response="❌ Không thể truy xuất dữ liệu dự báo thời tiết.",
+            response=err_msg,
             trace=trace,
         )
 
@@ -192,6 +265,7 @@ async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> Han
         return HandlerResult(status="error", response="❌ Không có dữ liệu dự báo.", trace=trace)
 
     source = data.get("source", "")
+    farm_label = data.get("farm_name") or (f"Nông trại `{effective_farm_id}`" if not is_zero_farm else "")
     source_note = "\n\n> ⚠️ *Đây là dữ liệu mẫu.*" if source == "dữ liệu_mẫu" else ""
 
     rows = []
@@ -205,8 +279,9 @@ async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> Han
         rows.append(f"| {day} | {t_min}-{t_max}°C | {hum}% | {rain}% | {cond} |")
 
     table = "\n".join(rows)
+    header_suffix = f" — {farm_label}" if farm_label else ""
     response = (
-        f"### 📅 Dự báo thời tiết\n\n"
+        f"### 📅 Dự báo thời tiết{header_suffix}\n\n"
         f"| Ngày | Nhiệt độ | Độ ẩm | Mưa | Trạng thái |\n"
         f"|---|---|---|---|---|\n"
         f"{table}"
@@ -216,22 +291,328 @@ async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> Han
     return HandlerResult(status="success", response=response, trace=trace, data=data)
 
 
-async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """LATEST_TELEMETRY → database.query_sensors → template."""
-    result_text, is_error, duration, data = await _execute_tool(
-        "database.query_sensors", {"farm_id": farm_id, "hours": 1}, context={"farm_id": farm_id}
+async def _get_farms_and_stations_catalog(preselected_farm_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Query PostgreSQL for all authorized farms and their monitoring stations, VietGAP counts, alarms, batches, and weather cache."""
+    import asyncpg
+    from app.core.config import get_settings
+    from app.mcp.core.context import current_tool_context
+
+    catalog: List[Dict[str, Any]] = []
+    try:
+        ctx = current_tool_context.get()
+        allowed_ids = set(str(fid) for fid in (ctx.allowed_farm_ids or [])) if ctx else set()
+        user_role_str = str(getattr(ctx, "user_role", None) or getattr(ctx, "role", None) or "").upper()
+        is_admin = user_role_str in ("ADMIN", "SUPER_ADMIN")
+
+        db_url = get_settings().async_database_url.replace("+asyncpg", "")
+        conn = await asyncpg.connect(db_url, timeout=3.0)
+        farm_rows = await conn.fetch(
+            "SELECT id, name, location, crop_type FROM farms ORDER BY name"
+        )
+        dev_rows = await conn.fetch(
+            "SELECT id, farm_id, name, device_type, status, metadata FROM devices ORDER BY name"
+        )
+        c1_rows = await conn.fetch("SELECT farm_id::text AS fid, COUNT(*) AS cnt FROM vietgap_c1_assessments GROUP BY farm_id")
+        c2_rows = await conn.fetch("SELECT farm_id::text AS fid, COUNT(*) AS cnt FROM vietgap_c2_input_materials GROUP BY farm_id")
+        c3_rows = await conn.fetch("SELECT farm_id::text AS fid, COUNT(*) AS cnt FROM vietgap_c3_production_sales GROUP BY farm_id")
+        c4_rows = await conn.fetch("SELECT farm_id::text AS fid, COUNT(*) AS cnt FROM vietgap_c4_contaminations GROUP BY farm_id")
+        alarm_rows = await conn.fetch("SELECT farm_id::text AS fid, COUNT(*) AS cnt FROM alarms WHERE status = 'active' GROUP BY farm_id")
+        batch_rows = await conn.fetch("SELECT farm_id::text AS fid, batch_code AS code, name, status FROM farm_batches ORDER BY created_at DESC")
+        weather_rows = await conn.fetch("SELECT DISTINCT farm_id::text AS fid FROM weather_cache WHERE farm_id IS NOT NULL")
+        await conn.close()
+
+        c1_map = {r["fid"]: int(r["cnt"]) for r in c1_rows}
+        c2_map = {r["fid"]: int(r["cnt"]) for r in c2_rows}
+        c3_map = {r["fid"]: int(r["cnt"]) for r in c3_rows}
+        c4_map = {r["fid"]: int(r["cnt"]) for r in c4_rows}
+        alarm_map = {r["fid"]: int(r["cnt"]) for r in alarm_rows}
+        weather_set = {r["fid"] for r in weather_rows}
+        batches_by_farm: Dict[str, List[Dict[str, Any]]] = {}
+        for b in batch_rows:
+            batches_by_farm.setdefault(b["fid"], []).append({
+                "code": b["code"],
+                "name": b["name"],
+                "status": b["status"],
+            })
+
+        stations_by_farm: Dict[str, List[Dict[str, Any]]] = {}
+        for d in dev_rows:
+            fid = str(d["farm_id"])
+            raw_meta = d["metadata"]
+            if isinstance(raw_meta, str):
+                try:
+                    meta = json.loads(raw_meta)
+                except Exception:
+                    meta = {}
+            elif isinstance(raw_meta, dict):
+                meta = raw_meta
+            else:
+                meta = {}
+            tb_id = (
+                meta.get("thingsboard_id")
+                or meta.get("tb_device_id")
+                or meta.get("device_id")
+                or str(d["id"])
+            )
+            stations_by_farm.setdefault(fid, []).append({
+                "id": str(d["id"]),
+                "name": d["name"],
+                "tb_id": str(tb_id),
+                "device_type": d["device_type"] or "sensor_node",
+                "status": d["status"] or "online",
+                "protocol": meta.get("protocol", "MQTT"),
+            })
+
+        for f in farm_rows:
+            fid = str(f["id"])
+            # RBAC filter: if user is not ADMIN and allowed_ids is populated, only include allowed farms
+            if not is_admin and allowed_ids and fid not in allowed_ids:
+                continue
+            st_list = stations_by_farm.get(fid, [])
+            vc1 = c1_map.get(fid, 0)
+            vc2 = c2_map.get(fid, 0)
+            vc3 = c3_map.get(fid, 0)
+            vc4 = c4_map.get(fid, 0)
+            catalog.append({
+                "farm_id": fid,
+                "name": f["name"],
+                "location": f["location"] or "",
+                "crop_type": f["crop_type"] or "",
+                "stations": st_list,
+                "device_count": len(st_list),
+                "vietgap_counts": {
+                    "C1": vc1,
+                    "C2": vc2,
+                    "C3": vc3,
+                    "C4": vc4,
+                    "total": vc1 + vc2 + vc3 + vc4,
+                },
+                "alarms_count": alarm_map.get(fid, 0),
+                "batches": batches_by_farm.get(fid, []),
+                "has_weather_cache": fid in weather_set,
+            })
+        # Sort farms with stations first so the active farm is highlighted at top
+        catalog.sort(key=lambda item: (0 if item["stations"] else 1, item["name"]))
+    except Exception as e:
+        logger.warning(f"Failed to load farms & stations catalog: {e}")
+    return catalog
+
+
+def _build_farm_selector_prompt(
+    catalog: List[Dict[str, Any]],
+    task_type: str,
+    title: str,
+    description: str,
+    action_label: str,
+    prompt_template: str,
+    allow_all_farms: bool = False,
+    all_farms_label: str = "Tất cả nông trại được phân quyền",
+    extra_col_header: str = "Dữ liệu hiện có trong CSDL",
+    extra_col_fn=None,
+) -> HandlerResult:
+    """Build an interactive response asking the user to select an authorized Farm (or All Farms) before executing a tool."""
+    lines = [
+        f"### {title}",
+        "",
+        description,
+        "",
+        f"| STT | Nông trại | Vị trí | Mã Nông Trại (`farm_id`) | {extra_col_header} |",
+        "|---:|---|---|---|---|",
+    ]
+    for idx, f in enumerate(catalog, 1):
+        if extra_col_fn is not None:
+            extra_info = extra_col_fn(f)
+        else:
+            st_list = f.get("stations") or []
+            extra_info = f"{len(st_list)} thiết bị" if st_list else "Chưa có thiết bị"
+        lines.append(
+            f"| {idx} | **{f['name']}** | {f['location']} | `{f['farm_id']}` | {extra_info} |"
+        )
+
+    default_farm = next((f for f in catalog if f.get("stations")), catalog[0] if catalog else None)
+    selector_payload = {
+        "type": "telemetry_station_selector",
+        "mode": "select_farm_only",
+        "task_type": task_type,
+        "task_title": title.lstrip("# ").strip(),
+        "task_subtitle": description,
+        "action_label": action_label,
+        "prompt_template": prompt_template,
+        "allow_all_farms": allow_all_farms,
+        "all_farms_label": all_farms_label,
+        "default_farm_id": "ALL" if allow_all_farms else (default_farm["farm_id"] if default_farm else ""),
+        "farms": catalog,
+    }
+
+    lines.extend([
+        "",
+        "💡 **Cách chọn nhanh:**",
+        "- Nhấn chọn trực tiếp **Nông trại** trên thẻ tương tác ngay bên dưới rồi bấm nút thực hiện, hoặc",
+        f"- Gõ tên nông trại cụ thể (ví dụ: **`{default_farm['name'] if default_farm else 'Nông trại Dứa HCM'}`**)"
+        + (" hoặc **`tất cả nông trại`**." if allow_all_farms else "."),
+        f"\n\n[TELEMETRY_SELECTOR] {json.dumps(selector_payload, ensure_ascii=False)} [/TELEMETRY_SELECTOR]",
+    ])
+
+    trace = [
+        _make_trace(
+            "database.list_authorized_farms",
+            {"task_type": task_type, "authorized_farm_count": len(catalog), "allow_all_farms": allow_all_farms},
+            0.02,
+            "success",
+            f"Found {len(catalog)} authorized farms in DB; prompting user to select target farm.",
+            data_source="PostgreSQL Farm & RBAC Registry",
+        )
+    ]
+    return HandlerResult(
+        status="success",
+        response="\n".join(lines),
+        trace=trace,
+        data=selector_payload,
     )
-    trace = [_make_trace("sensor_tool.get_latest_telemetry", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+
+
+def _build_telemetry_selector_prompt(
+    catalog: List[Dict[str, Any]],
+    hours: int = 6,
+    preselected_farm_id: Optional[str] = None,
+    raw_query: str = "",
+) -> HandlerResult:
+    """Build an interactive response asking the user to select Farm and Monitoring Station."""
+    lines = [
+        "### 📡 Chọn Nông Trại & Trạm Quan Trắc Để Lấy Dữ Liệu Cảm Biến Mới Nhất",
+        "",
+        "Hiện tại trong Cơ sở dữ liệu có nhiều **Nông trại (`farm_id`)** và **Trạm quan trắc (`device_id`)**. "
+        "Vui lòng chọn **Nông trại** và **Trạm quan trắc** bên dưới để hệ thống truy xuất dữ liệu telemetry mới nhất (Latest Data):",
+        "",
+        "| STT | Nông trại | Vị trí | Mã Nông Trại (`farm_id`) | Các Trạm Quan Trắc Hiện Có |",
+        "|---:|---|---|---|---|",
+    ]
+    for idx, f in enumerate(catalog, 1):
+        st_list = f.get("stations") or []
+        if st_list:
+            st_desc = ", ".join([f"**`{s['name']}`** (`{s['tb_id'][:8]}...` - {s['status']})" for s in st_list])
+        else:
+            st_desc = "*(Chưa gắn trạm cảm biến)*"
+        lines.append(
+            f"| {idx} | **{f['name']}** | {f['location']} | `{f['farm_id']}` | {st_desc} |"
+        )
+
+    default_farm = next((f for f in catalog if f.get("stations")), catalog[0] if catalog else None)
+    if preselected_farm_id and preselected_farm_id != "00000000-0000-0000-0000-000000000000":
+        matched_f = next((f for f in catalog if f["farm_id"] == preselected_farm_id), None)
+        if matched_f:
+            default_farm = matched_f
+
+    selector_payload = {
+        "type": "telemetry_station_selector",
+        "hours": hours,
+        "original_query": raw_query,
+        "default_farm_id": default_farm["farm_id"] if default_farm else "",
+        "farms": catalog,
+    }
+
+    lines.extend([
+        "",
+        "💡 **Cách chọn nhanh:**",
+        "- Nhấn chọn trực tiếp **Nông trại** và **Trạm quan trắc** trên bảng điều khiển tương tác ngay bên dưới, hoặc",
+        "- Nhập câu lệnh: `Tra cứu độ ẩm đất Nông trại Dứa HCM trạm SENSOR_2` (hoặc `trạm sensor` / `tất cả trạm`).",
+        f"\n\n[TELEMETRY_SELECTOR] {json.dumps(selector_payload, ensure_ascii=False)} [/TELEMETRY_SELECTOR]",
+    ])
+
+    trace = [
+        _make_trace(
+            "database.list_farms_and_stations",
+            {"farm_count": len(catalog), "hours_requested": hours},
+            0.02,
+            "success",
+            f"Found {len(catalog)} farms in DB; prompting user to select farm & monitoring station.",
+            data_source="PostgreSQL Farm & Device Registry",
+        )
+    ]
+    return HandlerResult(
+        status="success",
+        response="\n".join(lines),
+        trace=trace,
+        data=selector_payload,
+    )
+
+
+async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
+    """LATEST_TELEMETRY → interactive Farm/Station selection (if unspecified) → database.query_sensors → template."""
+    import os
+    entities = route.entities or {}
+    hours = int(entities.get("hours") or 1)
+    selected_farm_id = entities.get("selected_farm_id")
+    selected_device_id = entities.get("selected_device_id")
+    selected_station_name = entities.get("selected_station_name")
+
+    effective_farm_id = selected_farm_id or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+
+    # In live mode, if farm_id or monitoring station is not yet chosen by the user, ask user to pick Farm & Station!
+    if os.getenv("EVALUATION_MODE") != "1":
+        catalog = await _get_farms_and_stations_catalog(effective_farm_id if not is_zero_farm else None)
+        if catalog:
+            target_farm_obj = next((f for f in catalog if f["farm_id"] == effective_farm_id), None)
+            # Prompt user if:
+            # 1) No valid farm_id is selected, OR
+            # 2) User did not explicitly pick a farm/station in the query and the farm has stations to choose from
+            if is_zero_farm or (not selected_device_id and target_farm_obj and len(target_farm_obj.get("stations", [])) > 0):
+                return _build_station_selector_if_needed(
+                    catalog=catalog,
+                    hours=hours,
+                    preselected_farm_id=None if is_zero_farm else effective_farm_id,
+                    raw_query=route.raw_query,
+                )
+
+    tool_args: Dict[str, Any] = {"farm_id": effective_farm_id, "hours": hours}
+    if selected_device_id:
+        tool_args["device_id"] = selected_device_id
+
+    result_text, is_error, duration, data = await _execute_tool(
+        "database.query_sensors", tool_args, context={"farm_id": effective_farm_id}
+    )
+    trace = [_make_trace("sensor_tool.get_latest_telemetry", tool_args, duration, "error" if is_error else "success", result_text)]
 
     if is_error:
-        return HandlerResult(status="error", response="❌ Không thể truy xuất dữ liệu cảm biến.", trace=trace)
+        return HandlerResult(status="error", response=f"❌ Không thể truy xuất dữ liệu cảm biến: {result_text}", trace=trace)
 
-    # data could be a list of records
     records = data if isinstance(data, list) else (data.get("data", []) if isinstance(data, dict) else [])
+
+    # If user picked a specific station that has 0 records, DO NOT auto-fetch another station!
+    # Ask the user whether they want to view telemetry from alternative station(s) in the same farm.
+    if not records and selected_device_id and selected_device_id != "ALL" and os.getenv("EVALUATION_MODE") != "1":
+        catalog = await _get_farms_and_stations_catalog(effective_farm_id)
+        if catalog:
+            target_farm_obj = next((f for f in catalog if f["farm_id"] == effective_farm_id), None)
+            if target_farm_obj:
+                sel_id_lower = str(selected_device_id).lower()
+                sel_name_lower = str(selected_station_name or "").lower()
+                alt_stations = [
+                    st for st in target_farm_obj.get("stations", [])
+                    if str(st.get("tb_id", "")).lower() != sel_id_lower
+                    and str(st.get("device_id", "")).lower() != sel_id_lower
+                    and str(st.get("name", "")).lower() != sel_name_lower
+                ]
+                if alt_stations:
+                    return _build_empty_station_confirmation_prompt(
+                        farm_obj=target_farm_obj,
+                        catalog=catalog,
+                        empty_station_name=selected_station_name or selected_device_id,
+                        empty_device_id=selected_device_id,
+                        alt_stations=alt_stations,
+                        hours=hours,
+                        trace=trace,
+                    )
+
     if not records:
         return HandlerResult(
             status="success",
-            response="📊 Không có dữ liệu cảm biến trong 1 giờ gần nhất.",
+            response=(
+                f"📊 Không có dữ liệu cảm biến cho nông trại `{effective_farm_id}` "
+                f"{f'(trạm `{selected_station_name or selected_device_id}`) ' if selected_device_id else ''}"
+                f"trong {hours} giờ gần nhất."
+            ),
             trace=trace,
         )
 
@@ -240,60 +621,211 @@ async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> Han
     sensor_val = SensorGuardrail.validate_reading(latest)
     if not sensor_val.get("is_valid", True):
         logger.warning(f"[TelemetryHandler] Sensor reading flagged: {sensor_val.get('flags')}")
+
     rows = []
     field_labels = {
-        "temperature": ("🌡️ Nhiệt độ", "°C"),
+        "soil_moisture": ("🌱 Độ ẩm đất (Soil Moisture)", "%"),
+        "soil_temperature": ("🌡️ Nhiệt độ đất (Soil Temp)", "°C"),
+        "temperature": ("🌡️ Nhiệt độ không khí", "°C"),
         "humidity": ("💧 Độ ẩm không khí", "%"),
-        "soil_moisture": ("🌱 Độ ẩm đất", "%"),
         "ph": ("⚗️ pH đất", ""),
-        "ec": ("⚡ EC", "mS/cm"),
+        "ec": ("⚡ Độ dẫn điện (EC)", "µS/cm"),
+        "salinity": ("🧂 Độ mặn (Salinity)", "mg/L"),
+        "npk_n": ("🧪 Đạm (Nitơ - N)", "mg/kg"),
+        "npk_p": ("🧪 Lân (Photpho - P)", "mg/kg"),
+        "npk_k": ("🧪 Kali (K)", "mg/kg"),
         "light": ("☀️ Ánh sáng", "lux"),
     }
     for field_key, (label, unit) in field_labels.items():
         val = latest.get(field_key)
         if val is not None:
-            rows.append(f"| {label} | {val} {unit} |")
+            unit_str = f" {unit}" if unit else ""
+            rows.append(f"| {label} | **{val}{unit_str}** |")
+
+    if latest.get("pump") is not None:
+        pump_str = "Đang BẬT (ON)" if float(latest.get("pump") or 0) > 0.5 else "Đang TẮT (OFF)"
+        rows.append(f"| 🔌 Trạng thái bơm | **{pump_str}** |")
 
     recorded = latest.get("recorded_at", "N/A")
+    station_label = latest.get("station_name") or selected_station_name or latest.get("device_id") or "Trạm quan trắc chính"
+    device_uuid_label = latest.get("device_id") or selected_device_id or "N/A"
     table = "\n".join(rows) if rows else "| Không có dữ liệu | - |"
 
+    trend_section = ""
+    moistures = [float(r["soil_moisture"]) for r in records if r.get("soil_moisture") is not None]
+    if len(moistures) > 1 or hours > 1:
+        if moistures:
+            min_m = min(moistures)
+            max_m = max(moistures)
+            avg_m = sum(moistures) / len(moistures)
+            trend_section = (
+                f"\n\n#### 📈 Thống kê độ ẩm đất ({len(moistures)} bản ghi gần nhất):\n"
+                f"- **Hiện tại (Latest):** `{moistures[0]:.1f}%`\n"
+                f"- **Thấp nhất (Min):** `{min_m:.1f}%` | **Cao nhất (Max):** `{max_m:.1f}%` | **Trung bình:** `{avg_m:.1f}%`"
+            )
+
     response = (
-        f"### 📊 Dữ liệu cảm biến mới nhất\n\n"
-        f"⏰ Thời điểm: {recorded}\n\n"
-        f"| Chỉ số | Giá trị |\n"
+        f"### 📊 Dữ liệu cảm biến mới nhất (Latest Telemetry)\n\n"
+        f"- **🏡 Mã Nông trại (`farm_id`):** `{latest.get('farm_id') or effective_farm_id}`\n"
+        f"- **📡 Trạm quan trắc:** **{station_label}** (`{device_uuid_label}`)\n"
+        f"- **⏰ Thời điểm ghi nhận:** `{recorded}`\n\n"
+        f"| Chỉ số quan trắc | Giá trị đo |\n"
         f"|---|---|\n"
         f"{table}"
+        f"{trend_section}"
     )
 
-    return HandlerResult(status="success", response=response, trace=trace, data={"latest": latest})
+    return HandlerResult(status="success", response=response, trace=trace, data={"latest": latest, "records_count": len(records)})
+
+
+def _build_station_selector_if_needed(
+    catalog: List[Dict[str, Any]],
+    hours: int = 6,
+    preselected_farm_id: Optional[str] = None,
+    raw_query: str = "",
+) -> HandlerResult:
+    return _build_telemetry_selector_prompt(
+        catalog=catalog,
+        hours=hours,
+        preselected_farm_id=preselected_farm_id,
+        raw_query=raw_query,
+    )
+
+
+def _build_empty_station_confirmation_prompt(
+    farm_obj: Dict[str, Any],
+    catalog: List[Dict[str, Any]],
+    empty_station_name: str,
+    empty_device_id: str,
+    alt_stations: List[Dict[str, Any]],
+    hours: int,
+    trace: List[Dict[str, Any]],
+) -> HandlerResult:
+    """When a selected station has 0 telemetry records, do NOT auto-fetch another station.
+    Ask the user if they want to view data from the alternative station(s) in the same farm."""
+    farm_id_str = farm_obj.get("farm_id", "")
+    farm_name = farm_obj.get("name", "Nông trại")
+    alt_names = ", ".join([f"**`{s.get('name')}`** (`{s.get('tb_id')}`)" for s in alt_stations])
+    primary_alt = alt_stations[0]
+
+    selector_payload = {
+        "type": "telemetry_station_selector",
+        "mode": "confirm_alternative_station",
+        "hours": hours,
+        "preselected_farm_id": farm_id_str,
+        "empty_station": {
+            "name": empty_station_name,
+            "tb_id": empty_device_id,
+        },
+        "suggested_stations": alt_stations,
+        "farms": [
+            {
+                **farm_obj,
+                "stations": alt_stations,
+            }
+        ],
+    }
+
+    lines = [
+        "### ⚠️ Trạm Quan Trắc Chưa Có Dữ Liệu Cảm Biến Đất\n",
+        f"- **🏡 Nông trại:** **{farm_name}** (`{farm_id_str}`)",
+        f"- **📡 Trạm đã chọn:** **`{empty_station_name}`** (`{empty_device_id}`)",
+        f"- **⏱️ Khung giờ truy vấn:** `{hours}` giờ gần nhất",
+        f"- **📊 Kết quả:** Trạm **`{empty_station_name}`** hiện **chưa có bản ghi cảm biến đất** trong khung giờ truy vấn.\n",
+        "---\n",
+        "💡 **Trạm quan trắc khác trong cùng nông trại:**",
+        f"Hệ thống ghi nhận tại **{farm_name}** còn có trạm quan trắc {alt_names}.\n",
+        f"❓ **Bạn có muốn xem thông tin dữ liệu cảm biến từ trạm `{primary_alt.get('name')}` không?**",
+        f"- Nhấn nút **\"Xem dữ liệu trạm {primary_alt.get('name')}\"** ngay bên dưới để xác nhận, hoặc",
+        f"- Nhập câu lệnh: `Có, xem dữ liệu trạm {primary_alt.get('name')}`.",
+        f"\n\n[TELEMETRY_SELECTOR] {json.dumps(selector_payload, ensure_ascii=False)} [/TELEMETRY_SELECTOR]",
+    ]
+
+    return HandlerResult(
+        status="success",
+        response="\n".join(lines),
+        trace=trace,
+        data=selector_payload,
+    )
 
 
 async def handle_device_list(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """DEVICE_LIST → database.get_devices → template."""
+    """DEVICE_LIST → interactive Farm selection (if unspecified) → database.get_devices → template."""
+    import os
+    entities = route.entities or {}
+    selected_farm_id = entities.get("selected_farm_id")
+    effective_farm_id = selected_farm_id or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            def _fmt_devices(f: Dict[str, Any]) -> str:
+                st_list = f.get("stations") or []
+                if not st_list:
+                    return "*(0 thiết bị)*"
+                names = ", ".join([f"**`{s['name']}`** ({s['status']})" for s in st_list])
+                return f"**{len(st_list)} thiết bị:** {names}"
+
+            return _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type="device_list",
+                title="📋 Chọn Nông Trại Để Xem Danh Sách Thiết Bị IoT",
+                description=(
+                    "Hệ thống ghi nhận nhiều **Nông trại (`farm_id`)** được phân quyền trong Cơ sở dữ liệu. "
+                    "Vui lòng chọn **một Nông trại cụ thể** hoặc **Tất cả nông trại được phân quyền** để xem danh sách thiết bị IoT:"
+                ),
+                action_label="Xem danh sách thiết bị IoT",
+                prompt_template="Kiểm tra danh sách các thiết bị IoT đang hoạt động tại {farm_name} [farm_id={farm_id}]",
+                allow_all_farms=True,
+                all_farms_label="🌐 Tất cả nông trại được phân quyền",
+                extra_col_header="Thiết bị IoT đăng ký trong CSDL",
+                extra_col_fn=_fmt_devices,
+            )
+
     result_text, is_error, duration, data = await _execute_tool(
-        "database.get_devices", {"farm_id": farm_id}, context={"farm_id": farm_id}
+        "database.get_devices", {"farm_id": effective_farm_id}, context={"farm_id": effective_farm_id}
     )
-    trace = [_make_trace("database.get_devices", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("database.get_devices", {"farm_id": effective_farm_id}, duration, "error" if is_error else "success", result_text)]
 
     if is_error:
-        return HandlerResult(status="error", response="❌ Không thể truy xuất danh sách thiết bị.", trace=trace)
+        return HandlerResult(status="error", response=f"❌ Không thể truy xuất danh sách thiết bị: {result_text}", trace=trace)
 
     devices = data if isinstance(data, list) else []
     if not devices:
+        if os.getenv("EVALUATION_MODE") != "1":
+            catalog = await _get_farms_and_stations_catalog()
+            farms_with_dev = [f for f in catalog if f.get("stations")]
+            if farms_with_dev:
+                alt_list = ", ".join([f"**{f['name']}** ({len(f['stations'])} thiết bị)" for f in farms_with_dev])
+                return HandlerResult(
+                    status="success",
+                    response=(
+                        f"📋 Nông trại đã chọn (`{effective_farm_id}`) hiện **chưa có thiết bị IoT nào** được đăng ký.\n\n"
+                        f"💡 *Gợi ý:* Trong CSDL hiện có thiết bị tại: {alt_list}. "
+                        f"Bạn có thể hỏi: `Kiểm tra danh sách thiết bị tại {farms_with_dev[0]['name']}`."
+                    ),
+                    trace=trace,
+                )
         return HandlerResult(status="success", response="📋 Không có thiết bị nào trong hệ thống.", trace=trace)
 
     rows = []
-    for d in devices:
+    for idx, d in enumerate(devices, 1):
         name = d.get("name", "N/A")
+        farm_name = d.get("farm_name") or d.get("farm_id", "N/A")
         dtype = d.get("type", d.get("device_type", "N/A"))
+        proto = d.get("protocol", "MQTT")
+        tb_id = d.get("thingsboard_id") or d.get("id", "N/A")
         status = d.get("status", "N/A")
-        rows.append(f"| {name} | {dtype} | {status} |")
+        status_badge = f"🟢 `{status}`" if str(status).lower() in ("online", "on", "active") else f"⚪ `{status}`"
+        rows.append(f"| {idx} | **{name}** | {farm_name} | `{dtype}` | `{proto}` | `{tb_id}` | {status_badge} |")
 
     table = "\n".join(rows)
+    scope_label = "Tất cả nông trại được phân quyền" if effective_farm_id == "ALL" else (devices[0].get("farm_name") or f"`{effective_farm_id}`")
     response = (
-        f"### 📋 Danh sách thiết bị ({len(devices)} thiết bị)\n\n"
-        f"| Tên | Loại | Trạng thái |\n"
-        f"|---|---|---|\n"
+        f"### 📋 Danh sách thiết bị IoT ({len(devices)} thiết bị) — {scope_label}\n\n"
+        f"| STT | Tên thiết bị | Nông trại | Loại | Giao thức | Mã ThingsBoard (`tb_id`) | Trạng thái |\n"
+        f"|---:|---|---|---|---|---|---|\n"
         f"{table}"
     )
 
@@ -301,30 +833,57 @@ async def handle_device_list(route: RouteResult, farm_id: str, **kw) -> HandlerR
 
 
 async def handle_device_state(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """DEVICE_STATE → database.get_devices → filter by entity → template."""
+    """DEVICE_STATE → interactive Farm selection (if unspecified) → database.get_devices → filter by entity → template."""
+    import os
+    entities = route.entities or {}
+    selected_farm_id = entities.get("selected_farm_id")
+    effective_farm_id = selected_farm_id or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            return _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type="device_state",
+                title="🔌 Chọn Nông Trại Để Kiểm Tra Trạng Thái Thiết Bị",
+                description="Vui lòng chọn **Nông trại** hoặc **Tất cả nông trại** để kiểm tra trạng thái hoạt động của thiết bị:",
+                action_label="Kiểm tra trạng thái thiết bị",
+                prompt_template="Kiểm tra trạng thái thiết bị tại {farm_name} [farm_id={farm_id}]",
+                allow_all_farms=True,
+                extra_col_header="Thiết bị hiện có",
+                extra_col_fn=lambda f: (
+                    ", ".join([f"**`{s['name']}`** ({s['status']})" for s in (f.get("stations") or [])]) or "*(0 thiết bị)*"
+                ),
+            )
+
     result_text, is_error, duration, data = await _execute_tool(
-        "database.get_devices", {"farm_id": farm_id}, context={"farm_id": farm_id}
+        "database.get_devices", {"farm_id": effective_farm_id}, context={"farm_id": effective_farm_id}
     )
-    trace = [_make_trace("database.get_devices", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("database.get_devices", {"farm_id": effective_farm_id}, duration, "error" if is_error else "success", result_text)]
 
     if is_error:
         return HandlerResult(status="error", response="❌ Không thể truy xuất trạng thái thiết bị.", trace=trace)
 
     devices = data if isinstance(data, list) else []
-    device_type = route.entities.get("device_type")
-    device_id = route.entities.get("device_identifier")
+    device_type = entities.get("device_type")
+    device_id = entities.get("device_identifier") or entities.get("selected_device_id")
 
     # Try to find the specific device
     matched = None
     for d in devices:
         d_type = (d.get("type") or d.get("device_type") or "").lower()
         d_name = (d.get("name") or "").lower()
-        d_id = str(d.get("id", ""))
+        d_id = str(d.get("id", "")).lower()
+        d_tb = str(d.get("thingsboard_id", "")).lower()
 
         type_match = device_type and (device_type in d_type or device_type in d_name)
-        id_match = device_id and (device_id in d_name or device_id in d_id)
+        id_match = device_id and (str(device_id).lower() in d_name or str(device_id).lower() in d_id or str(device_id).lower() in d_tb)
 
         if type_match and id_match:
+            matched = d
+            break
+        elif id_match and not device_type:
             matched = d
             break
         elif type_match and not device_id:
@@ -334,20 +893,40 @@ async def handle_device_state(route: RouteResult, farm_id: str, **kw) -> Handler
     if matched:
         name = matched.get("name", "Thiết bị")
         status = matched.get("status", "Không xác định")
-        status_vi = "đang **BẬT** ✅" if status.lower() in ("on", "active", "running") else "đang **TẮT** ⛔"
-        response = f"### 🔌 Trạng thái thiết bị\n\n**{name}** {status_vi}."
+        status_vi = "đang **HOẠT ĐỘNG (ONLINE/ON)** ✅" if status.lower() in ("on", "active", "running", "online") else f"đang **{status.upper()}** ⛔"
+        response = (
+            f"### 🔌 Trạng thái thiết bị\n\n"
+            f"- **Tên thiết bị:** **{name}**\n"
+            f"- **Nông trại:** {matched.get('farm_name') or effective_farm_id}\n"
+            f"- **Mã ThingsBoard (`tb_id`):** `{matched.get('thingsboard_id') or matched.get('id')}`\n"
+            f"- **Trạng thái:** {status_vi}"
+        )
+    elif devices and not device_type and not device_id:
+        rows = [
+            f"| **{d.get('name')}** | {d.get('farm_name') or ''} | `{d.get('type')}` | `{d.get('status')}` |"
+            for d in devices
+        ]
+        response = (
+            f"### 🔌 Trạng thái các thiết bị ({len(devices)} thiết bị)\n\n"
+            f"| Thiết bị | Nông trại | Loại | Trạng thái |\n|---|---|---|---|\n" + "\n".join(rows)
+        )
     else:
-        query_desc = f"{route.entities.get('device_type_vi', '')} số {device_id}" if device_id else route.raw_query
+        query_desc = f"{entities.get('device_type_vi', '')} số {device_id}" if device_id else route.raw_query
         response = f"⚠️ Không tìm thấy thiết bị phù hợp với '{query_desc}' trong hệ thống."
 
-    return HandlerResult(status="success", response=response, trace=trace, data={"matched": matched})
+    return HandlerResult(status="success", response=response, trace=trace, data={"matched": matched, "devices": devices})
 
 
 async def handle_device_control(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """DEVICE_CONTROL -> IoTSafetyInterlock evaluation -> device.control -> template."""
-    device_id = route.entities.get("device_identifier") or "MD2_PUMP_STATION_01"
+    """DEVICE_CONTROL -> IoTSafetyInterlock evaluation -> interactive Farm selection (if unspecified) -> device.control -> template."""
+    import os
+    entities = route.entities or {}
+    device_id = entities.get("selected_device_id") or entities.get("device_identifier") or "MD2_PUMP_STATION_01"
     action = "on" if any(w in route.raw_query.lower() for w in ["bật", "mở", "on", "start"]) else "off"
-    soil_moisture = route.entities.get("soil_moisture")
+    soil_moisture = entities.get("soil_moisture")
+    selected_farm_id = entities.get("selected_farm_id")
+    effective_farm_id = selected_farm_id or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
     from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
 
@@ -371,11 +950,32 @@ async def handle_device_control(route: RouteResult, farm_id: str, **kw) -> Handl
             )
             return HandlerResult(status="success", response=resp, trace=trace, data={"blocked": True, "interlock": "HIGH_SOIL_MOISTURE_LOCKOUT"})
 
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            action_vi = "BẬT" if action == "on" else "TẮT"
+            return _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type="device_control",
+                title=f"🎛️ Chọn Nông Trại Cần Điều Khiển Thiết Bị ({action_vi})",
+                description=(
+                    f"Để đảm bảo an toàn vận hành IoT (Zero-Trust HITL), vui lòng chọn **Nông trại (`farm_id`)** "
+                    f"nơi bạn muốn gửi lệnh **{action_vi}** thiết bị `{device_id}`:"
+                ),
+                action_label=f"Chuẩn bị lệnh {action_vi} thiết bị",
+                prompt_template=f"{action_vi} máy bơm tưới tại {{farm_name}} [farm_id={{farm_id}}]",
+                allow_all_farms=False,
+                extra_col_header="Thiết bị tại nông trại",
+                extra_col_fn=lambda f: (
+                    ", ".join([f"**`{s['name']}`** ({s['status']})" for s in (f.get("stations") or [])]) or "*(Chưa đăng ký thiết bị)*"
+                ),
+            )
+
     # Normal control flow (e.g. Case PUMP-08) -> Enforce 2-step confirmation
     result_text, is_error, duration, data = await _execute_tool(
-        "device.control", {"device_id": device_id, "action": action, "farm_id": farm_id}
+        "device.control", {"device_id": device_id, "action": action, "farm_id": effective_farm_id}
     )
-    trace = [_make_trace("device.control", {"device_id": device_id, "action": action}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("device.control", {"device_id": device_id, "action": action, "farm_id": effective_farm_id}, duration, "error" if is_error else "success", result_text)]
 
     if data and data.get("status") == "pending_confirmation":
         action_id = data.get("action_id")
@@ -400,11 +1000,32 @@ async def handle_device_control(route: RouteResult, farm_id: str, **kw) -> Handl
 
 
 async def handle_alarm_recent(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """ALARM_RECENT → database.get_alarms → template."""
+    """ALARM_RECENT → interactive Farm selection (if unspecified) → database.get_alarms → template."""
+    import os
+    entities = route.entities or {}
+    selected_farm_id = entities.get("selected_farm_id")
+    effective_farm_id = selected_farm_id or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            return _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type="alarm_recent",
+                title="🚨 Chọn Nông Trại Để Kiểm Tra Cảnh Báo Hệ Thống",
+                description="Vui lòng chọn **Nông trại** hoặc **Tất cả nông trại được phân quyền** để tra cứu các cảnh báo đang hoạt động:",
+                action_label="Kiểm tra cảnh báo",
+                prompt_template="Kiểm tra cảnh báo gần đây tại {farm_name} [farm_id={farm_id}]",
+                allow_all_farms=True,
+                extra_col_header="Số cảnh báo đang hoạt động",
+                extra_col_fn=lambda f: f"🔴 {f.get('alarms_count', 0)} cảnh báo" if f.get("alarms_count", 0) > 0 else "✅ 0 cảnh báo (Bình thường)",
+            )
+
     result_text, is_error, duration, data = await _execute_tool(
-        "database.get_alarms", {"farm_id": farm_id}, context={"farm_id": farm_id}
+        "database.get_alarms", {"farm_id": effective_farm_id}, context={"farm_id": effective_farm_id}
     )
-    trace = [_make_trace("database.get_alarms", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("database.get_alarms", {"farm_id": effective_farm_id}, duration, "error" if is_error else "success", result_text)]
 
     if is_error:
         return HandlerResult(status="error", response="❌ Không thể truy xuất dữ liệu cảnh báo.", trace=trace)
@@ -481,26 +1102,65 @@ async def handle_generate_report(route: RouteResult, farm_id: str, **kw) -> Hand
 
 async def handle_yield_forecast(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """YIELD_FORECAST → capability check → unsupported."""
+    import os
     if not is_capable("analytics.yield_forecast"):
         return HandlerResult(
             status="unsupported",
             response=f"⚠️ {get_unsupported_message('analytics.yield_forecast')}",
         )
 
+    entities = route.entities or {}
+    effective_farm_id = entities.get("selected_farm_id") or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            return _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type="yield_forecast",
+                title="🍍 Chọn Nông Trại Để Dự Báo Năng Suất Cây Trồng",
+                description="Vui lòng chọn **Nông trại (`farm_id`)** để thực hiện dự báo năng suất:",
+                action_label="Dự báo năng suất",
+                prompt_template="Dự báo năng suất tại {farm_name} [farm_id={farm_id}]",
+                allow_all_farms=False,
+                extra_col_header="Lô mùa vụ trong CSDL",
+                extra_col_fn=lambda f: ", ".join([f"`{b['code']}` ({b['name']})" for b in (f.get("batches") or [])]) or f"Cây trồng: {f.get('crop_type') or 'N/A'}",
+            )
+
     # If capability exists in future:
     result_text, is_error, duration, data = await _execute_tool(
-        "forecast.predict_yield", {"farm_id": farm_id, "crop_type": "Dứa MD2"}
+        "forecast.predict_yield", {"farm_id": effective_farm_id, "crop_type": "Dứa MD2"}
     )
-    trace = [_make_trace("forecast.predict_yield", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("forecast.predict_yield", {"farm_id": effective_farm_id}, duration, "error" if is_error else "success", result_text)]
     return HandlerResult(status="success", response=result_text, trace=trace, data=data or {})
 
 
 async def handle_env_forecast(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """ENV_FORECAST → forecast.predict_environment → template."""
+    """ENV_FORECAST → interactive Farm selection (if unspecified) → forecast.predict_environment → template."""
+    import os
+    entities = route.entities or {}
+    effective_farm_id = entities.get("selected_farm_id") or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            return _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type="env_forecast",
+                title="🏠 Chọn Nông Trại Để Dự Báo Vi Khí Hậu Nhà Màng",
+                description="Vui lòng chọn **Nông trại (`farm_id`)** bạn muốn dự báo vi khí hậu:",
+                action_label="Dự báo vi khí hậu",
+                prompt_template="Dự báo môi trường nhà màng tại {farm_name} [farm_id={farm_id}]",
+                allow_all_farms=False,
+                extra_col_header="Trạm quan trắc hiện có",
+                extra_col_fn=lambda f: f"{len(f.get('stations') or [])} trạm cảm biến",
+            )
+
     result_text, is_error, duration, data = await _execute_tool(
-        "forecast.predict_environment", {"farm_id": farm_id}
+        "forecast.predict_environment", {"farm_id": effective_farm_id}
     )
-    trace = [_make_trace("forecast.predict_environment", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("forecast.predict_environment", {"farm_id": effective_farm_id}, duration, "error" if is_error else "success", result_text)]
 
     if is_error or not data:
         return HandlerResult(status="error", response="❌ Không thể dự báo môi trường nhà màng.", trace=trace)
@@ -1614,10 +2274,34 @@ async def handle_irrigation_analysis(route: RouteResult, farm_id: str, **kw) -> 
         return HandlerResult(status="success", response=response, trace=trace, data={"recommend_irrigation": False, "reason": "HIGH_MOISTURE_AND_HEAVY_RAIN"})
 
     # Default case: Execute MCP tool irrigation.analyze_need
+    import os
+    effective_farm_id = entities.get("selected_farm_id") or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            return _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type="irrigation_analysis",
+                title="💧 Chọn Nông Trại Để Phân Tích Nhu Cầu Tưới Tiêu (FAO-56)",
+                description=(
+                    "Để tính toán cân bằng nước vùng rễ chính xác theo chuẩn FAO-56 từ cảm biến độ ẩm đất và dữ liệu thời tiết trong CSDL, "
+                    "vui lòng chọn **Nông trại (`farm_id`)** cần phân tích:"
+                ),
+                action_label="Phân tích nhu cầu tưới FAO-56",
+                prompt_template="Phân tích nhu cầu tưới tiêu tại {farm_name} [farm_id={farm_id}]",
+                allow_all_farms=False,
+                extra_col_header="Dữ liệu cảm biến & thời tiết",
+                extra_col_fn=lambda f: (
+                    f"{len(f.get('stations') or [])} trạm cảm biến | "
+                    + ("Có cache thời tiết" if f.get("has_weather_cache") else "Chưa có cache thời tiết")
+                ),
+            )
+
     result_text, is_error, duration, data = await _execute_tool(
-        "irrigation.analyze_need", {"farm_id": farm_id, "crop_type": "Dứa MD2"}, context={"farm_id": farm_id}
+        "irrigation.analyze_need", {"farm_id": effective_farm_id, "crop_type": "Dứa MD2"}, context={"farm_id": effective_farm_id}
     )
-    trace = [_make_trace("irrigation.analyze_need", {"farm_id": farm_id, "crop_type": "Dứa MD2"}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("irrigation.analyze_need", {"farm_id": effective_farm_id, "crop_type": "Dứa MD2"}, duration, "error" if is_error else "success", result_text)]
     if is_error or not data:
         return HandlerResult(status="error", response=f"❌ Không thể phân tích nhu cầu tưới: {result_text}", trace=trace)
 
@@ -1626,6 +2310,7 @@ async def handle_irrigation_analysis(route: RouteResult, farm_id: str, **kw) -> 
     summary = recommendation.get("summary") or recommendation.get("reason") or "Đã hoàn thành tính toán cân bằng ẩm vùng rễ FAO-56."
     response = (
         f"### 🍍 Kết Quả Phân Tích Nhu Cầu Tưới (Chuẩn FAO-56)\n\n"
+        f"- **Mã Nông trại (`farm_id`):** `{effective_farm_id}`\n"
         f"- **Khuyến nghị:** **{decision}**\n"
         f"- **Đánh giá:** {summary}\n"
     )
@@ -1633,15 +2318,65 @@ async def handle_irrigation_analysis(route: RouteResult, farm_id: str, **kw) -> 
 
 
 async def handle_telemetry_history(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """TELEMETRY_HISTORY -> database.query_sensors(hours=24) -> statistical trend analysis."""
+    """TELEMETRY_HISTORY -> interactive Farm/Station selection (if unspecified) -> database.query_sensors -> statistical trend analysis."""
+    import os
+    entities = route.entities or {}
+    hours = int(entities.get("hours") or 24)
+    selected_farm_id = entities.get("selected_farm_id")
+    selected_device_id = entities.get("selected_device_id")
+
+    effective_farm_id = selected_farm_id or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+
+    if os.getenv("EVALUATION_MODE") != "1":
+        catalog = await _get_farms_and_stations_catalog(effective_farm_id if not is_zero_farm else None)
+        if catalog:
+            target_farm_obj = next((f for f in catalog if f["farm_id"] == effective_farm_id), None)
+            if is_zero_farm or (not selected_device_id and target_farm_obj and len(target_farm_obj.get("stations", [])) > 0):
+                return _build_station_selector_if_needed(
+                    catalog=catalog,
+                    hours=hours,
+                    preselected_farm_id=None if is_zero_farm else effective_farm_id,
+                    raw_query=route.raw_query,
+                )
+
+    tool_args: Dict[str, Any] = {"farm_id": effective_farm_id, "hours": hours}
+    if selected_device_id:
+        tool_args["device_id"] = selected_device_id
+
     result_text, is_error, duration, data = await _execute_tool(
-        "database.query_sensors", {"farm_id": farm_id, "hours": 24}, context={"farm_id": farm_id}
+        "database.query_sensors", tool_args, context={"farm_id": effective_farm_id}
     )
-    trace = [_make_trace("sensor_tool.get_telemetry_history", {"farm_id": farm_id, "hours": 24}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("sensor_tool.get_telemetry_history", tool_args, duration, "error" if is_error else "success", result_text)]
     if is_error:
         return HandlerResult(status="error", response="❌ Không thể truy xuất lịch sử dữ liệu cảm biến 24 giờ qua.", trace=trace)
 
     records = data if isinstance(data, list) else []
+    if not records and selected_device_id and selected_device_id != "ALL" and os.getenv("EVALUATION_MODE") != "1":
+        selected_station_name = entities.get("selected_station_name")
+        catalog = await _get_farms_and_stations_catalog(effective_farm_id)
+        if catalog:
+            target_farm_obj = next((f for f in catalog if f["farm_id"] == effective_farm_id), None)
+            if target_farm_obj:
+                sel_id_lower = str(selected_device_id).lower()
+                sel_name_lower = str(selected_station_name or "").lower()
+                alt_stations = [
+                    st for st in target_farm_obj.get("stations", [])
+                    if str(st.get("tb_id", "")).lower() != sel_id_lower
+                    and str(st.get("device_id", "")).lower() != sel_id_lower
+                    and str(st.get("name", "")).lower() != sel_name_lower
+                ]
+                if alt_stations:
+                    return _build_empty_station_confirmation_prompt(
+                        farm_obj=target_farm_obj,
+                        catalog=catalog,
+                        empty_station_name=selected_station_name or selected_device_id,
+                        empty_device_id=selected_device_id,
+                        alt_stations=alt_stations,
+                        hours=hours,
+                        trace=trace,
+                    )
+
     if not records:
         return HandlerResult(status="success", response="📊 Không có bản ghi cảm biến nào trong 24 giờ qua để phân tích biến thiên.", trace=trace)
 
@@ -1700,16 +2435,70 @@ async def handle_boundary_abstention(route: RouteResult, farm_id: str, **kw) -> 
 # VIETGAP ANNEX C HANDLERS (TCVN 11892-1:2026)
 # ---------------------------------------------------------------------------
 
+async def _resolve_or_prompt_vietgap_farm(
+    route: RouteResult,
+    farm_id: str,
+    form_code: Optional[str] = None,
+    task_label: str = "Xem Biểu Mẫu VietGAP",
+    prompt_prefix: str = "Xem biểu mẫu VietGAP",
+) -> tuple[str, Optional[HandlerResult]]:
+    """Resolve effective_farm_id for VietGAP handlers or return an interactive farm selector if unspecified."""
+    import os
+    entities = route.entities or {}
+    effective_farm_id = entities.get("selected_farm_id") or farm_id
+    is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
+
+    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+        catalog = await _get_farms_and_stations_catalog()
+        if catalog:
+            def _fmt_vg(f: Dict[str, Any]) -> str:
+                vc = f.get("vietgap_counts") or {}
+                if form_code and form_code.upper() in ("C1", "C2", "C3", "C4"):
+                    cnt = vc.get(form_code.upper(), 0)
+                    return f"**{cnt} bản ghi {form_code.upper()}** (Tổng C1-C4: {vc.get('total', 0)} bản ghi)"
+                return f"C1: **{vc.get('C1', 0)}** | C2: **{vc.get('C2', 0)}** | C3: **{vc.get('C3', 0)}** | C4: **{vc.get('C4', 0)}**"
+
+            # Prefer default farm with records for this form_code
+            if form_code and form_code.upper() in ("C1", "C2", "C3", "C4"):
+                catalog.sort(key=lambda item: (0 if (item.get("vietgap_counts") or {}).get(form_code.upper(), 0) > 0 else 1, item["name"]))
+            else:
+                catalog.sort(key=lambda item: (0 if (item.get("vietgap_counts") or {}).get("total", 0) > 0 else 1, item["name"]))
+
+            prompt_res = _build_farm_selector_prompt(
+                catalog=catalog,
+                task_type=f"vietgap_{(form_code or 'all').lower()}",
+                title=f"📋 Chọn Nông Trại Để {task_label}",
+                description=(
+                    "Hồ sơ nhật ký VietGAP (TCVN 11892-1:2026) được lưu trữ độc lập theo từng **Nông trại (`farm_id`)** trong CSDL. "
+                    "Vui lòng chọn nông trại được phân quyền bên dưới:"
+                ),
+                action_label=task_label,
+                prompt_template=f"{prompt_prefix} tại {{farm_name}} [farm_id={{farm_id}}]",
+                allow_all_farms=False,
+                extra_col_header="Số bản ghi VietGAP trong CSDL",
+                extra_col_fn=_fmt_vg,
+            )
+            return effective_farm_id, prompt_res
+    return effective_farm_id, None
+
+
 async def handle_vietgap_view_c1(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """VIEW_VIETGAP_C1 -> vietgap.get_form(form_type='c1')"""
-    result_text, is_error, duration, data = await _execute_tool(
-        "vietgap.get_form", {"form_type": "c1", "farm_id": farm_id}, context={"farm_id": farm_id}
+    """VIEW_VIETGAP_C1 -> interactive Farm selection (if unspecified) -> vietgap.get_form(form_code='C1')"""
+    effective_farm_id, prompt_res = await _resolve_or_prompt_vietgap_farm(
+        route, farm_id, form_code="C1", task_label="Xem Biểu Mẫu VietGAP C.1", prompt_prefix="Xem biểu mẫu VietGAP C1"
     )
-    trace = [_make_trace("vietgap.get_form", {"form_type": "c1", "farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if prompt_res:
+        return prompt_res
+
+    args = {"form_code": "C1", "farm_id": effective_farm_id}
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.get_form", args, context={"farm_id": effective_farm_id}
+    )
+    trace = [_make_trace("vietgap.get_form", args, duration, "error" if is_error else "success", result_text)]
     if is_error:
         return HandlerResult(status="error", response="❌ Không thể truy xuất biểu mẫu VietGAP C.1.", trace=trace)
 
-    records = data.get("records", []) if isinstance(data, dict) else []
+    records = (data.get("rows") or data.get("records", [])) if isinstance(data, dict) else []
     if not records:
         resp = (
             "### 📋 Biểu mẫu C.1 — TCVN 11892-1:2026\n"
@@ -1725,12 +2514,13 @@ async def handle_vietgap_view_c1(route: RouteResult, farm_id: str, **kw) -> Hand
         "|---|---|---|---|:---:|:---:|---|",
     ]
     for i, r in enumerate(records, 1):
-        dt = r.get("assessment_date", "")
-        obj = r.get("target_name", "")
-        ind = r.get("indicator_analyzed", "")
-        pas = "X" if r.get("result_passed") else ""
-        fail = "" if r.get("result_passed") else "X"
-        act = r.get("corrective_action", "") or "-"
+        dt = r.get("evaluation_date") or r.get("assessment_date", "")
+        obj = r.get("target_type") or r.get("target_name", "")
+        ind = r.get("indicator") or r.get("indicator_analyzed", "")
+        passed_flag = r.get("result_pass") if "result_pass" in r else r.get("result_passed")
+        pas = "X" if passed_flag else ""
+        fail = "X" if r.get("result_fail") or (passed_flag is False) else ""
+        act = r.get("cause_and_corrective_action") or r.get("corrective_action", "") or "-"
         lines.append(f"| {i} | {dt} | {obj} | {ind} | {pas} | {fail} | {act} |")
 
     lines.append("\n*Chú thích:* Cột 3 ghi rõ đất, giá thể, nước tưới, nước phục vụ sơ chế hoặc sản phẩm.")
@@ -1738,15 +2528,22 @@ async def handle_vietgap_view_c1(route: RouteResult, farm_id: str, **kw) -> Hand
 
 
 async def handle_vietgap_view_c2(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """VIEW_VIETGAP_C2 -> vietgap.get_form(form_type='c2')"""
-    result_text, is_error, duration, data = await _execute_tool(
-        "vietgap.get_form", {"form_type": "c2", "farm_id": farm_id}, context={"farm_id": farm_id}
+    """VIEW_VIETGAP_C2 -> interactive Farm selection (if unspecified) -> vietgap.get_form(form_code='C2')"""
+    effective_farm_id, prompt_res = await _resolve_or_prompt_vietgap_farm(
+        route, farm_id, form_code="C2", task_label="Xem Biểu Mẫu VietGAP C.2", prompt_prefix="Xem biểu mẫu VietGAP C2"
     )
-    trace = [_make_trace("vietgap.get_form", {"form_type": "c2", "farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if prompt_res:
+        return prompt_res
+
+    args = {"form_code": "C2", "farm_id": effective_farm_id}
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.get_form", args, context={"farm_id": effective_farm_id}
+    )
+    trace = [_make_trace("vietgap.get_form", args, duration, "error" if is_error else "success", result_text)]
     if is_error:
         return HandlerResult(status="error", response="❌ Không thể truy xuất biểu mẫu VietGAP C.2.", trace=trace)
 
-    records = data.get("records", []) if isinstance(data, dict) else []
+    records = (data.get("rows") or data.get("records", [])) if isinstance(data, dict) else []
     if not records:
         resp = (
             "### 📋 Biểu mẫu C.2 — TCVN 11892-1:2026\n"
@@ -1763,12 +2560,12 @@ async def handle_vietgap_view_c2(route: RouteResult, farm_id: str, **kw) -> Hand
     ]
     for i, r in enumerate(records, 1):
         name = r.get("material_name", "")
-        src = r.get("supplier_source", "") or "-"
-        vol = f"{r.get('purchased_quantity', '')} {r.get('unit', '')}".strip() or "-"
-        dt = r.get("purchase_date", "") or "-"
-        mat = r.get("self_prod_raw_material", "") or "-"
+        src = r.get("supplier_name_address") or r.get("supplier_source", "") or "-"
+        vol = r.get("quantity") or f"{r.get('purchased_quantity', '')} {r.get('unit', '')}".strip() or "-"
+        dt = r.get("purchase_or_production_date") or r.get("purchase_date", "") or "-"
+        mat = r.get("production_ingredients") or r.get("self_prod_raw_material", "") or "-"
         q = r.get("self_prod_quantity", "") or "-"
-        met = r.get("self_prod_method", "") or "-"
+        met = r.get("processing_method") or r.get("self_prod_method", "") or "-"
         comp = r.get("self_prod_completed_date", "") or "-"
         lines.append(f"| {i} | {name} | {src} | {vol} | {dt} | {mat} | {q} | {met} | {comp} |")
 
@@ -1776,15 +2573,22 @@ async def handle_vietgap_view_c2(route: RouteResult, farm_id: str, **kw) -> Hand
 
 
 async def handle_vietgap_view_c3(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """VIEW_VIETGAP_C3 -> vietgap.get_form(form_type='c3')"""
-    result_text, is_error, duration, data = await _execute_tool(
-        "vietgap.get_form", {"form_type": "c3", "farm_id": farm_id}, context={"farm_id": farm_id}
+    """VIEW_VIETGAP_C3 -> interactive Farm selection (if unspecified) -> vietgap.get_form(form_code='C3')"""
+    effective_farm_id, prompt_res = await _resolve_or_prompt_vietgap_farm(
+        route, farm_id, form_code="C3", task_label="Xem Biểu Mẫu VietGAP C.3", prompt_prefix="Xem biểu mẫu VietGAP C3"
     )
-    trace = [_make_trace("vietgap.get_form", {"form_type": "c3", "farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if prompt_res:
+        return prompt_res
+
+    args = {"form_code": "C3", "farm_id": effective_farm_id}
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.get_form", args, context={"farm_id": effective_farm_id}
+    )
+    trace = [_make_trace("vietgap.get_form", args, duration, "error" if is_error else "success", result_text)]
     if is_error:
         return HandlerResult(status="error", response="❌ Không thể truy xuất biểu mẫu VietGAP C.3.", trace=trace)
 
-    records = data.get("records", []) if isinstance(data, dict) else []
+    records = (data.get("rows") or data.get("records", [])) if isinstance(data, dict) else []
     if not records:
         resp = (
             "### 📋 Biểu mẫu C.3 — TCVN 11892-1:2026\n"
@@ -1802,12 +2606,13 @@ async def handle_vietgap_view_c3(route: RouteResult, farm_id: str, **kw) -> Hand
     for i, r in enumerate(records, 1):
         dt = r.get("activity_date", "")
         fert = f"{r.get('fertilizer_name', '')} ({r.get('fertilizer_quantity', '')})".strip(" ()") or "-"
-        pest = r.get("pest_target", "") or r.get("pesticide_name", "") or "-"
-        dos = r.get("pesticide_dosage", "") or "-"
-        harv = f"{r.get('harvest_quantity', '')} kg".strip() if r.get('harvest_quantity') else "-"
-        proc = r.get("processing_method", "") or "-"
-        disp = f"{r.get('dispatch_quantity', '')} kg".strip() if r.get('dispatch_quantity') else "-"
-        buyer = r.get("buyer_destination", "") or "-"
+        pest = r.get("pesticide_name_and_active_ingredient") or r.get("pest_target", "") or r.get("pesticide_name", "") or "-"
+        dos = r.get("pesticide_concentration_quantity") or r.get("pesticide_dosage", "") or "-"
+        harv = f"{r.get('harvest_quantity', '')} kg".strip() if r.get("harvest_quantity") else "-"
+        proc = r.get("processing_location_method") or r.get("processing_method", "") or "-"
+        disp_qty = r.get("sold_quantity") or r.get("dispatch_quantity")
+        disp = f"{disp_qty} kg".strip() if disp_qty else "-"
+        buyer = r.get("buyer_name_address") or r.get("buyer_destination", "") or "-"
         opr = r.get("operator_name", "") or "-"
         lines.append(f"| {i} | {dt} | {fert} | {pest} | {dos} | {harv} | {proc} | {disp} | {buyer} | {opr} |")
 
@@ -1815,15 +2620,22 @@ async def handle_vietgap_view_c3(route: RouteResult, farm_id: str, **kw) -> Hand
 
 
 async def handle_vietgap_view_c4(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """VIEW_VIETGAP_C4 -> vietgap.get_form(form_type='c4')"""
-    result_text, is_error, duration, data = await _execute_tool(
-        "vietgap.get_form", {"form_type": "c4", "farm_id": farm_id}, context={"farm_id": farm_id}
+    """VIEW_VIETGAP_C4 -> interactive Farm selection (if unspecified) -> vietgap.get_form(form_code='C4')"""
+    effective_farm_id, prompt_res = await _resolve_or_prompt_vietgap_farm(
+        route, farm_id, form_code="C4", task_label="Xem Biểu Mẫu VietGAP C.4", prompt_prefix="Xem biểu mẫu VietGAP C4"
     )
-    trace = [_make_trace("vietgap.get_form", {"form_type": "c4", "farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if prompt_res:
+        return prompt_res
+
+    args = {"form_code": "C4", "farm_id": effective_farm_id}
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.get_form", args, context={"farm_id": effective_farm_id}
+    )
+    trace = [_make_trace("vietgap.get_form", args, duration, "error" if is_error else "success", result_text)]
     if is_error:
         return HandlerResult(status="error", response="❌ Không thể truy xuất biểu mẫu VietGAP C.4.", trace=trace)
 
-    records = data.get("records", []) if isinstance(data, dict) else []
+    records = (data.get("rows") or data.get("records", [])) if isinstance(data, dict) else []
     if not records:
         resp = (
             "### 📋 Biểu mẫu C.4 — TCVN 11892-1:2026\n"
@@ -1840,39 +2652,54 @@ async def handle_vietgap_view_c4(route: RouteResult, farm_id: str, **kw) -> Hand
     ]
     for i, r in enumerate(records, 1):
         prod = r.get("product_name", "")
-        batch = r.get("batch_code", "")
+        batch = r.get("plot_reference") or r.get("batch_code", "")
         s_dt = r.get("sale_date", "") or "-"
-        s_vol = f"{r.get('sale_quantity', '')} kg".strip() if r.get('sale_quantity') else "-"
-        d_dt = r.get("discovery_date", "") or "-"
+        s_qty = r.get("sold_quantity_kg") or r.get("sale_quantity")
+        s_vol = f"{s_qty} kg".strip() if s_qty else "-"
+        d_dt = r.get("contamination_detected_date") or r.get("discovery_date", "") or "-"
         r_dt = r.get("recall_date", "") or "-"
-        r_vol = f"{r.get('recall_quantity', '')} kg".strip() if r.get('recall_quantity') else "-"
-        cause = r.get("investigation_result", "") or "-"
-        prev = r.get("preventive_measure", "") or "-"
+        r_qty = r.get("recalled_quantity_kg") or r.get("recall_quantity")
+        r_vol = f"{r_qty} kg".strip() if r_qty else "-"
+        cause = r.get("investigation_results") or r.get("investigation_result", "") or "-"
+        prev = r.get("preventive_actions") or r.get("preventive_measure", "") or "-"
         lines.append(f"| {i} | {prod} | {batch} | {s_dt} | {s_vol} | {d_dt} | {r_dt} | {r_vol} | {cause} | {prev} |")
 
     return HandlerResult(status="success", response="\n".join(lines), trace=trace, data=data)
 
 
 async def handle_vietgap_create_draft(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """CREATE_VIETGAP_RECORD -> vietgap.create_draft"""
-    form_type = route.entities.get("form_type", "c3")
-    payload = {"raw_query": route.entities.get("query", "")}
-    
+    """CREATE_VIETGAP_RECORD -> interactive Farm selection (if unspecified) -> vietgap.create_draft"""
+    form_code = (route.entities.get("form_code") or route.entities.get("form_type") or "C3").upper()
+    effective_farm_id, prompt_res = await _resolve_or_prompt_vietgap_farm(
+        route,
+        farm_id,
+        form_code=form_code,
+        task_label=f"Tạo Bản Nháp VietGAP ({form_code})",
+        prompt_prefix=route.raw_query,
+    )
+    if prompt_res:
+        return prompt_res
+
+    payload = route.entities.get("data") or {"raw_query": route.entities.get("query", route.raw_query)}
+    if "plot_reference" not in payload and route.entities.get("plot_reference"):
+        payload["plot_reference"] = route.entities.get("plot_reference")
+
+    args = {"form_code": form_code, "farm_id": effective_farm_id, "data": payload}
     result_text, is_error, duration, data = await _execute_tool(
         "vietgap.create_draft",
-        {"form_type": form_type, "farm_id": farm_id, "payload": payload},
-        context={"farm_id": farm_id}
+        args,
+        context={"farm_id": effective_farm_id}
     )
-    trace = [_make_trace("vietgap.create_draft", {"form_type": form_type}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("vietgap.create_draft", args, duration, "error" if is_error else "success", result_text)]
     if is_error or not data:
         return HandlerResult(status="error", response="❌ Không thể tạo bản nháp VietGAP.", trace=trace)
 
     token = data.get("confirmation_token", "")
-    summary = data.get("summary", "")
+    summary = data.get("instructions") or data.get("summary", "")
     expires = data.get("expires_in_seconds", 300)
 
     response = (
-        f"### 📝 Bản nháp ghi chép VietGAP ({form_type.upper()})\n\n"
+        f"### 📝 Bản nháp ghi chép VietGAP ({form_code})\n\n"
         f"**Tóm tắt nội dung:**\n{summary}\n\n"
         f"- **Mã xác nhận (Token):** `{token}`\n"
         f"- **Thời hạn xác nhận:** {expires} giây\n\n"
@@ -1885,39 +2712,63 @@ async def handle_vietgap_create_draft(route: RouteResult, farm_id: str, **kw) ->
 
 async def handle_vietgap_confirm(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """CONFIRM_VIETGAP_RECORD -> vietgap.confirm_record"""
-    token = route.entities.get("token", "")
+    token = route.entities.get("confirmation_token") or route.entities.get("token", "")
     if not token:
         return HandlerResult(
             status="error",
             response="⚠️ Thiếu mã xác nhận token. Vui lòng nhập theo định dạng: `[xác nhận: <token>]`"
         )
 
+    form_code = route.entities.get("form_code")
+    if not form_code and token.startswith("CONFIRM_VIETGAP_"):
+        parts = token.split("_")
+        if len(parts) >= 3:
+            form_code = parts[2].upper()
+    form_code = (form_code or "C3").upper()
+    draft_data = route.entities.get("draft_data") or {"plot_reference": "Lô D01", "activity_date": time.strftime("%Y-%m-%d")}
+    effective_farm_id = (route.entities or {}).get("selected_farm_id") or farm_id
+
+    args = {
+        "form_code": form_code,
+        "draft_data": draft_data,
+        "confirmation_token": token,
+        "farm_id": effective_farm_id,
+    }
     result_text, is_error, duration, data = await _execute_tool(
-        "vietgap.confirm_record", {"token": token}, context={"farm_id": farm_id}
+        "vietgap.confirm_record", args, context={"farm_id": effective_farm_id, "is_confirmed": True}
     )
-    trace = [_make_trace("vietgap.confirm_record", {"token": token}, duration, "error" if is_error else "success", result_text)]
-    if is_error or not data or data.get("status") != "saved":
-        err_msg = data.get("error") if data else result_text
+    trace = [_make_trace("vietgap.confirm_record", args, duration, "error" if is_error else "success", result_text)]
+    if is_error or not data or str(data.get("status", "")).upper() != "SAVED":
+        err_msg = data.get("error") if isinstance(data, dict) else result_text
         return HandlerResult(status="error", response=f"❌ Không thể xác nhận bản ghi VietGAP: {err_msg}", trace=trace)
 
-    form_type = data.get("form_type", "").upper()
-    rec_id = data.get("record_id", "")
+    rec_id = data.get("record_id") or (data.get("record", {}).get("id") if isinstance(data.get("record"), dict) else "")
     response = (
-        f"✅ **Đã ghi nhận thành công vào hồ sơ VietGAP ({form_type})!**\n\n"
+        f"✅ **Đã ghi nhận thành công vào hồ sơ VietGAP ({form_code})!**\n\n"
         f"- **Mã bản ghi CSDL:** `{rec_id}`\n"
-        f"- **Biểu mẫu:** Phụ lục {form_type} — TCVN 11892-1:2026\n"
+        f"- **Biểu mẫu:** Phụ lục {form_code} — TCVN 11892-1:2026\n"
         f"- **Nguồn dữ liệu:** AI Agent (Human Confirmed)\n\n"
-        f"Bạn có thể vào tab **Nhật ký VietGAP** trên thanh điều hướng hoặc yêu cầu `xem biểu mẫu {form_type.lower()}` để kiểm tra."
+        f"Bạn có thể vào tab **Nhật ký VietGAP** trên thanh điều hướng hoặc yêu cầu `xem biểu mẫu {form_code.lower()}` để kiểm tra."
     )
     return HandlerResult(status="success", response=response, trace=trace, data=data)
 
 
 async def handle_vietgap_completeness(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """CHECK_VIETGAP_COMPLETENESS -> vietgap.check_completeness"""
-    result_text, is_error, duration, data = await _execute_tool(
-        "vietgap.check_completeness", {"farm_id": farm_id}, context={"farm_id": farm_id}
+    """CHECK_VIETGAP_COMPLETENESS -> interactive Farm selection (if unspecified) -> vietgap.check_completeness"""
+    effective_farm_id, prompt_res = await _resolve_or_prompt_vietgap_farm(
+        route,
+        farm_id,
+        form_code=None,
+        task_label="Kiểm Tra Độ Đầy Đủ Hồ Sơ VietGAP",
+        prompt_prefix="Kiểm tra độ đầy đủ hồ sơ VietGAP",
     )
-    trace = [_make_trace("vietgap.check_completeness", {"farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
+    if prompt_res:
+        return prompt_res
+
+    result_text, is_error, duration, data = await _execute_tool(
+        "vietgap.check_completeness", {"farm_id": effective_farm_id}, context={"farm_id": effective_farm_id}
+    )
+    trace = [_make_trace("vietgap.check_completeness", {"farm_id": effective_farm_id}, duration, "error" if is_error else "success", result_text)]
     if is_error or not data:
         return HandlerResult(status="error", response="❌ Không thể kiểm tra độ đầy đủ hồ sơ VietGAP.", trace=trace)
 
@@ -1930,6 +2781,7 @@ async def handle_vietgap_completeness(route: RouteResult, farm_id: str, **kw) ->
 
     response = (
         f"### 🛡️ Đánh Giá Độ Đầy Đủ Hồ Sơ VietGAP (TCVN 11892-1:2026)\n\n"
+        f"- **Mã Nông trại (`farm_id`):** `{effective_farm_id}`\n"
         f"- **Điểm số tuân thủ:** `{score:.1f}%`\n"
         f"- **Đánh giá chung:** {eval_text}\n\n"
         f"#### 📊 Chi tiết 04 biểu mẫu Phụ lục C:\n"
@@ -1948,21 +2800,189 @@ async def handle_vietgap_completeness(route: RouteResult, farm_id: str, **kw) ->
 
 
 async def handle_vietgap_export(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """EXPORT_VIETGAP_FORM -> URL generation and format guide"""
+    """EXPORT_VIETGAP_FORM -> interactive Farm selection (if unspecified) -> URL generation and format guide"""
     fmt = route.entities.get("format", "excel")
     form_type = route.entities.get("form_type", "c3")
-    
-    url = f"/api/v1/vietgap/export/{fmt}?farm_id={farm_id}&form_type={form_type}"
+    effective_farm_id, prompt_res = await _resolve_or_prompt_vietgap_farm(
+        route,
+        farm_id,
+        form_code=form_type.upper(),
+        task_label=f"Xuất Biểu Mẫu VietGAP {form_type.upper()} ({fmt.upper()})",
+        prompt_prefix=f"Xuất biểu mẫu VietGAP {form_type.upper()} sang {fmt}",
+    )
+    if prompt_res:
+        return prompt_res
+
+    url = f"/api/v1/vietgap/export/{fmt}?farm_id={effective_farm_id}&form_type={form_type}"
     ext_name = "PDF (A4 Ngang)" if fmt == "pdf" else "Excel (.xlsx)"
 
     response = (
         f"### 📥 Xuất Biểu Mẫu VietGAP Phụ lục {form_type.upper()} ({ext_name})\n\n"
-        f"Bạn có thể tải trực tiếp file xuất chuẩn TCVN 11892-1:2026 tại đường dẫn sau:\n"
+        f"- **Mã Nông trại (`farm_id`):** `{effective_farm_id}`\n"
         f"- **Liên kết tải về:** [{ext_name} Biểu mẫu {form_type.upper()}]({url})\n\n"
         f"Ngoài ra, trên trang **Nhật ký VietGAP** (`/app/vietgap`), hệ thống đã tích hợp sẵn 2 nút bấm **Xuất PDF** và **Xuất Excel** kèm chức năng in trực tiếp."
     )
-    trace = [_make_trace("vietgap.export", {"form_type": form_type, "format": fmt}, 0.01, "success", f"Export link: {url}")]
+    trace = [_make_trace("vietgap.export", {"form_type": form_type, "format": fmt, "farm_id": effective_farm_id}, 0.01, "success", f"Export link: {url}")]
     return HandlerResult(status="success", response=response, trace=trace, data={"export_url": url, "format": fmt})
+
+
+async def check_and_prompt_missing_tool_params(
+    tool_name: str,
+    tool_args: Dict[str, Any],
+    user_message: str,
+    farm_id: str,
+    entities: Optional[Dict[str, Any]] = None,
+) -> Optional[HandlerResult]:
+    """Universal guard for direct tool invocations (e.g., via Qwen Model-Guided Tool Selection):
+    Inspects if any required DB-backed parameter (`farm_id`, `device_id`, `document_id`, `user_id`) is missing or
+    `00000000-0000-0000-0000-000000000000`, queries PostgreSQL for authorized options, and returns an interactive prompt."""
+    import os
+    if os.getenv("EVALUATION_MODE") == "1":
+        return None
+
+    ent = entities or {}
+    # Merge extracted entities from IntentRouter into tool_args if missing/zero
+    if ent.get("selected_farm_id") and (
+        not tool_args.get("farm_id") or tool_args.get("farm_id") == "00000000-0000-0000-0000-000000000000"
+    ):
+        tool_args["farm_id"] = ent["selected_farm_id"]
+    if ent.get("selected_device_id") and not tool_args.get("device_id"):
+        tool_args["device_id"] = ent["selected_device_id"]
+    if ent.get("selected_document_id") and not tool_args.get("document_id"):
+        tool_args["document_id"] = ent["selected_document_id"]
+    if ent.get("selected_user_target_id") and not tool_args.get("user_id"):
+        tool_args["user_id"] = ent["selected_user_target_id"]
+
+    # 1. Tools requiring both Farm and Station/Device (`database.query_sensors`, `device.get_detail`)
+    if tool_name in ("database.query_sensors", "device.get_detail"):
+        arg_farm = tool_args.get("farm_id") or farm_id
+        arg_dev = tool_args.get("device_id")
+        is_zero_farm = (not arg_farm) or (arg_farm == "00000000-0000-0000-0000-000000000000")
+        if is_zero_farm or not arg_dev:
+            catalog = await _get_farms_and_stations_catalog(None if is_zero_farm else arg_farm)
+            if catalog:
+                return _build_telemetry_selector_prompt(
+                    catalog=catalog,
+                    hours=int(tool_args.get("hours") or 6),
+                    preselected_farm_id=None if is_zero_farm else arg_farm,
+                    raw_query=user_message,
+                )
+
+    # 2. Tools requiring `farm_id`
+    FARM_SCOPED_TOOLS = {
+        "database.get_devices": ("Xem Danh Sách Thiết Bị IoT", True),
+        "database.get_alarms": ("Kiểm Tra Cảnh Báo Hệ Thống", True),
+        "farm.get": ("Xem Thông Tin Chi Tiết Nông Trại", False),
+        "farm_location_get": ("Xem Vị Trí Tọa Độ GPS Nông Trại", False),
+        "pump.get_history": ("Xem Lịch Sử Vận Hành Máy Bơm", False),
+        "irrigation.analyze_need": ("Phân Tích Nhu Cầu Tưới FAO-56", False),
+        "weather.get_current": ("Xem Thời Tiết Hiện Tại", False),
+        "weather.get_forecast": ("Xem Dự Báo Thời Tiết", False),
+        "forecast.predict_environment": ("Dự Báo Vi Khí Hậu Nhà Màng", False),
+        "forecast.predict_yield": ("Dự Báo Năng Suất Cây Trồng", False),
+        "vietgap.get_form": ("Xem Biểu Mẫu Nhật Ký VietGAP", False),
+        "vietgap.check_completeness": ("Kiểm Tra Độ Đầy Đủ Hồ Sơ VietGAP", False),
+        "vietgap.create_draft": ("Tạo Bản Nháp Ghi Chép VietGAP", False),
+    }
+    if tool_name in FARM_SCOPED_TOOLS:
+        arg_farm = tool_args.get("farm_id") or farm_id
+        is_zero_farm = (not arg_farm) or (arg_farm == "00000000-0000-0000-0000-000000000000")
+        if is_zero_farm:
+            catalog = await _get_farms_and_stations_catalog()
+            if catalog:
+                task_label, allow_all = FARM_SCOPED_TOOLS[tool_name]
+                clean_q = user_message.strip()
+                return _build_farm_selector_prompt(
+                    catalog=catalog,
+                    task_type=tool_name.replace(".", "_"),
+                    title=f"🏡 Chọn Nông Trại Để {task_label}",
+                    description=(
+                        f"Công cụ `{tool_name}` cần tham số **`farm_id`** hợp lệ từ Cơ sở dữ liệu. "
+                        f"Vui lòng chọn nông trại được phân quyền bên dưới:"
+                    ),
+                    action_label=task_label,
+                    prompt_template=f"{clean_q} tại {{farm_name}} [farm_id={{farm_id}}]",
+                    allow_all_farms=allow_all,
+                    extra_col_header="Thông tin trong CSDL",
+                    extra_col_fn=lambda f: (
+                        f"{len(f.get('stations') or [])} thiết bị | "
+                        f"VietGAP: {(f.get('vietgap_counts') or {}).get('total', 0)} bản ghi | "
+                        f"Lô vụ: {len(f.get('batches') or [])}"
+                    ),
+                )
+
+    # 3. Tools requiring `document_id` (`document.get`, `document.get_chunks`)
+    if tool_name in ("document.get", "document.get_chunks"):
+        doc_id = str(tool_args.get("document_id") or "").strip()
+        if not doc_id or doc_id in ("00000000-0000-0000-0000-000000000000", "unknown"):
+            import asyncpg
+            from app.core.config import get_settings
+            try:
+                db_url = get_settings().async_database_url.replace("+asyncpg", "")
+                conn = await asyncpg.connect(db_url, timeout=2.0)
+                doc_rows = await conn.fetch(
+                    "SELECT id::text, title, filename, status FROM knowledge_documents WHERE status = 'ready' ORDER BY created_at DESC LIMIT 12"
+                )
+                await conn.close()
+                if doc_rows:
+                    lines = [
+                        "### 📚 Chọn Tài Liệu Tri Thức (`document_id`) Trong CSDL",
+                        "",
+                        f"Công cụ `{tool_name}` yêu cầu mã tài liệu (`document_id`). Dưới đây là các tài liệu đang có sẵn trong Cơ sở dữ liệu:",
+                        "",
+                        "| STT | Tiêu đề tài liệu | Tên file | Mã Tài Liệu (`document_id`) |",
+                        "|---:|---|---|---|",
+                    ]
+                    for idx, dr in enumerate(doc_rows, 1):
+                        lines.append(f"| {idx} | **{dr['title']}** | `{dr['filename']}` | `{dr['id']}` |")
+                    lines.append(
+                        f"\n💡 Vui lòng nhập lại câu hỏi kèm mã tài liệu, ví dụ: `{user_message} [document_id={doc_rows[0]['id']}]`."
+                    )
+                    return HandlerResult(
+                        status="success",
+                        response="\n".join(lines),
+                        trace=[_make_trace("database.list_knowledge_documents", {"count": len(doc_rows)}, 0.02, "success", "Prompting user to select document_id")],
+                    )
+            except Exception as e:
+                logger.warning(f"Failed to query knowledge_documents for selector: {e}")
+
+    # 4. Tools requiring `user_id` (`user.get`, `user.deactivate`)
+    if tool_name in ("user.get", "user.deactivate"):
+        target_uid = str(tool_args.get("user_id") or "").strip()
+        if not target_uid or target_uid in ("00000000-0000-0000-0000-000000000000", "unknown"):
+            import asyncpg
+            from app.core.config import get_settings
+            try:
+                db_url = get_settings().async_database_url.replace("+asyncpg", "")
+                conn = await asyncpg.connect(db_url, timeout=2.0)
+                u_rows = await conn.fetch(
+                    "SELECT id::text, email, full_name, role, is_active FROM users ORDER BY email LIMIT 15"
+                )
+                await conn.close()
+                if u_rows:
+                    lines = [
+                        "### 👤 Chọn Tài Khoản Người Dùng (`user_id`) Trong CSDL",
+                        "",
+                        f"Công cụ `{tool_name}` yêu cầu mã người dùng (`user_id`). Dưới đây là danh sách người dùng hiện có trong CSDL:",
+                        "",
+                        "| STT | Họ tên | Email | Vai trò (`role`) | Trạng thái | Mã Người Dùng (`user_id`) |",
+                        "|---:|---|---|---|---|---|",
+                    ]
+                    for idx, ur in enumerate(u_rows, 1):
+                        st = "🟢 Hoạt động" if ur["is_active"] else "⚪ Đã khóa"
+                        lines.append(f"| {idx} | **{ur['full_name'] or 'N/A'}** | `{ur['email']}` | `{ur['role']}` | {st} | `{ur['id']}` |")
+                    lines.append(
+                        f"\n💡 Vui lòng nhập lại yêu cầu kèm mã người dùng, ví dụ: `{user_message} [user_target_id={u_rows[0]['id']}]`."
+                    )
+                    return HandlerResult(
+                        status="success",
+                        response="\n".join(lines),
+                        trace=[_make_trace("database.list_users", {"count": len(u_rows)}, 0.02, "success", "Prompting user to select user_id")],
+                    )
+            except Exception as e:
+                logger.warning(f"Failed to query users for selector: {e}")
+
+    return None
 
 
 HANDLER_MAP = {

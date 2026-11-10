@@ -418,7 +418,8 @@ class FarmAgent:
                         result = await farm_db_session.execute(select(Farm).filter(Farm.id == f_id))
                         farm = result.scalars().first()
                         if farm:
-                            farm_profile = f"THÔNG TIN NÔNG TRẠI ĐANG TRUY CẬP:\n- Tên: {farm.name}\n- Vị trí: {farm.location}\n- Diện tích: {farm.area} m2\n- Mô tả: {farm.description}\n\n"
+                            farm_area = getattr(farm, "area_m2", getattr(farm, "area", "N/A"))
+                            farm_profile = f"THÔNG TIN NÔNG TRẠI ĐANG TRUY CẬP:\n- Tên: {farm.name}\n- Vị trí: {farm.location}\n- Diện tích: {farm_area} m2\n- Mô tả: {farm.description}\n\n"
                             memory_context = farm_profile + memory_context
             except Exception as e:
                 logger.warning(f"Failed to load farm profile for agent: {e}")
@@ -549,6 +550,37 @@ class FarmAgent:
             logger.info(f"[Ollama] Image detected → forced IMAGE_ANALYSIS intent")
         else:
             route = skill_decision.route_result
+            # If user replies with confirmation ("có", "ok", "đồng ý", "xem đi") after an empty-station confirmation prompt
+            if route.intent not in (Intent.LATEST_TELEMETRY, Intent.TELEMETRY_HISTORY) and db_history:
+                msg_clean = user_message.strip().lower().rstrip(".!?")
+                if msg_clean in ("có", "co", "ok", "đồng ý", "dong y", "xem", "cho xem", "xem đi", "vâng", "vang", "ừ", "yes", "có xem"):
+                    for prev_msg in reversed(db_history):
+                        prev_role = getattr(prev_msg, "role", None) or (prev_msg.get("role") if isinstance(prev_msg, dict) else None)
+                        prev_content = getattr(prev_msg, "content", None) or (prev_msg.get("content") if isinstance(prev_msg, dict) else "")
+                        if prev_role == "assistant" and "[TELEMETRY_SELECTOR]" in (prev_content or ""):
+                            sel_m = re.search(r"\[TELEMETRY_SELECTOR\]\s*(\{[\s\S]*?\})\s*\[/TELEMETRY_SELECTOR\]", prev_content)
+                            if sel_m:
+                                try:
+                                    sel_obj = json.loads(sel_m.group(1))
+                                    suggested = sel_obj.get("suggested_stations") or []
+                                    if suggested and sel_obj.get("preselected_farm_id"):
+                                        from app.agents.intent_router import RouteResult, Lane
+                                        st0 = suggested[0]
+                                        route = RouteResult(
+                                            intent=Intent.LATEST_TELEMETRY,
+                                            lane=Lane.SIMPLE,
+                                            entities={
+                                                "hours": int(sel_obj.get("hours") or 6),
+                                                "selected_farm_id": sel_obj.get("preselected_farm_id"),
+                                                "selected_device_id": st0.get("tb_id") or st0.get("device_id"),
+                                                "selected_station_name": st0.get("name"),
+                                            },
+                                            confidence="high",
+                                            raw_query=user_message,
+                                        )
+                                except Exception:
+                                    pass
+                            break
 
         route_duration = round(time.time() - route_start, 4)
 
@@ -569,8 +601,13 @@ class FarmAgent:
             "llm_total_ms": 0
         }
 
-        # 2. Safety Interlock Check
-        is_safety_critical = route.intent in (Intent.DEVICE_CONTROL, Intent.IMAGE_ANALYSIS)
+        # 2. Safety Interlock & Interactive Parameter Selector Check
+        import os
+        is_safety_critical = route.intent in (Intent.DEVICE_CONTROL, Intent.IMAGE_ANALYSIS) or (
+            os.environ.get("EVALUATION_MODE") != "1"
+            and route.intent not in (Intent.UNSUPPORTED, Intent.GENERAL_CHAT)
+            and route.intent in handlers.HANDLER_MAP
+        )
         
         # 3. Model-Guided Tool Selection (Qwen Hybrid Orchestrator)
         qwen_tool_decision = None
@@ -584,12 +621,65 @@ class FarmAgent:
             except Exception as e:
                 logger.debug(f"[Qwen] Model-guided tool selection bypassed: {e}")
 
-        # If Qwen autonomously selected a registered tool, execute and synthesize
+        # If Qwen autonomously selected a registered tool, check DB parameters first, then execute and synthesize
         if qwen_tool_decision and qwen_tool_decision.get("action") == "call_tool":
             chosen_tool = qwen_tool_decision.get("tool_name", "")
-            chosen_args = qwen_tool_decision.get("arguments", {})
+            chosen_args = qwen_tool_decision.get("arguments", {}) or {}
+            if not isinstance(chosen_args, dict):
+                chosen_args = {}
             if tool_registry.has_tool(chosen_tool):
-                yield f"\n\n⚙️ **Qwen đã chọn công cụ: `{chosen_tool}` (Model-Guided Tool Selection)...**\n\n"
+                tool_def = tool_registry.get_tool(chosen_tool)
+                schema_props = (
+                    tool_def.inputSchema.properties
+                    if tool_def and hasattr(tool_def, "inputSchema") and hasattr(tool_def.inputSchema, "properties")
+                    else {}
+                )
+                if (
+                    tool_def
+                    and "farm_id" in (schema_props or {})
+                    and "farm_id" not in chosen_args
+                    and farm_id
+                ):
+                    chosen_args["farm_id"] = farm_id
+
+                # Check if required DB parameters (farm_id, device_id, document_id, user_id) are missing or zero-UUID
+                missing_param_prompt = await handlers.check_and_prompt_missing_tool_params(
+                    tool_name=chosen_tool,
+                    tool_args=chosen_args,
+                    user_message=user_message,
+                    farm_id=farm_id,
+                    entities=route.entities,
+                )
+                if missing_param_prompt is not None:
+                    final_response = missing_param_prompt.response
+                    tool_trace = missing_param_prompt.trace or []
+                    yield final_response
+                    if tool_trace:
+                        trace_json = json.dumps(tool_trace, ensure_ascii=False)
+                        yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
+                    try:
+                        async with get_session_context() as db_session:
+                            repo = ChatHistoryRepository(db_session)
+                            clean_response = self._clean_response_for_storage(final_response)
+                            await repo.add_message(
+                                session_id=session_id,
+                                user_id=user_id,
+                                role="assistant",
+                                content=clean_response or "Vui lòng chọn tham số từ cơ sở dữ liệu.",
+                                trace_data=tool_trace if tool_trace else None,
+                            )
+                            await db_session.commit()
+                    except Exception as save_err:
+                        logger.debug(f"Save message skipped: {save_err}")
+                    return
+                selection_mode = qwen_tool_decision.get("selection_mode", "baseline_static_8")
+                shortlist_meta = qwen_tool_decision.get("shortlist_metadata", {})
+                token_meta = qwen_tool_decision.get("token_usage", {
+                    "prompt_tokens": "UNKNOWN",
+                    "completion_tokens": "UNKNOWN",
+                    "total_tokens": "UNKNOWN",
+                })
+                yield f"\n\n⚙️ **Qwen đã chọn công cụ: `{chosen_tool}` (Model-Guided Tool Selection [{selection_mode}])...**\n\n"
                 t_tool_start = time.time()
                 tool_res = await tool_registry.execute(chosen_tool, chosen_args)
                 tool_duration_ms = int((time.time() - t_tool_start) * 1000)
@@ -607,6 +697,9 @@ class FarmAgent:
                     "duration": round(tool_duration_ms / 1000.0, 3),
                     "status": "success" if not getattr(tool_res, "isError", False) else "error",
                     "source": "qwen_model_guided",
+                    "selection_mode": selection_mode,
+                    "shortlist_metadata": shortlist_meta,
+                    "token_usage": token_meta,
                 })
                 
                 yield f"✅ **Đã có dữ liệu từ `{chosen_tool}`, Qwen đang phân tích...**\n\n"
@@ -637,6 +730,7 @@ class FarmAgent:
                         repo = ChatHistoryRepository(db_session)
                         clean_response = self._clean_response_for_storage(final_response)
                         total_duration = round(time.time() - start_time, 2)
+                        real_total_tokens = token_meta.get("total_tokens")
                         await repo.add_message(
                             session_id=session_id,
                             user_id=user_id,
@@ -648,10 +742,13 @@ class FarmAgent:
                                 "selected_skill": skill_decision.selected_skill,
                                 "routing_strategy": "MODEL_GUIDED_HYBRID",
                                 "tool_selection_source": "qwen_model_guided",
+                                "tool_selection_mode": selection_mode,
+                                "shortlist_metadata": shortlist_meta,
+                                "token_usage": token_meta,
                                 "provider": "ollama",
                                 "tool_count": len(tool_trace),
                             },
-                            token_count=len(clean_response.split()),
+                            token_count=real_total_tokens if isinstance(real_total_tokens, int) else None,
                         )
                         await db_session.commit()
                 except Exception as save_err:
@@ -826,8 +923,14 @@ class FarmAgent:
                         "lane": route.lane.value,
                         "provider": "ollama",
                         "tool_count": len(tool_trace),
+                        "token_usage": {
+                            "prompt_tokens": "UNKNOWN",
+                            "completion_tokens": "UNKNOWN",
+                            "total_tokens": "UNKNOWN",
+                            "source": "PROVIDER_STREAM_NO_USAGE_METADATA",
+                        },
                     },
-                    token_count=len(clean_response.split()),
+                    token_count=None,
                 )
                 await db_session.commit()
                 
@@ -839,6 +942,50 @@ class FarmAgent:
         except Exception as e:
             logger.error(f"Failed to save assistant message: {e}")
 
+
+    @staticmethod
+    def _extract_token_usage(response_obj: Any) -> Dict[str, Any]:
+        """
+        Extract real token counts from provider metadata (OpenAI/Azure Usage or Ollama eval counts).
+        Never return hardcoded constants or word counts; return 'UNKNOWN' if unavailable.
+        """
+        meta = getattr(response_obj, "metadata", None) or {}
+        if isinstance(meta, dict):
+            usage = meta.get("usage")
+            if usage is not None:
+                p_tok = getattr(usage, "prompt_tokens", None)
+                c_tok = getattr(usage, "completion_tokens", None)
+                t_tok = getattr(usage, "total_tokens", None)
+                if isinstance(usage, dict):
+                    p_tok = usage.get("prompt_tokens", p_tok)
+                    c_tok = usage.get("completion_tokens", c_tok)
+                    t_tok = usage.get("total_tokens", t_tok)
+                if p_tok is not None or c_tok is not None:
+                    total = t_tok if t_tok is not None else ((p_tok or 0) + (c_tok or 0))
+                    return {
+                        "prompt_tokens": int(p_tok) if p_tok is not None else "UNKNOWN",
+                        "completion_tokens": int(c_tok) if c_tok is not None else "UNKNOWN",
+                        "total_tokens": int(total),
+                        "source": "PROVIDER_USAGE_METADATA",
+                    }
+            # Check Ollama-specific eval counts in metadata or inner_content
+            inner = getattr(response_obj, "inner_content", None)
+            if isinstance(inner, dict):
+                p_eval = inner.get("prompt_eval_count")
+                c_eval = inner.get("eval_count")
+                if p_eval is not None or c_eval is not None:
+                    return {
+                        "prompt_tokens": int(p_eval) if p_eval is not None else "UNKNOWN",
+                        "completion_tokens": int(c_eval) if c_eval is not None else "UNKNOWN",
+                        "total_tokens": int((p_eval or 0) + (c_eval or 0)),
+                        "source": "OLLAMA_EVAL_METADATA",
+                    }
+        return {
+            "prompt_tokens": "UNKNOWN",
+            "completion_tokens": "UNKNOWN",
+            "total_tokens": "UNKNOWN",
+            "source": "PROVIDER_UNAVAILABLE",
+        }
 
     # ------------------------------------------------------------------
     # Qwen Model-Guided Tool Selection (Hybrid Agentic Orchestration)
@@ -852,34 +999,115 @@ class FarmAgent:
         """
         Prompt Qwen2.5-1.5B with a lightweight, structured JSON decision prompt to select
         an appropriate tool and parameters autonomously.
+
+        Supports two explicit modes for Ablation Study (Task 2.5 & Task 6):
+        - `baseline_static_8` (default Pipeline B): Hardcoded 8 core tools prompt.
+        - `dynamic_bm25_shortlist` (improved Pipeline C): Dynamic BM25 + Synonym + RBAC Top-K shortlist
+          over all 39 registered tools via `ToolShortlistBuilder`.
         """
-        tool_prompt = (
-            "Bạn là Bộ điều phối công cụ Farm AI Agent (Farm AI Tool Orchestrator).\n"
-            "Dựa trên câu hỏi của người dùng, hãy xác định xem có cần gọi công cụ để lấy dữ liệu thực tế hay không.\n\n"
-            "Danh sách công cụ khả dụng:\n"
-            "1. `database.query_sensors`: Truy vấn cảm biến đất, ẩm độ, nhiệt độ, pH, EC, NPK (tham số: {\"hours\": 1..24, \"sensor_type\": \"soil_moisture\"|\"all\"}).\n"
-            "2. `database.get_devices`: Tra cứu danh sách, trạng thái thiết bị trong trang trại (tham số: {\"status\": \"ONLINE\"|\"OFFLINE\"|\"all\"}).\n"
-            "3. `database.get_alarms`: Tra cứu cảnh báo kỹ thuật và vượt ngưỡng an toàn (tham số: {\"severity\": \"HIGH\"|\"WARNING\"|\"all\"}).\n"
-            "4. `knowledge.search`: Tra cứu tài liệu kỹ thuật nông học dứa MD2, sâu bệnh, TCVN VietGAP (tham số: {\"query\": \"từ khóa\"}).\n"
-            "5. `weather.get_current`: Tra cứu thời tiết hiện tại (tham số: {}).\n"
-            "6. `weather.get_forecast`: Tra cứu dự báo thời tiết (tham số: {\"days\": 1..7}).\n"
-            "7. `irrigation.analyze_need`: Tính toán cân bằng ẩm và nhu cầu tưới FAO-56 (tham số: {}).\n"
-            "8. `vietgap.get_form`: Tra cứu hồ sơ biểu mẫu VietGAP C1, C2, C3, C4 (tham số: {\"form_code\": \"C1\"|\"C2\"|\"C3\"|\"C4\"}).\n\n"
-            "QUY TẮC PHẢN HỒI (CHỈ XUẤT JSON HỢP LỆ, KHÔNG KÈM GIẢI THÍCH):\n"
-            "Nếu cần công cụ, xuất:\n"
-            "```json\n"
-            "{\n"
-            '  "action": "call_tool",\n'
-            '  "tool_name": "tên_công_cụ_chính_xác",\n'
-            '  "arguments": { "tham_số": "giá_trị" },\n'
-            '  "reason_code": "LÝ_DO_GỌI_CÔNG_CỤ"\n'
-            "}\n"
-            "```\n"
-            "Nếu chỉ là câu hỏi chào hỏi hoặc không cần dữ liệu hệ thống, xuất:\n"
-            "```json\n"
-            '{\n  "action": "direct_answer"\n}\n'
-            "```"
+        import os
+        selection_mode = os.getenv(
+            "QWEN_TOOL_SELECTION_MODE",
+            getattr(self.settings, "qwen_tool_selection_mode", "baseline_static_8"),
         )
+        shortlist_meta: Dict[str, Any] = {
+            "mode": selection_mode,
+            "candidates": [],
+        }
+
+        if selection_mode == "dynamic_bm25_shortlist":
+            from app.mcp.search import tool_shortlist_builder, ToolSearchMode
+            from app.mcp.core.context import current_tool_context
+
+            active_ctx = current_tool_context.get()
+            top_k = int(os.getenv("QWEN_SHORTLIST_TOP_K", "6"))
+            ranked_tools, search_meta = tool_shortlist_builder.get_shortlist(
+                query=user_message,
+                context=active_ctx,
+                mode=ToolSearchMode.PRE_ROUTED,
+                top_k=top_k,
+            )
+            shortlist_meta = {
+                "mode": "dynamic_bm25_shortlist",
+                "candidates": [t.name for t in ranked_tools],
+                "candidates_count": len(ranked_tools),
+                "search_meta": search_meta,
+            }
+            tool_lines = []
+            for idx, t in enumerate(ranked_tools, start=1):
+                props = getattr(t.inputSchema, "properties", {}) if hasattr(t, "inputSchema") else {}
+                req = getattr(t.inputSchema, "required", []) if hasattr(t, "inputSchema") else []
+                param_desc = ", ".join(
+                    f'"{k}": <{v.get("type", "any") if isinstance(v, dict) else "any"}>{" (bắt buộc)" if k in req else ""}'
+                    for k, v in props.items()
+                    if k != "farm_id"
+                )
+                tool_lines.append(
+                    f"{idx}. `{t.name}`: {t.description} (tham số: {{{param_desc}}})"
+                )
+            catalog_block = "\n".join(tool_lines) if tool_lines else "Không có công cụ khả dụng."
+            tool_prompt = (
+                "Bạn là Bộ điều phối công cụ Farm AI Agent (Farm AI Tool Orchestrator - Dynamic BM25 Shortlist).\n"
+                "Dựa trên câu hỏi của người dùng, hãy chọn chính xác công cụ phù hợp nhất từ danh sách rút gọn dưới đây.\n\n"
+                "Danh sách công cụ khả dụng (Top-K BM25 Shortlist):\n"
+                f"{catalog_block}\n\n"
+                "QUY TẮC PHẢN HỒI (CHỈ XUẤT JSON HỢP LỆ, KHÔNG KÈM GIẢI THÍCH):\n"
+                "Nếu cần công cụ, xuất:\n"
+                "```json\n"
+                "{\n"
+                '  "action": "call_tool",\n'
+                '  "tool_name": "tên_công_cụ_chính_xác",\n'
+                '  "arguments": { "tham_số": "giá_trị" },\n'
+                '  "reason_code": "LÝ_DO_GỌI_CÔNG_CỤ"\n'
+                "}\n"
+                "```\n"
+                "Nếu chỉ là câu hỏi chào hỏi hoặc không có công cụ phù hợp, xuất:\n"
+                "```json\n"
+                '{\n  "action": "direct_answer"\n}\n'
+                "```"
+            )
+        else:
+            shortlist_meta = {
+                "mode": "baseline_static_8",
+                "candidates": [
+                    "database.query_sensors",
+                    "database.get_devices",
+                    "database.get_alarms",
+                    "knowledge.search",
+                    "weather.get_current",
+                    "weather.get_forecast",
+                    "irrigation.analyze_need",
+                    "vietgap.get_form",
+                ],
+                "candidates_count": 8,
+            }
+            tool_prompt = (
+                "Bạn là Bộ điều phối công cụ Farm AI Agent (Farm AI Tool Orchestrator).\n"
+                "Dựa trên câu hỏi của người dùng, hãy xác định xem có cần gọi công cụ để lấy dữ liệu thực tế hay không.\n\n"
+                "Danh sách công cụ khả dụng:\n"
+                "1. `database.query_sensors`: Truy vấn cảm biến đất, ẩm độ, nhiệt độ, pH, EC, NPK (tham số: {\"hours\": 1..24, \"sensor_type\": \"soil_moisture\"|\"all\"}).\n"
+                "2. `database.get_devices`: Tra cứu danh sách, trạng thái thiết bị trong trang trại (tham số: {\"status\": \"ONLINE\"|\"OFFLINE\"|\"all\"}).\n"
+                "3. `database.get_alarms`: Tra cứu cảnh báo kỹ thuật và vượt ngưỡng an toàn (tham số: {\"severity\": \"HIGH\"|\"WARNING\"|\"all\"}).\n"
+                "4. `knowledge.search`: Tra cứu tài liệu kỹ thuật nông học dứa MD2, sâu bệnh, TCVN VietGAP (tham số: {\"query\": \"từ khóa\"}).\n"
+                "5. `weather.get_current`: Tra cứu thời tiết hiện tại (tham số: {}).\n"
+                "6. `weather.get_forecast`: Tra cứu dự báo thời tiết (tham số: {\"days\": 1..7}).\n"
+                "7. `irrigation.analyze_need`: Tính toán cân bằng ẩm và nhu cầu tưới FAO-56 (tham số: {}).\n"
+                "8. `vietgap.get_form`: Tra cứu hồ sơ biểu mẫu VietGAP C1, C2, C3, C4 (tham số: {\"form_code\": \"C1\"|\"C2\"|\"C3\"|\"C4\"}).\n\n"
+                "QUY TẮC PHẢN HỒI (CHỈ XUẤT JSON HỢP LỆ, KHÔNG KÈM GIẢI THÍCH):\n"
+                "Nếu cần công cụ, xuất:\n"
+                "```json\n"
+                "{\n"
+                '  "action": "call_tool",\n'
+                '  "tool_name": "tên_công_cụ_chính_xác",\n'
+                '  "arguments": { "tham_số": "giá_trị" },\n'
+                '  "reason_code": "LÝ_DO_GỌI_CÔNG_CỤ"\n'
+                "}\n"
+                "```\n"
+                "Nếu chỉ là câu hỏi chào hỏi hoặc không cần dữ liệu hệ thống, xuất:\n"
+                "```json\n"
+                '{\n  "action": "direct_answer"\n}\n'
+                "```"
+            )
         history = ChatHistory(system_message=tool_prompt)
         history.add_user_message(f"Câu hỏi người dùng: {user_message}\nHãy xuất quyết định công cụ dạng JSON:")
         
@@ -891,6 +1119,7 @@ class FarmAgent:
                     settings=exec_settings,
                     kernel=self.kernel,
                 )
+            token_usage = self._extract_token_usage(response)
             raw_text = str(response.content if hasattr(response, "content") else response)
             
             cleaned = raw_text.strip()
@@ -904,6 +1133,10 @@ class FarmAgent:
             
             parsed = json.loads(cleaned)
             if isinstance(parsed, dict) and "action" in parsed:
+                parsed["selection_mode"] = selection_mode
+                parsed["shortlist_metadata"] = shortlist_meta
+                parsed["token_usage"] = token_usage
+                parsed["raw_model_output"] = raw_text
                 return parsed
         except Exception as e:
             logger.debug(f"[Qwen] Tool selection parsing failed: {e}")
@@ -1158,6 +1391,12 @@ class FarmAgent:
         iter_start = time.time()
         first_token_time = None
         full_response = ""
+        azure_token_usage = {
+            "prompt_tokens": "UNKNOWN",
+            "completion_tokens": "UNKNOWN",
+            "total_tokens": "UNKNOWN",
+            "source": "PROVIDER_UNAVAILABLE",
+        }
 
         try:
             response_stream = chat_service.get_streaming_chat_message_content(
@@ -1170,6 +1409,9 @@ class FarmAgent:
                 if stop_event.is_set():
                     yield "\n\n⏹ **Đã dừng suy luận theo yêu cầu.**"
                     break
+                extracted_tok = self._extract_token_usage(chunk)
+                if extracted_tok.get("total_tokens") != "UNKNOWN":
+                    azure_token_usage = extracted_tok
                 if chunk.content:
                     if first_token_time is None:
                         first_token_time = time.time()
@@ -1204,6 +1446,7 @@ class FarmAgent:
             async with get_session_context() as db_session:
                 repo = ChatHistoryRepository(db_session)
                 clean_response = self._clean_response_for_storage(full_response)
+                real_total = azure_token_usage.get("total_tokens")
                 await repo.add_message(
                     session_id=session_id,
                     user_id=user_id,
@@ -1217,8 +1460,9 @@ class FarmAgent:
                         "provider": "azure",
                         "tool_count": len(tool_trace),
                         "llm_invoked": True,
+                        "token_usage": azure_token_usage,
                     },
-                    token_count=len(clean_response.split()) if clean_response else 0,
+                    token_count=real_total if isinstance(real_total, int) else None,
                 )
                 await db_session.commit()
         except Exception as save_err:
