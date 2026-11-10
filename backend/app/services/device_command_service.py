@@ -37,6 +37,16 @@ from app.schemas.device import PumpControlRequest, PumpControlResponse
 logger = logging.getLogger(__name__)
 
 
+def _clean_id(val: Any) -> Optional[str]:
+    """Normalize empty or placeholder identifier strings to None."""
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s.lower() in ("none", "null", "undefined"):
+        return None
+    return s
+
+
 class DeviceCommandService:
     """Centralized service for executing hardware device commands."""
 
@@ -81,11 +91,14 @@ class DeviceCommandService:
         target_tb_id = None
         farm_id = str(current_user.farm_id) if current_user.farm_id else None
 
-        raw_id = getattr(command, "tb_device_id", None) or getattr(command, "device_id", None) or device_id
+        cmd_tb_id = _clean_id(getattr(command, "tb_device_id", None))
+        cmd_dev_id = _clean_id(getattr(command, "device_id", None))
+        arg_dev_id = _clean_id(device_id)
+        raw_id = cmd_tb_id or cmd_dev_id or arg_dev_id
         if self.db and raw_id:
             # 2a. Lookup by PostgreSQL Device.id if raw_id is a valid UUID
             try:
-                dev_uuid = UUID(str(raw_id))
+                dev_uuid = UUID(raw_id)
                 res = await self.db.execute(select(Device).where(Device.id == dev_uuid))
                 db_device = res.scalar_one_or_none()
             except (ValueError, TypeError):
@@ -98,27 +111,37 @@ class DeviceCommandService:
                     for d in res.scalars().all():
                         if isinstance(d.metadata_, dict):
                             m_tb = d.metadata_.get("thingsboard_id") or d.metadata_.get("thingsboard_device_id") or d.metadata_.get("tb_device_id")
-                            if m_tb and str(m_tb).lower() == str(raw_id).lower():
+                            if m_tb and str(m_tb).lower() == raw_id.lower():
                                 db_device = d
                                 break
                 except Exception as e:
                     logger.debug("Device lookup by TB ID failed: %s", e)
 
         # Extract ThingsBoard ID from Device metadata if resolved
-        if getattr(command, "tb_device_id", None):
-            target_tb_id = str(command.tb_device_id)
+        if cmd_tb_id:
+            target_tb_id = cmd_tb_id
         elif db_device and isinstance(db_device.metadata_, dict):
             target_tb_id = db_device.metadata_.get("thingsboard_id") or db_device.metadata_.get("thingsboard_device_id") or db_device.metadata_.get("tb_device_id")
 
         if not target_tb_id:
-            target_tb_id = getattr(command, "device_id", None) or device_id or self.settings.thingsboard_device_id
+            target_tb_id = cmd_dev_id or arg_dev_id or self.settings.thingsboard_device_id
 
         target_device_id = str(db_device.id) if db_device else (target_tb_id or "default_pump")
         action = "on" if command.enabled else "off"
 
-        # Ownership validation
-        if db_device and farm_id and current_user.role != UserRole.ADMIN.value:
-            if str(db_device.farm_id) != farm_id:
+        # Ownership validation (supports multi-farm managers via FarmAssignmentRepository)
+        if db_device and str(current_user.role) != UserRole.ADMIN.value:
+            if self.db is not None:
+                from app.core.dependencies import require_farm_access
+                from app.core.exceptions import ForbiddenException
+                try:
+                    await require_farm_access(db_device.farm_id, current_user, self.db)
+                except ForbiddenException:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Thiết bị không thuộc phạm vi quản lý của trang trại của bạn.",
+                    )
+            elif farm_id and str(db_device.farm_id) != farm_id:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Thiết bị không thuộc phạm vi quản lý của trang trại của bạn.",
@@ -265,7 +288,12 @@ class DeviceCommandService:
                 detail="Chưa cấu hình ThingsBoard device",
             )
 
-        target_id = device_id or settings.thingsboard_device_id
+        target_id = _clean_id(device_id) or _clean_id(settings.thingsboard_device_id)
+        if not target_id:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Chưa cấu hình ThingsBoard device",
+            )
         tb_token = await get_tb_token()
         if not tb_token:
             raise HTTPException(
@@ -279,28 +307,43 @@ class DeviceCommandService:
         # 1. Update ThingsBoard Telemetry & Shared Attributes so TB history and devices reflect the new state immediately
         telemetry_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{target_id}/timeseries/ANY"
         attributes_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{target_id}/SHARED_SCOPE"
+        attr_payload = {
+            "pump": pump_num,
+            "pump_status": enabled,
+            "setValue": enabled,
+            "setPump": enabled,
+        }
+
+        telemetry_ok = False
+        attr_ok = False
+        last_tb_error: Optional[str] = None
 
         async with httpx.AsyncClient(timeout=5.0) as client:
             try:
-                await client.post(telemetry_url, json={"pump": pump_num}, headers=tb_headers)
-                await client.post(
-                    attributes_url,
-                    json={
-                        "pump": pump_num,
-                        "pump_status": enabled,
-                        "setValue": enabled,
-                        "setPump": enabled,
-                    },
-                    headers=tb_headers,
-                )
-                logger.info("ThingsBoard telemetry & shared attributes updated for %s: pump=%s", target_id, pump_num)
+                ts_resp = await client.post(telemetry_url, json={"pump": pump_num}, headers=tb_headers)
+                if ts_resp.status_code == 401:
+                    refreshed = await get_tb_token(force_refresh=True)
+                    if refreshed:
+                        tb_headers = {"X-Authorization": f"Bearer {refreshed}"}
+                        ts_resp = await client.post(telemetry_url, json={"pump": pump_num}, headers=tb_headers)
+                telemetry_ok = ts_resp.status_code in (200, 201, 202, 204)
+                if not telemetry_ok:
+                    last_tb_error = f"timeseries HTTP {ts_resp.status_code}"
+                    logger.warning("ThingsBoard telemetry update returned %s for %s", ts_resp.status_code, target_id)
+
+                attr_resp = await client.post(attributes_url, json=attr_payload, headers=tb_headers)
+                attr_ok = attr_resp.status_code in (200, 201, 202, 204)
+                if not attr_ok:
+                    last_tb_error = f"shared_attributes HTTP {attr_resp.status_code}"
+                    logger.warning("ThingsBoard shared attributes update returned %s for %s", attr_resp.status_code, target_id)
+                else:
+                    logger.info("ThingsBoard telemetry & shared attributes updated for %s: pump=%s", target_id, pump_num)
             except Exception as e:
+                last_tb_error = str(e)
                 logger.warning("Could not update ThingsBoard pump telemetry/attributes for %s: %s", target_id, e)
 
-        # 2. Dispatch RPC to Edge Device (trying oneway and twoway signatures)
+        # 2. Dispatch RPC to Edge Device (oneway signatures supported by STM32 firmware)
         oneway_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/rpc/oneway/{target_id}"
-        twoway_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/rpc/twoway/{target_id}"
-
         rpc_methods = [
             {"method": "set_coil", "params": {"coil_name": "pump", "value": enabled}},
             {"method": "setValue", "params": enabled},
@@ -315,8 +358,15 @@ class DeviceCommandService:
                     if resp.status_code in (200, 202):
                         rpc_result = {"status": "oneway_dispatched", "method": p["method"]}
                         break
-                except Exception:
-                    pass
+                    last_tb_error = f"rpc HTTP {resp.status_code}"
+                except Exception as e:
+                    last_tb_error = str(e)
+
+        if not attr_ok and rpc_result is None:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Không thể gửi lệnh điều khiển tới thiết bị ThingsBoard ({target_id}): {last_tb_error or 'Lỗi kết nối'}",
+            )
 
         # 3. Broadcast instant pump state change via WebSocket with specific device identifiers
         try:
@@ -335,5 +385,10 @@ class DeviceCommandService:
         return {
             "status": "transport_accepted",
             "message": f"Lệnh {'bật' if enabled else 'tắt'} máy bơm đã được chuyển tới thiết bị ThingsBoard ({target_id}).",
-            "raw": rpc_result or {"pump": pump_num},
+            "raw": {
+                "pump": pump_num,
+                "rpc": rpc_result,
+                "shared_attributes_updated": attr_ok,
+                "telemetry_updated": telemetry_ok,
+            },
         }

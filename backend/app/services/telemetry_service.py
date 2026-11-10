@@ -270,6 +270,21 @@ async def _thingsboard_history(
 
 
 
+def _parse_pump_value(raw_val) -> float:
+    """Normalize ThingsBoard pump telemetry values (bool/str/int/float) to 1.0 or 0.0."""
+    if isinstance(raw_val, bool):
+        return 1.0 if raw_val else 0.0
+    s = str(raw_val).strip().lower()
+    if s in ("true", "1", "1.0", "on", "open", "enabled"):
+        return 1.0
+    if s in ("false", "0", "0.0", "off", "close", "closed", "disabled"):
+        return 0.0
+    try:
+        return 1.0 if float(s) > 0.5 else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def compute_pump_runtime_analytics(
     items: list[dict],
     start: datetime,
@@ -303,6 +318,7 @@ def compute_pump_runtime_analytics(
             cur_status = "ON" if float(latest_pump_value) > 0.5 else "OFF"
         return {
             "current_status": cur_status,
+            "last_known_state": cur_status,
             "on_duration_seconds": 0.0,
             "observation_duration_seconds": total_window_sec,
             "runtime_ratio_pct": 0.0,
@@ -313,7 +329,8 @@ def compute_pump_runtime_analytics(
     now_ts = int(datetime.now(timezone.utc).timestamp() * 1000)
     is_stale = (now_ts - last_sample_ts) > 900_000
 
-    current_status = "STALE" if is_stale else ("ON" if last_state == 1 else "OFF")
+    last_known_state = "ON" if last_state == 1 else "OFF"
+    current_status = "STALE" if is_stale else last_known_state
 
     clamped_pts = []
     for ts, state in pump_pts:
@@ -348,6 +365,7 @@ def compute_pump_runtime_analytics(
 
     return {
         "current_status": current_status,
+        "last_known_state": last_known_state,
         "on_duration_seconds": on_duration_sec,
         "observation_duration_seconds": total_window_sec,
         "runtime_ratio_pct": runtime_ratio_pct,
@@ -394,9 +412,15 @@ async def get_hardware_history(
         tb_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
         if not tb_id:
             continue
-        # If specific tb_device_id requested, only include matching device
-        if tb_device_id and str(tb_id).lower() != str(tb_device_id).lower():
-            continue
+        # If specific tb_device_id requested, match by tb_id, device UUID, or device name
+        if tb_device_id and str(tb_device_id).upper() != "ALL":
+            req_key = str(tb_device_id).strip().lower()
+            if req_key not in {
+                str(tb_id).strip().lower(),
+                str(getattr(d, "id", "")).strip().lower(),
+                str(getattr(d, "name", "")).strip().lower(),
+            }:
+                continue
         if not d.is_active and not tb_device_id:
             continue
         active_tb_devices.append((d, str(tb_id)))
@@ -437,6 +461,41 @@ async def get_hardware_history(
 
     # Dictionary: timestamp -> { field: value, devices_reported: set() }
     points_by_ts: dict[int, dict] = {}
+    device_stats: dict[str, dict] = {
+        tb_id: {"has_pump": False, "latest_ts": None} for _, tb_id in active_tb_devices
+    }
+
+    def _merge_series(series: dict, dev_obj: Device, tb_id_key: str) -> None:
+        stats = device_stats.setdefault(tb_id_key, {"has_pump": False, "latest_ts": None})
+        for field, aliases in SENSOR_ALIASES.items():
+            for alias in aliases:
+                for pt in series.get(alias, []):
+                    raw_val = pt.get("value")
+                    if raw_val is None or str(raw_val).strip() in ("", "None", "null"):
+                        continue
+                    ts = int(pt["ts"])
+                    if stats["latest_ts"] is None or ts > stats["latest_ts"]:
+                        stats["latest_ts"] = ts
+                    if ts not in points_by_ts:
+                        dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
+                        points_by_ts[ts] = {
+                            "timestamp": ts,
+                            "recorded_at": dt.strftime("%d-%m-%Y %H:%M:%S"),
+                            "iso_timestamp": dt.isoformat(),
+                            "devices_reported": set(),
+                        }
+                    if field == "pump":
+                        stats["has_pump"] = True
+                        points_by_ts[ts][field] = _parse_pump_value(raw_val)
+                    else:
+                        try:
+                            val_float = float(raw_val)
+                            # Don't overwrite positive reading with 0.0 unless field not set
+                            if field not in points_by_ts[ts] or (points_by_ts[ts][field] == 0.0 and val_float != 0.0):
+                                points_by_ts[ts][field] = val_float
+                        except (TypeError, ValueError):
+                            pass
+                    points_by_ts[ts]["devices_reported"].add(dev_obj.name)
 
     async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
         for dev, tb_id in active_tb_devices:
@@ -454,34 +513,7 @@ async def get_hardware_history(
                 )
                 if resp.status_code != 200:
                     continue
-                series = resp.json()
-
-                for field, aliases in SENSOR_ALIASES.items():
-                    for alias in aliases:
-                        for pt in series.get(alias, []):
-                            raw_val = pt.get("value")
-                            if raw_val is None or str(raw_val).strip() in ("", "None", "null"):
-                                continue
-                            ts = int(pt["ts"])
-                            if ts not in points_by_ts:
-                                dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
-                                points_by_ts[ts] = {
-                                    "timestamp": ts,
-                                    "recorded_at": dt.strftime("%d-%m-%Y %H:%M:%S"),
-                                    "iso_timestamp": dt.isoformat(),
-                                    "devices_reported": set()
-                                }
-                            if field == "pump":
-                                points_by_ts[ts][field] = 1.0 if str(raw_val).lower() in ("true", "1") else 0.0
-                            else:
-                                try:
-                                    val_float = float(raw_val)
-                                    # Don't overwrite positive reading with 0.0 unless field not set
-                                    if field not in points_by_ts[ts] or (points_by_ts[ts][field] == 0.0 and val_float != 0.0):
-                                        points_by_ts[ts][field] = val_float
-                                except (TypeError, ValueError):
-                                    pass
-                            points_by_ts[ts]["devices_reported"].add(dev.name)
+                _merge_series(resp.json(), dev, tb_id)
             except Exception as e:
                 logger.error("Error querying telemetry for device %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
 
@@ -501,32 +533,7 @@ async def get_hardware_history(
                     )
                     if resp.status_code != 200:
                         continue
-                    series = resp.json()
-                    for field, aliases in SENSOR_ALIASES.items():
-                        for alias in aliases:
-                            for pt in series.get(alias, []):
-                                raw_val = pt.get("value")
-                                if raw_val is None or str(raw_val).strip() in ("", "None", "null"):
-                                    continue
-                                ts = int(pt["ts"])
-                                if ts not in points_by_ts:
-                                    dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
-                                    points_by_ts[ts] = {
-                                        "timestamp": ts,
-                                        "recorded_at": dt.strftime("%d-%m-%Y %H:%M:%S"),
-                                        "iso_timestamp": dt.isoformat(),
-                                        "devices_reported": set()
-                                    }
-                                if field == "pump":
-                                    points_by_ts[ts][field] = 1.0 if str(raw_val).lower() in ("true", "1") else 0.0
-                                else:
-                                    try:
-                                        val_float = float(raw_val)
-                                        if field not in points_by_ts[ts] or (points_by_ts[ts][field] == 0.0 and val_float != 0.0):
-                                            points_by_ts[ts][field] = val_float
-                                    except (TypeError, ValueError):
-                                        pass
-                                points_by_ts[ts]["devices_reported"].add(dev.name)
+                    _merge_series(resp.json(), dev, tb_id)
                 except Exception as e:
                     logger.error("Error in fallback historical query for %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
 
@@ -582,8 +589,10 @@ async def get_hardware_history(
     # If pump or key sensor wasn't reported inside the time window, query latest single value
     async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
         for dev, tb_id in active_tb_devices:
-            needed = (str(getattr(dev, "device_type", "")).lower() in ("actuator", "pump", "relay") and latest_merged["pump"] is None) or \
-                     (str(getattr(dev, "device_type", "")).lower() in ("sensor", "sensor_node") and any(latest_merged.get(k) is None for k in ("soil_moisture", "ph", "ec", "soil_temp", "temperature", "humidity")))
+            needed = (
+                latest_merged["pump"] is None
+                or any(latest_merged.get(k) is None for k in ("soil_moisture", "ph", "ec", "soil_temp", "temperature", "humidity"))
+            )
             if needed:
                 try:
                     url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
@@ -594,23 +603,27 @@ async def get_hardware_history(
                     )
                     if resp.status_code == 200:
                         series = resp.json()
+                        stats = device_stats.setdefault(tb_id, {"has_pump": False, "latest_ts": None})
                         for field, aliases in SENSOR_ALIASES.items():
-                            if latest_merged.get(field) is not None:
-                                continue
                             for alias in aliases:
                                 pts = series.get(alias, [])
                                 if pts and pts[0].get("value") is not None and str(pts[0].get("value")).strip() not in ("", "None", "null"):
                                     raw_val = pts[0].get("value")
+                                    pt_ts = int(pts[0]["ts"]) if pts[0].get("ts") else None
+                                    if pt_ts and (stats["latest_ts"] is None or pt_ts > stats["latest_ts"]):
+                                        stats["latest_ts"] = pt_ts
                                     if field == "pump":
-                                        latest_merged[field] = 1.0 if str(raw_val).lower() in ("true", "1") else 0.0
+                                        stats["has_pump"] = True
+                                        if latest_merged.get("pump") is None:
+                                            latest_merged[field] = _parse_pump_value(raw_val)
                                         break
-                                    else:
+                                    elif latest_merged.get(field) is None:
                                         try:
                                             latest_merged[field] = float(raw_val)
-                                            if latest_merged["recorded_at"] is None and pts[0].get("ts"):
-                                                dt = datetime.fromtimestamp(int(pts[0]["ts"]) / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
+                                            if latest_merged["recorded_at"] is None and pt_ts:
+                                                dt = datetime.fromtimestamp(pt_ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
                                                 latest_merged["recorded_at"] = dt.strftime("%d-%m-%Y %H:%M:%S")
-                                                latest_merged["timestamp"] = int(pts[0]["ts"])
+                                                latest_merged["timestamp"] = pt_ts
                                             break
                                         except (TypeError, ValueError):
                                             continue
@@ -620,12 +633,27 @@ async def get_hardware_history(
     pump_analytics = compute_pump_runtime_analytics(
         items, start, end, latest_pump_value=latest_merged.get("pump")
     )
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    devices_payload = []
+    for d, tb_id in active_tb_devices:
+        stats = device_stats.get(tb_id, {})
+        latest_ts = stats.get("latest_ts")
+        dev_type = d.device_type.value if hasattr(d.device_type, "value") else str(getattr(d, "device_type", "") or "")
+        devices_payload.append({
+            "id": str(d.id) if getattr(d, "id", None) else None,
+            "name": getattr(d, "name", "Station"),
+            "tb_id": tb_id,
+            "device_type": dev_type,
+            "has_pump": bool(stats.get("has_pump", False)),
+            "latest_ts": latest_ts,
+            "is_online": bool(latest_ts and (now_ms - latest_ts) <= 6 * 60 * 1000),
+        })
     return {
         "source": "thingsboard",
         "farm_id": str(farm_id) if farm_id else None,
         "items": items,
         "latest": latest_merged,
         "pump_analytics": pump_analytics,
-        "devices": [{"id": str(getattr(d, "id", "")), "name": getattr(d, "name", "Station"), "tb_id": tb_id} for d, tb_id in active_tb_devices],
+        "devices": devices_payload,
         "is_device_active": len(active_tb_devices) > 0,
     }

@@ -404,7 +404,8 @@ export const SENSOR_META = {
         });
 
         if (selectedDeviceId !== 'all') {
-          params.append('device_id', selectedDeviceId);
+          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(selectedDeviceId));
+          params.append(isUuid ? 'device_id' : 'tb_device_id', selectedDeviceId);
         }
 
         const res = await api.get(`/hardware/history?${params.toString()}`);
@@ -488,18 +489,38 @@ export const SENSOR_META = {
       }
     }, [selectedFarmId, fetchTelemetry, fetchWeather]);
 
-    // Detect pump device for ThingsBoard control
+    // Detect pump device for ThingsBoard control (respect selected station, else prefer actuator/active pump station)
     const pumpDevice = useMemo(() => {
-      return devices.find(d =>
-        d.device_type === 'PUMP' ||
-        d.device_type === 'PUMP_CONTROLLER' ||
-        d.metadata?.thingsboard_id ||
-        d.metadata?.thingsboard_device_id
-      ) || (devices.length > 0 ? devices[0] : null);
-    }, [devices]);
+      if (!devices.length) return null;
+
+      if (selectedDeviceId !== 'all') {
+        const matched = devices.find(
+          d => String(d.id || d.tb_id) === String(selectedDeviceId) || String(d.tb_id) === String(selectedDeviceId)
+        );
+        if (matched) return matched;
+      }
+
+      const actuatorTypes = new Set(['actuator', 'pump', 'pump_controller', 'relay']);
+      const scoreDevice = (d) => {
+        const typeStr = String(d.device_type || '').toLowerCase();
+        const isActuator = actuatorTypes.has(typeStr) ? 1000 : 0;
+        const hasPump = d.has_pump ? 100 : 0;
+        const isOnline = d.is_online ? 10 : 0;
+        return isActuator + hasPump + isOnline;
+      };
+
+      const sorted = [...devices].sort((a, b) => {
+        const diff = scoreDevice(b) - scoreDevice(a);
+        if (diff !== 0) return diff;
+        return (b.latest_ts || 0) - (a.latest_ts || 0);
+      });
+
+      return sorted[0] || null;
+    }, [devices, selectedDeviceId]);
 
     const hasThingsBoardPump = useMemo(() => {
       return Boolean(
+        pumpDevice?.tb_id ||
         pumpDevice?.metadata?.thingsboard_id ||
         pumpDevice?.metadata?.thingsboard_device_id ||
         pumpDevice?.metadata?.access_token ||
@@ -591,11 +612,18 @@ export const SENSOR_META = {
       if (pumpPending) return;
       setPumpPending(true);
       const stationName = pumpDevice?.name || 'Máy bơm nông trại';
+      const resolvedDeviceId = pumpDevice?.id && pumpDevice.id !== 'None' ? pumpDevice.id : undefined;
+      const resolvedTbId =
+        pumpDevice?.tb_id ||
+        pumpDevice?.metadata?.thingsboard_id ||
+        pumpDevice?.metadata?.thingsboard_device_id ||
+        undefined;
+
       try {
         const payload = {
           enabled: Boolean(targetState),
-          device_id: pumpDevice?.id,
-          tb_device_id: pumpDevice?.metadata?.thingsboard_id || pumpDevice?.metadata?.thingsboard_device_id,
+          device_id: resolvedDeviceId,
+          tb_device_id: resolvedTbId,
           soil_moisture_pct: latestSensors.moisture != null ? Number(latestSensors.moisture) : 25.0,
           manual_override: true,
         };
@@ -610,9 +638,15 @@ export const SENSOR_META = {
           res = await api.post('/devices/pump', { ...payload, action_id: actionId });
         }
 
+        const nextStatus = targetState ? 'ON' : 'OFF';
         toast.success(`Đã gửi lệnh ${targetState ? 'BẬT' : 'TẮT'} máy bơm (${stationName}) qua ThingsBoard RPC`);
-        setPumpAnalytics(prev => prev ? ({ ...prev, current_status: targetState ? 'ON' : 'OFF' }) : prev);
-        fetchTelemetry();
+        setLatestSensors(prev => ({ ...prev, pump: targetState ? 1 : 0 }));
+        setPumpAnalytics(prev =>
+          prev
+            ? { ...prev, current_status: nextStatus, last_known_state: nextStatus }
+            : { current_status: nextStatus, last_known_state: nextStatus, on_duration_seconds: 0, observation_duration_seconds: 0, runtime_ratio_pct: 0, timeline: [] }
+        );
+        await fetchTelemetry();
       } catch (err) {
         console.error('Lỗi gửi lệnh máy bơm:', err);
         const msg = err.response?.data?.detail || err.message || 'Lỗi gửi lệnh RPC';
@@ -654,9 +688,9 @@ export const SENSOR_META = {
       });
     }, [telemetryItems, timeRange]);
 
-    // Interlock status: lockout if soil moisture >= 38%
+    // Interlock advisory: warn if soil moisture >= 38% (manual override still allowed)
     const isInterlockLocked = useMemo(() => {
-      return (latestSensors.moisture !== null && latestSensors.moisture >= 38.0);
+      return (latestSensors.moisture != null && Number(latestSensors.moisture) >= 38.0);
     }, [latestSensors.moisture]);
 
     // Today weather record from timeline
@@ -998,54 +1032,56 @@ export const SENSOR_META = {
                     </div>
                   </div>
 
-                  {/* Safety Interlock Alert - Only displayed when interlock is ACTIVATED (LOCKED) */}
+                  {/* Safety Interlock Advisory - Only displayed when soil moisture >= 38% */}
                   {isInterlockLocked && (
-                    <div className="p-3 rounded-xl border flex items-center gap-3 text-xs bg-rose-500/10 border-rose-500/30 text-rose-500 font-semibold">
-                      <ShieldAlert size={20} className="shrink-0 text-rose-500" />
+                    <div className="p-3 rounded-xl border flex items-center gap-3 text-xs bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400 font-semibold">
+                      <ShieldAlert size={20} className="shrink-0 text-amber-500" />
                       <div>
-                        <div className="font-bold">Khóa liên động an toàn ĐANG KÍCH HOẠT</div>
-                        <div className="text-[11px] opacity-90">Độ ẩm đất ≥38% - Bơm tự động ngắt ngăn úng rễ MD2</div>
+                        <div className="font-bold">Cảnh báo khóa liên động tự động</div>
+                        <div className="text-[11px] opacity-90">Độ ẩm đất ≥38% - Tưới tự động bị chặn, điều khiển thủ công (Manual Override) vẫn khả dụng</div>
                       </div>
                     </div>
                   )}
 
-                  {/* Pump Control Button via ThingsBoard */}
+                  {/* Pump Control Buttons via ThingsBoard */}
                   <div className="pt-2 border-t border-border/40 space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-foreground">Điều khiển máy bơm:</span>
-                      <span className="text-[11px] text-muted-foreground font-mono truncate max-w-[150px]">
+                      <span className="font-semibold text-foreground">Điều khiển máy bơm (Thủ công):</span>
+                      <span className="text-[11px] text-muted-foreground font-mono truncate max-w-[160px]" title={pumpDevice?.tb_id || ''}>
                         {pumpDevice?.name || 'Trạm ThingsBoard'}
                       </span>
                     </div>
 
                     {hasThingsBoardPump ? (
-                      <div className="flex items-center gap-2">
-                        {pumpAnalytics?.current_status === 'ON' ? (
-                          <button
-                            type="button"
-                            disabled={pumpPending}
-                            onClick={() => handlePumpControl(false)}
-                            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-all cursor-pointer"
-                          >
-                            <Power size={14} />
-                            <span>{pumpPending ? 'Đang gửi lệnh ngắt...' : 'TẮT MÁY BƠM (RPC)'}</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={pumpPending || isInterlockLocked}
-                            onClick={() => handlePumpControl(true)}
-                            className={cn(
-                              "w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm",
-                              isInterlockLocked
-                                ? "bg-muted text-muted-foreground cursor-not-allowed border border-border"
-                                : "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-                            )}
-                          >
-                            <Power size={14} />
-                            <span>{pumpPending ? 'Đang phát lệnh kích hoạt...' : 'BẬT MÁY BƠM (RPC)'}</span>
-                          </button>
-                        )}
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={pumpPending}
+                          onClick={() => handlePumpControl(true)}
+                          className={cn(
+                            "flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
+                            (pumpAnalytics?.current_status === 'ON' || pumpAnalytics?.last_known_state === 'ON')
+                              ? "bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/50"
+                              : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                          )}
+                        >
+                          <Power size={14} />
+                          <span>{pumpPending ? 'Đang gửi...' : 'BẬT MÁY BƠM'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={pumpPending}
+                          onClick={() => handlePumpControl(false)}
+                          className={cn(
+                            "flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
+                            (pumpAnalytics?.current_status === 'OFF' || pumpAnalytics?.last_known_state === 'OFF')
+                              ? "bg-rose-600 hover:bg-rose-700 text-white ring-2 ring-rose-400/50"
+                              : "bg-rose-600 hover:bg-rose-700 text-white"
+                          )}
+                        >
+                          <Power size={14} />
+                          <span>{pumpPending ? 'Đang gửi...' : 'TẮT MÁY BƠM'}</span>
+                        </button>
                       </div>
                     ) : (
                       <div className="p-2.5 rounded-xl bg-muted/40 border border-border/50 text-[11px] text-muted-foreground flex items-center gap-2">
