@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import time
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, AsyncGenerator, Dict, List, Optional
 
 from semantic_kernel import Kernel
 from semantic_kernel.connectors.ai.chat_completion_client_base import ChatCompletionClientBase
@@ -27,6 +27,9 @@ from semantic_kernel.contents.chat_history import ChatHistory
 
 from app.core.config import get_settings
 from app.mcp.core.tool_registry import tool_registry
+
+if TYPE_CHECKING:
+    from app.mcp.core.context import ToolExecutionContext
 
 logger = logging.getLogger(__name__)
 
@@ -486,6 +489,7 @@ class FarmAgent:
                         image_data=image_data,
                         start_time=start_time,
                         memory_context=memory_context,
+                        tool_context=tool_context,
                     ):
                         yield chunk
             finally:
@@ -1291,6 +1295,7 @@ class FarmAgent:
         image_data: Optional[str] = None,
         start_time: float = 0,
         memory_context: str = "",
+        tool_context: Optional["ToolExecutionContext"] = None,
     ) -> AsyncGenerator[str, None]:
         """
         GPT-5 / Azure Path: API-Native Function Calling (Primary).
@@ -1319,17 +1324,20 @@ class FarmAgent:
         from app.core.database import get_session_context
         from app.agents.mcp_plugin import build_native_mcp_plugin, current_native_tool_traces
         from app.agents.prompts import build_native_agent_system_prompt
+        from app.mcp.core.context import current_tool_context
+
+        active_tool_context = tool_context or current_tool_context.get()
 
         # 1. Prepare active tools and update native MCP plugin on kernel
         active_tools = await tool_registry.get_active_tools()
         if selected_tools:
             active_tools = [t for t in active_tools if t.name in selected_tools or t.name == "knowledge.search"]
-        elif getattr(self.settings, "dynamic_tool_search_enabled", True) and tool_context:
+        elif getattr(self.settings, "dynamic_tool_search_enabled", True) and active_tool_context:
             from app.mcp.search import tool_shortlist_builder, ToolSearchMode
             search_mode = ToolSearchMode(getattr(self.settings, "tool_search_mode", "pre_routed"))
             active_tools, search_meta = tool_shortlist_builder.get_shortlist(
                 query=user_message,
-                context=tool_context,
+                context=active_tool_context,
                 mode=search_mode,
                 top_k=getattr(self.settings, "tool_search_top_k", 5),
                 all_tools=active_tools,
