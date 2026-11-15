@@ -5,7 +5,6 @@ version: "1.0.0"
 tools_required:
   - "knowledge.search"
   - "classify_pineapple_disease"
-  - "vision.detect_disease"
 tags:
   - "plant-pathology"
   - "disease"

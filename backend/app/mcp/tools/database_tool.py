@@ -215,24 +215,7 @@ async def query_sensors(
 
         return MCPToolResult.json_result(clean_results)
     except Exception as e:
-        logger.warning(f"Database query error: {e}. Checking telemetry snapshots...")
-        try:
-            from pathlib import Path
-            snapshot_dir = Path(get_settings().telemetry_snapshot_dir)
-            files = sorted(snapshot_dir.glob("telemetry_*.json"), reverse=True)
-            if files:
-                snapshot = json.loads(files[0].read_text(encoding="utf-8"))
-                items = snapshot.get("telemetry", [])[:100]
-                for item in items:
-                    item["provenance"] = {
-                        "source": "telemetry_snapshot_cache",
-                        "is_simulated": False,
-                        "is_cached": True,
-                        "environment": "LIVE_FALLBACK",
-                    }
-                return MCPToolResult.json_result(items)
-        except Exception:
-            pass
+        logger.warning(f"Database query error: {e}")
         return MCPToolResult.error(f"Database query failed: {str(e)}")
 
 

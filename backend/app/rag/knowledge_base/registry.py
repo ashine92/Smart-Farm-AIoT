@@ -64,19 +64,6 @@ CANONICAL_UUID_METADATA: Dict[str, Dict[str, Any]] = {
         "tags": ["pineapple", "vietgap", "4_dung", "brix", "post_harvest", "npk_2_1_3"],
         "authority": {"authority_type": "national_government", "organization": "Bộ Nông nghiệp và PTNT"},
     },
-    "a056fa05-6000-4000-8000-fa0560000005": {
-        "document_id": "DOC-005",
-        "title": "Cẩm Nang Khoa Học Tưới Tiêu FAO-56 Cho Cây Dứa MD2",
-        "language": "vi",
-        "domain": ["irrigation", "cultivation"],
-        "crop": ["pineapple"],
-        "disease": ["phytophthora_heart_rot"],
-        "pest": [],
-        "document_type": ["technical_guideline", "scientific_manual"],
-        "source_type": ["fao", "research"],
-        "tags": ["pineapple", "md2", "fao56", "cam_photosynthesis", "kc", "taw", "raw", "irrigation_decision_support"],
-        "authority": {"authority_type": "international_organization", "organization": "FAO Irrigation and Drainage Paper 56"},
-    },
     "1e08aea0-7567-4f5d-8d92-25ef51743139": {
         "document_id": "DOC-006",
         "title": "Adapting to climate change in the tropical fruit industry: A technical guide for pineapple producers and exporters (HimalDoc / FAO)",
@@ -565,7 +552,6 @@ class DocumentRegistry:
                           document_type: List[str] = None,
                           source_type: List[str] = None,
                           tags: List[str] = None,
-                          ai_classification: Dict[str, Any] = None,
                           authority: Dict[str, Any] = None,
                           agriculture: Dict[str, Any] = None,
                           regulatory: Dict[str, Any] = None,
@@ -599,7 +585,6 @@ class DocumentRegistry:
             "document_type": document_type or [],
             "source_type": source_type or [],
             "tags": tags or [],
-            "ai_classification": ai_classification or {"suggested": None, "approved": None, "audit_log": []},
             "authority": authority or {"authority_type": "unknown"},
             "agriculture": agriculture or {},
             "regulatory": regulatory or {},
@@ -651,21 +636,6 @@ class DocumentRegistry:
     def get_all_documents(self) -> List[Dict[str, Any]]:
         return list(self.documents.values())
 
-    def update_ai_classification(self, document_id: str, suggested: Dict[str, Any] = None, approved: Dict[str, Any] = None, audit_log: List[Dict[str, Any]] = None):
-        if document_id in self.documents:
-            if "ai_classification" not in self.documents[document_id]:
-                self.documents[document_id]["ai_classification"] = {"suggested": None, "approved": None, "audit_log": []}
-            if suggested is not None:
-                self.documents[document_id]["ai_classification"]["suggested"] = suggested
-            if approved is not None:
-                self.documents[document_id]["ai_classification"]["approved"] = approved
-            if audit_log is not None:
-                if "audit_log" not in self.documents[document_id]["ai_classification"]:
-                    self.documents[document_id]["ai_classification"]["audit_log"] = []
-                self.documents[document_id]["ai_classification"]["audit_log"].extend(audit_log)
-            self.documents[document_id]["updated_at"] = datetime.now(timezone.utc).isoformat()
-            self._save()
-            
     def delete_document(self, document_id: str) -> bool:
         if document_id in self.documents:
             del self.documents[document_id]
@@ -673,107 +643,4 @@ class DocumentRegistry:
             return True
         return False
 
-class ImageRegistry:
-    """Registry for managing images and visual evidence."""
-    
-    def __init__(self, registry_file: Path):
-        self.registry_file = registry_file
-        self.images: Dict[str, Dict[str, Any]] = {}
-        self._load()
-
-    def _load(self):
-        if not self.registry_file.exists():
-            return
-            
-        with open(self.registry_file, 'r', encoding='utf-8') as f:
-            for line in f:
-                if line.strip():
-                    img = json.loads(line)
-                    self.images[img["image_id"]] = img
-
-    def _save(self):
-        with open(self.registry_file, 'w', encoding='utf-8') as f:
-            for img in self.images.values():
-                f.write(json.dumps(img, ensure_ascii=False) + '\n')
-
-    @staticmethod
-    def calculate_sha256(file_path: Path) -> str:
-        sha256_hash = hashlib.sha256()
-        with open(file_path, "rb") as f:
-            for byte_block in iter(lambda: f.read(4096), b""):
-                sha256_hash.update(byte_block)
-        return sha256_hash.hexdigest()
-
-    def find_by_hash(self, sha256: str) -> Optional[Dict[str, Any]]:
-        for img in self.images.values():
-            if img.get("sha256") == sha256:
-                return img
-        return None
-
-    def get_image(self, image_id: str) -> Optional[Dict[str, Any]]:
-        return self.images.get(image_id)
-
-    def register_image(self, 
-                       source_file: Path,
-                       image_type: str = "reference",
-                       crop: List[str] = None,
-                       variety: List[str] = None,
-                       disease: List[str] = None,
-                       taxonomy: List[str] = None,
-                       tags: List[str] = None,
-                       source_info: Dict[str, Any] = None,
-                       label: Dict[str, Any] = None) -> Dict[str, Any]:
-        """Registers a new image or returns existing one."""
-        
-        sha256 = self.calculate_sha256(source_file)
-        
-        existing = self.find_by_hash(sha256)
-        if existing:
-            return existing
-
-        is_field = image_type.startswith("field")
-        prefix = "IMG-FIELD" if is_field else "IMG"
-        
-        img_count = sum(1 for k in self.images.keys() if k.startswith(prefix))
-        image_id = f"{prefix}-{(img_count + 1):06d}"
-        
-        now = datetime.now(timezone.utc).isoformat()
-        
-        img = {
-            "image_id": image_id,
-            "source_filename": source_file.name,
-            "sha256": sha256,
-            "image_type": image_type,
-            "crop": crop or [],
-            "variety": variety or [],
-            "disease": disease or [],
-            "taxonomy": taxonomy or [],
-            "tags": tags or [],
-            "source": source_info or {
-                "source_type": "unknown",
-                "document_id": None,
-                "page": None
-            },
-            "label": label or {
-                "class": "unknown",
-                "status": "unverified"
-            },
-            "created_at": now,
-            "updated_at": now
-        }
-        
-        self.images[image_id] = img
-        self._save()
-        
-        return img
-
-    def get_all_images(self) -> List[Dict[str, Any]]:
-        return list(self.images.values())
-
-    def delete_image(self, image_id: str) -> bool:
-        if image_id in self.images:
-            del self.images[image_id]
-            self._save()
-            return True
-        return False
 

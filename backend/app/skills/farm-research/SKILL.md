@@ -4,7 +4,6 @@ description: >
   Tra cứu kiến thức kỹ thuật nông nghiệp, quy trình canh tác dứa MD2, tiêu chuẩn giống và tài liệu bảo vệ thực vật từ Cơ sở tri thức (RAG) hoặc tìm kiếm mở rộng trên Internet. Cung cấp trích dẫn nguồn kiểm chứng và tra cứu bảng tất định.
 version: "1.0.0"
 tools_required:
-  - "kb.search"
   - "knowledge.search"
   - "table.query"
   - "web.search"
@@ -27,7 +26,7 @@ Kỹ năng này chịu trách nhiệm trả lời các câu hỏi kỹ thuật v
 ## 2. Quy Trình Thực Thi Tuần Tự (Step-by-Step Workflow)
 1. **Phân loại câu hỏi:**
    - Nếu câu hỏi liên quan đến bảng số liệu định lượng (tiêu chuẩn chồi giống, liều lượng NPK, bảng chỉ tiêu), ưu tiên gọi `table.query` để tra cứu tất định.
-   - Nếu câu hỏi lý thuyết, kỹ thuật tổng quát, gọi `kb.search` (hoặc `knowledge.search`).
+   - Nếu câu hỏi lý thuyết, kỹ thuật tổng quát, gọi `knowledge.search`.
 2. **Đánh giá bằng chứng (Evaluate Evidence):**
    - Đọc các đoạn trích văn bản (`evidence_chunks`).
    - Nếu bằng chứng đủ tin cậy: Tổng hợp câu trả lời kèm trích dẫn chuẩn `[Nguồn: ...]` hoặc `[Bảng ..., Trang ...]`.

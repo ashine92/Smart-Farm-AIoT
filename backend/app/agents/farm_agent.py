@@ -514,117 +514,78 @@ class FarmAgent:
         start_time: float = 0,
         memory_context: str = "",
     ) -> AsyncGenerator[str, None]:
-        """Qwen2.5 1.5B execution path with deterministic routing."""
-        from app.agents.intent_router import IntentRouter, Lane, Intent
+        """Qwen2.5 1.5B execution path unified under Dynamic BM25 Shortlist (Model-Guided Tool Selection)."""
         from app.agents import handlers
         from app.repositories.chat_history_repository import ChatHistoryRepository
         from app.core.database import get_session_context
-
-        # 1. Deterministic Skill Routing & Progressive Disclosure (AUDIT-003, AUDIT-004)
-        route_start = time.time()
         from app.agents.skill_router import SkillRouter
         from app.agents.skill_loader import SkillLoader
-        from app.agents.skill_registry import skill_registry
 
-        # Execute SkillRouter to select skill and trigger intent classification
+        route_start = time.time()
         skill_decision = SkillRouter.route_query(user_message, active_farm_id=farm_id)
-        primary_skill = SkillLoader.load_skill(skill_decision.selected_skill, load_references=True)
-        auxiliary_skills = []
+        SkillLoader.load_skill(skill_decision.selected_skill, load_references=True)
         for aux_name in skill_decision.auxiliary_skills:
-            aux_loaded = SkillLoader.load_skill(aux_name, load_references=False)
-            if aux_loaded:
-                auxiliary_skills.append(aux_loaded)
+            SkillLoader.load_skill(aux_name, load_references=False)
 
-        skill_instructions = primary_skill.instructions if primary_skill else ""
-
-        # If image is provided, force IMAGE_ANALYSIS intent (text router can't detect images)
-        if image_data:
-            from app.agents.intent_router import RouteResult, Lane
-            route = RouteResult(
-                intent=Intent.IMAGE_ANALYSIS,
-                lane=Lane.SIMPLE,
-                entities={},
-                confidence="high",
-                raw_query=user_message,
-            )
-            logger.info(f"[Ollama] Image detected → forced IMAGE_ANALYSIS intent")
-        else:
-            route = skill_decision.route_result
-            # If user replies with confirmation ("có", "ok", "đồng ý", "xem đi") after an empty-station confirmation prompt
-            if route.intent not in (Intent.LATEST_TELEMETRY, Intent.TELEMETRY_HISTORY) and db_history:
-                msg_clean = user_message.strip().lower().rstrip(".!?")
-                if msg_clean in ("có", "co", "ok", "đồng ý", "dong y", "xem", "cho xem", "xem đi", "vâng", "vang", "ừ", "yes", "có xem"):
-                    for prev_msg in reversed(db_history):
-                        prev_role = getattr(prev_msg, "role", None) or (prev_msg.get("role") if isinstance(prev_msg, dict) else None)
-                        prev_content = getattr(prev_msg, "content", None) or (prev_msg.get("content") if isinstance(prev_msg, dict) else "")
-                        if prev_role == "assistant" and "[TELEMETRY_SELECTOR]" in (prev_content or ""):
-                            sel_m = re.search(r"\[TELEMETRY_SELECTOR\]\s*(\{[\s\S]*?\})\s*\[/TELEMETRY_SELECTOR\]", prev_content)
-                            if sel_m:
-                                try:
-                                    sel_obj = json.loads(sel_m.group(1))
-                                    suggested = sel_obj.get("suggested_stations") or []
-                                    if suggested and sel_obj.get("preselected_farm_id"):
-                                        from app.agents.intent_router import RouteResult, Lane
-                                        st0 = suggested[0]
-                                        route = RouteResult(
-                                            intent=Intent.LATEST_TELEMETRY,
-                                            lane=Lane.SIMPLE,
-                                            entities={
-                                                "hours": int(sel_obj.get("hours") or 6),
-                                                "selected_farm_id": sel_obj.get("preselected_farm_id"),
-                                                "selected_device_id": st0.get("tb_id") or st0.get("device_id"),
-                                                "selected_station_name": st0.get("name"),
-                                            },
-                                            confidence="high",
-                                            raw_query=user_message,
-                                        )
-                                except Exception:
-                                    pass
-                            break
-
+        route = skill_decision.route_result
         route_duration = round(time.time() - route_start, 4)
 
         logger.info(
-            f"[Ollama] Skill: '{skill_decision.selected_skill}' | Route: '{user_message[:50]}' → {route.intent.value} "
-            f"(lane={route.lane.value}, entities={route.entities}, {route_duration}s)"
+            f"[Ollama Dynamic BM25] Skill: '{skill_decision.selected_skill}' | Query: '{user_message[:50]}' "
+            f"(entities={route.entities}, {route_duration}s)"
         )
 
         tool_trace: List[dict] = []
         final_response = ""
-        
-        # Performance tracking
+
         timing = {
             "routing_ms": int(route_duration * 1000),
             "tool_execution_ms": 0,
             "rag_retrieval_ms": 0,
             "llm_ttft_ms": 0,
-            "llm_total_ms": 0
+            "llm_total_ms": 0,
         }
 
-        # 2. Safety Interlock & Interactive Parameter Selector Check
-        is_safety_critical = route.intent in (Intent.DEVICE_CONTROL, Intent.IMAGE_ANALYSIS) or (
-            route.intent not in (Intent.UNSUPPORTED, Intent.GENERAL_CHAT)
-            and route.intent in handlers.HANDLER_MAP
-        )
-        
-        # 3. Model-Guided Tool Selection (Qwen Hybrid Orchestrator)
+        # 1. Unified Dynamic BM25 Shortlist & Model-Guided Tool Selection
         qwen_tool_decision = None
-        if not is_safety_critical and not stop_event.is_set():
+        if not stop_event.is_set():
             try:
+                effective_query = (
+                    f"{user_message} (Đính kèm hình ảnh cây dứa cần chẩn đoán bệnh classify_pineapple_disease)"
+                    if image_data
+                    else user_message
+                )
                 qwen_tool_decision = await self._qwen_model_guided_tool_selection(
-                    user_message=user_message,
+                    user_message=effective_query,
                     chat_service=chat_service,
                     stop_event=stop_event,
                 )
             except Exception as e:
-                logger.debug(f"[Qwen] Model-guided tool selection bypassed: {e}")
+                logger.debug(f"[Qwen] Model-guided tool selection failed: {e}")
 
-        # If Qwen autonomously selected a registered tool, check DB parameters first, then execute and synthesize
+        # If image_data is attached and model did not pick classify_pineapple_disease, ensure vision tool is selected
+        if image_data and (
+            not qwen_tool_decision
+            or qwen_tool_decision.get("action") != "call_tool"
+            or not qwen_tool_decision.get("tool_name")
+        ):
+            qwen_tool_decision = {
+                "action": "call_tool",
+                "tool_name": "classify_pineapple_disease",
+                "arguments": {"farm_id": farm_id},
+                "selection_mode": "dynamic_bm25_shortlist",
+                "shortlist_metadata": {"mode": "dynamic_bm25_shortlist", "candidates": ["classify_pineapple_disease"]},
+                "token_usage": {"prompt_tokens": "UNKNOWN", "completion_tokens": "UNKNOWN", "total_tokens": "UNKNOWN"},
+            }
+
+        # 2. Execute Chosen Tool from Dynamic BM25 Shortlist
         if qwen_tool_decision and qwen_tool_decision.get("action") == "call_tool":
-            chosen_tool = qwen_tool_decision.get("tool_name", "")
+            raw_chosen_tool = qwen_tool_decision.get("tool_name", "")
+            chosen_tool = tool_registry.resolve_name(raw_chosen_tool)
             chosen_args = qwen_tool_decision.get("arguments", {}) or {}
             if not isinstance(chosen_args, dict):
                 chosen_args = {}
+
             if tool_registry.has_tool(chosen_tool):
                 tool_def = tool_registry.get_tool(chosen_tool)
                 schema_props = (
@@ -639,6 +600,47 @@ class FarmAgent:
                     and farm_id
                 ):
                     chosen_args["farm_id"] = farm_id
+
+                # Inject runtime attachments (image_data, selected_doc_ids)
+                if chosen_tool == "classify_pineapple_disease" and image_data:
+                    if image_data.startswith("data:image") or image_data.startswith("http"):
+                        chosen_args["image_url"] = image_data
+                    else:
+                        chosen_args["image_url"] = f"data:image/jpeg;base64,{image_data}"
+                if chosen_tool == "knowledge.search" and selected_doc_ids and "doc_ids" not in chosen_args:
+                    chosen_args["doc_ids"] = selected_doc_ids
+
+                # Agronomic Safety Interlock check for hardware actuation (device.control)
+                if chosen_tool == "device.control":
+                    soil_moisture = (route.entities or {}).get("soil_moisture")
+                    action_str = str(chosen_args.get("action") or "on").lower()
+                    if soil_moisture is not None and action_str == "on":
+                        from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
+                        interlock_check = IoTSafetyInterlock.evaluate_control_request(
+                            device_id=str(chosen_args.get("device_id") or "MD2_PUMP_STATION_01"),
+                            device_type="pump",
+                            action=action_str,
+                            soil_moisture_pct=soil_moisture,
+                            is_confirmed=True,
+                        )
+                        if not interlock_check["allowed"] and interlock_check["status"] == "BLOCKED_INTERLOCK":
+                            final_response = (
+                                f"⛔ **LỆNH BỊ CHẶN BỞI KHÓA AN TOÀN NÔNG HỌC (HIGH_SOIL_MOISTURE_LOCKOUT)**\n\n"
+                                f"- **Lý do:** Độ ẩm đất hiện tại (`{soil_moisture:.1f}%` >= 38.0% ngưỡng khóa an toàn).\n"
+                                f"- **Trạng thái phần cứng:** Không có xung điều khiển RPC nào được phát tới máy bơm."
+                            )
+                            tool_trace.append({
+                                "tool": chosen_tool,
+                                "args": chosen_args,
+                                "duration": 0.01,
+                                "status": "blocked",
+                                "source": "qwen_model_guided",
+                                "selection_mode": "dynamic_bm25_shortlist",
+                            })
+                            yield final_response
+                            trace_json = json.dumps(tool_trace, ensure_ascii=False)
+                            yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
+                            return
 
                 # Check if required DB parameters (farm_id, device_id, document_id, user_id) are missing or zero-UUID
                 missing_param_prompt = await handlers.check_and_prompt_missing_tool_params(
@@ -670,7 +672,8 @@ class FarmAgent:
                     except Exception as save_err:
                         logger.debug(f"Save message skipped: {save_err}")
                     return
-                selection_mode = qwen_tool_decision.get("selection_mode", "baseline_static_8")
+
+                selection_mode = qwen_tool_decision.get("selection_mode", "dynamic_bm25_shortlist")
                 shortlist_meta = qwen_tool_decision.get("shortlist_metadata", {})
                 token_meta = qwen_tool_decision.get("token_usage", {
                     "prompt_tokens": "UNKNOWN",
@@ -682,13 +685,13 @@ class FarmAgent:
                 tool_res = await tool_registry.execute(chosen_tool, chosen_args)
                 tool_duration_ms = int((time.time() - t_tool_start) * 1000)
                 timing["tool_execution_ms"] = tool_duration_ms
-                
+
                 evidence_text = ""
                 if hasattr(tool_res, "content") and isinstance(tool_res.content, list):
                     evidence_text = "\n".join([item.get("text", "") for item in tool_res.content if isinstance(item, dict) and "text" in item])
                 else:
                     evidence_text = str(tool_res)
-                    
+
                 tool_trace.append({
                     "tool": chosen_tool,
                     "args": chosen_args,
@@ -699,24 +702,51 @@ class FarmAgent:
                     "shortlist_metadata": shortlist_meta,
                     "token_usage": token_meta,
                 })
-                
-                yield f"✅ **Đã có dữ liệu từ `{chosen_tool}`, Qwen đang phân tích...**\n\n"
-                t_llm_start = time.time()
-                first_token = True
-                async for chunk in self._qwen_summarize(
-                    evidence=evidence_text,
-                    user_message=user_message,
-                    chat_service=chat_service,
-                    stop_event=stop_event,
-                    start_time=start_time,
-                ):
-                    if first_token:
-                        timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
-                        first_token = False
-                    final_response += chunk
-                    yield chunk
-                timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
-                
+
+                # Handle HITL pending_confirmation interceptor response directly
+                parsed_res = None
+                try:
+                    parsed_res = json.loads(evidence_text)
+                except Exception:
+                    parsed_res = None
+
+                if isinstance(parsed_res, dict) and parsed_res.get("status") == "pending_confirmation":
+                    action_id = parsed_res.get("action_id")
+                    target_str = parsed_res.get("target") or chosen_tool
+                    final_response = (
+                        f"⚠️ **YÊU CẦU XÁC NHẬN THAO TÁC (ZERO-TRUST HUMAN-IN-THE-LOOP)**\n\n"
+                        f"- **Công cụ:** `{chosen_tool}`\n"
+                        f"- **Mã xác nhận (Action ID):** `{action_id}`\n"
+                        f"- **Mục tiêu:** `{target_str}`\n"
+                        f"- **Trạng thái:** `PENDING_CONFIRMATION`\n\n"
+                        f"Vui lòng nhấn nút **Xác nhận** trên hộp thoại điều khiển để tiến hành thực thi."
+                        f"\n\n[ACTION_REQUIRED] {json.dumps(parsed_res, ensure_ascii=False)} [/ACTION_REQUIRED]"
+                    )
+                    yield final_response
+                else:
+                    yield f"✅ **Đã có dữ liệu từ `{chosen_tool}`, Qwen đang phân tích...**\n\n"
+                    t_llm_start = time.time()
+                    first_token = True
+                    async for chunk in self._qwen_summarize(
+                        evidence=evidence_text,
+                        user_message=user_message,
+                        chat_service=chat_service,
+                        stop_event=stop_event,
+                        start_time=start_time,
+                    ):
+                        if first_token:
+                            timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
+                            first_token = False
+                        final_response += chunk
+                        yield chunk
+                    timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+
+                    # Append QR image if qr.generate returned base64_image
+                    if isinstance(parsed_res, dict) and parsed_res.get("base64_image"):
+                        qr_md = f"\n\n![QR Code]({parsed_res['base64_image']})"
+                        final_response += qr_md
+                        yield qr_md
+
                 # Yield trace before saving & returning
                 if tool_trace:
                     trace_json = json.dumps(tool_trace, ensure_ascii=False)
@@ -738,7 +768,7 @@ class FarmAgent:
                             metrics={
                                 "total_duration_seconds": total_duration,
                                 "selected_skill": skill_decision.selected_skill,
-                                "routing_strategy": "MODEL_GUIDED_HYBRID",
+                                "routing_strategy": "DYNAMIC_BM25_SHORTLIST",
                                 "tool_selection_source": "qwen_model_guided",
                                 "tool_selection_mode": selection_mode,
                                 "shortlist_metadata": shortlist_meta,
@@ -753,138 +783,24 @@ class FarmAgent:
                     logger.debug(f"Save message skipped: {save_err}")
                 return
 
-        # 4. Deterministic / Hybrid Fallback Dispatch
-        if route.lane == Lane.SIMPLE:
-            # ── SIMPLE LANE: Tool → Template (or Qwen if comparison/summary requested) ──
-            t_tool_start = time.time()
-            handler_result = await handlers.dispatch(
-                route=route, farm_id=farm_id, selected_doc_ids=selected_doc_ids,
-                image_data=image_data, user_id=user_id,
-            )
-            timing["tool_execution_ms"] = int((time.time() - t_tool_start) * 1000)
-            
-            tool_trace = handler_result.trace
-
-            total = round(time.time() - start_time, 2)
-            yield f"\n*(⏱️ {total}s | Tool: {timing['tool_execution_ms']}ms)*\n\n"
-
-            if handler_result.needs_llm and handler_result.evidence:
-                if handler_result.trace:
-                    tool_names = [t["tool"] for t in handler_result.trace]
-                    yield f"✅ **Đã có kết quả từ {', '.join(tool_names)}, đang tổng hợp phân tích...**\n\n"
-
-                t_llm_start = time.time()
-                first_token = True
-                async for chunk in self._qwen_summarize(
-                    evidence=handler_result.evidence,
-                    user_message=user_message,
-                    chat_service=chat_service,
-                    stop_event=stop_event,
-                    start_time=start_time,
-                ):
-                    if first_token:
-                        timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
-                        first_token = False
-                    final_response += chunk
-                    yield chunk
-                timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
-                if not final_response.strip():
-                    fallback_text = handler_result.evidence.strip()
-                    final_response = fallback_text
-                    yield fallback_text
-            else:
-                final_response = handler_result.response
-                yield final_response
-
-        elif route.lane == Lane.KNOWLEDGE:
-            # ── KNOWLEDGE LANE: RAG → Qwen NLG ──
-            yield "\n\n⚙️ **Đang gọi: `knowledge.search`...**\n"
-            t_rag_start = time.time()
-            handler_result = await handlers.dispatch(
-                route=route, farm_id=farm_id, selected_doc_ids=selected_doc_ids,
-                user_id=user_id,
-            )
-            timing["rag_retrieval_ms"] = int((time.time() - t_rag_start) * 1000)
-            
-            tool_trace = handler_result.trace
-
-            if handler_result.needs_llm and handler_result.evidence:
-                # Feed evidence to Qwen for summarization
-                if handler_result.trace:
-                    tool_names = [t["tool"] for t in handler_result.trace]
-                    yield f"✅ **Đã có kết quả từ {', '.join(tool_names)}, đang phân tích...**\n\n"
-
-                t_llm_start = time.time()
-                first_token = True
-                async for chunk in self._qwen_summarize(
-                    evidence=handler_result.evidence,
-                    user_message=user_message,
-                    chat_service=chat_service,
-                    stop_event=stop_event,
-                    start_time=start_time,
-                ):
-                    if first_token:
-                        timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
-                        first_token = False
-                    final_response += chunk
-                    yield chunk
-                timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
-
-                # AUDIT-015: Enforce terminal response invariant
-                # If LLM stream was empty despite tool success and evidence, provide deterministic verified fallback!
-                if not final_response.strip() and handler_result.evidence:
-                    logger.warning("[FarmAgent] LLM stream produced empty output after tool success. Emitting deterministic evidence fallback.")
-                    evidence_clean = handler_result.evidence.strip()
-                    fallback_text = (
-                        f"📚 **Kết quả trích xuất từ cơ sở tri thức:**\n\n"
-                        f"{evidence_clean}\n\n"
-                        f"*(Lưu ý: Phản hồi được trích xuất trực tiếp từ tài liệu đã kiểm chứng)*"
-                    )
-                    final_response = fallback_text
-                    yield fallback_text
-            else:
-                # RAG returned direct answer (no results, or error)
-                final_response = handler_result.response
-                yield final_response
-
-        elif route.lane == Lane.CHAT:
-            # ── CHAT LANE: Qwen direct, minimal prompt ──
-            t_llm_start = time.time()
-            first_token = True
-            async for chunk in self._qwen_general_chat(
-                user_message=user_message,
-                chat_service=chat_service,
-                db_history=db_history,
-                stop_event=stop_event,
-                start_time=start_time,
-                memory_context=memory_context,
-                session_id=session_id,
-            ):
-                if first_token:
-                    timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
-                    first_token = False
-                final_response += chunk
-                yield chunk
-            timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
-
-        else:
-            # ── COMPLEX LANE (future): Qwen + ReAct ──
-            # For now, route to knowledge or chat
-            t_llm_start = time.time()
-            first_token = True
-            async for chunk in self._qwen_general_chat(
-                user_message=user_message,
-                chat_service=chat_service,
-                db_history=db_history,
-                stop_event=stop_event,
-                start_time=start_time,
-            ):
-                if first_token:
-                    timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
-                    first_token = False
-                final_response += chunk
-                yield chunk
-            timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+        # 3. Direct General Chat Fallback (when Qwen returns {"action": "direct_answer"})
+        t_llm_start = time.time()
+        first_token = True
+        async for chunk in self._qwen_general_chat(
+            user_message=user_message,
+            chat_service=chat_service,
+            db_history=db_history,
+            stop_event=stop_event,
+            start_time=start_time,
+            memory_context=memory_context,
+            session_id=session_id,
+        ):
+            if first_token:
+                timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
+                first_token = False
+            final_response += chunk
+            yield chunk
+        timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
 
         # Invariant: Ensure final_response is never completely blank
         if not final_response.strip():
@@ -996,116 +912,61 @@ class FarmAgent:
     ) -> Optional[dict]:
         """
         Prompt Qwen2.5-1.5B with a lightweight, structured JSON decision prompt to select
-        an appropriate tool and parameters autonomously.
-
-        Supports two explicit modes for Ablation Study (Task 2.5 & Task 6):
-        - `baseline_static_8` (default Pipeline B): Hardcoded 8 core tools prompt.
-        - `dynamic_bm25_shortlist` (improved Pipeline C): Dynamic BM25 + Synonym + RBAC Top-K shortlist
-          over all 39 registered tools via `ToolShortlistBuilder`.
+        an appropriate tool and parameters autonomously using Dynamic BM25 + Synonym + RBAC
+        Top-K shortlisting over all registered tools via `ToolShortlistBuilder`.
         """
         import os
-        selection_mode = os.getenv(
-            "QWEN_TOOL_SELECTION_MODE",
-            getattr(self.settings, "qwen_tool_selection_mode", "baseline_static_8"),
+        from app.mcp.search import tool_shortlist_builder, ToolSearchMode
+        from app.mcp.core.context import current_tool_context
+
+        selection_mode = "dynamic_bm25_shortlist"
+        active_ctx = current_tool_context.get()
+        top_k = int(os.getenv("QWEN_SHORTLIST_TOP_K", "6"))
+        ranked_tools, search_meta = tool_shortlist_builder.get_shortlist(
+            query=user_message,
+            context=active_ctx,
+            mode=ToolSearchMode.PRE_ROUTED,
+            top_k=top_k,
         )
         shortlist_meta: Dict[str, Any] = {
             "mode": selection_mode,
-            "candidates": [],
+            "candidates": [t.name for t in ranked_tools],
+            "candidates_count": len(ranked_tools),
+            "search_meta": search_meta,
         }
-
-        if selection_mode == "dynamic_bm25_shortlist":
-            from app.mcp.search import tool_shortlist_builder, ToolSearchMode
-            from app.mcp.core.context import current_tool_context
-
-            active_ctx = current_tool_context.get()
-            top_k = int(os.getenv("QWEN_SHORTLIST_TOP_K", "6"))
-            ranked_tools, search_meta = tool_shortlist_builder.get_shortlist(
-                query=user_message,
-                context=active_ctx,
-                mode=ToolSearchMode.PRE_ROUTED,
-                top_k=top_k,
+        tool_lines = []
+        for idx, t in enumerate(ranked_tools, start=1):
+            props = getattr(t.inputSchema, "properties", {}) if hasattr(t, "inputSchema") else {}
+            req = getattr(t.inputSchema, "required", []) if hasattr(t, "inputSchema") else []
+            param_desc = ", ".join(
+                f'"{k}": <{v.get("type", "any") if isinstance(v, dict) else "any"}>{" (bắt buộc)" if k in req else ""}'
+                for k, v in props.items()
+                if k != "farm_id"
             )
-            shortlist_meta = {
-                "mode": "dynamic_bm25_shortlist",
-                "candidates": [t.name for t in ranked_tools],
-                "candidates_count": len(ranked_tools),
-                "search_meta": search_meta,
-            }
-            tool_lines = []
-            for idx, t in enumerate(ranked_tools, start=1):
-                props = getattr(t.inputSchema, "properties", {}) if hasattr(t, "inputSchema") else {}
-                req = getattr(t.inputSchema, "required", []) if hasattr(t, "inputSchema") else []
-                param_desc = ", ".join(
-                    f'"{k}": <{v.get("type", "any") if isinstance(v, dict) else "any"}>{" (bắt buộc)" if k in req else ""}'
-                    for k, v in props.items()
-                    if k != "farm_id"
-                )
-                tool_lines.append(
-                    f"{idx}. `{t.name}`: {t.description} (tham số: {{{param_desc}}})"
-                )
-            catalog_block = "\n".join(tool_lines) if tool_lines else "Không có công cụ khả dụng."
-            tool_prompt = (
-                "Bạn là Bộ điều phối công cụ Farm AI Agent (Farm AI Tool Orchestrator - Dynamic BM25 Shortlist).\n"
-                "Dựa trên câu hỏi của người dùng, hãy chọn chính xác công cụ phù hợp nhất từ danh sách rút gọn dưới đây.\n\n"
-                "Danh sách công cụ khả dụng (Top-K BM25 Shortlist):\n"
-                f"{catalog_block}\n\n"
-                "QUY TẮC PHẢN HỒI (CHỈ XUẤT JSON HỢP LỆ, KHÔNG KÈM GIẢI THÍCH):\n"
-                "Nếu cần công cụ, xuất:\n"
-                "```json\n"
-                "{\n"
-                '  "action": "call_tool",\n'
-                '  "tool_name": "tên_công_cụ_chính_xác",\n'
-                '  "arguments": { "tham_số": "giá_trị" },\n'
-                '  "reason_code": "LÝ_DO_GỌI_CÔNG_CỤ"\n'
-                "}\n"
-                "```\n"
-                "Nếu chỉ là câu hỏi chào hỏi hoặc không có công cụ phù hợp, xuất:\n"
-                "```json\n"
-                '{\n  "action": "direct_answer"\n}\n'
-                "```"
+            tool_lines.append(
+                f"{idx}. `{t.name}`: {t.description} (tham số: {{{param_desc}}})"
             )
-        else:
-            shortlist_meta = {
-                "mode": "baseline_static_8",
-                "candidates": [
-                    "database.query_sensors",
-                    "database.get_devices",
-                    "database.get_alarms",
-                    "knowledge.search",
-                    "weather.get_current",
-                    "weather.get_forecast",
-                    "irrigation.analyze_need",
-                    "vietgap.get_form",
-                ],
-                "candidates_count": 8,
-            }
-            tool_prompt = (
-                "Bạn là Bộ điều phối công cụ Farm AI Agent (Farm AI Tool Orchestrator).\n"
-                "Dựa trên câu hỏi của người dùng, hãy xác định xem có cần gọi công cụ để lấy dữ liệu thực tế hay không.\n\n"
-                "Danh sách công cụ khả dụng:\n"
-                "1. `database.query_sensors`: Truy vấn cảm biến đất, ẩm độ, nhiệt độ, pH, EC, NPK (tham số: {\"hours\": 1..24, \"sensor_type\": \"soil_moisture\"|\"all\"}).\n"
-                "2. `database.get_devices`: Tra cứu danh sách, trạng thái thiết bị trong trang trại (tham số: {\"status\": \"ONLINE\"|\"OFFLINE\"|\"all\"}).\n"
-                "3. `database.get_alarms`: Tra cứu cảnh báo kỹ thuật và vượt ngưỡng an toàn (tham số: {\"severity\": \"HIGH\"|\"WARNING\"|\"all\"}).\n"
-                "4. `knowledge.search`: Tra cứu tài liệu kỹ thuật nông học dứa MD2, sâu bệnh, TCVN VietGAP (tham số: {\"query\": \"từ khóa\"}).\n"
-                "5. `weather.get_current`: Tra cứu thời tiết hiện tại (tham số: {}).\n"
-                "6. `weather.get_forecast`: Tra cứu dự báo thời tiết (tham số: {\"days\": 1..7}).\n"
-                "7. `irrigation.analyze_need`: Tính toán cân bằng ẩm và nhu cầu tưới FAO-56 (tham số: {}).\n"
-                "8. `vietgap.get_form`: Tra cứu hồ sơ biểu mẫu VietGAP C1, C2, C3, C4 (tham số: {\"form_code\": \"C1\"|\"C2\"|\"C3\"|\"C4\"}).\n\n"
-                "QUY TẮC PHẢN HỒI (CHỈ XUẤT JSON HỢP LỆ, KHÔNG KÈM GIẢI THÍCH):\n"
-                "Nếu cần công cụ, xuất:\n"
-                "```json\n"
-                "{\n"
-                '  "action": "call_tool",\n'
-                '  "tool_name": "tên_công_cụ_chính_xác",\n'
-                '  "arguments": { "tham_số": "giá_trị" },\n'
-                '  "reason_code": "LÝ_DO_GỌI_CÔNG_CỤ"\n'
-                "}\n"
-                "```\n"
-                "Nếu chỉ là câu hỏi chào hỏi hoặc không cần dữ liệu hệ thống, xuất:\n"
-                "```json\n"
-                '{\n  "action": "direct_answer"\n}\n'
-                "```"
-            )
+        catalog_block = "\n".join(tool_lines) if tool_lines else "Không có công cụ khả dụng."
+        tool_prompt = (
+            "Bạn là Bộ điều phối công cụ Farm AI Agent (Farm AI Tool Orchestrator - Dynamic BM25 Shortlist).\n"
+            "Dựa trên câu hỏi của người dùng, hãy chọn chính xác công cụ phù hợp nhất từ danh sách rút gọn dưới đây.\n\n"
+            "Danh sách công cụ khả dụng (Top-K BM25 Shortlist):\n"
+            f"{catalog_block}\n\n"
+            "QUY TẮC PHẢN HỒI (CHỈ XUẤT JSON HỢP LỆ, KHÔNG KÈM GIẢI THÍCH):\n"
+            "Nếu cần công cụ, xuất:\n"
+            "```json\n"
+            "{\n"
+            '  "action": "call_tool",\n'
+            '  "tool_name": "tên_công_cụ_chính_xác",\n'
+            '  "arguments": { "tham_số": "giá_trị" },\n'
+            '  "reason_code": "LÝ_DO_GỌI_CÔNG_CỤ"\n'
+            "}\n"
+            "```\n"
+            "Nếu chỉ là câu hỏi chào hỏi hoặc không có công cụ phù hợp, xuất:\n"
+            "```json\n"
+            '{\n  "action": "direct_answer"\n}\n'
+            "```"
+        )
         history = ChatHistory(system_message=tool_prompt)
         history.add_user_message(f"Câu hỏi người dùng: {user_message}\nHãy xuất quyết định công cụ dạng JSON:")
         

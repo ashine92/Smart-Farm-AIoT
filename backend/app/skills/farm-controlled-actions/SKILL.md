@@ -5,8 +5,6 @@ description: >
 version: "1.0.0"
 tools_required:
   - "device.control"
-  - "iot.pump_start"
-  - "iot.pump_stop"
   - "database.get_devices"
   - "database.query_sensors"
 tags:

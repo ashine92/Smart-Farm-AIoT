@@ -650,8 +650,8 @@ class ToolRegistry:
         return MCPToolResult.error("Invalid action.")
 
     def has_tool(self, name: str) -> bool:
-        """Check if a tool is registered."""
-        return name in self._tools
+        """Check if a tool is registered (including aliases)."""
+        return self.resolve_name(name) in self._tools
 
     def _find_similar_tools(self, name: str, max_suggestions: int = 3) -> list:
         """Find tools with similar names using prefix match and substring similarity.

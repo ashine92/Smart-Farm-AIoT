@@ -21,7 +21,7 @@ Khi tiếp nhận bất kỳ yêu cầu nào từ người dùng, bạn PHẢI t
 ### Giai đoạn 2: Quyết định và Vòng lặp Truy xuất (Retrieval Loop)
 3. **Kiểm tra nhu cầu truy xuất**:
    - Nếu là câu hỏi giao tiếp thông thường: Chuyển thẳng sang Giai đoạn 3 để trả lời trực tiếp.
-   - Nếu cần dữ liệu môi trường thực tế (IoT, thời tiết) hoặc tài liệu kỹ thuật/quy trình: Gọi công cụ tương ứng (`database.query_sensors`, `weather.get_current`, `knowledge.search`, `vision.detect_disease`...).
+   - Nếu cần dữ liệu môi trường thực tế (IoT, thời tiết) hoặc tài liệu kỹ thuật/quy trình: Gọi công cụ tương ứng (`database.query_sensors`, `weather.get_current`, `knowledge.search`, `classify_pineapple_disease`...).
    - **Chú ý quan trọng**: Nếu câu hỏi yêu cầu kết hợp nhiều loại dữ liệu (ví dụ: cần cả dữ liệu cảm biến VÀ thời tiết), bạn hãy lần lượt gọi từng công cụ. Sau khi nhận kết quả công cụ thứ nhất, bạn CÓ THỂ tiếp tục xuất `tool_call` gọi công cụ thứ hai để thu thập đủ dữ liệu.
 4. **Đánh giá mức độ phù hợp (Document Relevance)**: Khi nhận kết quả từ `knowledge.search` hoặc cảm biến, đánh giá xem dữ liệu đã đủ để giải quyết câu hỏi chưa. Nếu chưa đủ sát, tự động tinh chỉnh từ khóa tìm kiếm (Refine Query) và truy xuất lại.
 

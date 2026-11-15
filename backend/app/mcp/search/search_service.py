@@ -33,8 +33,8 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
 
     # Irrigation & Pump control
     "bơm tưới": ["device.control", "irrigation.analyze_need", "bơm", "tưới"],
-    "bật bơm": ["device.control", "iot.pump_start"],
-    "tắt bơm": ["device.control", "iot.pump_stop"],
+    "bật bơm": ["device.control"],
+    "tắt bơm": ["device.control"],
     "nhu cầu nước": ["irrigation.analyze_need", "fao56"],
     "tưới nước": ["irrigation.analyze_need", "device.control"],
     "fao56": ["irrigation.analyze_need"],
@@ -51,12 +51,12 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     "vật tư": ["vietgap.create_draft", "vietgap.check_completeness"],
 
     # Pineapple diseases & RAG Knowledge
-    "bệnh thối nõn": ["knowledge.search", "classify_pineapple_disease", "vision.detect_disease", "phytophthora"],
+    "bệnh thối nõn": ["knowledge.search", "classify_pineapple_disease", "phytophthora"],
     "thối nõn": ["knowledge.search", "phytophthora", "classify_pineapple_disease"],
     "thối tim": ["knowledge.search", "classify_pineapple_disease"],
     "héo đỏ": ["knowledge.search", "classify_pineapple_disease"],
-    "sâu bệnh": ["knowledge.search", "classify_pineapple_disease", "vision.detect_disease"],
-    "chẩn đoán bệnh": ["classify_pineapple_disease", "vision.detect_disease", "knowledge.search"],
+    "sâu bệnh": ["knowledge.search", "classify_pineapple_disease"],
+    "chẩn đoán bệnh": ["classify_pineapple_disease", "knowledge.search"],
     "triệu chứng": ["knowledge.search", "classify_pineapple_disease"],
     "phytophthora": ["knowledge.search", "DOC-004"],
     "quy trình": ["knowledge.search", "DOC-001"],
@@ -102,9 +102,32 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     "lịch sử bơm": ["pump.get_history", "device.control"],
     "chi tiết thiết bị": ["device.get_detail", "database.get_devices"],
 
-    # Notifications
-    "thông báo": ["notification.list", "notification.mark_read"],
-    "hộp thư": ["notification.list"],
+    # Notifications & Alarms
+    "cảnh báo": ["database.get_alarms", "notification.list", "notification.send"],
+    "alarm": ["database.get_alarms"],
+    "thông báo": ["notification.list", "notification.mark_read", "notification.send"],
+    "hộp thư": ["notification.list", "notification.mark_read"],
+    "đã đọc": ["notification.mark_read"],
+    "gửi email": ["notification.send"],
+    "webhook": ["notification.send"],
+
+    # Web Search & Forecasting
+    "tìm trên mạng": ["web.search"],
+    "internet": ["web.search"],
+    "google": ["web.search"],
+    "thị trường": ["web.search"],
+    "vi khí hậu": ["forecast.predict_environment"],
+    "môi trường nhà màng": ["forecast.predict_environment"],
+    "năng suất": ["forecast.predict_yield"],
+    "sản lượng": ["forecast.predict_yield"],
+
+    # Table & TOC & System Tools
+    "bảng số liệu": ["table.query"],
+    "mục lục": ["toc.query"],
+    "chương": ["toc.query"],
+    "đọc file": ["filesystem.read_file"],
+    "tìm công cụ": ["system.search_tools"],
+    "tạo công cụ": ["system.request_tool_creation"],
 
     # Location & Coordinates
     "tọa độ": ["farm_location_get", "farm_location_update"],

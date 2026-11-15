@@ -20,7 +20,6 @@ from app.core.exceptions import (
 from app.core.logging import setup_logging
 from app.schemas.common import HealthResponse
 from app.workers.recommendation_worker import recommendation_worker
-from app.services.thingsboard_snapshot import thingsboard_snapshot_service
 from app.workers.sensor_workers import fetch_and_broadcast_live_data, monitor_pump_state_rapidly
 
 settings = get_settings()
@@ -94,7 +93,6 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(warmup_embedding())
     
     global sensor_worker_task, pump_worker_task
-    await thingsboard_snapshot_service.start()
     sensor_worker_task = asyncio.create_task(
         fetch_and_broadcast_live_data(),
         name="thingsboard-live-telemetry",
@@ -110,7 +108,6 @@ async def lifespan(app: FastAPI):
     if pump_worker_task:
         pump_worker_task.cancel()
         await asyncio.gather(pump_worker_task, return_exceptions=True)
-    await thingsboard_snapshot_service.stop()
     await recommendation_worker.stop()
     await close_db()
 
