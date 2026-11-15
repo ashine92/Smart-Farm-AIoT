@@ -13,6 +13,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.database import get_session_context
 from app.models.device import Device
+from app.models.telemetry import Telemetry
 from app.models.enums import DeviceStatus
 from app.core.tb_auth import get_tb_token
 
@@ -373,6 +374,245 @@ def compute_pump_runtime_analytics(
     }
 
 
+async def _sync_telemetry_to_postgres(
+    db,
+    per_device_points: dict[UUID, dict[int, dict]],
+    devices_by_id: dict[UUID, Device],
+) -> int:
+    """
+    Persist a replica of ThingsBoard telemetry points into PostgreSQL `public.telemetry`.
+    Avoids duplicates by checking existing `recorded_at` timestamps per device.
+    """
+    if not per_device_points:
+        return 0
+
+    inserted_count = 0
+    try:
+        for dev_uuid, ts_map in per_device_points.items():
+            dev_obj = devices_by_id.get(dev_uuid)
+            if not dev_obj or not getattr(dev_obj, "farm_id", None) or not ts_map:
+                continue
+
+            dt_map: dict[datetime, dict] = {}
+            for ts_ms, vals in ts_map.items():
+                has_sensor_val = any(
+                    vals.get(k) is not None
+                    for k in ("temperature", "humidity", "soil_moisture", "soil_temperature", "ph", "ec", "npk_n", "npk_p", "npk_k", "light")
+                )
+                if not has_sensor_val:
+                    continue
+                rec_dt = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).replace(microsecond=0)
+                dt_map[rec_dt] = vals
+
+            if not dt_map:
+                continue
+
+            min_dt = min(dt_map.keys())
+            max_dt = max(dt_map.keys())
+            existing_stmt = select(Telemetry.recorded_at).where(
+                Telemetry.device_id == dev_uuid,
+                Telemetry.recorded_at >= min_dt,
+                Telemetry.recorded_at <= max_dt,
+            )
+            existing_res = await db.execute(existing_stmt)
+            existing_Seconds = {
+                int(dt.timestamp()) for dt in existing_res.scalars().all() if dt is not None
+            }
+
+            for rec_dt, vals in sorted(dt_map.items()):
+                if int(rec_dt.timestamp()) in existing_Seconds:
+                    continue
+                db.add(
+                    Telemetry(
+                        device_id=dev_uuid,
+                        farm_id=dev_obj.farm_id,
+                        temperature=vals.get("temperature"),
+                        humidity=vals.get("humidity"),
+                        soil_moisture=vals.get("soil_moisture"),
+                        soil_temperature=vals.get("soil_temperature") or vals.get("soil_temp"),
+                        ph=vals.get("ph"),
+                        ec=vals.get("ec"),
+                        npk_n=vals.get("npk_n"),
+                        npk_p=vals.get("npk_p"),
+                        npk_k=vals.get("npk_k"),
+                        light=vals.get("light"),
+                        recorded_at=rec_dt,
+                        is_synced_to_tb=True,
+                    )
+                )
+                existing_Seconds.add(int(rec_dt.timestamp()))
+                inserted_count += 1
+
+        if inserted_count > 0:
+            await db.commit()
+            logger.info("Synced %d telemetry replica rows to PostgreSQL public.telemetry", inserted_count)
+    except Exception as sync_err:
+        logger.warning("Failed to sync telemetry replica to PostgreSQL: %s", sync_err)
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+    return inserted_count
+
+
+async def _fallback_postgres_history(
+    db,
+    start: datetime,
+    end: datetime,
+    limit: int,
+    farm_id: UUID | None,
+    active_tb_devices: list,
+    tb_device_id: str | None = None,
+) -> dict:
+    """
+    Fallback reader that serves historical telemetry from PostgreSQL `public.telemetry`
+    when ThingsBoard Cloud is unreachable, offline, or encounters an outage.
+    """
+    try:
+        dev_map: dict[UUID, tuple[Device, str]] = {}
+        for d, tb_id in active_tb_devices:
+            if getattr(d, "id", None):
+                dev_map[d.id] = (d, tb_id)
+
+        stmt = select(Telemetry)
+        if farm_id:
+            stmt = stmt.where(Telemetry.farm_id == farm_id)
+        if tb_device_id and str(tb_device_id).upper() != "ALL" and dev_map:
+            stmt = stmt.where(Telemetry.device_id.in_(list(dev_map.keys())))
+
+        window_stmt = (
+            stmt.where(Telemetry.recorded_at >= start, Telemetry.recorded_at <= end)
+            .order_by(Telemetry.recorded_at.desc())
+            .limit(limit * max(len(dev_map), 1))
+        )
+        res = await db.execute(window_stmt)
+        rows = res.scalars().all()
+
+        # If no records in [start, end] window (e.g. prolonged outage), load latest available history from PostgreSQL
+        if not rows:
+            latest_stmt = stmt.order_by(Telemetry.recorded_at.desc()).limit(limit * max(len(dev_map), 1))
+            res = await db.execute(latest_stmt)
+            rows = res.scalars().all()
+
+        points_by_ts: dict[int, dict] = {}
+        device_latest_ts: dict[str, int | None] = {}
+
+        for r in rows:
+            rec_dt = r.recorded_at if r.recorded_at.tzinfo else r.recorded_at.replace(tzinfo=timezone.utc)
+            ts_ms = int(rec_dt.timestamp() * 1000)
+            vn_dt = rec_dt.astimezone(VIETNAM_TZ)
+            dev_info = dev_map.get(r.device_id)
+            dev_name = dev_info[0].name if dev_info else str(r.device_id)[:8]
+            tb_id_key = dev_info[1] if dev_info else str(r.device_id)
+
+            if device_latest_ts.get(tb_id_key) is None or ts_ms > device_latest_ts[tb_id_key]:
+                device_latest_ts[tb_id_key] = ts_ms
+
+            pt = points_by_ts.setdefault(
+                ts_ms,
+                {
+                    "timestamp": ts_ms,
+                    "recorded_at": vn_dt.strftime("%d-%m-%Y %H:%M:%S"),
+                    "iso_timestamp": vn_dt.isoformat(),
+                    "devices_reported": set(),
+                },
+            )
+            pt["devices_reported"].add(dev_name)
+            for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "ph", "ec", "npk_n", "npk_p", "npk_k", "light"):
+                val = getattr(r, field, None)
+                if val is not None and (pt.get(field) is None or (pt.get(field) == 0.0 and val != 0.0)):
+                    pt[field] = float(val)
+            if pt.get("soil_temperature") is not None and pt.get("soil_temp") is None:
+                pt["soil_temp"] = pt["soil_temperature"]
+
+        # Apply Forward-Fill (LOCF) chronologically
+        sorted_ts = sorted(points_by_ts.keys())
+        last_known: dict[str, float] = {}
+        for ts in sorted_ts:
+            pt = points_by_ts[ts]
+            for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
+                if pt.get(field) is not None:
+                    last_known[field] = pt[field]
+                elif field in last_known:
+                    pt[field] = last_known[field]
+
+        items = []
+        for ts in sorted(points_by_ts.keys(), reverse=True)[:limit]:
+            pt = points_by_ts[ts]
+            pt["devices_reported"] = list(pt["devices_reported"])
+            for std_field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
+                if std_field not in pt:
+                    pt[std_field] = None
+            items.append(pt)
+
+        latest_merged = {
+            "temperature": None,
+            "humidity": None,
+            "soil_moisture": None,
+            "soil_temperature": None,
+            "soil_temp": None,
+            "ph": None,
+            "ec": None,
+            "salinity": None,
+            "npk_n": None,
+            "npk_p": None,
+            "npk_k": None,
+            "light": None,
+            "pump": None,
+            "recorded_at": None,
+            "timestamp": None,
+        }
+        for pt in items:
+            for field in latest_merged.keys():
+                if field in ("recorded_at", "timestamp"):
+                    continue
+                val = pt.get(field)
+                if val is not None:
+                    if latest_merged[field] is None or (field != "pump" and latest_merged[field] == 0.0 and val != 0.0):
+                        latest_merged[field] = val
+            if latest_merged["recorded_at"] is None and pt.get("recorded_at"):
+                latest_merged["recorded_at"] = pt["recorded_at"]
+                latest_merged["timestamp"] = pt.get("timestamp")
+
+        pump_analytics = compute_pump_runtime_analytics(
+            items, start, end, latest_pump_value=latest_merged.get("pump")
+        )
+        devices_payload = []
+        for d, tb_id in active_tb_devices:
+            dev_type = d.device_type.value if hasattr(d.device_type, "value") else str(getattr(d, "device_type", "") or "")
+            devices_payload.append({
+                "id": str(d.id) if getattr(d, "id", None) else None,
+                "name": getattr(d, "name", "Station"),
+                "tb_id": tb_id,
+                "device_type": dev_type,
+                "has_pump": False,
+                "latest_ts": device_latest_ts.get(tb_id),
+                "is_online": False,
+            })
+
+        return {
+            "source": "postgresql_fallback",
+            "is_offline_fallback": True,
+            "farm_id": str(farm_id) if farm_id else None,
+            "items": items,
+            "latest": latest_merged,
+            "pump_analytics": pump_analytics,
+            "devices": devices_payload,
+            "is_device_active": len(items) > 0,
+            "message": "Đang sử dụng dữ liệu lịch sử lưu trữ tại PostgreSQL do mất kết nối hoặc không lấy được dữ liệu từ ThingsBoard Cloud.",
+        }
+    except Exception as fb_err:
+        logger.error("PostgreSQL telemetry fallback failed: %s", fb_err)
+        return {
+            "source": "postgresql_fallback",
+            "is_offline_fallback": True,
+            "farm_id": str(farm_id) if farm_id else None,
+            "items": [],
+            "devices": [],
+            "is_device_active": False,
+        }
+
+
 async def get_hardware_history(
     db,
     start: datetime,
@@ -382,22 +622,11 @@ async def get_hardware_history(
     tb_device_id: str | None = None,
 ) -> dict:
     """
-    Retrieve telemetry history from ThingsBoard for devices belonging to the specified farm.
-    If tb_device_id is provided, specifically query and focus on that device.
-    If multiple devices exist for the farm:
-      - Only active devices (is_active == True) are queried.
-      - Telemetry is aligned by timestamp with Forward-Fill (LOCF) to prevent chart dropouts.
-      - Timestamps are formatted in Asia/Ho_Chi_Minh as 'DD-MM-YYYY HH:mm:ss'.
+    Retrieve telemetry history from ThingsBoard for devices belonging to the specified farm,
+    automatically persisting a replica into PostgreSQL `public.telemetry` and falling back
+    to PostgreSQL historical records if ThingsBoard Cloud is unreachable or offline.
     """
     settings = get_settings()
-    token = await get_tb_token()
-    if not token:
-        logger.warning("ThingsBoard token could not be obtained for hardware history.")
-        fallback_device_id = tb_device_id or settings.thingsboard_device_id
-        if fallback_device_id:
-            tb_items = await _thingsboard_history(start, end, limit, device_id=fallback_device_id)
-            return {"source": "thingsboard", "items": tb_items or [], "devices": []}
-        return {"source": "thingsboard", "items": [], "devices": []}
 
     query = select(Device)
     if farm_id:
@@ -407,12 +636,14 @@ async def get_hardware_history(
     devices = result.scalars().all()
 
     active_tb_devices = []
+    devices_by_id: dict[UUID, Device] = {}
     for d in devices:
+        if getattr(d, "id", None):
+            devices_by_id[d.id] = d
         metadata = d.metadata_ if isinstance(d.metadata_, dict) else {}
         tb_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
         if not tb_id:
             continue
-        # If specific tb_device_id requested, match by tb_id, device UUID, or device name
         if tb_device_id and str(tb_device_id).upper() != "ALL":
             req_key = str(tb_device_id).strip().lower()
             if req_key not in {
@@ -425,7 +656,6 @@ async def get_hardware_history(
             continue
         active_tb_devices.append((d, str(tb_id)))
 
-    # If user passed a specific tb_device_id not yet saved or activated in DB:
     if tb_device_id and not active_tb_devices:
         synthetic_dev = Device(
             name=f"Station-{str(tb_device_id)[:8]}",
@@ -434,7 +664,6 @@ async def get_hardware_history(
         )
         active_tb_devices.append((synthetic_dev, str(tb_device_id)))
 
-    # Fallback to configured ThingsBoard device if farm has no explicit device mapping in SQL
     if not active_tb_devices and settings.thingsboard_device_id:
         synthetic_dev = Device(
             name=f"Trạm vi khí hậu chính ({str(settings.thingsboard_device_id)[:8]})",
@@ -442,7 +671,6 @@ async def get_hardware_history(
             is_active=True,
         )
         active_tb_devices.append((synthetic_dev, str(settings.thingsboard_device_id)))
-
 
     if not active_tb_devices:
         return {
@@ -454,6 +682,13 @@ async def get_hardware_history(
             "message": "Không có thiết bị ThingsBoard nào đang hoạt động và gửi dữ liệu cho trang trại này."
         }
 
+    token = await get_tb_token()
+    if not token:
+        logger.warning("ThingsBoard token could not be obtained; falling back to PostgreSQL public.telemetry.")
+        return await _fallback_postgres_history(
+            db, start, end, limit, farm_id, active_tb_devices, tb_device_id=tb_device_id
+        )
+
     all_keys = list(dict.fromkeys(alias for aliases in SENSOR_ALIASES.values() for alias in aliases))
     keys_param = ",".join(all_keys)
     start_ts = int(start.timestamp() * 1000)
@@ -461,12 +696,15 @@ async def get_hardware_history(
 
     # Dictionary: timestamp -> { field: value, devices_reported: set() }
     points_by_ts: dict[int, dict] = {}
+    per_device_points: dict[UUID, dict[int, dict]] = {}
     device_stats: dict[str, dict] = {
         tb_id: {"has_pump": False, "latest_ts": None} for _, tb_id in active_tb_devices
     }
 
     def _merge_series(series: dict, dev_obj: Device, tb_id_key: str) -> None:
         stats = device_stats.setdefault(tb_id_key, {"has_pump": False, "latest_ts": None})
+        dev_uuid = getattr(dev_obj, "id", None)
+        dev_ts_map = per_device_points.setdefault(dev_uuid, {}) if dev_uuid else None
         for field, aliases in SENSOR_ALIASES.items():
             for alias in aliases:
                 for pt in series.get(alias, []):
@@ -490,9 +728,12 @@ async def get_hardware_history(
                     else:
                         try:
                             val_float = float(raw_val)
-                            # Don't overwrite positive reading with 0.0 unless field not set
                             if field not in points_by_ts[ts] or (points_by_ts[ts][field] == 0.0 and val_float != 0.0):
                                 points_by_ts[ts][field] = val_float
+                            if dev_ts_map is not None:
+                                dev_pt = dev_ts_map.setdefault(ts, {})
+                                if field not in dev_pt or (dev_pt[field] == 0.0 and val_float != 0.0):
+                                    dev_pt[field] = val_float
                         except (TypeError, ValueError):
                             pass
                     points_by_ts[ts]["devices_reported"].add(dev_obj.name)
@@ -536,6 +777,27 @@ async def get_hardware_history(
                     _merge_series(resp.json(), dev, tb_id)
                 except Exception as e:
                     logger.error("Error in fallback historical query for %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
+
+    # If ThingsBoard Cloud returned no points (outage / network failure), fall back to PostgreSQL public.telemetry
+    if not points_by_ts:
+        logger.warning("ThingsBoard Cloud returned no points; falling back to PostgreSQL public.telemetry.")
+        return await _fallback_postgres_history(
+            db, start, end, limit, farm_id, active_tb_devices, tb_device_id=tb_device_id
+        )
+
+    # Apply Forward-Fill (LOCF - Last Observation Carried Forward) chronologically per device before DB sync
+    for dev_uuid, dev_ts_map in per_device_points.items():
+        dev_last: dict[str, float] = {}
+        for ts in sorted(dev_ts_map.keys()):
+            dpt = dev_ts_map[ts]
+            for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "npk_n", "npk_p", "npk_k", "light"):
+                if dpt.get(field) is not None:
+                    dev_last[field] = dpt[field]
+                elif field in dev_last:
+                    dpt[field] = dev_last[field]
+
+    # Persist replica into PostgreSQL public.telemetry
+    await _sync_telemetry_to_postgres(db, per_device_points, devices_by_id)
 
     # Apply Forward-Fill (LOCF - Last Observation Carried Forward) chronologically
     sorted_ts = sorted(points_by_ts.keys())

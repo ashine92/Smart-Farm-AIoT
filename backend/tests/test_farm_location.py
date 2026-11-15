@@ -29,7 +29,6 @@ from app.models.weather_cache import WeatherCache
 
 @pytest.fixture(autouse=True)
 def setup_tools():
-    os.environ["EVALUATION_MODE"] = "1"
     os.environ["SKIP_DB_LOGGING"] = "1"
     register_all_tools()
     yield

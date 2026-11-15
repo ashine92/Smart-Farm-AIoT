@@ -277,8 +277,8 @@ export default function ReviewQueue() {
       await api.post(`/knowledge/documents/${selectedDoc.id}/approval`, payload);
       
       const labels = {
-        'APPROVE': 'Đã xác minh và bắt đầu đưa vào Knowledge Base',
-        'DENY': 'Đã từ chối duyệt tài liệu'
+        'APPROVE': 'Đã phê duyệt (APPROVED) và xuất bản (PUBLISHED) lên Knowledge Base',
+        'DENY': 'Đã từ chối duyệt và xóa toàn bộ dữ liệu + metadata của tài liệu'
       };
       toast.success(labels[decision] || `Đã xử lý: ${decision}`);
       setSelectedDoc(null);

@@ -139,34 +139,6 @@ async def list_notifications(
         except ValueError:
             return MCPToolResult.error(f"Định dạng farm_id không hợp lệ: {farm_id}")
 
-    if os.getenv("EVALUATION_MODE") == "1":
-        from datetime import datetime, timezone, timedelta
-        now = datetime.now(timezone.utc)
-        return MCPToolResult.json_result({
-            "total": 2,
-            "unread_only": unread_only,
-            "notifications": [
-                {
-                    "id": "notif-001",
-                    "title": "Cảnh báo độ ẩm đất thấp - Lô D1",
-                    "message": "Độ ẩm đất tại Lô D1 đạt 26.5%, thấp hơn ngưỡng khuyến nghị 30%. Cần kiểm tra hệ thống tưới.",
-                    "severity": "WARNING",
-                    "event_type": "TELEMETRY_ALERT",
-                    "read_at": None,
-                    "created_at": (now - timedelta(minutes=45)).isoformat(),
-                },
-                {
-                    "id": "notif-002",
-                    "title": "Hoàn tất chu kỳ tưới tự động",
-                    "message": "Máy bơm khu A đã hoàn tất chu kỳ tưới 25 phút. Tiêu thụ 1,250L nước.",
-                    "severity": "INFO",
-                    "event_type": "IRRIGATION_COMPLETE",
-                    "read_at": (now - timedelta(hours=2)).isoformat(),
-                    "created_at": (now - timedelta(hours=3)).isoformat(),
-                }
-            ]
-        })
-
     try:
         import uuid
         from app.core.database import get_session_context
@@ -212,25 +184,6 @@ async def mark_notification_read(notification_id: str) -> MCPToolResult:
     ctx = current_tool_context.get()
     if not ctx:
         return MCPToolResult.error("Security Error: Missing ToolExecutionContext")
-
-    if farm_id:
-        try:
-            import uuid
-            from app.models.enums import UserRole
-            req_uuid = uuid.UUID(str(farm_id))
-            if ctx.user_role not in ("ADMIN", UserRole.ADMIN) and ctx.allowed_farm_ids and req_uuid not in ctx.allowed_farm_ids:
-                return MCPToolResult.error(
-                    f"FORBIDDEN_FARM_SCOPE: Bạn không có quyền xem thông báo của nông trại {farm_id}."
-                )
-        except ValueError:
-            return MCPToolResult.error(f"Định dạng farm_id không hợp lệ: {farm_id}")
-
-    if os.getenv("EVALUATION_MODE") == "1":
-        return MCPToolResult.json_result({
-            "status": "success",
-            "notification_id": notification_id,
-            "message": f"Đã đánh dấu thông báo '{notification_id}' là đã đọc."
-        })
 
     try:
         import uuid

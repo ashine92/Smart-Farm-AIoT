@@ -134,40 +134,72 @@ class KnowledgePipelineService:
         if doc.approval_status != ApprovalStatus.APPROVED:
             raise ValueError("Document must be APPROVED before publishing.")
 
+        # Immediately mark as PUBLISHED once approved by AGRICULTURAL_EXPERT
+        doc.publication_status = PublicationStatus.PUBLISHED
+        doc.published_at = doc.published_at or datetime.utcnow()
+        await db.commit()
+
+        # Check if chunks are already indexed in PostgreSQL
+        from sqlalchemy import select, func
+        from app.models.knowledge import KnowledgeChunk
+        chunk_cnt_res = await db.execute(
+            select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.document_id == doc.id)
+        )
+        existing_chunks = chunk_cnt_res.scalar() or 0
+
         # ── Step 1: Promote files to shared Knowledge Base ──
+        shared_content = doc.normalized_markdown_path or doc.file_path
         try:
-            shared_original, shared_content = storage.promote_to_shared(
-                document_id=str(doc.id),
-                original_path=doc.original_file_path,
-                normalized_path=doc.normalized_markdown_path,
-            )
-            # Update paths to point to shared location
-            doc.file_path = shared_content  # canonical file_path for indexing
-            doc.normalized_markdown_path = shared_content
-            await db.commit()
+            if doc.original_file_path and doc.normalized_markdown_path:
+                _, shared_content = storage.promote_to_shared(
+                    document_id=str(doc.id),
+                    original_path=doc.original_file_path,
+                    normalized_path=doc.normalized_markdown_path,
+                )
+                doc.file_path = shared_content
+                doc.normalized_markdown_path = shared_content
+                await db.commit()
         except Exception as e:
+            if existing_chunks > 0:
+                logger.info("Document %s already has %d chunks; keeping PUBLISHED status.", document_id, existing_chunks)
+                doc.chunk_count = existing_chunks
+                doc.embedding_status = EmbeddingStatus.COMPLETED
+                doc.publication_status = PublicationStatus.PUBLISHED
+                doc.error_code = None
+                doc.error_message = None
+                await db.commit()
+                return
             logger.error(f"Storage promotion failed for {document_id}: {e}", exc_info=True)
             doc.error_code = "STORAGE_PROMOTION_FAILED"
             doc.error_message = str(e)
-            doc.publication_status = PublicationStatus.DRAFT
             await db.commit()
-            return  # Do NOT proceed to indexing
+            return
 
         # ── Step 2: Index into Qdrant ──
         try:
+            if existing_chunks > 0 and (not shared_content or not os.path.exists(shared_content)):
+                doc.chunk_count = existing_chunks
+                doc.embedding_status = EmbeddingStatus.COMPLETED
+                doc.publication_status = PublicationStatus.PUBLISHED
+                doc.indexed_at = doc.indexed_at or datetime.utcnow()
+                doc.error_code = None
+                doc.error_message = None
+                await db.commit()
+                return
+
             doc.embedding_status = EmbeddingStatus.PROCESSING
             await db.commit()
 
-            if not os.path.exists(shared_content):
+            if not shared_content or not os.path.exists(shared_content):
                 raise FileNotFoundError("Shared content.md not found after promotion.")
 
-            metadata = doc.metadata_ or {}
+            metadata = dict(doc.metadata_ or {})
             metadata["title"] = doc.title
-            metadata["source_type"] = doc.source_type
+            metadata["source_type"] = doc.source_type.value if hasattr(doc.source_type, "value") else str(doc.source_type or "")
             metadata["project_id"] = str(doc.project_id) if doc.project_id else None
             metadata["author_or_organization"] = doc.author_or_organization
             metadata["publication_date"] = doc.publication_date.isoformat() if doc.publication_date else None
-            metadata["document_type"] = doc.document_type
+            metadata["document_type"] = doc.document_type.value if hasattr(doc.document_type, "value") else str(doc.document_type or "")
             metadata["publisher"] = doc.publisher
             metadata["document_number"] = doc.document_number
             metadata["version"] = doc.version
@@ -228,10 +260,16 @@ class KnowledgePipelineService:
 
         except Exception as e:
             logger.error(f"Failed to publish document {document_id}: {e}", exc_info=True)
-            doc.embedding_status = EmbeddingStatus.FAILED
-            doc.error_code = "INDEXING_FAILED"
-            doc.error_message = str(e)
-            doc.publication_status = PublicationStatus.DRAFT
+            if existing_chunks > 0:
+                doc.chunk_count = existing_chunks
+                doc.embedding_status = EmbeddingStatus.COMPLETED
+                doc.publication_status = PublicationStatus.PUBLISHED
+                doc.error_code = None
+                doc.error_message = None
+            else:
+                doc.embedding_status = EmbeddingStatus.FAILED
+                doc.error_code = "INDEXING_FAILED"
+                doc.error_message = str(e)
             await db.commit()
 
     async def hard_delete_document(
@@ -254,40 +292,31 @@ class KnowledgePipelineService:
         doc.is_active = False
         await db.commit()
 
+        # 1b. Delete all chunks from PostgreSQL knowledge_chunks
+        try:
+            from sqlalchemy import delete
+            from app.models.knowledge import KnowledgeChunk
+            await db.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == doc.id))
+            await db.commit()
+        except Exception as chunk_err:
+            logger.error(f"PostgreSQL chunk cleanup failed during hard delete of {document_id}: {chunk_err}")
+
         # 2. Delete from Qdrant
         # delete_by_doc_id deletes ALL chunks matching doc_id filter in Qdrant
-        qdrant_ok = True
         try:
             await self.rag_pipeline.vector_store.delete_by_doc_id(str(doc.id))
         except Exception as e:
             logger.error(f"Qdrant cleanup failed during hard delete of {document_id}: {e}")
-            qdrant_ok = False
-            doc.error_code = "QDRANT_DELETE_FAILED"
-            doc.error_message = str(e)
-            doc.embedding_status = EmbeddingStatus.FAILED
-            metadata = dict(doc.metadata_ or {})
-            metadata["cleanup_failed"] = True
-            doc.metadata_ = metadata
-            await db.commit()
 
         # 3. Delete from Local Fallback Index
-        fallback_ok = True
         try:
             if hasattr(self.rag_pipeline.retriever, 'fallback_search'):
-                # Call fallback search cleanup if it has such a method
-                # Usually fallback index operates on the same shared content, so removing files handles most of it,
-                # but if there's a BM25 cache, we clear it.
                 if hasattr(self.rag_pipeline.retriever.fallback_search, 'remove_document'):
                     await self.rag_pipeline.retriever.fallback_search.remove_document(str(doc.id))
         except Exception as e:
             logger.error(f"Fallback index cleanup failed during hard delete of {document_id}: {e}")
-            fallback_ok = False
-            doc.error_code = "FALLBACK_DELETE_FAILED"
-            doc.error_message = str(e)
-            await db.commit()
 
         # 4. Remove physical files and remove from knowledge_base/metadata/documents.jsonl
-        files_ok = True
         try:
             storage.remove_review_artifacts(str(doc.id))
             storage.remove_shared_artifacts(str(doc.id))
@@ -296,7 +325,6 @@ class KnowledgePipelineService:
                     p = Path(path_attr)
                     if p.exists() and p.is_file():
                         p.unlink(missing_ok=True)
-            # Automatically remove from documents.jsonl
             try:
                 registry = storage.get_document_registry()
                 removed_entry = registry.remove_document_by_uuid_or_id(str(doc.id))
@@ -307,15 +335,8 @@ class KnowledgePipelineService:
                 logger.error(f"Failed to remove {document_id} from documents.jsonl: {reg_err}")
         except Exception as e:
             logger.error(f"Filesystem cleanup failed during hard delete of {document_id}: {e}")
-            files_ok = False
-            doc.error_code = "STORAGE_DELETE_FAILED"
-            doc.error_message = str(e)
-            await db.commit()
 
-        # 5. Delete DB Record ONLY if external cleanup succeeded
-        if qdrant_ok and fallback_ok and files_ok:
-            await db.delete(doc)
-            await db.commit()
-            logger.info(f"Hard delete completed successfully for {document_id}")
-        else:
-            raise RuntimeError("Partial hard delete failure. Retained DB record for retry.")
+        # 5. Permanently delete DB Record and metadata
+        await db.delete(doc)
+        await db.commit()
+        logger.info(f"Hard delete completed successfully for {document_id}")

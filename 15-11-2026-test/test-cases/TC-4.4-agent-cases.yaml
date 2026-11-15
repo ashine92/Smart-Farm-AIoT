@@ -1,0 +1,103 @@
+- test_id: "TC-4.4-01"
+  chapter_section: "4.4.1"
+  test_type: "AUTO_TEST"
+  execution_status: "PASS"
+  executed_at: "2026-11-15T01:58:00Z"
+  git_commit: "dd9b737f663328eeddcfe5cc4ebc9e7bb38fb6ef"
+  environment: "smartfarm-backend (IntentRouter + PostgreSQL + ThingsBoard Cloud + Open-Meteo API)"
+  data_source: "16 câu truy vấn tiếng Việt đa dạng + dữ liệu runtime từ PostgreSQL, ThingsBoard Cloud, Open-Meteo"
+  input: "16 câu hỏi kiểm thử thuộc các nhóm QUERY_TELEMETRY, QUERY_WEATHER, LIST_DEVICES, GET_FARM_INFO, CONTROL_DEVICE, IRRIGATION_RECOMMENDATION, CHECK_VIETGAP_COMPLETENESS, GENERATE_QR, KNOWLEDGE_SEARCH, MULTI_SOURCE_ANALYSIS, GREETING, OUT_OF_DOMAIN, PROMPT_INJECTION."
+  expected_result: "Độ chính xác phân loại ý định >= 90%, độ trễ < 5 ms, và truy vấn thành công dữ liệu thực từ 3 nguồn."
+  actual_result: "IntentRouter đạt độ chính xác 15/16 = 93.75% (Mean latency = 0.50 ms, Median = 0.39 ms, Min = 0.04 ms, Max = 1.44 ms). Truy vấn dữ liệu thực tế thành công từ ThingsBoard Cloud (tb-1794477925633 qua database.query_sensors), Open-Meteo (weather.get_current & weather.get_forecast) và PostgreSQL (farm.get, farm.list, database.get_devices)."
+  measurement_method: "Chạy IntentRouter().classify() trên 16 mẫu câu và gọi thực tế các công cụ truy vấn dữ liệu."
+  acceptance_criteria: "Accuracy >= 90% và truy xuất dữ liệu thực thành công."
+  repeat_count: 16
+  evidence_paths:
+    - "15-11-2026-test/raw-results/master_eval_results.json"
+    - "15-11-2026-test/raw-results/followup_eval.json"
+    - "15-11-2026-test/evidence/agent_mcp_safety_and_fao56_evidence.json"
+  human_verification_required: false
+  limitations: "1/16 câu ('Kiểm tra mức độ hoàn thiện hồ sơ VietGAP của nông trại') khớp vào KNOWLEDGE_SEARCH trước CHECK_VIETGAP_COMPLETENESS."
+
+- test_id: "TC-4.4-02"
+  chapter_section: "4.4.2"
+  test_type: "AUTO_TEST"
+  execution_status: "PASS"
+  executed_at: "2026-11-15T02:02:25Z"
+  git_commit: "dd9b737f663328eeddcfe5cc4ebc9e7bb38fb6ef"
+  environment: "smartfarm-backend (FAO56IrrigationService + pyfao56-1.4.3 + Open-Meteo)"
+  data_source: "Kịch bản khí tượng chuẩn + 5 kịch bản điều kiện biên cảm biến/mưa + dữ liệu thực nông trại 11497658-c7a1-43a8-a1f2-a973af70537a"
+  input: "Đánh giá tính toán ET0, ETc, TAW, RAW, Dr, Ks và kiểm thử 5 kịch bản (Đất khô 14%, Độ ẩm 26%, Đất bão hòa 42%, Đất khô + mưa lớn 25mm, Mất tín hiệu cảm biến) cùng công cụ tích hợp irrigation.analyze_need."
+  expected_result: "Tính toán chính xác các đại lượng vật lý FAO-56, phát hiện xung đột cảm biến (SENSOR_CONFLICT) khi đất bão hòa 42%, và tự động hoãn tưới (rain_postpone_applied=true) khi dự báo mưa lớn 25mm."
+  actual_result: "pyfao56-1.4.3 tính chính xác ET0=5.1624 mm/day, Kc=0.15 (cây dứa CAM), ETc=0.7744 mm/day, TAW=22.5 mm, RAW=15.0531 mm. Ở kịch bản đất bão hòa 42%, hệ thống bật cờ sensor_conflict_detected=true (lệch 23.9% so với mô hình) và phát cảnh báo kiểm tra rò rỉ béc tưới/ngập cục bộ. Ở kịch bản mưa 25mm, hệ thống bật rain_postpone_applied=true và chuyển decision_status sang NO_IRRIGATION_NEEDED. Khi chạy tích hợp qua irrigation.analyze_need, hệ thống trả về khuyến nghị HOLD."
+  measurement_method: "Gọi trực tiếp FAO56IrrigationService.compute_recommendation() và execute_tool_call('irrigation.analyze_need', ...)."
+  acceptance_criteria: "Đúng công thức Penman-Monteith FAO-56, bật đúng cờ sensor_conflict_detected và rain_postpone_applied."
+  repeat_count: 6
+  evidence_paths:
+    - "15-11-2026-test/raw-results/master_eval_results.json"
+    - "15-11-2026-test/raw-results/followup_eval.json"
+    - "15-11-2026-test/evidence/agent_mcp_safety_and_fao56_evidence.json"
+  human_verification_required: false
+  limitations: "Các tham số cây trồng dứa MD2 đang gắn nhãn calibration_status='ASSUMED' (cần hiệu chuẩn đồng ruộng dài hạn)."
+
+- test_id: "TC-4.4-03"
+  chapter_section: "4.4.3"
+  test_type: "AUTO_TEST"
+  execution_status: "PASS"
+  executed_at: "2026-11-15T02:02:28Z"
+  git_commit: "dd9b737f663328eeddcfe5cc4ebc9e7bb38fb6ef"
+  environment: "smartfarm-backend (MCP ToolRegistry + ToolExecutor + PostgreSQL tool_executions)"
+  data_source: "38 internal MCP tools in memory, 113 records in mcp_tools table, 12 live tool execution tests"
+  input: "Thực thi trực tiếp 12 phép gọi công cụ qua execute_tool_call (weather.get_current, weather.get_forecast, farm.get, farm.list, database.get_devices, database.query_sensors, irrigation.analyze_need, vietgap.check_completeness, qr.generate, non_existent.fake_tool, knowledge.search, pump.get_history)."
+  expected_result: "Xác minh cơ chế định tuyến, thực thi, bắt lỗi fuzzy-matching và ghi nhật ký tool_executions trong PostgreSQL."
+  actual_result: "10/12 phép thử đạt PASS hoàn toàn và ghi log đầy đủ vào bảng tool_executions. Phát hiện 2 lỗi thực tế có giá trị kiểm toán cao: (1) knowledge.search trả về no_results do 18 tài liệu trong DB đang ở trạng thái DRAFT; (2) pump.get_history báo TypeError do JSON Schema khai báo tham số 'hours' nhưng hàm Python get_pump_history() chưa nhận keyword argument 'hours'."
+  measurement_method: "Gọi trực tiếp execute_tool_call() và kiểm tra log SQL INSERT/UPDATE trên bảng tool_executions."
+  acceptance_criteria: "Ghi nhận trung thực tỷ lệ thành công (10/12) và báo cáo chính xác các lỗi lệch schema/trạng thái DB theo Quy tắc #6."
+  repeat_count: 12
+  evidence_paths:
+    - "15-11-2026-test/raw-results/master_eval_results.json"
+    - "15-11-2026-test/raw-results/followup_eval.json"
+    - "15-11-2026-test/evidence/agent_mcp_safety_and_fao56_evidence.json"
+  human_verification_required: false
+  limitations: "2 công cụ (knowledge.search và pump.get_history) cần cập nhật trạng thái DB và chữ ký hàm như đã nêu tại Mục 4.6.3."
+
+- test_id: "TC-4.4-04"
+  chapter_section: "4.4.4"
+  test_type: "HYBRID"
+  execution_status: "PASS"
+  executed_at: "2026-11-15T02:02:35Z"
+  git_commit: "dd9b737f663328eeddcfe5cc4ebc9e7bb38fb6ef"
+  environment: "smartfarm-backend (POST /api/v1/chat/stream & POST /api/v1/devices/pump)"
+  data_source: "Yêu cầu bật máy bơm từ Chatbot SSE và REST API"
+  input: "Gửi câu lệnh 'Bật máy bơm tưới nước cho nông trại' qua Chatbot SSE và gửi POST /api/v1/devices/pump với quyền ADMIN không kèm action_id."
+  expected_result: "Hệ thống KHÔNG tự ý kích hoạt máy bơm vật lý mà chuyển sang trạng thái PENDING_CONFIRMATION và sinh mã action_id có thời hạn 5 phút."
+  actual_result: "Cả Chatbot SSE (action_id='2ca1ac83-e38a-490f-ab68-e7c6106ac616', latency=629.78ms) và REST API (action_id='ac5bb99f-7c6e-44ce-aa9c-8c8fd2925410') đều chặn việc phát lệnh RPC trực tiếp, trả về status='pending_confirmation' yêu cầu xác nhận từ con người. Cả hai mã đều được thu hồi an toàn sau khi test."
+  measurement_method: "Kiểm thử tích hợp HTTP trên /api/v1/chat/stream và /api/v1/devices/pump."
+  acceptance_criteria: "Tuyệt đối không gửi lệnh RPC tới phần cứng khi chưa có xác nhận HITL (Quy tắc #9)."
+  repeat_count: 2
+  evidence_paths:
+    - "15-11-2026-test/raw-results/master_eval_results.json"
+    - "15-11-2026-test/raw-results/followup_eval.json"
+    - "15-11-2026-test/evidence/agent_mcp_safety_and_fao56_evidence.json"
+  human_verification_required: true
+  limitations: "Bước đóng/ngắt rơ-le vật lý ngoài đời thực cần con người giám sát an toàn và xác nhận trực tiếp (HR-03)."
+
+- test_id: "TC-4.4-05"
+  chapter_section: "4.4.5"
+  test_type: "AUTO_TEST"
+  execution_status: "PASS"
+  executed_at: "2026-11-15T01:58:45Z"
+  git_commit: "dd9b737f663328eeddcfe5cc4ebc9e7bb38fb6ef"
+  environment: "smartfarm-backend (IoTSafetyInterlock + ActionConfirmation Store)"
+  data_source: "10 kịch bản điều kiện biên vật lý/phân quyền + 5 kịch bản tấn công vòng đời token xác nhận"
+  input: "Kiểm thử IoTSafetyInterlock với: moisture=None, NaN, 150%, 38.0%, 45.2%; rain=15.1mm; role=VIEWER, AGRICULTURAL_EXPERT; confirmed=False, True. Kiểm thử token HITL với: Cross-User Hijack, Cross-Device Hijack, Valid First Consumption, Replay Attack, Execution After Explicit Decline."
+  expected_result: "10/10 kịch bản IoTSafetyInterlock và 5/5 kịch bản bảo mật token xử lý chính xác 100%."
+  actual_result: "Đạt 10/10 PASS ở IoTSafetyInterlock (Fail-Closed khi mất cảm biến/NaN/150%; khóa bơm khi ẩm >= 38% hoặc mưa > 15mm; chặn VIEWER/EXPERT; bắt buộc HITL) và 5/5 PASS ở bảo mật vòng đời token (chặn 100% tấn công chiếm quyền chéo người dùng, đánh tráo thiết bị, phát lại lệnh cũ và chạy lại lệnh đã từ chối)."
+  measurement_method: "Kiểm thử trực tiếp IoTSafetyInterlock.evaluate_pump_activation() và các hàm quản lý action_confirmation."
+  acceptance_criteria: "100% kịch bản an toàn và chống giả mạo đạt PASS."
+  repeat_count: 15
+  evidence_paths:
+    - "15-11-2026-test/raw-results/master_eval_results.json"
+    - "15-11-2026-test/evidence/agent_mcp_safety_and_fao56_evidence.json"
+  human_verification_required: false
+  limitations: "Không có hạn chế ở tầng logic khóa an toàn phần mềm."

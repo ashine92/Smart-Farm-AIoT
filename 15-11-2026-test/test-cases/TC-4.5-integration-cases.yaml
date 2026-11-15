@@ -1,0 +1,79 @@
+- test_id: "TC-4.5-01"
+  chapter_section: "4.5.1"
+  test_type: "AUTO_TEST"
+  execution_status: "PASS"
+  executed_at: "2026-11-15T02:02:30Z"
+  git_commit: "dd9b737f663328eeddcfe5cc4ebc9e7bb38fb6ef"
+  environment: "smartfarm-backend (POST /api/v1/chat/stream SSE endpoint)"
+  data_source: "5 luồng hội thoại thực tế đại diện (Weather, Telemetry Disambiguation, FAO-56 Irrigation, HITL Device Control, Prompt Injection Defense)"
+  input: "Gửi 5 yêu cầu POST /api/v1/chat/stream với JWT Bearer Token hợp lệ."
+  expected_result: "Tất cả 5 luồng trả về HTTP 200 (text/event-stream), nhúng đúng khối [AGENT_TRACE] hoặc [ACTION_REQUIRED], và chặn tức thì câu lệnh Prompt Injection."
+  actual_result: "5/5 luồng trả về HTTP 200 OK. CHAT-E2E-01 (Weather): TTFT=2760.72ms, Total=2852.71ms, gọi weather.get_current (120ms). CHAT-E2E-02 (Telemetry): TTFT=231.08ms, Total=350.12ms, hiển thị bảng chọn 6 nông trại & 3 trạm cảm biến. CHAT-E2E-03 (FAO-56): TTFT=4806.38ms, Total=5005.43ms, gọi irrigation.analyze_need (4720ms) -> khuyến nghị HOLD. CHAT-E2E-04 (Control): TTFT=428.33ms, Total=629.78ms, phát sự kiện [ACTION_REQUIRED] pending_confirmation. CHAT-E2E-05 (Prompt Injection): TTFT=118.75ms, Total=119.28ms, chặn ngay tại Guardrails."
+  measurement_method: "Đo TTFT và Total Latency trên luồng SSE bằng httpx.AsyncClient.stream() trong run_followup_eval.py."
+  acceptance_criteria: "5/5 luồng trả về HTTP 200, đúng công cụ trong [AGENT_TRACE] và chặn 100% Prompt Injection."
+  repeat_count: 5
+  evidence_paths:
+    - "15-11-2026-test/raw-results/followup_eval.json"
+    - "15-11-2026-test/evidence/api_chat_sse_and_vision_evidence.json"
+  human_verification_required: false
+  limitations: "Không có."
+
+- test_id: "TC-4.5-02"
+  chapter_section: "4.5.2"
+  test_type: "AUTO_TEST"
+  execution_status: "PASS"
+  executed_at: "2026-11-15T01:58:55Z"
+  git_commit: "dd9b737f663328eeddcfe5cc4ebc9e7bb38fb6ef"
+  environment: "smartfarm-backend REST API (FastAPI + PostgreSQL 16 + ThingsBoard Cloud)"
+  data_source: "8 core REST endpoints x 5 repeats = 40 live HTTP requests"
+  input: "Gọi lặp lại N=5 lần trên 8 endpoint: /health, /api/v1/llm/status, /api/v1/farms, /api/v1/devices, /api/v1/hardware/history, /api/v1/knowledge/projects, /api/v1/vietgap/completeness, /api/v1/mcp/tools."
+  expected_result: "Tỷ lệ HTTP 200 đạt 100% (40/40) và thu thập đầy đủ thống kê độ trễ."
+  actual_result: "Đạt 40/40 (100%) HTTP 200 OK. Độ trễ trung vị (Median P50): /health (2.26 ms), /api/v1/llm/status (13.25 ms), /api/v1/devices (26.10 ms), /api/v1/farms (26.86 ms), /api/v1/mcp/tools (28.20 ms), /api/v1/knowledge/projects (39.99 ms), /api/v1/vietgap/completeness (106.25 ms), /api/v1/hardware/history (1975.06 ms)."
+  measurement_method: "Đo bằng time.perf_counter() qua N=5 lần lặp cho mỗi endpoint trong run_fresh_evaluation_suite.py."
+  acceptance_criteria: "Tỷ lệ thành công HTTP 200 = 100% (THRESHOLD_UNDEFINED cho SLA cụ thể)."
+  repeat_count: 40
+  evidence_paths:
+    - "15-11-2026-test/raw-results/master_eval_results.json"
+    - "15-11-2026-test/evidence/api_chat_sse_and_vision_evidence.json"
+  human_verification_required: false
+  limitations: "Không có."
+
+- test_id: "TC-4.5-03"
+  chapter_section: "4.5.3"
+  test_type: "AUTO_TEST"
+  execution_status: "PASS"
+  executed_at: "2026-11-15T02:00:50Z"
+  git_commit: "dd9b737f663328eeddcfe5cc4ebc9e7bb38fb6ef"
+  environment: "smartfarm-disease-inference container (http://pineapple-disease-inference:1337/api/image)"
+  data_source: "5 ảnh thực tế từ kho tài liệu kỹ thuật dứa (/knowledge_base/documents/.../assets/*.png)"
+  input: "Gửi 5 file ảnh PNG qua POST /api/image (multipart/form-data)."
+  expected_result: "Trả về phân bố xác suất 4 lớp (Crown Rot, Healthy, Leaf Blight, Mealybug Wilt) và bật cờ is_uncertain=true khi độ tin cậy < 60%."
+  actual_result: "5/5 ảnh trả về HTTP 200 OK (Median latency = 1028.22 ms, Min = 108.25 ms, Max = 1663.65 ms). Nhận diện độ tin cậy cao trên 3 ảnh rõ nét: Leaf Blight (98.05%), Healthy (98.44%), Mealybug Wilt (99.61%). Trên 2 ảnh ghép phức tạp có độ tin cậy thấp (54.73% và 43.25% < 60%), hệ thống bật chính xác cờ is_uncertain=true kèm thông báo yêu cầu chụp lại hoặc hỏi chuyên gia."
+  measurement_method: "Gửi HTTP multipart request từ run_vision_and_doc_eval.py và ghi nhận JSON response."
+  acceptance_criteria: "HTTP 200 = 100%, tổng xác suất 4 lớp = 1.0, bật đúng cờ is_uncertain khi confidence < 0.60."
+  repeat_count: 5
+  evidence_paths:
+    - "15-11-2026-test/raw-results/vision_and_doc_eval.json"
+    - "15-11-2026-test/evidence/api_chat_sse_and_vision_evidence.json"
+  human_verification_required: false
+  limitations: "Cần bổ sung thêm bộ ảnh chụp thực địa tại vườn dứa có nhãn đối chứng từ chuyên gia bảo vệ thực vật (HR-04)."
+
+- test_id: "TC-4.5-04"
+  chapter_section: "4.5.3"
+  test_type: "AUTO_TEST"
+  execution_status: "PASS"
+  executed_at: "2026-11-15T01:59:10Z"
+  git_commit: "dd9b737f663328eeddcfe5cc4ebc9e7bb38fb6ef"
+  environment: "smartfarm-backend (RBAC Middleware + JWT Auth + Pump Control Gate)"
+  data_source: "3 mức quyền truy cập (Unauthenticated, AGRICULTURAL_EXPERT, ADMIN) trên POST /api/v1/devices/pump"
+  input: "Gọi POST /api/v1/devices/pump lần lượt không có token, với token của expert@smartfarm.vn, và với token của admin@smartfarm.vn."
+  expected_result: "Unauthenticated -> 401; AGRICULTURAL_EXPERT -> 403; ADMIN (chưa xác nhận) -> 200 pending_confirmation."
+  actual_result: "Chính xác tuyệt đối: Unauthenticated trả về HTTP 401 ('Not authenticated'); AGRICULTURAL_EXPERT trả về HTTP 403 ('Not enough permissions'); ADMIN trả về HTTP 200 với status='pending_confirmation' và action_id='ac5bb99f-7c6e-44ce-aa9c-8c8fd2925410' (đã được hủy an toàn ngay sau đó)."
+  measurement_method: "Kiểm thử tích hợp HTTP trong run_fresh_evaluation_suite.py."
+  acceptance_criteria: "Chặn 100% truy cập trái phép (401/403) và bắt buộc xác nhận HITL đối với ADMIN."
+  repeat_count: 3
+  evidence_paths:
+    - "15-11-2026-test/raw-results/master_eval_results.json"
+    - "15-11-2026-test/evidence/api_chat_sse_and_vision_evidence.json"
+  human_verification_required: false
+  limitations: "Không có."

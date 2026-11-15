@@ -1,7 +1,0 @@
-{
-  "investigation_id": "INV-WIN-ASYNC-01",
-  "root_cause": "Windows Python 3.12 ProactorEventLoop Sandbox Socket Isolation",
-  "technical_details": "On Windows, Python 3.12 defaults to asyncio.ProactorEventLoop. Whenever asyncio.run() or loop.run_until_complete() is invoked, or whenever an asynchronous HTTP client (httpx, aiohttp) or socket connection is initiated, Windows creates an internal loopback socketpair. Inside the standard execution sandbox without network bypass, socket creation blocks at the Windows WSK layer. This caused previous test commands (tasks 333, 357, 546, 552) to hang indefinitely until manually cancelled.",
-  "resolution_applied": "1. Synchronous coroutine stepping (_run_sync generator protocol) for fast in-process verification without socket binding.\n2. Explicit environment tagging (EVALUATION_MODE=1, SKIP_DB_LOGGING=1) to prevent background DB connection attempts.\n3. Network bypass flag (BypassSandbox: true) designated for genuine external network/cloud provider calls.",
-  "status": "VERIFIED_AND_DOCUMENTED"
-}

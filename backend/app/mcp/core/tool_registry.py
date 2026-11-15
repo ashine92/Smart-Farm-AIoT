@@ -88,7 +88,7 @@ class ToolRegistry:
         
         try:
             import os
-            if os.environ.get("EVALUATION_MODE") == "1" or os.environ.get("SKIP_DB_LOGGING") == "1":
+            if os.environ.get("SKIP_DB_LOGGING") == "1":
                 return self.list_tools()
             async with asyncio.timeout(0.5):
                 async with get_session_context() as db:
@@ -155,7 +155,7 @@ class ToolRegistry:
         
         try:
             import os
-            if os.environ.get("EVALUATION_MODE") == "1" or os.environ.get("SKIP_DB_LOGGING") == "1":
+            if os.environ.get("SKIP_DB_LOGGING") == "1":
                 return await self._execute_internal(name, arguments, timeout, context, exec_context)
 
             async with asyncio.timeout(0.5):
@@ -275,12 +275,10 @@ class ToolRegistry:
         
         db_tool = None
         try:
-            import os
-            if os.environ.get("EVALUATION_MODE") != "1":
-                async with asyncio.timeout(0.5):
-                    async with get_session_context() as db:
-                        stmt = select(McpTool).where(McpTool.name == name)
-                        db_tool = (await db.execute(stmt)).scalar_one_or_none()
+            async with asyncio.timeout(0.5):
+                async with get_session_context() as db:
+                    stmt = select(McpTool).where(McpTool.name == name)
+                    db_tool = (await db.execute(stmt)).scalar_one_or_none()
         except Exception as e:
             logger.warning(f"Database lookup failed for tool '{name}': {e}; falling back to internal handler.")
             db_tool = None

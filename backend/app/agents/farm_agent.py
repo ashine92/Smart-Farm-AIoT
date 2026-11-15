@@ -359,30 +359,26 @@ class FarmAgent:
 
         db_history = []
         try:
-            import os
-            if os.environ.get("EVALUATION_MODE") != "1":
-                async with asyncio.timeout(3.0):
-                    async with get_session_context() as db_session:
-                        history_repo = ChatHistoryRepository(db_session)
-                        db_history = await history_repo.get_session_history(session_id)
+            async with asyncio.timeout(3.0):
+                async with get_session_context() as db_session:
+                    history_repo = ChatHistoryRepository(db_session)
+                    db_history = await history_repo.get_session_history(session_id)
         except Exception as db_init_err:
             logger.debug(f"DB session history lookup bypassed: {db_init_err}")
             db_history = []
 
         # ── 1. PERSIST CURRENT USER MESSAGE TO DATABASE IMMEDIATELY ──
         try:
-            import os
-            if os.environ.get("EVALUATION_MODE") != "1":
-                async with get_session_context() as save_user_session:
-                    save_repo = ChatHistoryRepository(save_user_session)
-                    await save_repo.add_message(
-                        session_id=session_id,
-                        user_id=user_id,
-                        role="user",
-                        content=user_message,
-                        token_count=len(user_message.split()),
-                    )
-                    logger.info(f"[FarmAgent] Persisted user message for session {session_id}")
+            async with get_session_context() as save_user_session:
+                save_repo = ChatHistoryRepository(save_user_session)
+                await save_repo.add_message(
+                    session_id=session_id,
+                    user_id=user_id,
+                    role="user",
+                    content=user_message,
+                    token_count=len(user_message.split()),
+                )
+                logger.info(f"[FarmAgent] Persisted user message for session {session_id}")
         except Exception as e:
             logger.error(f"[FarmAgent] Failed to persist user message: {e}")
 
@@ -606,10 +602,8 @@ class FarmAgent:
         }
 
         # 2. Safety Interlock & Interactive Parameter Selector Check
-        import os
         is_safety_critical = route.intent in (Intent.DEVICE_CONTROL, Intent.IMAGE_ANALYSIS) or (
-            os.environ.get("EVALUATION_MODE") != "1"
-            and route.intent not in (Intent.UNSUPPORTED, Intent.GENERAL_CHAT)
+            route.intent not in (Intent.UNSUPPORTED, Intent.GENERAL_CHAT)
             and route.intent in handlers.HANDLER_MAP
         )
         

@@ -5,7 +5,6 @@ VietGAP MCP Tool - Automation, retrieval, draft creation, and verification for T
 from datetime import date, datetime
 import json
 import logging
-import os
 from typing import Any, Dict, List, Optional
 import uuid
 
@@ -56,10 +55,6 @@ async def vietgap_get_form(
 
         st_d = datetime.strptime(start_date, "%Y-%m-%d").date() if start_date else None
         en_d = datetime.strptime(end_date, "%Y-%m-%d").date() if end_date else None
-
-        if os.getenv("EVALUATION_MODE") == "1":
-            # Deterministic simulation for test/sandbox
-            return _get_simulated_form(code, t_farm_id, plot_reference)
 
         async with get_session_context() as db:
             if code == "C1":
@@ -219,16 +214,6 @@ async def vietgap_confirm_record(
         if not confirmation_token.startswith(f"CONFIRM_VIETGAP_{code}"):
             return MCPToolResult.error(f"Mã xác nhận (confirmation token) không hợp lệ cho biểu mẫu {code}.")
 
-        if os.getenv("EVALUATION_MODE") == "1":
-            return MCPToolResult.json_result({
-                "status": "SAVED",
-                "message": f"Bản ghi đã được lưu thành công vào Bảng {code} (TCVN 11892-1:2026).",
-                "record_id": str(uuid.uuid4()),
-                "form_code": code,
-                "farm_id": str(t_farm_id),
-                "data": draft_data,
-            })
-
         ctx = current_tool_context.get()
         user_id = ctx.user_id if ctx else None
 
@@ -322,19 +307,6 @@ async def vietgap_check_completeness(farm_id: Optional[str] = None) -> MCPToolRe
     """Audit overall completeness score and missing required fields across C1 to C4."""
     try:
         t_farm_id = _get_target_farm_id(farm_id)
-        if os.getenv("EVALUATION_MODE") == "1":
-            return MCPToolResult.json_result({
-                "farm_id": str(t_farm_id),
-                "farm_name": "Nông trại dứa MD2 VietGAP",
-                "overall_compliance": 0.88,
-                "forms": [
-                    {"form_code": "C1", "form_name": "Biểu mẫu chỉ tiêu đất, nước, sản phẩm", "completeness_score": 1.0, "status": "COMPLETE", "total_records": 4, "missing_fields_count": 0},
-                    {"form_code": "C2", "form_name": "Biểu mẫu vật tư đầu vào", "completeness_score": 1.0, "status": "COMPLETE", "total_records": 6, "missing_fields_count": 0},
-                    {"form_code": "C3", "form_name": "Biểu mẫu sản xuất và tiêu thụ", "completeness_score": 1.0, "status": "COMPLETE", "total_records": 8, "missing_fields_count": 0},
-                    {"form_code": "C4", "form_name": "Biểu mẫu theo dõi sản phẩm ô nhiễm", "completeness_score": 1.0, "status": "COMPLETE", "total_records": 1, "missing_fields_count": 0},
-                ],
-            })
-
         async with get_session_context() as db:
             summary = await VietGAPFormService.check_completeness(db, t_farm_id)
             return MCPToolResult.json_result(summary.model_dump(mode="json"))
@@ -342,214 +314,6 @@ async def vietgap_check_completeness(farm_id: Optional[str] = None) -> MCPToolRe
     except Exception as e:
         logger.error(f"Error in vietgap_check_completeness: {e}")
         return MCPToolResult.error(str(e))
-
-
-# ── SIMULATION FALLBACK (SANDBOX/TEST) ─────────────────────────────────────────
-
-def _get_simulated_form(code: str, farm_id: uuid.UUID, plot_reference: Optional[str]) -> MCPToolResult:
-    today_str = str(date.today())
-    if code == "C1":
-        return MCPToolResult.json_result({
-            "title": "BẢNG C.1 — BIỂU MẪU GHI CHÉP CÁC CHỈ TIÊU VỀ ĐẤT/GIÁ THỂ, NƯỚC TƯỚI, NƯỚC PHỤC VỤ SƠ CHẾ VÀ SẢN PHẨM",
-            "standard_code": "TCVN 11892-1:2026 (Phụ lục C)",
-            "leaf_column_count": 6,
-            "columns": ["Ngày đánh giá", "Chỉ tiêu", "Kết quả phân tích - Đạt", "Kết quả phân tích - Không đạt", "Nguyên nhân và biện pháp khắc phục", "Ghi chú"],
-            "total_records": 2,
-            "rows": [
-                {
-                    "id": str(uuid.uuid4()),
-                    "farm_id": str(farm_id),
-                    "evaluation_date": today_str,
-                    "target_type": "WATER",
-                    "indicator": "Chất lượng nước tưới (Hàm lượng Coliform, E. coli, Asen, Chì)",
-                    "result_pass": True,
-                    "result_fail": False,
-                    "cause_and_corrective_action": None,
-                    "notes": "Phiếu phân tích số PTN-2026/041 - Trung tâm Kiểm nghiệm VILAS",
-                    "source_entity": "sandbox_simulator",
-                    "verification_status": "VERIFIED",
-                },
-                {
-                    "id": str(uuid.uuid4()),
-                    "farm_id": str(farm_id),
-                    "evaluation_date": today_str,
-                    "target_type": "SOIL",
-                    "indicator": "Kim loại nặng trong đất (Cadimi Cd, Chì Pb, Asen As)",
-                    "result_pass": True,
-                    "result_fail": False,
-                    "cause_and_corrective_action": None,
-                    "notes": "Phiếu phân tích số PTN-2026/019 - Phù hợp QCVN 03-MT:2015/BTNMT",
-                    "source_entity": "sandbox_simulator",
-                    "verification_status": "VERIFIED",
-                },
-            ],
-            "footnotes": [
-                "Ghi chú: Đánh dấu (X) vào ô Đạt hoặc Không đạt tương ứng với kết quả phân tích phòng thử nghiệm.",
-                "Ghi rõ số hiệu phiếu kết quả thử nghiệm/phân tích tại cột Ghi chú.",
-            ],
-        })
-    elif code == "C2":
-        return MCPToolResult.json_result({
-            "title": "BẢNG C.2 — BIỂU MẪU GHI CHÉP MUA HOẶC TỰ SẢN XUẤT VẬT TƯ ĐẦU VÀO",
-            "standard_code": "TCVN 11892-1:2026 (Phụ lục C)",
-            "leaf_column_count": 9,
-            "columns": ["Ngày mua/sản xuất", "Tên vật tư", "Khối lượng / Số lượng", "Tên, địa chỉ nơi mua", "Hạn sử dụng", "Vật tư tự sản xuất - Nguyên liệu", "Vật tư tự sản xuất - Phương pháp", "Vật tư tự sản xuất - Hóa chất", "Vật tư tự sản xuất - Người thực hiện"],
-            "total_records": 2,
-            "rows": [
-                {
-                    "id": str(uuid.uuid4()),
-                    "farm_id": str(farm_id),
-                    "purchase_or_production_date": today_str,
-                    "material_name": "Phân bón NPK 16-16-8 Đầu Trâu",
-                    "quantity": "500 kg (10 bao)",
-                    "supplier_name_address": "Công ty Cổ phần Phân bón Bình Điền, KCN Tân Tạo, TP.HCM",
-                    "expiry_date": "2028-10-15",
-                    "is_self_produced": False,
-                    "production_ingredients": None,
-                    "processing_method": None,
-                    "processing_chemicals": None,
-                    "processor": None,
-                    "source_entity": "sandbox_simulator",
-                    "verification_status": "VERIFIED",
-                },
-                {
-                    "id": str(uuid.uuid4()),
-                    "farm_id": str(farm_id),
-                    "purchase_or_production_date": today_str,
-                    "material_name": "Phân hữu cơ hoai mục tự ủ",
-                    "quantity": "2,000 kg",
-                    "supplier_name_address": "Tự sản xuất tại khuôn viên trang trại",
-                    "expiry_date": "2027-06-30",
-                    "is_self_produced": True,
-                    "production_ingredients": "Phân bò khô, rơm rạ mục, vỏ dứa phế phụ phẩm",
-                    "processing_method": "Ủ luống háo khí, đảo trộn định kỳ 15 ngày/lần trong 60 ngày",
-                    "processing_chemicals": "Chế phẩm nấm đối kháng Trichoderma hazianum",
-                    "processor": "Nguyễn Văn An (Kỹ thuật viên trang trại)",
-                    "source_entity": "sandbox_simulator",
-                    "verification_status": "VERIFIED",
-                },
-            ],
-            "footnotes": [
-                "Ghi chú: Áp dụng cho giống, phân bón, thuốc BVTV, giá thể và các chất hỗ trợ sản xuất khác.",
-            ],
-        })
-    elif code == "C3":
-        return MCPToolResult.json_result({
-            "title": "BẢNG C.3 — BIỂU MẪU GHI CHÉP VỀ QUÁ TRÌNH SẢN XUẤT VÀ TIÊU THỤ SẢN PHẨM",
-            "standard_code": "TCVN 11892-1:2026 (Phụ lục C)",
-            "leaf_column_count": 12,
-            "header_info": {
-                "product_name_variety": "Dứa Cayen / Dứa MD2",
-                "plot_reference": plot_reference or "Lô D01",
-                "area_m2": 10000.0,
-                "area_ha": 1.0,
-                "planting_date": "2025-08-10",
-            },
-            "columns": ["Ngày thực hiện", "Bón phân - Tên phân bón", "Bón phân - Lượng bón", "Thuốc BVTV - Tên thuốc và hoạt chất", "Thuốc BVTV - Nồng độ/Lượng dùng", "Thuốc BVTV - Thời gian cách ly (ngày)", "Thuốc BVTV - Lý do sử dụng", "Khối lượng thu hoạch (kg)", "Địa điểm và phương pháp sơ chế", "Ngày xuất hàng", "Tên, địa chỉ nơi mua", "Khối lượng bán (kg)"],
-            "total_records": 3,
-            "rows": [
-                {
-                    "id": str(uuid.uuid4()),
-                    "farm_id": str(farm_id),
-                    "product_name_variety": "Dứa MD2",
-                    "plot_reference": plot_reference or "Lô D01",
-                    "area_m2": 10000.0,
-                    "planting_date": "2025-08-10",
-                    "activity_date": "2026-03-15",
-                    "fertilizer_name": "NPK 16-16-8 Đầu Trâu",
-                    "fertilizer_quantity": "50 kg/ha",
-                    "pesticide_name_and_active_ingredient": None,
-                    "pesticide_concentration_quantity": None,
-                    "pre_harvest_interval": None,
-                    "application_reason": None,
-                    "harvest_quantity": None,
-                    "processing_location_method": None,
-                    "product_dispatch_date": None,
-                    "buyer_name_address": None,
-                    "sold_quantity": None,
-                    "source_entity": "sandbox_simulator",
-                    "verification_status": "VERIFIED",
-                },
-                {
-                    "id": str(uuid.uuid4()),
-                    "farm_id": str(farm_id),
-                    "product_name_variety": "Dứa MD2",
-                    "plot_reference": plot_reference or "Lô D01",
-                    "area_m2": 10000.0,
-                    "planting_date": "2025-08-10",
-                    "activity_date": "2026-06-20",
-                    "fertilizer_name": None,
-                    "fertilizer_quantity": None,
-                    "pesticide_name_and_active_ingredient": "Ridomil Gold 68WG (Metalaxyl-M + Mancozeb)",
-                    "pesticide_concentration_quantity": "50g/bình 16 lít",
-                    "pre_harvest_interval": 14,
-                    "application_reason": "Phòng trừ bệnh thối nõn, thối rễ do nấm Phytophthora trong mùa mưa",
-                    "harvest_quantity": None,
-                    "processing_location_method": None,
-                    "product_dispatch_date": None,
-                    "buyer_name_address": None,
-                    "sold_quantity": None,
-                    "source_entity": "sandbox_simulator",
-                    "verification_status": "VERIFIED",
-                },
-                {
-                    "id": str(uuid.uuid4()),
-                    "farm_id": str(farm_id),
-                    "product_name_variety": "Dứa MD2",
-                    "plot_reference": plot_reference or "Lô D01",
-                    "area_m2": 10000.0,
-                    "planting_date": "2025-08-10",
-                    "activity_date": today_str,
-                    "fertilizer_name": None,
-                    "fertilizer_quantity": None,
-                    "pesticide_name_and_active_ingredient": None,
-                    "pesticide_concentration_quantity": None,
-                    "pre_harvest_interval": None,
-                    "application_reason": None,
-                    "harvest_quantity": 3500.0,
-                    "processing_location_method": "Cắt cuống, phân loại quả loại 1, rửa sấy khô, dán tem QR truy xuất tại nhà sơ chế",
-                    "product_dispatch_date": today_str,
-                    "buyer_name_address": "Công ty TNHH Nông sản Sạch GreenFarm, Q. Ninh Kiều, Cần Thơ",
-                    "sold_quantity": 3500.0,
-                    "source_entity": "sandbox_simulator",
-                    "verification_status": "VERIFIED",
-                },
-            ],
-            "footnotes": [
-                "Ghi chú: Ghi chép đầy đủ các hoạt động bón phân, phòng trừ sâu bệnh, thu hoạch và xuất bán.",
-                "Tuân thủ nghiêm ngặt thời gian cách ly (PHI) của thuốc bảo vệ thực vật trước khi thu hoạch.",
-            ],
-        })
-    elif code == "C4":
-        return MCPToolResult.json_result({
-            "title": "BẢNG C.4 — BIỂU MẪU GHI CHÉP THEO DÕI SẢN PHẨM THỰC PHẨM BỊ Ô NHIỄM",
-            "standard_code": "TCVN 11892-1:2026 (Phụ lục C)",
-            "leaf_column_count": 10,
-            "columns": ["Tên sản phẩm", "Mã lô/thửa", "Ngày bán", "Khối lượng đã bán (kg)", "Ngày phát hiện ô nhiễm", "Ngày thông báo cho người mua", "Ngày thu hồi", "Khối lượng thu hồi (kg)", "Kết quả điều tra nguyên nhân", "Biện pháp khắc phục/phòng ngừa"],
-            "total_records": 1,
-            "rows": [
-                {
-                    "id": str(uuid.uuid4()),
-                    "farm_id": str(farm_id),
-                    "product_name": "Dứa MD2 quả tươi",
-                    "plot_reference": plot_reference or "Lô D02",
-                    "sale_date": "2026-10-25",
-                    "sold_quantity_kg": 1200.0,
-                    "contamination_detected_date": "2026-10-28",
-                    "buyer_notification_date": "2026-10-28",
-                    "recall_date": "2026-10-29",
-                    "recalled_quantity_kg": 1200.0,
-                    "investigation_results": "Mẫu kiểm nghiệm ngẫu nhiên phát hiện dư lượng hoạt chất Dimethoate vượt MRL cho phép (0.05 mg/kg so với ngưỡng 0.01 mg/kg). Nguyên nhân: Ruộng dứa kế bên phun thuốc trừ sâu trôi dạt sang dải ven biên.",
-                    "preventive_actions": "Thu hồi toàn bộ 1,200 kg và đưa đi tiêu hủy có biên bản; trồng hàng rào cây xanh chắn gió ngăn trôi dạt thuốc giữa các lô; kiểm tra 100% mẫu dư lượng trước khi xuất hàng lô kế tiếp.",
-                    "source_entity": "sandbox_simulator",
-                    "verification_status": "VERIFIED",
-                }
-            ],
-            "footnotes": [
-                "Ghi chú: Áp dụng khi phát hiện sản phẩm không đảm bảo an toàn thực phẩm.",
-            ],
-        })
-    return MCPToolResult.error("Invalid form code")
 
 
 # ── REGISTRATION ─────────────────────────────────────────────────────────────

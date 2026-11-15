@@ -154,14 +154,14 @@ export default function ProjectDetail() {
   };
 
   const getStatusBadge = (doc) => {
-    if (doc.publication_status === 'PUBLISHED') {
-      return <span className="flex items-center gap-1 text-green-500"><CheckCircle2 size={12} /> Đã xác minh</span>;
-    }
-    if (doc.approval_status === 'REJECTED') {
-      return <span className="flex items-center gap-1 text-red-500"><XCircle size={12} /> Không được duyệt</span>;
+    if (doc.approval_status === 'APPROVED' && doc.publication_status === 'PUBLISHED') {
+      return <span className="flex items-center gap-1 text-green-500 font-medium"><CheckCircle2 size={12} /> Đã phê duyệt (PUBLISHED / APPROVED)</span>;
     }
     if (doc.approval_status === 'PENDING_APPROVAL') {
-      return <span className="flex items-center gap-1 text-yellow-500"><Clock size={12} /> Chờ xử lý</span>;
+      return <span className="flex items-center gap-1 text-yellow-500"><Clock size={12} /> Chờ duyệt (PENDING_APPROVAL / DRAFT)</span>;
+    }
+    if (doc.approval_status === 'DRAFT' || doc.publication_status === 'DRAFT') {
+      return <span className="flex items-center gap-1 text-slate-500"><Clock size={12} /> Bản nháp (DRAFT / PENDING_APPROVAL)</span>;
     }
     if (doc.embedding_status === 'failed') {
       return <span className="flex items-center gap-1 text-red-500"><XCircle size={12} /> Lỗi xử lý</span>;

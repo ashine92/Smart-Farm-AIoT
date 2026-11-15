@@ -1266,25 +1266,49 @@ async def approve_document(
     doc.review_note = request.note
     
     if request.decision == "APPROVE":
+        from sqlalchemy import func
         doc.approval_status = ApprovalStatus.APPROVED
+        doc.publication_status = PublicationStatus.PUBLISHED
+        doc.published_at = datetime.utcnow()
+
+        chunk_cnt_res = await db.execute(
+            select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.document_id == doc.id)
+        )
+        existing_chunks = chunk_cnt_res.scalar() or 0
+        if existing_chunks > 0:
+            doc.chunk_count = existing_chunks
+            doc.embedding_status = EmbeddingStatus.COMPLETED
+            doc.indexed_at = doc.indexed_at or datetime.utcnow()
+            doc.error_code = None
+            doc.error_message = None
+
         await db.commit()
         background_tasks.add_task(_run_publishing_phase_2, doc.id)
-        return {"status": "success", "message": "Document approved and publishing started."}
+        return {
+            "status": "success",
+            "message": "Document approved by Expert and immediately published.",
+            "document_id": str(doc.id),
+            "approval_status": doc.approval_status.value,
+            "publication_status": doc.publication_status.value,
+            "embedding_status": doc.embedding_status.value if hasattr(doc.embedding_status, "value") else str(doc.embedding_status),
+            "chunk_count": doc.chunk_count or 0,
+        }
         
     elif request.decision == "DENY":
         if not request.note:
             raise HTTPException(status_code=400, detail="Review note is required when denying a document.")
-        doc.approval_status = ApprovalStatus.REJECTED
-        doc.publication_status = PublicationStatus.DRAFT
-        await db.commit()
-        try:
-            from app.services import knowledge_storage as kb_storage
-            kb_storage.remove_shared_artifacts(str(doc.id))
-            registry = kb_storage.get_document_registry()
-            registry.remove_document_by_uuid_or_id(str(doc.id))
-        except Exception as reg_err:
-            logger.error("Failed to remove denied document %s from documents.jsonl: %s", doc.id, reg_err)
-        return {"status": "success", "message": "Document denied."}
+        deleted_doc_id = str(doc.id)
+        deleted_title = doc.title
+        from app.services.knowledge_pipeline import KnowledgePipelineService
+        pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
+        await pipeline_svc.hard_delete_document(db, doc.id)
+        return {
+            "status": "success",
+            "action": "HARD_DELETED",
+            "document_id": deleted_doc_id,
+            "title": deleted_title,
+            "message": "Document denied by Expert and permanently deleted (including all files, chunks, vectors, and metadata).",
+        }
         
     else:
         raise HTTPException(status_code=400, detail="Invalid decision. Use APPROVE or DENY.")

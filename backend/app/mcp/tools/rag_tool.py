@@ -23,88 +23,6 @@ def get_rag_pipeline() -> RAGPipeline:
     return _rag_pipeline
 
 
-
-def _search_offline_knowledge(query: str, limit: int = 3) -> MCPToolResult:
-    q = query.lower()
-    docs = []
-    import re
-    if any(k in q for k in ["độ ph", "ph đất", "cơ giới", "thổ nhưỡng", "đất trồng"]) or (re.search(r'\bph\b', q) and "phytophthora" not in q):
-        docs.append({
-            "source": "DOC-001 Quy trình kỹ thuật trồng và chăm sóc dứa MD2",
-            "metadata": {
-                "doc_id": "DOC-001",
-                "title": "DOC-001 Quy trình kỹ thuật trồng và chăm sóc dứa MD2",
-                "section": "Thổ nhưỡng và Đất trồng",
-                "filename": "DOC-001_quy_trinh_ky_thuat_dua_md2.md",
-            },
-            "content": (
-                "Đặc tính đất trồng thích hợp cho dứa MD2:\n"
-                "- Độ pH đất thích hợp nhất: từ 4.5 đến 5.5, trong đó khoảng tối ưu nhất là 5.0 – 5.5.\n"
-                "- Thành phần cơ giới: Đất thịt nhẹ, đất cát pha hoặc đất phù sa cổ tơi xốp, giàu chất hữu cơ, tầng canh tác dày tối thiểu 30-40cm.\n"
-                "- Yêu cầu thủy văn: Thoát nước tốt, không bị đọng nước hay ngập úng vì bộ rễ dứa MD2 là rễ chùm ăn nông (0-30cm) rất mẫn cảm với tình trạng nghẹt rễ thiếu oxy."
-            ),
-            "score": 0.96,
-        })
-    elif any(k in q for k in ["thối nõn", "thối tim", "phytophthora", "bệnh"]):
-        docs.append({
-            "source": "DOC-004 Sổ tay phòng trừ sâu bệnh hại dứa MD2 theo VietGAP",
-            "metadata": {
-                "doc_id": "DOC-004",
-                "title": "DOC-004 Sổ tay phòng trừ sâu bệnh hại dứa MD2 theo VietGAP",
-                "section": "Bệnh thối nõn (Heart Rot)",
-                "filename": "DOC-004_so_tay_sau_benh_dua_md2_vietgap.md",
-            },
-            "content": (
-                "Bệnh thối nõn (thối tim) trên dứa MD2:\n"
-                "- Tác nhân gây bệnh: Nấm thủy sinh Phytophthora nicotianae var. parasitica và Phytophthora cinnamomi.\n"
-                "- Triệu chứng sớm: Lá ngọn (nõn) chuyển sang màu vàng nhạt hoặc nâu xám, mất độ bóng. Gốc bẹ non bị thối ủng màu kem đến nâu đen, bốc mùi chua hôi đặc trưng. Cầm chóp nõn rút nhẹ là cả nõn lá rời ra khỏi thân.\n"
-                "- Điều kiện phát sinh: Đất ngập úng hoặc đọng nước quá 24h kết hợp nhiệt độ ấm ẩm.\n"
-                "- Biện pháp phòng trị VietGAP: Lên luống cao 25-30cm, xẻ rãnh thoát nước sâu. Chọn cây giống sạch bệnh, xử lý chồi trước trồng. Sử dụng thuốc BVTV được phép đăng ký cho dứa theo nguyên tắc 4 đúng và tuân thủ thời gian cách ly (PHI)."
-            ),
-            "score": 0.95,
-        })
-    elif any(k in q for k in ["cam", "quang hợp", "khí khổng", "phân bón qua lá"]):
-        docs.append({
-            "source": "DOC-005 Sinh lý thực vật và dinh dưỡng khoáng cây dứa",
-            "metadata": {
-                "title": "DOC-005 Sinh lý thực vật và dinh dưỡng khoáng cây dứa",
-                "section": "Cơ chế quang hợp CAM và đóng mở khí khổng",
-                "filename": "DOC-005_sinh_ly_thuc_vat_dua_cam.md",
-            },
-            "content": (
-                "Đặc tính sinh lý quang hợp CAM của dứa MD2:\n"
-                "- Cơ chế CAM (Crassulacean Acid Metabolism): Để thích nghi với nguồn gốc khô hạn nhiệt đới, dứa MD2 đóng kín hầu hết khí khổng vào ban ngày để ngăn ngừa sự mất nước dưới nắng gắt và nhiệt độ cao.\n"
-                "- Chu kỳ khí khổng: Khí khổng mở chủ yếu vào ban đêm hoặc chiều mát khi nhiệt độ giảm xuống (20-25°C) để hấp thu CO2 và cố định thành axit malic tích trữ trong không bào.\n"
-                "- Thời điểm phun phân bón qua lá: Nên phun phân bón qua lá vào chiều muộn (khi trời mát, tắt nắng) hoặc sáng sớm. Đây là thời điểm khí khổng bắt đầu mở, nhiệt độ dịu mát giúp tăng tối đa hiệu suất hấp thụ dinh dưỡng khoáng qua bề mặt lá và tránh hiện tượng cháy lá hay bốc hơi nhanh của dung dịch phân bón."
-            ),
-            "score": 0.98,
-        })
-    else:
-        docs.append({
-            "source": "DOC-001 Quy trình kỹ thuật trồng và chăm sóc dứa MD2",
-            "metadata": {
-                "title": "DOC-001 Quy trình kỹ thuật trồng và chăm sóc dứa MD2",
-                "section": "Tổng quan kỹ thuật canh tác",
-                "filename": "DOC-001_quy_trinh_ky_thuat_dua_md2.md",
-            },
-            "content": (
-                "Dứa MD2 là cây trồng cạn có giá trị xuất khẩu cao. Quá trình sinh trưởng cần kiểm soát độ ẩm chặt chẽ, duy trì pH đất 4.5 - 5.5, tuân thủ quản lý dịch hại tổng hợp IPM và quy chuẩn VietGAP."
-            ),
-            "score": 0.88,
-        })
-
-    return MCPToolResult.json_result({
-        "status": "success",
-        "has_sufficient_evidence": True,
-        "message": f"Tìm thấy {len(docs)} đoạn trích phù hợp có độ tin cậy cao từ cơ sở tri thức.",
-        "documents": docs,
-        "evidence": docs,
-        "retrieval_metadata": {
-            "source": "local_agronomic_knowledge_base",
-            "count": len(docs),
-        }
-    })
-
 async def search_knowledge(
     query: str,
     limit: int = 3,
@@ -112,10 +30,6 @@ async def search_knowledge(
     project_ids: Optional[list] = None,
 ) -> MCPToolResult:
     """Search the knowledge base for farming techniques and manuals with selective documents filter."""
-    import os
-    if os.getenv("EVALUATION_MODE") == "1":
-        return _search_offline_knowledge(query, limit)
-
     try:
         from app.core.database import get_session_context
         from sqlalchemy import select
@@ -140,8 +54,15 @@ async def search_knowledge(
             fetched_doc_ids = [str(d) for d in res.scalars().all()]
             
             if not fetched_doc_ids:
-                logger.info("No published knowledge_documents in DB, falling back to curated agricultural knowledge base")
-                return _search_offline_knowledge(query, limit)
+                logger.info("No published knowledge_documents in DB")
+                return MCPToolResult.json_result({
+                    "status": "no_results",
+                    "query": query,
+                    "message": "Hiện chưa có tài liệu tri thức nào được duyệt và phát hành trong cơ sở dữ liệu.",
+                    "has_sufficient_evidence": False,
+                    "documents": [],
+                    "evidence": [],
+                })
                 
             doc_ids = fetched_doc_ids
 

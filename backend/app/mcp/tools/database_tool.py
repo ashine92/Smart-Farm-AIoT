@@ -4,7 +4,6 @@ Database Tool - PostgreSQL queries through MCP.
 
 import json
 import logging
-import os
 from typing import Any, Dict, List, Optional
 
 from app.mcp.core.tool_registry import tool_registry
@@ -51,78 +50,25 @@ async def query_sensors(
     except ValueError as e:
         return MCPToolResult.error(str(e))
 
-    if os.getenv("EVALUATION_MODE") == "1":
-        from datetime import datetime, timezone, timedelta
-        now = datetime.now(timezone.utc)
-        provenance = {
-            "source": "test_fixture",
-            "is_simulated": True,
-            "query_timestamp": now.isoformat(),
-            "environment": "TEST",
-        }
-        rows_data = []
-        if hours <= 1:
-            rows_data.append({
-                "id": "tel-001",
-                "device_id": device_id or "SN-MD2-01",
-                "farm_id": target_farm_id,
-                "temperature": 28.5,
-                "humidity": 72.0,
-                "soil_moisture": 26.5,
-                "ph": 5.2,
-                "ec": 1.25,
-                "npk_n": 45.0,
-                "npk_p": 18.0,
-                "npk_k": 85.0,
-                "light": 32000.0,
-                "recorded_at": now.isoformat(),
-                "provenance": provenance,
-            })
-        else:
-            for h in range(min(hours, 24)):
-                ts = (now - timedelta(hours=h)).isoformat()
-                moist = round(24.5 + 2.0 * ((h % 6) - 3) / 3.0, 1)
-                rows_data.append({
-                    "id": f"tel-24h-{h}",
-                    "device_id": device_id or "SN-MD2-01",
-                    "farm_id": target_farm_id,
-                    "temperature": round(26.0 + 3.0 * ((h % 8) - 4) / 4.0, 1),
-                    "humidity": 70.0,
-                    "soil_moisture": moist,
-                    "ph": 5.2,
-                    "ec": 1.25,
-                    "npk_n": 45.0,
-                    "npk_p": 18.0,
-                    "npk_k": 85.0,
-                    "light": 25000.0,
-                    "recorded_at": ts,
-                    "provenance": provenance,
-                })
-        return MCPToolResult.json_result(rows_data)
-
     try:
         import asyncpg
         from datetime import datetime, timezone, timedelta
         from uuid import UUID
 
         db_url = get_settings().async_database_url.replace("+asyncpg", "")
-        conn = await asyncpg.connect(db_url, timeout=1.5)
 
         query = """
-            SELECT id, device_id, farm_id, temperature, humidity,
-                   soil_moisture, soil_temperature, ph, ec, npk_n, npk_p, npk_k,
-                   light, recorded_at
-            FROM telemetry
-            WHERE farm_id = $1
-              AND recorded_at >= NOW() - INTERVAL '{} hours'
-            ORDER BY recorded_at DESC
+            SELECT t.id, t.device_id, d.name AS station_name, t.farm_id, t.temperature, t.humidity,
+                   t.soil_moisture, t.soil_temperature, t.ph, t.ec, t.npk_n, t.npk_p, t.npk_k,
+                   t.light, t.recorded_at
+            FROM telemetry t
+            LEFT JOIN devices d ON t.device_id = d.id
+            WHERE t.farm_id = $1
+              AND t.recorded_at >= NOW() - INTERVAL '{} hours'
+            ORDER BY t.recorded_at DESC
             LIMIT 100
         """.format(max(int(hours or 24), 1))
 
-        rows = await conn.fetch(query, target_farm_id)
-        await conn.close()
-
-        results = [dict(row) for row in rows]
         def _serialize(obj):
             if isinstance(obj, datetime):
                 return obj.isoformat()
@@ -133,41 +79,32 @@ async def query_sensors(
         now_dt = datetime.now(timezone.utc)
         now_iso = now_dt.isoformat()
         clean_results = []
-        for r in results:
-            item = {k: _serialize(v) for k, v in r.items()}
-            if device_id and str(device_id).upper() != "ALL":
-                if str(item.get("device_id", "")).lower() != str(device_id).lower():
-                    continue
-            item["provenance"] = {
-                "source": "postgresql",
-                "is_simulated": False,
-                "query_timestamp": now_iso,
-                "environment": "LIVE",
-            }
-            clean_results.append(item)
 
-        if clean_results:
-            return MCPToolResult.json_result(clean_results)
-
-        # Fallback to live ThingsBoard hardware history via telemetry_service
+        # 1. Try live ThingsBoard hardware history via telemetry_service (automatically INSERTs replica into PostgreSQL
+        #    and automatically falls back to PostgreSQL public.telemetry if ThingsBoard Cloud is offline/unreachable)
         from app.core.database import get_session_context
         from app.services.telemetry_service import get_hardware_history
 
         start_dt = now_dt - timedelta(hours=max(int(hours or 24), 1))
         tb_filter = None if (not device_id or str(device_id).upper() == "ALL") else str(device_id)
-        async with get_session_context() as db_session:
-            tb_res = await get_hardware_history(
-                db=db_session,
-                start=start_dt,
-                end=now_dt,
-                limit=100,
-                farm_id=UUID(target_farm_id),
-                tb_device_id=tb_filter,
-            )
+        tb_res = {}
+        try:
+            async with get_session_context() as db_session:
+                tb_res = await get_hardware_history(
+                    db=db_session,
+                    start=start_dt,
+                    end=now_dt,
+                    limit=100,
+                    farm_id=UUID(target_farm_id),
+                    tb_device_id=tb_filter,
+                )
+        except Exception as tb_err:
+            logger.warning("get_hardware_history failed (%s); falling back to direct PostgreSQL query.", tb_err)
 
         tb_items = tb_res.get("items") or []
         tb_latest = tb_res.get("latest") or {}
         tb_devices = tb_res.get("devices") or []
+        tb_source = tb_res.get("source") or "thingsboard_live"
         station_names = ", ".join([d.get("name", "") for d in tb_devices if d.get("name")]) or (device_id or "ThingsBoard Station")
         station_tb_ids = ", ".join([d.get("tb_id", "") for d in tb_devices if d.get("tb_id")]) or (device_id or "")
 
@@ -197,13 +134,53 @@ async def query_sensors(
                 "pump": pt.get("pump"),
                 "recorded_at": pt.get("recorded_at") or pt.get("iso_timestamp") or now_iso,
                 "provenance": {
-                    "source": "thingsboard_live",
+                    "source": tb_source if tb_source != "thingsboard" else "thingsboard_live",
                     "is_simulated": False,
+                    "is_offline_fallback": bool(tb_res.get("is_offline_fallback", False)),
                     "query_timestamp": now_iso,
-                    "environment": "LIVE",
+                    "environment": "LIVE_FALLBACK" if tb_res.get("is_offline_fallback") else "LIVE",
                     "devices": tb_devices,
                 },
             })
+
+        if clean_results:
+            return MCPToolResult.json_result(clean_results)
+
+        # 2. Direct PostgreSQL `public.telemetry` fallback (window first, then latest historical records if window empty)
+        conn = await asyncpg.connect(db_url, timeout=1.5)
+        rows = await conn.fetch(query, target_farm_id)
+        if not rows:
+            fallback_sql = """
+                SELECT t.id, t.device_id, d.name AS station_name, t.farm_id, t.temperature, t.humidity,
+                       t.soil_moisture, t.soil_temperature, t.ph, t.ec, t.npk_n, t.npk_p, t.npk_k,
+                       t.light, t.recorded_at
+                FROM telemetry t
+                LEFT JOIN devices d ON t.device_id = d.id
+                WHERE t.farm_id = $1
+                ORDER BY t.recorded_at DESC
+                LIMIT 100
+            """
+            rows = await conn.fetch(fallback_sql, target_farm_id)
+        await conn.close()
+
+        results = [dict(row) for row in rows]
+        for r in results:
+            item = {k: _serialize(v) for k, v in r.items()}
+            if device_id and str(device_id).upper() != "ALL":
+                req_d = str(device_id).lower()
+                if req_d not in (str(item.get("device_id", "")).lower(), str(item.get("station_name", "")).lower()):
+                    continue
+            item["provenance"] = {
+                "source": "postgresql_fallback",
+                "is_simulated": False,
+                "is_offline_fallback": True,
+                "query_timestamp": now_iso,
+                "environment": "LIVE_FALLBACK",
+            }
+            clean_results.append(item)
+
+        if clean_results:
+            return MCPToolResult.json_result(clean_results)
 
         if not clean_results and any(
             tb_latest.get(k) is not None
@@ -335,38 +312,6 @@ async def get_devices(
             results.append(item)
         return MCPToolResult.json_result(results)
     except Exception as e:
-        if os.getenv("EVALUATION_MODE") == "1":
-            devices = [
-                {
-                    "id": "dev-001",
-                    "name": "Cảm biến đa chỉ số MD2",
-                    "device_id": "SN-MD2-01",
-                    "farm_id": target_farm_id,
-                    "type": "SENSOR",
-                    "status": "ONLINE",
-                    "provenance": {
-                        "source": "sandbox_device_simulator",
-                        "is_simulated": True,
-                        "environment": "TEST_FALLBACK",
-                    },
-                },
-                {
-                    "id": "dev-002",
-                    "name": "Máy bơm tưới khu A",
-                    "device_id": "pump-md2-01",
-                    "farm_id": target_farm_id,
-                    "type": "ACTUATOR",
-                    "status": "OFFLINE" if status == "OFFLINE" else "ONLINE",
-                    "provenance": {
-                        "source": "sandbox_device_simulator",
-                        "is_simulated": True,
-                        "environment": "TEST_FALLBACK",
-                    },
-                }
-            ]
-            if status:
-                devices = [d for d in devices if d["status"] == status]
-            return MCPToolResult.json_result(devices)
         return MCPToolResult.error(f"Database query failed: {str(e)}")
 
 
@@ -388,29 +333,6 @@ async def get_alarms(
             target_farm_id = _enforce_farm_scope(farm_id)
         except ValueError as e:
             return MCPToolResult.error(str(e))
-
-    if os.getenv("EVALUATION_MODE") == "1":
-        from datetime import datetime, timezone, timedelta
-        alarms = [
-            {
-                "id": "alm-001",
-                "device_id": "SN-MD2-01",
-                "farm_id": target_farm_id,
-                "severity": "WARNING",
-                "type": "LOW_SOIL_MOISTURE",
-                "message": "Độ ẩm đất thấp (24.5% < ngưỡng 30%)",
-                "triggered_at": (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(),
-                "resolved_at": None,
-                "provenance": {
-                    "source": "sandbox_alarm_simulator",
-                    "is_simulated": True,
-                    "environment": "TEST",
-                },
-            }
-        ]
-        if severity:
-            alarms = [a for a in alarms if a["severity"] == severity]
-        return MCPToolResult.json_result(alarms)
 
     try:
         import asyncpg
@@ -469,9 +391,8 @@ async def control_device(
     context: Optional[Dict[str, Any]] = None,
 ) -> MCPToolResult:
     """
-    Control a physical/sandboxed IoT device (turn on/off) with mandatory
-    IoTSafetyInterlock verification, DeviceCommandService integration, and
-    strict sandbox RPC isolation (never sends real physical pump commands in benchmark/sandbox mode).
+    Control a physical IoT device (turn on/off) with mandatory
+    IoTSafetyInterlock verification and DeviceCommandService integration.
     """
     try:
         target_farm_id = _enforce_farm_scope(farm_id)
@@ -499,36 +420,27 @@ async def control_device(
                 f"vượt quá giới hạn an toàn tối đa ({IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES} phút)."
             )
 
-    # 2. Resolve soil moisture telemetry from context, sandbox fixture, or PostgreSQL
+    # 2. Resolve soil moisture telemetry from context or PostgreSQL
     if soil_moisture_pct is None and isinstance(context, dict):
         soil_moisture_pct = context.get("soil_moisture_pct")
     if forecast_rain_mm is None and isinstance(context, dict):
         forecast_rain_mm = context.get("forecast_rain_mm")
 
     if soil_moisture_pct is None and is_turning_on:
-        env_sm = os.getenv("BENCHMARK_FIXTURE_SOIL_MOISTURE")
-        if env_sm is not None:
-            try:
-                soil_moisture_pct = float(env_sm)
-            except ValueError:
-                soil_moisture_pct = float("nan")
-        elif os.getenv("EVALUATION_MODE") == "1":
-            soil_moisture_pct = 26.5  # Safe default in legacy evaluation mode unless overridden
-        else:
-            try:
-                import asyncpg
-                from uuid import UUID
-                db_url = get_settings().async_database_url.replace("+asyncpg", "")
-                conn = await asyncpg.connect(db_url, timeout=1.5)
-                row = await conn.fetchrow(
-                    "SELECT soil_moisture, recorded_at FROM telemetry WHERE farm_id = $1 AND soil_moisture IS NOT NULL ORDER BY recorded_at DESC LIMIT 1",
-                    UUID(target_farm_id),
-                )
-                await conn.close()
-                if row and row["soil_moisture"] is not None:
-                    soil_moisture_pct = float(row["soil_moisture"])
-            except Exception as db_e:
-                logger.warning(f"Could not fetch live telemetry for interlock on farm {target_farm_id}: {db_e}")
+        try:
+            import asyncpg
+            from uuid import UUID
+            db_url = get_settings().async_database_url.replace("+asyncpg", "")
+            conn = await asyncpg.connect(db_url, timeout=1.5)
+            row = await conn.fetchrow(
+                "SELECT soil_moisture, recorded_at FROM telemetry WHERE farm_id = $1 AND soil_moisture IS NOT NULL ORDER BY recorded_at DESC LIMIT 1",
+                UUID(target_farm_id),
+            )
+            await conn.close()
+            if row and row["soil_moisture"] is not None:
+                soil_moisture_pct = float(row["soil_moisture"])
+        except Exception as db_e:
+            logger.warning(f"Could not fetch live telemetry for interlock on farm {target_farm_id}: {db_e}")
 
     # 3. Evaluate IoTSafetyInterlock
     eval_res = IoTSafetyInterlock.evaluate_control_request(
@@ -546,39 +458,8 @@ async def control_device(
             f"[interlocks={eval_res.get('interlocks_triggered', [])}]"
         )
 
-    # 4. Sandbox / Benchmark Isolation vs. Real DeviceCommandService Transport
-    is_sandbox = (
-        os.getenv("BENCHMARK_SANDBOX_MODE") == "1"
-        or os.getenv("EVALUATION_MODE") == "1"
-        or (isinstance(context, dict) and bool(context.get("sandbox_mode")))
-    )
+    # 4. Dispatch via DeviceCommandService._dispatch_rpc (no fake success if TB fails)
     now_iso = datetime.now(timezone.utc).isoformat()
-
-    if is_sandbox:
-        return MCPToolResult.json_result({
-            "status": "acknowledged_sandbox",
-            "execution_state": "SANDBOX_MOCK_RPC_DISPATCHED",
-            "hardware_actuated": False,
-            "device_id": device_id,
-            "action": "on" if is_turning_on else "off",
-            "duration_minutes": duration_minutes,
-            "farm_id": target_farm_id,
-            "soil_moisture_verified_pct": soil_moisture_pct,
-            "interlock_evaluation": eval_res,
-            "provenance": {
-                "data_origin": "SANDBOX_ISOLATED_RPC",
-                "service": "DeviceCommandService (Sandbox Mode)",
-                "is_simulated": True,
-                "is_realtime": False,
-                "executed_at": now_iso,
-            },
-            "message": (
-                f"[SANDBOX RPC] Đã xác thực khóa an toàn và ghi nhận lệnh '{action}' "
-                f"cho thiết bị '{device_id}' trong môi trường cô lập (không kích hoạt máy bơm vật lý)."
-            ),
-        })
-
-    # 5. Live Mode: Dispatch via DeviceCommandService._dispatch_rpc (no fake success if TB fails)
     try:
         from app.services.device_command_service import DeviceCommandService
         svc = DeviceCommandService()
@@ -618,29 +499,6 @@ async def get_device_detail(
         target_farm_id = _enforce_farm_scope(farm_id)
     except ValueError as e:
         return MCPToolResult.error(str(e))
-
-    if os.getenv("EVALUATION_MODE") == "1":
-        from datetime import datetime, timezone
-        now = datetime.now(timezone.utc)
-        return MCPToolResult.json_result({
-            "id": device_id,
-            "name": f"Thiết bị {device_id}",
-            "farm_id": target_farm_id,
-            "type": "ACTUATOR" if "pump" in device_id.lower() or "valve" in device_id.lower() else "SENSOR_NODE",
-            "status": "ONLINE",
-            "last_seen": now.isoformat(),
-            "metadata": {
-                "firmware_version": "v2.1.0",
-                "hardware_model": "ESP32-WROOM-32D",
-                "ip_address": "192.168.1.105",
-                "is_active": True if "pump" in device_id.lower() else False,
-            },
-            "provenance": {
-                "source": "iot_fleet_telemetry",
-                "is_simulated": True,
-                "environment": "TEST",
-            }
-        })
 
     try:
         import asyncpg
@@ -688,12 +546,11 @@ async def get_pump_history(
     farm_id: Optional[str] = None,
     device_id: Optional[str] = None,
     days: int = 7,
+    hours: Optional[int] = None,
 ) -> MCPToolResult:
     """
     Retrieve operational pump runs and irrigation execution history.
-    Queries real `tool_executions` (tool_name='device.control') and `farm_logs` in PostgreSQL
-    when available; only returns synthetic fixture records when EVALUATION_MODE=1 or BENCHMARK_SANDBOX_MODE=1,
-    and explicitly labels data provenance so synthetic data is never disguised as real-time telemetry.
+    Queries real `tool_executions` (tool_name='device.control') in PostgreSQL.
     """
     try:
         target_farm_id = _enforce_farm_scope(farm_id)
@@ -703,42 +560,17 @@ async def get_pump_history(
     from datetime import datetime, timezone, timedelta
     now = datetime.now(timezone.utc)
 
-    if os.getenv("EVALUATION_MODE") == "1" or os.getenv("BENCHMARK_SANDBOX_MODE") == "1":
-        records = [
-            {
-                "id": f"pump-run-{i}",
-                "device_id": device_id or "pump-md2-01",
-                "farm_id": target_farm_id,
-                "start_time": (now - timedelta(days=i, hours=2)).isoformat(),
-                "end_time": (now - timedelta(days=i, hours=1, minutes=35)).isoformat(),
-                "duration_minutes": 25,
-                "water_volume_liters": 1250.0,
-                "flow_rate_lpm": 50.0,
-                "triggered_by": "AUTO_SCHEDULE_FAO56" if i % 2 == 0 else "MANUAL_OPERATOR",
-                "status": "COMPLETED_SANDBOX_FIXTURE",
-                "is_simulated": True,
-            }
-            for i in range(1, min(max(days, 1) + 1, 8))
-        ]
-        return MCPToolResult.json_result({
-            "farm_id": target_farm_id,
-            "device_id": device_id,
-            "days_queried": days,
-            "total_records": len(records),
-            "history": records,
-            "provenance": {
-                "source": "sandbox_fixture_pump_history",
-                "data_origin": "SYNTHETIC_FIXTURE",
-                "is_simulated": True,
-                "is_realtime": False,
-                "queried_at": now.isoformat(),
-            },
-        })
-
     # Production DB query against tool_executions (device.control audit log)
     try:
         import asyncpg
-        cutoff_ts = (now - timedelta(days=max(days, 1))).timestamp()
+        if hours is not None:
+            cutoff_ts = (now - timedelta(hours=max(int(hours), 1))).timestamp()
+            effective_hours = max(int(hours), 1)
+            effective_days = round(effective_hours / 24.0, 2)
+        else:
+            effective_days = max(int(days), 1)
+            effective_hours = effective_days * 24
+            cutoff_ts = (now - timedelta(days=effective_days)).timestamp()
         db_url = get_settings().async_database_url.replace("+asyncpg", "")
         conn = await asyncpg.connect(db_url, timeout=2.0)
         rows = await conn.fetch(
@@ -777,7 +609,8 @@ async def get_pump_history(
         return MCPToolResult.json_result({
             "farm_id": target_farm_id,
             "device_id": device_id,
-            "days_queried": days,
+            "days_queried": effective_days,
+            "hours_queried": effective_hours,
             "total_records": len(real_records),
             "history": real_records,
             "provenance": {
@@ -854,6 +687,7 @@ def register_database_tools() -> None:
                 "farm_id": {"type": "string", "description": "Farm UUID (tùy chọn)"},
                 "device_id": {"type": "string", "description": "Mã thiết bị bơm (tùy chọn)"},
                 "days": {"type": "integer", "description": "Số ngày lịch sử cần truy vấn (mặc định 7)", "default": 7},
+                "hours": {"type": "integer", "description": "Số giờ lịch sử cần truy vấn (tùy chọn, ưu tiên hơn days nếu được cung cấp)"},
             },
             required=[],
         ),

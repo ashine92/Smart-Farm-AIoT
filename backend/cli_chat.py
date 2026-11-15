@@ -94,16 +94,15 @@ async def resolve_user_context(target_username: str = None, requested_farm_id: s
     """Retrieve user context and construct proper ToolExecutionContext."""
     user = None
     try:
-        if os.getenv("EVALUATION_MODE") != "1":
-            async with asyncio.timeout(1.5):
-                async with get_session_context() as db:
-                    if target_username:
-                        stmt = select(User).where(User.username == target_username)
-                        res = await db.execute(stmt)
-                        user = res.scalars().first()
-                    if not user:
-                        res = await db.execute(select(User).limit(1))
-                        user = res.scalars().first()
+        async with asyncio.timeout(1.5):
+            async with get_session_context() as db:
+                if target_username:
+                    stmt = select(User).where(User.username == target_username)
+                    res = await db.execute(stmt)
+                    user = res.scalars().first()
+                if not user:
+                    res = await db.execute(select(User).limit(1))
+                    user = res.scalars().first()
     except Exception as e:
         logger.warning(f"Could not query User table ({e}); falling back to default admin context.")
 

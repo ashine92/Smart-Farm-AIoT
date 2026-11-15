@@ -29,8 +29,7 @@ def parse_tool_data(res):
 
 @pytest.fixture(autouse=True)
 def setup_mcp_environment():
-    """Ensure all tools are registered and evaluation mode is set."""
-    os.environ["EVALUATION_MODE"] = "1"
+    """Ensure all tools are registered."""
     os.environ["SKIP_DB_LOGGING"] = "1"
     register_all_tools()
     yield

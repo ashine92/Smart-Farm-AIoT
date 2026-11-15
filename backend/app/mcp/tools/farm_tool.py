@@ -10,7 +10,6 @@ Architecture: MCP Tool Handler -> FarmRepository/Service -> PostgreSQL
 
 import logging
 import math
-import os
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -149,16 +148,6 @@ async def get_farm_location(farm_id: Optional[str] = None) -> MCPToolResult:
         if scope["allowed_farm_ids"] and f_uuid not in scope["allowed_farm_ids"]:
             return MCPToolResult.error(f"Bạn không có quyền truy cập nông trại {target_id_str}.")
 
-    if os.getenv("EVALUATION_MODE") == "1":
-        return MCPToolResult.json_result({
-            "farm_id": target_id_str,
-            "name": "Nông trại Dứa MD2 Tân Lập",
-            "latitude": 10.8231,
-            "longitude": 106.6297,
-            "location": "Tân Lập, Mộc Hóa, Long An",
-            "is_configured": True,
-        })
-
     async with get_session_context() as session:
         repo = FarmRepository(session)
         farm = await repo.get_by_id(f_uuid)
@@ -227,18 +216,6 @@ async def update_farm_location(
     if scope["user_role"] != "ADMIN" and scope["user_role"] != UserRole.ADMIN:
         if scope["allowed_farm_ids"] and f_uuid not in scope["allowed_farm_ids"]:
             return MCPToolResult.error(f"Lỗi phân quyền: Bạn không có quyền quản lý nông trại {target_id_str}.")
-
-    if os.getenv("EVALUATION_MODE") == "1":
-        return MCPToolResult.json_result({
-            "status": "success",
-            "message": f"Tọa độ nông trại đã được cập nhật thành công thành ({lat_f:.6f}, {lon_f:.6f}).",
-            "farm_id": target_id_str,
-            "latitude": lat_f,
-            "longitude": lon_f,
-            "location_name": location_name or "Tân Lập, Mộc Hóa, Long An",
-            "cache_invalidated": True,
-            "reason": reason or "Cập nhật qua công cụ AI Agent có phê duyệt.",
-        })
 
     async with get_session_context() as session:
         repo = FarmRepository(session)

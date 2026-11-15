@@ -141,13 +141,12 @@ def _make_trace(
 
 async def handle_current_weather(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """CURRENT_WEATHER → interactive Farm selection (if unspecified) → weather.get_current → template."""
-    import os
     entities = route.entities or {}
     selected_farm_id = entities.get("selected_farm_id")
     effective_farm_id = selected_farm_id or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             return _build_farm_selector_prompt(
@@ -192,9 +191,7 @@ async def handle_current_weather(route: RouteResult, farm_id: str, **kw) -> Hand
     humidity = data.get("humidity", "N/A")
     rainfall = data.get("rainfall", 0)
     wind = data.get("wind_speed", "N/A")
-    source = data.get("source", "")
     farm_label = data.get("farm_name") or (f"Nông trại `{effective_farm_id}`" if not is_zero_farm else "Mặc định")
-    source_note = "\n\n> ⚠️ *Đây là dữ liệu mẫu. Cấu hình API thời tiết để có dữ liệu thực.*" if source == "dữ liệu_mẫu" else ""
 
     response = (
         f"### 🌤️ Thời tiết hiện tại — {farm_label}\n\n"
@@ -205,7 +202,6 @@ async def handle_current_weather(route: RouteResult, farm_id: str, **kw) -> Hand
         f"| 💧 Độ ẩm không khí | {humidity}% |\n"
         f"| 🌧️ Lượng mưa | {rainfall} mm |\n"
         f"| 💨 Tốc độ gió | {wind} km/h |"
-        f"{source_note}"
     )
 
     return HandlerResult(status="success", response=response, trace=trace, data=data)
@@ -213,13 +209,12 @@ async def handle_current_weather(route: RouteResult, farm_id: str, **kw) -> Hand
 
 async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """WEATHER_FORECAST → interactive Farm selection (if unspecified) → weather.get_forecast → template."""
-    import os
     entities = route.entities or {}
     selected_farm_id = entities.get("selected_farm_id")
     effective_farm_id = selected_farm_id or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             return _build_farm_selector_prompt(
@@ -264,9 +259,7 @@ async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> Han
     if not forecasts:
         return HandlerResult(status="error", response="❌ Không có dữ liệu dự báo.", trace=trace)
 
-    source = data.get("source", "")
     farm_label = data.get("farm_name") or (f"Nông trại `{effective_farm_id}`" if not is_zero_farm else "")
-    source_note = "\n\n> ⚠️ *Đây là dữ liệu mẫu.*" if source == "dữ liệu_mẫu" else ""
 
     rows = []
     for f in forecasts:
@@ -285,7 +278,6 @@ async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> Han
         f"| Ngày | Nhiệt độ | Độ ẩm | Mưa | Trạng thái |\n"
         f"|---|---|---|---|---|\n"
         f"{table}"
-        f"{source_note}"
     )
 
     return HandlerResult(status="success", response=response, trace=trace, data=data)
@@ -539,7 +531,6 @@ def _build_telemetry_selector_prompt(
 
 async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """LATEST_TELEMETRY → interactive Farm/Station selection (if unspecified) → database.query_sensors → template."""
-    import os
     entities = route.entities or {}
     hours = int(entities.get("hours") or 1)
     selected_farm_id = entities.get("selected_farm_id")
@@ -549,21 +540,20 @@ async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> Han
     effective_farm_id = selected_farm_id or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    # In live mode, if farm_id or monitoring station is not yet chosen by the user, ask user to pick Farm & Station!
-    if os.getenv("EVALUATION_MODE") != "1":
-        catalog = await _get_farms_and_stations_catalog(effective_farm_id if not is_zero_farm else None)
-        if catalog:
-            target_farm_obj = next((f for f in catalog if f["farm_id"] == effective_farm_id), None)
-            # Prompt user if:
-            # 1) No valid farm_id is selected, OR
-            # 2) User did not explicitly pick a farm/station in the query and the farm has stations to choose from
-            if is_zero_farm or (not selected_device_id and target_farm_obj and len(target_farm_obj.get("stations", [])) > 0):
-                return _build_station_selector_if_needed(
-                    catalog=catalog,
-                    hours=hours,
-                    preselected_farm_id=None if is_zero_farm else effective_farm_id,
-                    raw_query=route.raw_query,
-                )
+    # If farm_id or monitoring station is not yet chosen by the user, ask user to pick Farm & Station!
+    catalog = await _get_farms_and_stations_catalog(effective_farm_id if not is_zero_farm else None)
+    if catalog:
+        target_farm_obj = next((f for f in catalog if f["farm_id"] == effective_farm_id), None)
+        # Prompt user if:
+        # 1) No valid farm_id is selected, OR
+        # 2) User did not explicitly pick a farm/station in the query and the farm has stations to choose from
+        if is_zero_farm or (not selected_device_id and target_farm_obj and len(target_farm_obj.get("stations", [])) > 0):
+            return _build_station_selector_if_needed(
+                catalog=catalog,
+                hours=hours,
+                preselected_farm_id=None if is_zero_farm else effective_farm_id,
+                raw_query=route.raw_query,
+            )
 
     tool_args: Dict[str, Any] = {"farm_id": effective_farm_id, "hours": hours}
     if selected_device_id:
@@ -581,7 +571,7 @@ async def handle_latest_telemetry(route: RouteResult, farm_id: str, **kw) -> Han
 
     # If user picked a specific station that has 0 records, DO NOT auto-fetch another station!
     # Ask the user whether they want to view telemetry from alternative station(s) in the same farm.
-    if not records and selected_device_id and selected_device_id != "ALL" and os.getenv("EVALUATION_MODE") != "1":
+    if not records and selected_device_id and selected_device_id != "ALL":
         catalog = await _get_farms_and_stations_catalog(effective_farm_id)
         if catalog:
             target_farm_obj = next((f for f in catalog if f["farm_id"] == effective_farm_id), None)
@@ -751,13 +741,12 @@ def _build_empty_station_confirmation_prompt(
 
 async def handle_device_list(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """DEVICE_LIST → interactive Farm selection (if unspecified) → database.get_devices → template."""
-    import os
     entities = route.entities or {}
     selected_farm_id = entities.get("selected_farm_id")
     effective_farm_id = selected_farm_id or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             def _fmt_devices(f: Dict[str, Any]) -> str:
@@ -793,20 +782,19 @@ async def handle_device_list(route: RouteResult, farm_id: str, **kw) -> HandlerR
 
     devices = data if isinstance(data, list) else []
     if not devices:
-        if os.getenv("EVALUATION_MODE") != "1":
-            catalog = await _get_farms_and_stations_catalog()
-            farms_with_dev = [f for f in catalog if f.get("stations")]
-            if farms_with_dev:
-                alt_list = ", ".join([f"**{f['name']}** ({len(f['stations'])} thiết bị)" for f in farms_with_dev])
-                return HandlerResult(
-                    status="success",
-                    response=(
-                        f"📋 Nông trại đã chọn (`{effective_farm_id}`) hiện **chưa có thiết bị IoT nào** được đăng ký.\n\n"
-                        f"💡 *Gợi ý:* Trong CSDL hiện có thiết bị tại: {alt_list}. "
-                        f"Bạn có thể hỏi: `Kiểm tra danh sách thiết bị tại {farms_with_dev[0]['name']}`."
-                    ),
-                    trace=trace,
-                )
+        catalog = await _get_farms_and_stations_catalog()
+        farms_with_dev = [f for f in catalog if f.get("stations")]
+        if farms_with_dev:
+            alt_list = ", ".join([f"**{f['name']}** ({len(f['stations'])} thiết bị)" for f in farms_with_dev])
+            return HandlerResult(
+                status="success",
+                response=(
+                    f"📋 Nông trại đã chọn (`{effective_farm_id}`) hiện **chưa có thiết bị IoT nào** được đăng ký.\n\n"
+                    f"💡 *Gợi ý:* Trong CSDL hiện có thiết bị tại: {alt_list}. "
+                    f"Bạn có thể hỏi: `Kiểm tra danh sách thiết bị tại {farms_with_dev[0]['name']}`."
+                ),
+                trace=trace,
+            )
         return HandlerResult(status="success", response="📋 Không có thiết bị nào trong hệ thống.", trace=trace)
 
     rows = []
@@ -834,13 +822,12 @@ async def handle_device_list(route: RouteResult, farm_id: str, **kw) -> HandlerR
 
 async def handle_device_state(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """DEVICE_STATE → interactive Farm selection (if unspecified) → database.get_devices → filter by entity → template."""
-    import os
     entities = route.entities or {}
     selected_farm_id = entities.get("selected_farm_id")
     effective_farm_id = selected_farm_id or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             return _build_farm_selector_prompt(
@@ -950,7 +937,7 @@ async def handle_device_control(route: RouteResult, farm_id: str, **kw) -> Handl
             )
             return HandlerResult(status="success", response=resp, trace=trace, data={"blocked": True, "interlock": "HIGH_SOIL_MOISTURE_LOCKOUT"})
 
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             action_vi = "BẬT" if action == "on" else "TẮT"
@@ -1007,7 +994,7 @@ async def handle_alarm_recent(route: RouteResult, farm_id: str, **kw) -> Handler
     effective_farm_id = selected_farm_id or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             return _build_farm_selector_prompt(
@@ -1112,7 +1099,7 @@ async def handle_yield_forecast(route: RouteResult, farm_id: str, **kw) -> Handl
     entities = route.entities or {}
     effective_farm_id = entities.get("selected_farm_id") or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             return _build_farm_selector_prompt(
@@ -1142,7 +1129,7 @@ async def handle_env_forecast(route: RouteResult, farm_id: str, **kw) -> Handler
     effective_farm_id = entities.get("selected_farm_id") or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             return _build_farm_selector_prompt(
@@ -2277,7 +2264,7 @@ async def handle_irrigation_analysis(route: RouteResult, farm_id: str, **kw) -> 
     import os
     effective_farm_id = entities.get("selected_farm_id") or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             return _build_farm_selector_prompt(
@@ -2319,7 +2306,6 @@ async def handle_irrigation_analysis(route: RouteResult, farm_id: str, **kw) -> 
 
 async def handle_telemetry_history(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
     """TELEMETRY_HISTORY -> interactive Farm/Station selection (if unspecified) -> database.query_sensors -> statistical trend analysis."""
-    import os
     entities = route.entities or {}
     hours = int(entities.get("hours") or 24)
     selected_farm_id = entities.get("selected_farm_id")
@@ -2328,17 +2314,16 @@ async def handle_telemetry_history(route: RouteResult, farm_id: str, **kw) -> Ha
     effective_farm_id = selected_farm_id or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    if os.getenv("EVALUATION_MODE") != "1":
-        catalog = await _get_farms_and_stations_catalog(effective_farm_id if not is_zero_farm else None)
-        if catalog:
-            target_farm_obj = next((f for f in catalog if f["farm_id"] == effective_farm_id), None)
-            if is_zero_farm or (not selected_device_id and target_farm_obj and len(target_farm_obj.get("stations", [])) > 0):
-                return _build_station_selector_if_needed(
-                    catalog=catalog,
-                    hours=hours,
-                    preselected_farm_id=None if is_zero_farm else effective_farm_id,
-                    raw_query=route.raw_query,
-                )
+    catalog = await _get_farms_and_stations_catalog(effective_farm_id if not is_zero_farm else None)
+    if catalog:
+        target_farm_obj = next((f for f in catalog if f["farm_id"] == effective_farm_id), None)
+        if is_zero_farm or (not selected_device_id and target_farm_obj and len(target_farm_obj.get("stations", [])) > 0):
+            return _build_station_selector_if_needed(
+                catalog=catalog,
+                hours=hours,
+                preselected_farm_id=None if is_zero_farm else effective_farm_id,
+                raw_query=route.raw_query,
+            )
 
     tool_args: Dict[str, Any] = {"farm_id": effective_farm_id, "hours": hours}
     if selected_device_id:
@@ -2352,7 +2337,7 @@ async def handle_telemetry_history(route: RouteResult, farm_id: str, **kw) -> Ha
         return HandlerResult(status="error", response="❌ Không thể truy xuất lịch sử dữ liệu cảm biến 24 giờ qua.", trace=trace)
 
     records = data if isinstance(data, list) else []
-    if not records and selected_device_id and selected_device_id != "ALL" and os.getenv("EVALUATION_MODE") != "1":
+    if not records and selected_device_id and selected_device_id != "ALL":
         selected_station_name = entities.get("selected_station_name")
         catalog = await _get_farms_and_stations_catalog(effective_farm_id)
         if catalog:
@@ -2448,7 +2433,7 @@ async def _resolve_or_prompt_vietgap_farm(
     effective_farm_id = entities.get("selected_farm_id") or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    if os.getenv("EVALUATION_MODE") != "1" and is_zero_farm:
+    if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()
         if catalog:
             def _fmt_vg(f: Dict[str, Any]) -> str:
@@ -2836,10 +2821,6 @@ async def check_and_prompt_missing_tool_params(
     """Universal guard for direct tool invocations (e.g., via Qwen Model-Guided Tool Selection):
     Inspects if any required DB-backed parameter (`farm_id`, `device_id`, `document_id`, `user_id`) is missing or
     `00000000-0000-0000-0000-000000000000`, queries PostgreSQL for authorized options, and returns an interactive prompt."""
-    import os
-    if os.getenv("EVALUATION_MODE") == "1":
-        return None
-
     ent = entities or {}
     # Merge extracted entities from IntentRouter into tool_args if missing/zero
     if ent.get("selected_farm_id") and (
