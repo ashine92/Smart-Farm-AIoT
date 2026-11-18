@@ -520,6 +520,7 @@ class FarmAgent:
         from app.core.database import get_session_context
         from app.agents.skill_router import SkillRouter
         from app.agents.skill_loader import SkillLoader
+        from app.agents.intent_router import Lane
 
         route_start = time.time()
         skill_decision = SkillRouter.route_query(user_message, active_farm_id=farm_id)
@@ -547,8 +548,10 @@ class FarmAgent:
         }
 
         # 1. Unified Dynamic BM25 Shortlist & Model-Guided Tool Selection
+        # Fast-track pure conversational queries (Lane.CHAT) without executing 7-second BM25 tool selection
         qwen_tool_decision = None
-        if not stop_event.is_set():
+        is_pure_chat = (route.lane == Lane.CHAT and not image_data)
+        if not stop_event.is_set() and not is_pure_chat:
             try:
                 effective_query = (
                     f"{user_message} (Đính kèm hình ảnh cây dứa cần chẩn đoán bệnh classify_pineapple_disease)"

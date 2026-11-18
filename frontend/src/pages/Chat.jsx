@@ -6,10 +6,12 @@ import {
   Database, FileText, UploadCloud, Settings2, Sliders, Layers, Box,
   Save, FolderOpen, Filter, Check, BookOpen, ExternalLink, RefreshCw,
   FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench, ShieldCheck,
-  PanelLeftClose, PanelLeftOpen, Volume2, VolumeX, Copy, Search, Info, ShieldAlert, AlertCircle
+  PanelLeftClose, PanelLeftOpen, Volume2, VolumeX, Copy, Search, Info, ShieldAlert, AlertCircle,
+  Radio
 } from 'lucide-react';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import DocumentDetailModal from '../components/DocumentDetailModal';
+import VoiceConversationModal from '../components/VoiceConversationModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { cn } from '../lib/utils';
@@ -386,9 +388,9 @@ function TelemetryStationSelectorCard({ selectorData, onSelectStation, onSelectF
                       ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
                       : "bg-slate-200/70 dark:bg-slate-800 text-muted-foreground border-border"
                   )}>
-                    { String(selectorData?.task_type || '').startsWith('vietgap')
+                    {String(selectorData?.task_type || '').startsWith('vietgap')
                       ? `${vgTotal} bản ghi`
-                      : `${stCount} thiết bị` }
+                      : `${stCount} thiết bị`}
                   </span>
                 </button>
               );
@@ -719,6 +721,7 @@ function DiseaseInferenceCard({ diseaseData, onRetry }) {
 
 export default function Chat() {
   const [activeMainTab, setActiveMainTab] = useState('chat'); // 'chat' | 'knowledge'
+  const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -838,7 +841,7 @@ export default function Chat() {
       if (msg.trace && Array.isArray(msg.trace)) {
         for (const t of msg.trace) {
           if (t.documents && Array.isArray(t.documents)) {
-            const found = t.documents.find(d => 
+            const found = t.documents.find(d =>
               d && (
                 (d.source && d.source.toLowerCase().includes(cleanCite)) ||
                 (d.title && d.title.toLowerCase().includes(cleanCite))
@@ -855,7 +858,7 @@ export default function Chat() {
         }
       }
       if (!snippet && msg.reasoningSteps && Array.isArray(msg.reasoningSteps)) {
-        const rStep = msg.reasoningSteps.find(s => 
+        const rStep = msg.reasoningSteps.find(s =>
           s && s.description && s.description.toLowerCase().includes(cleanCite)
         );
         if (rStep) {
@@ -1891,6 +1894,22 @@ export default function Chat() {
               </button>
             </div>
           </div>
+
+          {/* Real-Time Live Voice Mode Action */}
+          <div className="flex items-center gap-2 z-10">
+            <button
+              onClick={() => setIsVoiceModalOpen(true)}
+              title="Mở Chế độ Hội thoại Giọng nói Trực tiếp (ChatGPT Voice / Gemini Live Style)"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-md shadow-emerald-500/20 text-xs font-semibold transition-all hover:scale-105 active:scale-95 group"
+            >
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+              </span>
+              <Radio size={14} className="text-emerald-200 animate-pulse" />
+              <span className="hidden sm:inline">Live Voice</span>
+            </button>
+          </div>
         </div>
 
         {/* ---------------- TAB 1: TRÒ CHUYỆN AI AGENT ---------------- */}
@@ -2669,6 +2688,19 @@ export default function Chat() {
                         </span>
                       )}
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsVoiceModalOpen(true)}
+                      title="Mở Chế độ Hội thoại Giọng nói Trực tiếp (ChatGPT Voice / Gemini Live Style)"
+                      className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-full transition-all relative group"
+                    >
+                      <Radio size={18} className="motion-safe:animate-pulse" />
+                      <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                        <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                      </span>
+                    </button>
                   </div>
 
                   <textarea
@@ -2945,53 +2977,53 @@ export default function Chat() {
                       {availableDocs
                         .filter(d => !kbDocFilter.trim() || (d.title || '').toLowerCase().includes(kbDocFilter.toLowerCase()))
                         .map((doc) => (
-                        <div key={doc.id} className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
-                              <FileText size={20} />
-                            </div>
-                            <div>
-                              <h4 className="font-semibold text-sm text-foreground">{doc.title}</h4>
-                              <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
-                                <span className="flex items-center gap-1 text-primary font-medium">
-                                  <Folder size={12} /> {doc.projectName || 'Cẩm nang Nông học'}
-                                </span>
-                                <span>•</span>
-                                <span className="flex items-center gap-1 text-success">
-                                  <CheckCircle2 size={12} /> Đã nhúng Vector RAG
-                                </span>
+                          <div key={doc.id} className="flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                                <FileText size={20} />
+                              </div>
+                              <div>
+                                <h4 className="font-semibold text-sm text-foreground">{doc.title}</h4>
+                                <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
+                                  <span className="flex items-center gap-1 text-primary font-medium">
+                                    <Folder size={12} /> {doc.projectName || 'Cẩm nang Nông học'}
+                                  </span>
+                                  <span>•</span>
+                                  <span className="flex items-center gap-1 text-success">
+                                    <CheckCircle2 size={12} /> Đã nhúng Vector RAG
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenCitationDetail(doc, null)}
-                              className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-border/70 bg-background hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground flex items-center gap-1.5 transition-colors cursor-pointer"
-                              title="Xem toàn văn & tìm kiếm từ khóa bên trong tài liệu này"
-                            >
-                              <Eye size={13} className="text-primary" />
-                              <span>Xem chi tiết</span>
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCitationDetail(doc, null)}
+                                className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-border/70 bg-background hover:bg-slate-100 dark:hover:bg-slate-800 text-foreground flex items-center gap-1.5 transition-colors cursor-pointer"
+                                title="Xem toàn văn & tìm kiếm từ khóa bên trong tài liệu này"
+                              >
+                                <Eye size={13} className="text-primary" />
+                                <span>Xem chi tiết</span>
+                              </button>
 
-                            <button
-                              onClick={() => {
-                                toggleDocSelection(doc.title);
-                                toast.success(`Đã cập nhật trạng thái chọn tài liệu: ${doc.title}`);
-                              }}
-                              className={cn(
-                                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer",
-                                selectedDocIds.includes(doc.title)
-                                  ? "bg-primary text-white border-primary"
-                                  : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
-                              )}
-                            >
-                              {selectedDocIds.includes(doc.title) ? "Đang chọn tham chiếu" : "Chọn tham chiếu"}
-                            </button>
+                              <button
+                                onClick={() => {
+                                  toggleDocSelection(doc.title);
+                                  toast.success(`Đã cập nhật trạng thái chọn tài liệu: ${doc.title}`);
+                                }}
+                                className={cn(
+                                  "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer",
+                                  selectedDocIds.includes(doc.title)
+                                    ? "bg-primary text-white border-primary"
+                                    : "bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground"
+                                )}
+                              >
+                                {selectedDocIds.includes(doc.title) ? "Đang chọn tham chiếu" : "Chọn tham chiếu"}
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
                     </div>
                   ) : (
                     <div className="p-12 text-center text-muted-foreground">
@@ -3053,7 +3085,7 @@ export default function Chat() {
 
               {/* Body */}
               <div className="p-6 overflow-y-auto space-y-6 custom-scrollbar text-sm">
-                
+
                 {/* 1. Bộ nhớ dài hạn (Long-term Memory) */}
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-foreground font-semibold">
@@ -3063,7 +3095,7 @@ export default function Chat() {
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     Kiểm soát cách Trợ lý AI trích xuất, ghi nhớ và vận dụng thông tin xuyên suốt các phiên trao đổi.
                   </p>
-                  
+
                   <div className="space-y-2.5 bg-muted/30 border border-border/60 rounded-xl p-3.5">
                     {/* Toggle: Chat summary */}
                     <label className="flex items-start justify-between gap-3 cursor-pointer">
@@ -3412,6 +3444,18 @@ export default function Chat() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Real-time Full-Duplex Voice Conversation Modal (ChatGPT Voice / Gemini Live Style) */}
+      {isVoiceModalOpen && (
+        <VoiceConversationModal
+          isOpen={isVoiceModalOpen}
+          onClose={() => setIsVoiceModalOpen(false)}
+          initialVoice={voiceSettings?.voice || 'Minh Quân'}
+          onActionExecuted={(res) => {
+            toast.success(res?.reply_text || "Đã thực thi lệnh từ Chế độ Giọng nói!");
+          }}
+        />
       )}
     </div>
   );

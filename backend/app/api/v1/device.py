@@ -197,20 +197,25 @@ async def list_devices(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("device.view")),
 ) -> ApiResponse[List[DeviceResponse]]:
-    """List devices by farm."""
-    target_farm_id = farm_id or current_user.farm_id
-    if not target_farm_id:
-        return ApiResponse(data=[])
-    await require_farm_access(target_farm_id, current_user, db)
+    """List devices by farm (or all devices for ADMIN / FARM_MANAGER)."""
     repo = DeviceRepository(db)
-    devices = await repo.get_by_farm(target_farm_id, offset=skip, limit=limit)
-    if not devices and current_user.role in [UserRole.ADMIN, UserRole.FARM_MANAGER]:
+    target_farm_id = farm_id or current_user.farm_id
+
+    if target_farm_id:
+        await require_farm_access(target_farm_id, current_user, db)
+        devices = await repo.get_by_farm(target_farm_id, offset=skip, limit=limit)
+        if not devices and current_user.role in [UserRole.ADMIN, UserRole.FARM_MANAGER]:
+            devices = await repo.list(offset=skip, limit=limit)
+    elif current_user.role in [UserRole.ADMIN, UserRole.FARM_MANAGER]:
         devices = await repo.list(offset=skip, limit=limit)
+    else:
+        return ApiResponse(data=[])
 
     # Dynamic recency status evaluation (6 minutes)
     now = datetime.now(timezone.utc)
     six_mins_ago = now - timedelta(minutes=6)
 
+    response_items: List[DeviceResponse] = []
     for d in devices:
         stmt = (
             select(func.max(Telemetry.recorded_at))
@@ -218,14 +223,37 @@ async def list_devices(
         )
         res = await db.execute(stmt)
         latest_rec = res.scalar()
+        last_seen = latest_rec if latest_rec is not None else d.last_seen
+        status_val = d.status
         if latest_rec is not None:
-            d.last_seen = latest_rec
             if latest_rec >= six_mins_ago and d.is_active:
-                d.status = DeviceStatus.ONLINE.value if hasattr(DeviceStatus.ONLINE, "value") else "online"
+                status_val = DeviceStatus.ONLINE.value if hasattr(DeviceStatus.ONLINE, "value") else "online"
             else:
-                d.status = DeviceStatus.OFFLINE.value if hasattr(DeviceStatus.OFFLINE, "value") else "offline"
+                status_val = DeviceStatus.OFFLINE.value if hasattr(DeviceStatus.OFFLINE, "value") else "offline"
+            d.last_seen = last_seen
+            d.status = status_val
 
-    return ApiResponse(data=devices)
+        # Construct DeviceResponse explicitly before commit to avoid MissingGreenlet on expired attributes
+        dev_type_str = d.device_type.value if hasattr(d.device_type, "value") else str(d.device_type)
+        status_str = status_val.value if hasattr(status_val, "value") else str(status_val)
+        response_items.append(
+            DeviceResponse(
+                id=d.id,
+                farm_id=d.farm_id,
+                name=d.name,
+                device_type=dev_type_str,
+                modbus_slave_id=d.modbus_slave_id,
+                status=status_str,
+                is_active=d.is_active,
+                last_seen=last_seen,
+                metadata_=d.metadata_ or {},
+                created_at=d.created_at,
+                updated_at=d.updated_at,
+            )
+        )
+
+    await db.commit()
+    return ApiResponse(data=response_items)
 
 
 @router.get("/{device_id}", response_model=ApiResponse[DeviceResponse])

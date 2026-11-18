@@ -143,9 +143,193 @@ class LocalSpeechProvider(SpeechProvider):
         return b""
 
 
+class CITVoiceStudioProvider(SpeechProvider):
+    """
+    CIT Voice Studio (v1.0.6) & VieNeu-TTS Local Neural Speech Provider.
+    Supports local HTTP API on port 8001 (Docker container `smartfarm-tts` or Windows Host `host.docker.internal:8001`).
+    Supports Real-Time Chunked WAV Streaming (/stream), full generation (/api/tts/generate),
+    SRT subtitles (/api/tts/generate-with-subtitles), and multi-speaker podcasts (/api/tts/conversation).
+    """
+
+    DEFAULT_ENDPOINTS = [
+        "http://host.docker.internal:8001",
+        "http://127.0.0.1:8001",
+        "http://localhost:8001",
+    ]
+
+    def __init__(self, endpoint: Optional[str] = None, api_key: Optional[str] = None):
+        custom_endpoint = endpoint or os.getenv("CIT_VOICE_STUDIO_URL") or os.getenv("TTS_API_URL")
+        self.endpoints = [custom_endpoint.rstrip("/")] if custom_endpoint else self.DEFAULT_ENDPOINTS
+        self.api_key = api_key or os.getenv("CIT_VOICE_API_KEY")
+
+    def _headers(self) -> Dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["X-API-Key"] = self.api_key
+        return headers
+
+    async def resolve_active_endpoint(self) -> Optional[str]:
+        import httpx
+        for ep in self.endpoints:
+            try:
+                async with httpx.AsyncClient(timeout=1.5, headers=self._headers()) as client:
+                    resp = await client.get(f"{ep}/health")
+                    if resp.status_code == 200:
+                        return ep
+            except Exception:
+                continue
+
+        for ep in self.endpoints:
+            try:
+                async with httpx.AsyncClient(timeout=1.5, headers=self._headers()) as client:
+                    resp = await client.get(f"{ep}/voices")
+                    if resp.status_code == 200:
+                        return ep
+            except Exception:
+                continue
+        return None
+
+    async def is_available(self) -> bool:
+        ep = await self.resolve_active_endpoint()
+        return ep is not None
+
+    async def get_health(self) -> Dict[str, Any]:
+        import httpx
+        ep = await self.resolve_active_endpoint()
+        if not ep:
+            return {"status": "offline", "message": "CIT Voice Studio không khả dụng"}
+        try:
+            async with httpx.AsyncClient(timeout=3.0, headers=self._headers()) as client:
+                resp = await client.get(f"{ep}/health")
+                if resp.status_code == 200:
+                    return resp.json()
+        except Exception as e:
+            logger.warning(f"CIT Voice Studio /health lỗi: {e}")
+        return {"status": "error"}
+
+    async def get_voices(self) -> list:
+        import httpx
+        ep = await self.resolve_active_endpoint()
+        if not ep:
+            return []
+        try:
+            async with httpx.AsyncClient(timeout=5.0, headers=self._headers()) as client:
+                resp = await client.get(f"{ep}/voices")
+                if resp.status_code == 200:
+                    return resp.json()
+        except Exception as e:
+            logger.warning(f"CIT Voice Studio /voices lỗi: {e}")
+        return []
+
+    async def transcribe(self, audio_bytes: bytes, locale: str = "vi-VN", **kwargs) -> Dict[str, Any]:
+        return {
+            "provider": "cit_voice_studio",
+            "locale": locale,
+            "status": "NOT_SUPPORTED",
+            "message": "CIT Voice Studio tập trung vào chức năng Text-to-Speech (tổng hợp giọng nói).",
+        }
+
+    async def stream_speech(
+        self,
+        text: str,
+        voice_id: Optional[str] = None,
+        language: Optional[str] = None,
+    ):
+        """
+        4.3. Streaming TTS Thời Gian Thực (WAV chunked).
+        44 bytes đầu là WAV header, các chunk tiếp theo là PCM16 phát tức thì.
+        """
+        import httpx
+        ep = await self.resolve_active_endpoint()
+        if not ep:
+            return
+
+        payload: Dict[str, Any] = {"text": text}
+        if voice_id:
+            payload["voice_id"] = voice_id
+        if language:
+            payload["language"] = language
+
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=120.0), headers=self._headers()) as client:
+            async with client.stream("POST", f"{ep}/stream", json=payload) as resp:
+                if resp.status_code == 400 and voice_id:
+                    # Model switched (e.g. Turbo -> Nano) and voice_id not in new model.
+                    # Fallback to model's default voice by omitting voice_id.
+                    fallback_payload: Dict[str, Any] = {"text": text}
+                    if language:
+                        fallback_payload["language"] = language
+                    async with client.stream("POST", f"{ep}/stream", json=fallback_payload) as fb_resp:
+                        fb_resp.raise_for_status()
+                        async for chunk in fb_resp.aiter_bytes(chunk_size=8192):
+                            if chunk:
+                                yield chunk
+                    return
+                resp.raise_for_status()
+                async for chunk in resp.aiter_bytes(chunk_size=8192):
+                    if chunk:
+                        yield chunk
+
+    async def synthesize(
+        self,
+        text: str,
+        locale: str = "vi-VN",
+        voice_name: str = "Minh Quân",
+        speed: float = 1.0,
+        **kwargs
+    ) -> bytes:
+        import httpx
+        ep = await self.resolve_active_endpoint()
+        if not ep:
+            logger.info("CIT Voice Studio không phản hồi trên các cổng 8001 (Docker/Host).")
+            return b""
+
+        # 1. Thử endpoint tiêu chuẩn của CIT Voice Studio: POST /api/tts/generate
+        try:
+            payload = {
+                "text": text,
+                "voice_id": voice_name or "Minh Quân",
+                "speed": speed,
+                "temperature": kwargs.get("temperature", 0.8),
+                "silence_duration": kwargs.get("silence_duration", 0.2),
+                "format": kwargs.get("format", "wav"),
+                "use_pronunciation_dict": kwargs.get("use_pronunciation_dict", True),
+            }
+            if kwargs.get("language"):
+                payload["language"] = kwargs["language"]
+            if kwargs.get("seed") is not None:
+                payload["seed"] = kwargs["seed"]
+
+            async with httpx.AsyncClient(timeout=60.0, headers=self._headers()) as client:
+                resp = await client.post(f"{ep}/api/tts/generate", json=payload)
+                if resp.status_code == 200 and len(resp.content) > 100:
+                    return resp.content
+        except Exception as e:
+            logger.warning(f"CIT Voice Studio /api/tts/generate lỗi: {e}")
+
+        # 2. Thử endpoint OpenAI-compatible: POST /v1/audio/speech
+        try:
+            payload_openai = {
+                "model": "vieneu-tts",
+                "input": text,
+                "voice": voice_name or "Hải Đăng",
+                "response_format": "wav",
+                "speed": speed,
+            }
+            async with httpx.AsyncClient(timeout=60.0, headers=self._headers()) as client:
+                resp = await client.post(f"{ep}/v1/audio/speech", json=payload_openai)
+                if resp.status_code == 200 and len(resp.content) > 100:
+                    return resp.content
+        except Exception as e:
+            logger.warning(f"VieNeu-TTS /v1/audio/speech lỗi: {e}")
+
+        return b""
+
+
 def get_speech_provider(provider_name: str = "browser", **kwargs) -> SpeechProvider:
     """Factory function for Speech Provider resolution."""
     name = (provider_name or "browser").lower()
+    if name in ("cit", "cit_voice", "cit_voice_studio", "vieneu", "vieneu_tts"):
+        return CITVoiceStudioProvider(endpoint=kwargs.get("endpoint"))
     if name == "azure":
         return AzureSpeechProvider(api_key=kwargs.get("api_key"), region=kwargs.get("region", "southeastasia"))
     if name == "local":

@@ -139,11 +139,11 @@ export default function FarmLocationModal({
           zoomControl: true,
         });
 
-        // CartoDB Voyager tile layer (High availability, fast CDN, no connection refusal)
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-          subdomains: 'abcd',
-          maxZoom: 20,
-          attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        // Esri World Imagery Satellite tile layer (High availability, satellite view)
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          subdomains: 'abc',
+          maxZoom: 19,
+          attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
         }).addTo(map);
 
         // Draggable Marker
@@ -375,7 +375,7 @@ export default function FarmLocationModal({
                 <div className="p-3 rounded-xl border border-blue-500/20 bg-blue-500/5 text-blue-700 dark:text-blue-300 text-xs flex items-start gap-2.5">
                   <Info size={16} className="text-blue-500 shrink-0 mt-0.5" />
                   <div className="space-y-1">
-                    <p className="font-semibold">Hệ quy chiếu WGS84 (EPSG:4326)</p>
+                    <p className="font-semibold">Hệ tọa độ địa lý GPS (EPSG:4326)</p>
                     <p className="text-[11px] text-muted-foreground leading-relaxed">
                       Tọa độ này đại diện cho tâm điểm địa lý của nông trại, được dùng để kết nối dữ liệu dự báo thời tiết Open-Meteo và phương trình bốc thoát hơi nước FAO-56.
                     </p>

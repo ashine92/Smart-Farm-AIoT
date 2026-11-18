@@ -99,7 +99,7 @@ export default function FarmLocationMap({
   // Database farms list (from prop or fetched)
   const [dbFarms, setDbFarms] = useState(propFarms || []);
   const [selectedDbFarmId, setSelectedDbFarmId] = useState(farm?.id || '');
-  const [mapTheme, setMapTheme] = useState('voyager');
+  const [mapTheme, setMapTheme] = useState('satellite');
 
   // Load farms from database if not passed
   useEffect(() => {
@@ -204,8 +204,8 @@ export default function FarmLocationMap({
           attributionControl: true,
         });
 
-        // Use CartoDB Voyager as default tile layer (robust, no ERR_CONNECTION_REFUSED)
-        const themeConfig = MAP_THEMES.voyager;
+        // Use Esri Imagery Satellite as default tile layer
+        const themeConfig = MAP_THEMES.satellite;
         const tileLayer = L.tileLayer(themeConfig.url, {
           subdomains: themeConfig.subdomains,
           maxZoom: themeConfig.maxZoom,
@@ -330,11 +330,11 @@ export default function FarmLocationMap({
       if (regionMatch) {
         lat = regionMatch[1].lat;
         lon = regionMatch[1].lon;
-        toast.info(`Trang trại "${targetFarm.name}" chưa có GPS trong CSDL. Đã định vị theo khu vực "${regionMatch[0]}".`);
+        toast(`Trang trại "${targetFarm.name}" chưa có GPS trong CSDL. Đã định vị theo khu vực "${regionMatch[0]}".`, { icon: '📍' });
       } else {
         lat = 10.8231;
         lon = 106.6297;
-        toast.info(`Trang trại "${targetFarm.name}" chưa cấu hình GPS. Vui lòng kéo ghim trên bản đồ để xác định vị trí.`);
+        toast(`Trang trại "${targetFarm.name}" chưa cấu hình GPS. Vui lòng kéo ghim trên bản đồ để xác định vị trí.`, { icon: '📍' });
       }
     } else {
       toast.success(`Đã tải tọa độ CSDL của "${targetFarm.name}": ${lat.toFixed(5)}°B, ${lon.toFixed(5)}°Đ`);
@@ -474,9 +474,6 @@ export default function FarmLocationMap({
               <Compass size={20} className="text-emerald-500" />
               <span>Bản đồ Định vị Nông trại & Trạm Khí tượng</span>
             </h2>
-            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-              <Globe size={11} /> WGS84
-            </span>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
             Chọn nông trại từ CSDL hoặc kéo ghim/click trên bản đồ để cập nhật tọa độ và tự động đồng bộ API thời tiết Open-Meteo & FAO-56.

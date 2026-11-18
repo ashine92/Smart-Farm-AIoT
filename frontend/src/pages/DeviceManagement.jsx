@@ -59,14 +59,16 @@ export default function DeviceManagement({ embedded = false, farmId = null, onSw
         
         let targetFarmId = farmId || profileFarmId || storedFarmId;
         // Verify targetFarmId exists in accessible list
-        if (!targetFarmId || (farmList.length > 0 && !farmList.some(f => f.id === targetFarmId))) {
-          targetFarmId = farmList[0]?.id || '';
+        if (targetFarmId && farmList.length > 0 && !farmList.some(f => f.id === targetFarmId)) {
+          targetFarmId = '';
         }
 
-        if (targetFarmId && !isCancelled) {
-          setCurrentFarmId(targetFarmId);
-          localStorage.setItem('farmId', targetFarmId);
-          const loadedDevices = await fetchDevices(targetFarmId);
+        if (!isCancelled) {
+          if (targetFarmId) {
+            setCurrentFarmId(targetFarmId);
+            localStorage.setItem('farmId', targetFarmId);
+          }
+          const loadedDevices = await fetchDevices(targetFarmId || undefined);
           if (!isCancelled && loadedDevices) {
             refreshThingsBoardStatus(loadedDevices);
           }
@@ -306,17 +308,22 @@ export default function DeviceManagement({ embedded = false, farmId = null, onSw
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            {accessibleFarms.length > 1 && (
+            {accessibleFarms.length > 0 && (
               <select
                 value={currentFarmId}
                 onChange={(e) => {
                   const fId = e.target.value;
                   setCurrentFarmId(fId);
-                  localStorage.setItem('farmId', fId);
-                  fetchDevices(fId);
+                  if (fId) {
+                    localStorage.setItem('farmId', fId);
+                  } else {
+                    localStorage.removeItem('farmId');
+                  }
+                  fetchDevices(fId || undefined);
                 }}
                 className="bg-white dark:bg-slate-900 border border-border/80 text-foreground px-3 py-2 rounded-xl text-sm font-medium shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
               >
+                <option value="">Tất cả trang trại</option>
                 {accessibleFarms.map(f => (
                   <option key={f.id} value={f.id}>
                     {f.name} {f.location ? `(${f.location})` : ''}

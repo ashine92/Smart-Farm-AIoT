@@ -30,6 +30,7 @@ from app.api.v1 import (
     speech,
     memory,
     observability,
+    voice_stream,
 )
 
 api_router = APIRouter()
@@ -61,3 +62,4 @@ api_router.include_router(vietgap.router)
 api_router.include_router(speech.router)
 api_router.include_router(memory.router)
 api_router.include_router(observability.router)
+api_router.include_router(voice_stream.router)
