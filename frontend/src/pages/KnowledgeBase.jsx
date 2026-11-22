@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Database, FolderOpen, FileText, ChevronRight, CheckCircle2, 
-  Plus, Edit2, Trash2, X, Loader2, AlertTriangle, FolderPlus
+  Plus, Edit2, Trash2, X, Loader2, AlertTriangle, FolderPlus, Upload, Sparkles
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import toast from 'react-hot-toast';
+import UploadDocumentModal from '../components/UploadDocumentModal';
 
 const DOMAIN_OPTIONS = [
   { value: 'agriculture', label: 'Nông nghiệp' },
@@ -41,9 +42,25 @@ export default function KnowledgeBase() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Direct Upload Modal State from KnowledgeBase page
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+
   // Delete State
   const [deletingProject, setDeletingProject] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [parserQuota, setParserQuota] = useState(null);
+
+  const fetchParserQuota = async () => {
+    try {
+      const data = await api.get('/knowledge/parser-quota');
+      if (data) {
+        setParserQuota(data);
+      }
+    } catch (err) {
+      // Ignore transient errors
+    }
+  };
 
   const fetchProjects = async () => {
     try {
@@ -59,6 +76,7 @@ export default function KnowledgeBase() {
 
   useEffect(() => {
     fetchProjects();
+    fetchParserQuota();
   }, []);
 
   const openCreateModal = () => {
@@ -110,7 +128,7 @@ export default function KnowledgeBase() {
       setIsModalOpen(false);
       await fetchProjects();
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Thao tác không thành công.');
+      toast.error(error.response?.data?.detail || error.message || 'Thao tác không thành công.');
     } finally {
       setIsSubmitting(false);
     }
@@ -125,9 +143,60 @@ export default function KnowledgeBase() {
       setProjects(prev => prev.filter(p => p.id !== deletingProject.id));
       setDeletingProject(null);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Lỗi khi xóa thư mục.');
+      toast.error(error.response?.data?.detail || error.message || 'Lỗi khi xóa thư mục.');
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const handleDirectUploadSingle = async (singleFormData, targetProjectId) => {
+    const pid = targetProjectId || projects[0]?.id;
+    if (!pid) {
+      toast.error('Vui lòng tạo thư mục trước khi tải tài liệu lên.');
+      return;
+    }
+    setIsUploading(true);
+    try {
+      await api.post(`/knowledge/projects/${pid}/documents`, singleFormData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      toast.success('Upload thành công! Tài liệu đang chờ xử lý.');
+      setIsUploadModalOpen(false);
+      await fetchProjects();
+    } catch (error) {
+      toast.error('Lỗi khi upload: ' + (error.response?.data?.detail || error.message));
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleDirectUploadBatch = async (batchFormData, targetProjectId) => {
+    const pid = targetProjectId || projects[0]?.id;
+    if (!pid) {
+      toast.error('Vui lòng tạo thư mục trước khi tải tài liệu lên.');
+      return;
+    }
+    setIsUploading(true);
+    try {
+      const res = await api.post(`/knowledge/projects/${pid}/documents/batch`, batchFormData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      const uploadedDocs = res?.uploaded || [];
+      const failedItems = res?.failed || [];
+
+      if (uploadedDocs.length > 0) {
+        toast.success(`Đã tải lên thành công ${uploadedDocs.length} tài liệu!`);
+        setIsUploadModalOpen(false);
+        await fetchProjects();
+      }
+      if (failedItems.length > 0) {
+        const reasons = failedItems.map(f => `${f.filename}: ${f.reason}`).join('\n');
+        toast.error(`Không thể tải lên ${failedItems.length} tệp:\n${reasons}`, { duration: 6000 });
+      }
+    } catch (error) {
+      toast.error('Lỗi khi tải lên hàng loạt: ' + (error.response?.data?.detail || error.message));
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -148,29 +217,92 @@ export default function KnowledgeBase() {
         </motion.div>
         
         {canManage && (
-          <motion.button 
-            initial={{ opacity: 0, scale: 0.9 }} 
-            animate={{ opacity: 1, scale: 1 }}
-            className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2.5 rounded-xl font-medium transition-colors shadow-sm shadow-primary/20"
-            onClick={openCreateModal}
-          >
-            <Plus size={18} />
-            <span>Tạo thư mục mới</span>
-          </motion.button>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {projects.length > 0 && (
+              <motion.button
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-foreground px-4 py-2.5 rounded-xl font-medium transition-colors border border-border/60"
+                onClick={() => setIsUploadModalOpen(true)}
+              >
+                <Upload size={18} className="text-primary" />
+                <span>Thêm / Upload nhiều tài liệu</span>
+              </motion.button>
+            )}
+            <motion.button 
+              initial={{ opacity: 0, scale: 0.9 }} 
+              animate={{ opacity: 1, scale: 1 }}
+              className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2.5 rounded-xl font-medium transition-colors shadow-sm shadow-primary/20"
+              onClick={openCreateModal}
+            >
+              <Plus size={18} />
+              <span>Tạo thư mục mới</span>
+            </motion.button>
+          </div>
         )}
       </div>
 
-      {/* Thông báo quy trình kiểm duyệt tri thức */}
-      <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-3.5">
-        <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
-          <CheckCircle2 size={18} />
+      {/* Thông báo quy trình kiểm duyệt tri thức & Hạn mức AI Parser */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-3.5">
+          <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+            <CheckCircle2 size={18} />
+          </div>
+          <div className="text-xs space-y-1">
+            <p className="font-semibold text-foreground text-sm">Quy trình kiểm duyệt cơ sở tri thức:</p>
+            <p className="text-muted-foreground leading-relaxed">
+              Tài liệu upload sẽ được chuyên gia xem xét và phê duyệt trước khi được lập chỉ mục và kích hoạt phục vụ AI Assistant. Bạn có thể chọn tải lên hoặc xóa nhiều tài liệu cùng lúc trong từng thư mục chuyên đề.
+            </p>
+          </div>
         </div>
-        <div className="text-xs space-y-1">
-          <p className="font-semibold text-foreground text-sm">Quy trình kiểm duyệt cơ sở tri thức:</p>
-          <p className="text-muted-foreground leading-relaxed">
-            Tài liệu upload sẽ được chuyên gia xem xét và phê duyệt trước khi được lập chỉ mục và kích hoạt phục vụ AI Assistant.
-          </p>
-        </div>
+
+        {parserQuota && (
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-indigo-500/10 border border-emerald-500/20 flex flex-col justify-between gap-2.5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Sparkles size={16} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-foreground text-sm">Hạn mức AI Cloud Parser</span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+                      {parserQuota.tier_description || '10.000 credits/tháng'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {parserQuota.reset_time_utc || 'Làm mới ngày 22 hàng tháng'}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className={`text-xs font-bold ${
+                  (parserQuota.estimated_pages_remaining || 0) <= 50 ? 'text-rose-500' :
+                  (parserQuota.estimated_pages_remaining || 0) <= 200 ? 'text-amber-500' :
+                  'text-emerald-600 dark:text-emerald-400'
+                }`}>
+                  ~{(parserQuota.estimated_pages_remaining || Math.floor((parserQuota.remaining_today || 0) / 3))?.toLocaleString()} trang (~{(parserQuota.remaining_credits || parserQuota.remaining_today)?.toLocaleString()} credits)
+                </span>
+                <p className="text-[10px] text-muted-foreground">
+                  Đã dùng {parserQuota.used_credits || parserQuota.used_today || 0} / {(parserQuota.monthly_credits_limit || parserQuota.daily_limit)?.toLocaleString()} credits
+                </p>
+              </div>
+            </div>
+
+            <div className="w-full bg-slate-200 dark:bg-slate-700/60 h-2 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  parserQuota.percent_used >= 90
+                    ? 'bg-rose-500'
+                    : parserQuota.percent_used >= 70
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500'
+                }`}
+                style={{ width: `${Math.min(100, Math.max(parserQuota.percent_used, 1))}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Projects Grid */}
@@ -413,6 +545,23 @@ export default function KnowledgeBase() {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Upload Modal directly from KnowledgeBase root page */}
+      <UploadDocumentModal
+        isOpen={isUploadModalOpen}
+        onClose={() => {
+          setIsUploadModalOpen(false);
+          fetchProjects();
+        }}
+        onUpload={handleDirectUploadSingle}
+        onUploadBatch={handleDirectUploadBatch}
+        onDocumentUploaded={() => {
+          fetchProjects();
+        }}
+        isUploading={isUploading}
+        projects={projects}
+        defaultProjectId={projects[0]?.id || ''}
+      />
     </div>
   );
 }

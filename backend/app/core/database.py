@@ -66,13 +66,27 @@ async def get_session_context() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    """Create all database tables."""
+    """Create all database tables and apply non-destructive schema upgrades."""
+    from sqlalchemy import text
+
     async with engine.begin() as conn:
         tables = [
             table for table in Base.metadata.sorted_tables
             if table.name not in {"telemetry_raw", "telemetry_agg"}
         ]
         await conn.run_sync(lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables))
+
+        # Ensure new Temporal RAG & Tiered Trust columns exist on existing installations
+        alter_statements = [
+            "ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS trust_tier VARCHAR(30) NOT NULL DEFAULT 'SILVER_UNVERIFIED'",
+            "ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS supersedes_document_id UUID REFERENCES knowledge_documents(id) ON DELETE SET NULL",
+            "ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS is_superseded BOOLEAN NOT NULL DEFAULT FALSE",
+        ]
+        for stmt in alter_statements:
+            try:
+                await conn.execute(text(stmt))
+            except Exception:
+                pass
 
 
 async def close_db() -> None:

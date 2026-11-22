@@ -384,6 +384,23 @@ class GoogleOAuthService:
         """Convenience alias for get_valid_access_token used by MCP agent handlers."""
         return await self.get_valid_access_token(user_id, service=service)
 
+    async def get_any_valid_token(self, service: str = "drive") -> Optional[str]:
+        """Retrieve any valid access token across all connected users for background sync/health-checks."""
+        if self.db is None:
+            from app.core.database import get_session_context
+            async with get_session_context() as session:
+                self.db = session
+                return await self.get_any_valid_token(service=service)
+
+        stmt = select(UserGoogleConnection).order_by(UserGoogleConnection.updated_at.desc())
+        result = await self.db.execute(stmt)
+        connections = result.scalars().all()
+        for conn in connections:
+            token = await self.get_valid_access_token(conn.user_id, service=service)
+            if token:
+                return token
+        return None
+
     async def refresh_access_token(self, conn: UserGoogleConnection) -> str:
         """Execute refresh_token exchange with Google OAuth token endpoint."""
         if not conn.encrypted_refresh_token:

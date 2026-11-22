@@ -103,49 +103,22 @@ async def callback_google_drive(
     # Seed official tools first to ensure tools are immediately available
     await seed_official_drive_tools(db)
 
-    # Auto-discover tools from official Google Drive MCP Server
+    # Auto-discover and reconcile tools from official Google Drive MCP Server
+    from app.services.mcp_tool_sync_service import reconcile_mcp_tools
     drive_client = GoogleDriveMcpClient(timeout=15.0)
-    discovered_tools = []
+    reconcile_stats: Dict[str, Any] = {}
     token = oauth_svc.decrypt_token(conn.encrypted_access_token)
 
     if token:
         try:
             live_tools = await drive_client.list_tools(token=token)
-            stmt = select(McpTool).where(McpTool.server_id == "google_drive")
-            existing_tools_res = await db.execute(stmt)
-            existing_map = {t.remote_tool_name: t for t in existing_tools_res.scalars().all()}
-
-            for t in live_tools:
-                internal_name = f"gdrive-{t.name.replace('_', '-')}"
-                is_mutating = t.name in ("create_file", "copy_file", "update_file")
-                schema_dict = t.inputSchema.model_dump() if hasattr(t.inputSchema, "model_dump") else getattr(t, "inputSchema", {})
-
-                if t.name in existing_map:
-                    db_tool = existing_map[t.name]
-                    db_tool.description = t.description or OFFICIAL_DRIVE_TOOLS.get(t.name, {}).get("description", "Công cụ Google Drive MCP")
-                    db_tool.input_schema = schema_dict
-                    db_tool.transport = "streamable_http"
-                    db_tool.endpoint = conn.drive_endpoint_url
-                    db.add(db_tool)
-                else:
-                    db_tool = McpTool(
-                        name=internal_name,
-                        remote_tool_name=t.name,
-                        display_name=f"Google Drive: {t.name}",
-                        description=t.description or OFFICIAL_DRIVE_TOOLS.get(t.name, {}).get("description", "Công cụ Google Drive MCP"),
-                        input_schema=schema_dict,
-                        enabled=True,
-                        server_id="google_drive",
-                        source_type="EXTERNAL",
-                        transport="streamable_http",
-                        endpoint=conn.drive_endpoint_url,
-                        category="Google Drive",
-                        metadata_config={"is_mutating": is_mutating},
-                    )
-                    db.add(db_tool)
-                discovered_tools.append({"name": t.name, "description": t.description, "mutating": is_mutating})
-
-            await db.commit()
+            reconcile_stats = await reconcile_mcp_tools(
+                db=db,
+                server_id="google_drive",
+                remote_tools=live_tools,
+                endpoint_url=conn.drive_endpoint_url,
+                default_category="Google Drive",
+            )
             await oauth_svc.update_drive_status(current_user.id, "CONNECTED")
         except PermissionError as pe:
             await oauth_svc.update_drive_status(current_user.id, "BLOCKED_PREVIEW", str(pe))
@@ -158,8 +131,8 @@ async def callback_google_drive(
 
     info = await oauth_svc.get_connection_info(current_user.id)
     return ApiResponse(
-        data={"connection": info, "tools_count": info.get("drive_tools_count", len(OFFICIAL_DRIVE_TOOLS)), "tools": discovered_tools},
-        message="Kết nối Google Drive MCP thành công"
+        data={"connection": info, "sync_stats": reconcile_stats, "tools_count": info.get("drive_tools_count", len(OFFICIAL_DRIVE_TOOLS))},
+        message="Kết nối và đồng bộ danh mục Google Drive MCP thành công"
     )
 
 
@@ -334,3 +307,36 @@ async def test_google_drive_connection(
         )
     finally:
         await drive_client.disconnect()
+
+
+@router.post("/sync", summary="Synchronize and Auto-Update Google Drive MCP Tools")
+async def sync_google_drive(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[Dict[str, Any]]:
+    """Query live tools/list from drivemcp.googleapis.com and reconcile with database."""
+    from app.services.mcp_tool_sync_service import sync_google_drive_tools
+    oauth_svc = GoogleOAuthService(db)
+    token = await oauth_svc.get_valid_token(current_user.id, service="drive")
+    if not token:
+        # Fallback to any valid token across workspace
+        token = await oauth_svc.get_any_valid_token(service="drive")
+
+    if not token:
+        raise HTTPException(
+            status_code=400,
+            detail="Chưa có kết nối Google Drive MCP hoặc token đã hết hạn. Vui lòng kết nối tài khoản Google Drive trước."
+        )
+
+    try:
+        sync_result = await sync_google_drive_tools(db, token=token)
+        return ApiResponse(
+            data=sync_result,
+            message="Đồng bộ động danh mục công cụ Google Drive MCP thành công."
+        )
+    except PermissionError as pe:
+        raise HTTPException(status_code=403, detail=str(pe))
+    except Exception as e:
+        logger.error(f"Error syncing Google Drive MCP tools: {e}")
+        raise HTTPException(status_code=500, detail=f"Lỗi đồng bộ Google Drive MCP: {str(e)}")
+

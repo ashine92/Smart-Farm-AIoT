@@ -28,7 +28,10 @@ from app.models.knowledge_chunk import KnowledgeChunk
 from app.schemas.knowledge import (
     KnowledgeProjectOut, KnowledgeProjectCreate, KnowledgeProjectUpdate,
     KnowledgeDocumentOut, KnowledgeChunkOut,
-    KnowledgeDocumentUpdate, KnowledgeSearchRequest, KnowledgeSearchResult, KnowledgeSearchEvidence
+    KnowledgeDocumentUpdate, KnowledgeSearchRequest, KnowledgeSearchResult, KnowledgeSearchEvidence,
+    KnowledgeBatchDeleteRequest, KnowledgeBatchMoveRequest,
+    KnowledgeBatchUploadResponse, KnowledgeBatchUploadFailedItem,
+    LlamaParseQuotaStatus,
 )
 from app.models.enums import KnowledgeSourceType, EmbeddingStatus, ApprovalStatus
 from app.rag.pipeline import RAGPipeline
@@ -322,6 +325,18 @@ async def sync_knowledge_base_from_disk(
     )
     result = await db.execute(stmt)
     return result.scalars().all()
+
+
+@router.get("/parser-quota", response_model=LlamaParseQuotaStatus)
+async def get_parser_quota(
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """
+    Get current LlamaParse Cloud daily page quota and usage statistics.
+    Enables users to monitor remaining free pages before uploading.
+    """
+    from app.rag.ingestion.llama_parser import llama_usage_tracker
+    return llama_usage_tracker.get_daily_usage()
 
 
 @router.get("/projects", response_model=List[KnowledgeProjectOut])
@@ -931,10 +946,11 @@ async def search_knowledge(
     
     project_id_strs = [str(pid) for pid in request.project_ids] if request.project_ids else None
     
-    # 4. Search Eligibility Rules: Only READY + APPROVED + active documents + PUBLISHED
-    from app.models.enums import PublicationStatus
+    # 4. Search Eligibility Rules: Only READY + APPROVED + active + NOT superseded + PUBLISHED documents
+    from app.models.enums import PublicationStatus, TrustTier
     stmt = select(KnowledgeDocument.id).filter(
         KnowledgeDocument.is_active == True,
+        KnowledgeDocument.is_superseded == False,
         KnowledgeDocument.embedding_status == EmbeddingStatus.COMPLETED,
         KnowledgeDocument.approval_status == ApprovalStatus.APPROVED,
         KnowledgeDocument.publication_status == PublicationStatus.PUBLISHED
@@ -958,22 +974,93 @@ async def search_knowledge(
     
     evidence = []
     for c in rag_context.evidence:
+        pub_date_val = None
+        if getattr(c, "publication_date", None):
+            try:
+                pub_date_val = date.fromisoformat(str(c.publication_date)[:10])
+            except ValueError:
+                pub_date_val = None
+
         evidence.append(KnowledgeSearchEvidence(
             chunk_id=c.chunk_id,
             document_id=c.doc_id,
             text=c.text,
             score=c.score,
             title=c.title,
+            publication_date=pub_date_val,
+            document_number=getattr(c, "document_number", None),
+            version=getattr(c, "version", None),
+            trust_tier=getattr(c, "trust_tier", TrustTier.GOLD_VERIFIED.value),
             source_url=c.source_url,
             metadata_=c.metadata
         ))
         
+    meta_out = dict(rag_context.retrieval_metadata or {})
+    if rag_context.conflicts:
+        meta_out["conflicts"] = [
+            {
+                "parameter": cf.parameter,
+                "conflict_type": cf.conflict_type.value,
+                "description": cf.description,
+            }
+            for cf in rag_context.conflicts
+        ]
+
     return KnowledgeSearchResult(
         query=request.query,
         has_sufficient_evidence=len(evidence) > 0,
         evidence=evidence,
-        retrieval_metadata=rag_context.retrieval_metadata
+        retrieval_metadata=meta_out
     )
+
+
+async def _resolve_supersedes_info(
+    db: AsyncSession,
+    raw_supersedes_id: Any,
+    document_number: Optional[str],
+    publication_date: Optional[date],
+) -> tuple[Optional[uuid.UUID], Optional[str], bool]:
+    """
+    Resolve explicit or implicit (via matching document_number) superseding relationship.
+    Returns (supersedes_uuid, supersedes_title, auto_detected).
+    """
+    from sqlalchemy import func
+
+    parsed_uuid: Optional[uuid.UUID] = None
+    if isinstance(raw_supersedes_id, uuid.UUID):
+        parsed_uuid = raw_supersedes_id
+    elif isinstance(raw_supersedes_id, str) and raw_supersedes_id.strip():
+        try:
+            parsed_uuid = uuid.UUID(raw_supersedes_id.strip())
+        except ValueError:
+            parsed_uuid = None
+
+    if parsed_uuid:
+        old_doc = await db.get(KnowledgeDocument, parsed_uuid)
+        if old_doc:
+            return old_doc.id, getattr(old_doc, "title", None), False
+        return parsed_uuid, None, False
+
+    if isinstance(document_number, str) and document_number.strip():
+        norm_num = document_number.strip().lower()
+        try:
+            stmt = select(KnowledgeDocument).where(
+                KnowledgeDocument.is_active == True,
+                KnowledgeDocument.is_superseded == False,
+                func.lower(KnowledgeDocument.document_number) == norm_num,
+            ).order_by(KnowledgeDocument.publication_date.desc())
+            res = await db.execute(stmt)
+            candidates = res.scalars().all() if res else []
+            for cand in candidates:
+                if not isinstance(cand, KnowledgeDocument):
+                    continue
+                cand_date = getattr(cand, "publication_date", None)
+                if not publication_date or not cand_date or cand_date <= publication_date:
+                    return cand.id, cand.title, True
+        except Exception:
+            pass
+
+    return None, None, False
 
 
 async def _run_processing_phase_1(
@@ -1003,6 +1090,7 @@ async def upload_document(
     version: Optional[str] = Form(None),
     language: Optional[str] = Form(None),
     source_url: Optional[str] = Form(None),
+    supersedes_document_id: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("kb.create")),
 ) -> Any:
@@ -1061,19 +1149,45 @@ async def upload_document(
     )
 
     doc_title = title.strip()
+    clean_doc_num = document_number.strip() if isinstance(document_number, str) and document_number.strip() else None
 
-    from app.models.enums import PublicationStatus
+    sup_uuid, sup_title, auto_linked = await _resolve_supersedes_info(
+        db=db,
+        raw_supersedes_id=supersedes_document_id,
+        document_number=clean_doc_num,
+        publication_date=publication_date,
+    )
+
+    from app.models.enums import PublicationStatus, TrustTier
+    doc_meta = {
+        "filename": file.filename,
+        "extension": file_ext,
+        "size_bytes": len(content_bytes),
+        "processing_stage": "QUEUED",
+        "processing_progress": 10,
+        "processing_label": "Đã tải lên máy chủ • Đang khởi tạo xử lý...",
+        "trust_tier": TrustTier.SILVER_UNVERIFIED.value,
+    }
+    if sup_uuid:
+        doc_meta["supersedes_document_id"] = str(sup_uuid)
+        if sup_title:
+            doc_meta["supersedes_title"] = sup_title
+        doc_meta["auto_linked_supersedes"] = auto_linked
+
     doc = KnowledgeDocument(
         id=doc_id,
         title=doc_title,
         author_or_organization=author_or_organization.strip(),
         publication_date=publication_date,
         document_type=doc_type_enum,
-        publisher=publisher,
-        document_number=document_number,
-        version=version,
-        language=language,
-        source_url=source_url,
+        publisher=publisher if isinstance(publisher, str) else None,
+        document_number=clean_doc_num,
+        version=version if isinstance(version, str) else None,
+        language=language if isinstance(language, str) else None,
+        source_url=source_url if isinstance(source_url, str) else None,
+        supersedes_document_id=sup_uuid,
+        is_superseded=False,
+        trust_tier=TrustTier.SILVER_UNVERIFIED.value,
         source_type=KnowledgeSourceType.FILE,
         original_file_path=dest_path_str,
         file_path=dest_path_str,  # keep backward compat
@@ -1081,15 +1195,11 @@ async def upload_document(
         chunk_count=0,
         project_id=project.id,
         embedding_status=EmbeddingStatus.PENDING,
-        description=description,
+        description=description if isinstance(description, str) else None,
         approval_status=ApprovalStatus.DRAFT,
         publication_status=PublicationStatus.DRAFT,
         uploaded_by_user_id=current_user.id,
-        metadata_={
-            "filename": file.filename,
-            "extension": file_ext,
-            "size_bytes": len(content_bytes)
-        }
+        metadata_=doc_meta,
     )
     db.add(doc)
     await db.commit()
@@ -1099,6 +1209,357 @@ async def upload_document(
     background_tasks.add_task(_run_processing_phase_1, doc.id)
 
     return doc
+
+
+@router.post("/documents/batch-status", response_model=List[KnowledgeDocumentOut])
+async def get_batch_documents_status(
+    body: KnowledgeBatchDeleteRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.view")),
+) -> Any:
+    """Get real-time processing status and progress metadata for multiple documents."""
+    if not body.document_ids:
+        return []
+    stmt = select(KnowledgeDocument).where(KnowledgeDocument.id.in_(body.document_ids))
+    result = await db.execute(stmt)
+    docs_by_id = {d.id: d for d in result.scalars().all()}
+    return [docs_by_id[doc_id] for doc_id in body.document_ids if doc_id in docs_by_id]
+
+
+@router.post(
+    "/projects/{project_id}/documents/batch",
+    response_model=KnowledgeBatchUploadResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def upload_documents_batch(
+    project_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    files: List[UploadFile] = File(...),
+    titles: Optional[str] = Form(None),
+    metadata_list: Optional[str] = Form(None),
+    author_or_organization: Optional[str] = Form(None),
+    publication_date: Optional[date] = Form(None),
+    document_type: Optional[str] = Form(None),
+    description: Optional[str] = Form(None),
+    publisher: Optional[str] = Form(None),
+    document_number: Optional[str] = Form(None),
+    version: Optional[str] = Form(None),
+    language: Optional[str] = Form(None),
+    source_url: Optional[str] = Form(None),
+    supersedes_document_id: Optional[str] = Form(None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.create")),
+) -> Any:
+    """Upload multiple documents (PDF/DOCX/TXT/MD) to a project in one batch with per-document metadata and queue for background indexing."""
+    import json
+    from app.models.enums import DocumentType, PublicationStatus
+    from app.services import knowledge_storage as kb_storage
+
+    if not files:
+        raise HTTPException(status_code=422, detail="Vui lòng chọn ít nhất một tệp tải lên.")
+
+    project = await db.get(KnowledgeProject, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    parsed_titles: List[str] = []
+    if titles:
+        try:
+            loaded = json.loads(titles)
+            if isinstance(loaded, list):
+                parsed_titles = [str(t or "").strip() for t in loaded]
+        except Exception:
+            parsed_titles = []
+
+    parsed_metadata_list: List[dict] = []
+    if metadata_list:
+        try:
+            loaded_meta = json.loads(metadata_list)
+            if isinstance(loaded_meta, list):
+                parsed_metadata_list = [m if isinstance(m, dict) else {} for m in loaded_meta]
+        except Exception:
+            parsed_metadata_list = []
+
+    allowed_extensions = [".pdf", ".docx", ".txt", ".md"]
+    max_upload_size = int(os.getenv("MAX_DOCUMENT_UPLOAD_SIZE_BYTES", str(500 * 1024 * 1024)))
+
+    uploaded_docs: List[KnowledgeDocument] = []
+    failed_items: List[KnowledgeBatchUploadFailedItem] = []
+    seen_hashes_in_batch = set()
+
+    for idx, file in enumerate(files):
+        raw_filename = file.filename or f"document_{idx + 1}"
+        file_ext = Path(raw_filename).suffix.lower()
+
+        if file_ext not in allowed_extensions:
+            failed_items.append(
+                KnowledgeBatchUploadFailedItem(
+                    filename=raw_filename,
+                    reason=f"Định dạng '{file_ext}' không được hỗ trợ. Chỉ chấp nhận: {', '.join(allowed_extensions)}",
+                )
+            )
+            continue
+
+        if getattr(file, "size", None) and file.size > max_upload_size:
+            failed_items.append(
+                KnowledgeBatchUploadFailedItem(
+                    filename=raw_filename,
+                    reason=f"Dung lượng tệp vượt quá giới hạn tối đa ({max_upload_size // (1024 * 1024)} MB).",
+                )
+            )
+            continue
+
+        content_bytes = await file.read()
+        if len(content_bytes) > max_upload_size:
+            failed_items.append(
+                KnowledgeBatchUploadFailedItem(
+                    filename=raw_filename,
+                    reason=f"Dung lượng tệp vượt quá giới hạn tối đa ({max_upload_size // (1024 * 1024)} MB).",
+                )
+            )
+            continue
+
+        if len(content_bytes) == 0:
+            failed_items.append(
+                KnowledgeBatchUploadFailedItem(
+                    filename=raw_filename,
+                    reason="Tệp rỗng (0 bytes).",
+                )
+            )
+            continue
+
+        content_hash = hashlib.sha256(content_bytes).hexdigest()
+        if content_hash in seen_hashes_in_batch:
+            failed_items.append(
+                KnowledgeBatchUploadFailedItem(
+                    filename=raw_filename,
+                    reason="Tệp bị trùng lặp nội dung trong cùng danh sách tải lên.",
+                )
+            )
+            continue
+
+        existing = await db.execute(
+            select(KnowledgeDocument).filter(KnowledgeDocument.content_hash == content_hash)
+        )
+        if existing.scalars().first():
+            failed_items.append(
+                KnowledgeBatchUploadFailedItem(
+                    filename=raw_filename,
+                    reason="Tài liệu có cùng nội dung đã tồn tại trong hệ thống.",
+                )
+            )
+            continue
+
+        seen_hashes_in_batch.add(content_hash)
+
+        # Extract item-specific metadata with fallback to global batch arguments
+        item_meta = parsed_metadata_list[idx] if idx < len(parsed_metadata_list) else {}
+        custom_title = item_meta.get("title") or (parsed_titles[idx] if idx < len(parsed_titles) else "")
+        doc_title = (custom_title or Path(raw_filename).stem or raw_filename).strip()
+
+        doc_author = (item_meta.get("author_or_organization") or author_or_organization or "").strip()
+        if not doc_author:
+            failed_items.append(
+                KnowledgeBatchUploadFailedItem(
+                    filename=raw_filename,
+                    reason="Tác giả / Cơ quan ban hành không được để trống.",
+                )
+            )
+            continue
+
+        raw_pub_date = item_meta.get("publication_date") or publication_date
+        item_pub_date = None
+        if isinstance(raw_pub_date, str) and raw_pub_date.strip():
+            try:
+                item_pub_date = date.fromisoformat(raw_pub_date.strip())
+            except ValueError:
+                item_pub_date = None
+        elif isinstance(raw_pub_date, date):
+            item_pub_date = raw_pub_date
+
+        if not item_pub_date:
+            failed_items.append(
+                KnowledgeBatchUploadFailedItem(
+                    filename=raw_filename,
+                    reason="Ngày xuất bản không hợp lệ hoặc để trống.",
+                )
+            )
+            continue
+
+        raw_doc_type = (item_meta.get("document_type") or document_type or "TECHNICAL_GUIDELINE").strip()
+        try:
+            doc_type_enum = DocumentType(raw_doc_type)
+        except ValueError:
+            failed_items.append(
+                KnowledgeBatchUploadFailedItem(
+                    filename=raw_filename,
+                    reason=f"Loại tài liệu '{raw_doc_type}' không hợp lệ.",
+                )
+            )
+            continue
+
+        item_desc = item_meta.get("description", description if isinstance(description, str) else None)
+        item_publisher = item_meta.get("publisher", publisher if isinstance(publisher, str) else None)
+        item_doc_num = item_meta.get("document_number", document_number if isinstance(document_number, str) else None)
+        if isinstance(item_doc_num, str):
+            item_doc_num = item_doc_num.strip() or None
+        item_ver = item_meta.get("version", version if isinstance(version, str) else None)
+        item_lang = item_meta.get("language", language if isinstance(language, str) else None)
+        item_src_url = item_meta.get("source_url", source_url if isinstance(source_url, str) else None)
+        item_supersedes_raw = item_meta.get("supersedes_document_id")
+
+        sup_uuid, sup_title, auto_linked = await _resolve_supersedes_info(
+            db=db,
+            raw_supersedes_id=item_supersedes_raw,
+            document_number=item_doc_num,
+            publication_date=item_pub_date,
+        )
+
+        from app.models.enums import TrustTier
+        doc_id = uuid.uuid4()
+        dest_path_str = kb_storage.save_original_to_review(
+            document_id=str(doc_id),
+            content_bytes=content_bytes,
+            file_extension=file_ext,
+        )
+
+        item_doc_meta = {
+            "filename": raw_filename,
+            "extension": file_ext,
+            "size_bytes": len(content_bytes),
+            "processing_stage": "QUEUED",
+            "processing_progress": 10,
+            "processing_label": "Đã tải lên máy chủ • Đang khởi tạo xử lý...",
+            "trust_tier": TrustTier.SILVER_UNVERIFIED.value,
+        }
+        if sup_uuid:
+            item_doc_meta["supersedes_document_id"] = str(sup_uuid)
+            if sup_title:
+                item_doc_meta["supersedes_title"] = sup_title
+            item_doc_meta["auto_linked_supersedes"] = auto_linked
+
+        doc = KnowledgeDocument(
+            id=doc_id,
+            title=doc_title[:255],
+            author_or_organization=doc_author,
+            publication_date=item_pub_date,
+            document_type=doc_type_enum,
+            publisher=item_publisher,
+            document_number=item_doc_num,
+            version=item_ver,
+            language=item_lang,
+            source_url=item_src_url,
+            supersedes_document_id=sup_uuid,
+            is_superseded=False,
+            trust_tier=TrustTier.SILVER_UNVERIFIED.value,
+            source_type=KnowledgeSourceType.FILE,
+            original_file_path=dest_path_str,
+            file_path=dest_path_str,
+            content_hash=content_hash,
+            chunk_count=0,
+            project_id=project.id,
+            embedding_status=EmbeddingStatus.PENDING,
+            description=item_desc,
+            approval_status=ApprovalStatus.DRAFT,
+            publication_status=PublicationStatus.DRAFT,
+            uploaded_by_user_id=current_user.id,
+            metadata_=item_doc_meta,
+        )
+        db.add(doc)
+        uploaded_docs.append(doc)
+
+    if uploaded_docs:
+        await db.commit()
+        for doc in uploaded_docs:
+            await db.refresh(doc)
+            background_tasks.add_task(_run_processing_phase_1, doc.id)
+
+    return {
+        "uploaded": uploaded_docs,
+        "failed": failed_items,
+        "total_uploaded": len(uploaded_docs),
+        "total_failed": len(failed_items),
+    }
+
+
+@router.post("/documents/batch-delete")
+async def batch_delete_documents(
+    body: KnowledgeBatchDeleteRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.delete")),
+) -> Any:
+    """Hard-delete multiple knowledge documents at once."""
+    from app.services.knowledge_pipeline import KnowledgePipelineService
+
+    pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
+
+    deleted_ids: List[str] = []
+    failed_items: List[dict] = []
+
+    # Deduplicate IDs while preserving order
+    unique_ids = list(dict.fromkeys(body.document_ids))
+
+    for doc_id in unique_ids:
+        doc = await db.get(KnowledgeDocument, doc_id)
+        if not doc:
+            failed_items.append({"id": str(doc_id), "reason": "Không tìm thấy tài liệu."})
+            continue
+        try:
+            await pipeline_svc.hard_delete_document(db, doc_id)
+            deleted_ids.append(str(doc_id))
+        except RuntimeError as e:
+            # Partial cleanup warning but DB record deleted
+            deleted_ids.append(str(doc_id))
+            logger.warning("Partial cleanup during batch delete of %s: %s", doc_id, e)
+        except Exception as e:
+            logger.error("Failed to delete document %s in batch delete: %s", doc_id, e, exc_info=True)
+            failed_items.append({"id": str(doc_id), "reason": str(e)})
+
+    status_str = "success" if not failed_items else ("partial_success" if deleted_ids else "failed")
+    return {
+        "status": status_str,
+        "deleted_count": len(deleted_ids),
+        "failed_count": len(failed_items),
+        "deleted_ids": deleted_ids,
+        "failed": failed_items,
+        "message": f"Đã xóa thành công {len(deleted_ids)}/{len(unique_ids)} tài liệu.",
+    }
+
+
+@router.post("/documents/batch-move")
+async def batch_move_documents(
+    body: KnowledgeBatchMoveRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.update")),
+) -> Any:
+    """Move multiple knowledge documents to another project folder at once."""
+    target_project = await db.get(KnowledgeProject, body.target_project_id)
+    if not target_project:
+        raise HTTPException(status_code=404, detail="Thư mục phân loại đích không tồn tại.")
+
+    unique_ids = list(dict.fromkeys(body.document_ids))
+    moved_ids: List[str] = []
+    failed_items: List[dict] = []
+
+    for doc_id in unique_ids:
+        doc = await db.get(KnowledgeDocument, doc_id)
+        if not doc:
+            failed_items.append({"id": str(doc_id), "reason": "Không tìm thấy tài liệu."})
+            continue
+        doc.project_id = body.target_project_id
+        moved_ids.append(str(doc_id))
+
+    if moved_ids:
+        await db.commit()
+
+    return {
+        "status": "success" if not failed_items else "partial_success",
+        "moved_count": len(moved_ids),
+        "moved_ids": moved_ids,
+        "failed": failed_items,
+        "target_project_id": str(body.target_project_id),
+        "message": f"Đã di chuyển {len(moved_ids)} tài liệu sang '{target_project.name}'.",
+    }
 
 
 @router.patch("/documents/{document_id}", response_model=KnowledgeDocumentOut)
@@ -1138,6 +1599,12 @@ async def update_document(
         doc.language = body.language
     if body.source_url is not None:
         doc.source_url = body.source_url
+    if body.supersedes_document_id is not None:
+        doc.supersedes_document_id = body.supersedes_document_id
+    if body.is_superseded is not None:
+        doc.is_superseded = body.is_superseded
+    if body.trust_tier is not None:
+        doc.trust_tier = body.trust_tier
     if body.metadata_ is not None:
         # Merge dict
         doc.metadata_ = {**doc.metadata_, **body.metadata_}
@@ -1267,9 +1734,14 @@ async def approve_document(
     
     if request.decision == "APPROVE":
         from sqlalchemy import func
+        from app.models.enums import TrustTier
         doc.approval_status = ApprovalStatus.APPROVED
         doc.publication_status = PublicationStatus.PUBLISHED
+        doc.trust_tier = TrustTier.GOLD_VERIFIED.value
         doc.published_at = datetime.utcnow()
+        meta = dict(doc.metadata_ or {})
+        meta["trust_tier"] = TrustTier.GOLD_VERIFIED.value
+        doc.metadata_ = meta
 
         chunk_cnt_res = await db.execute(
             select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.document_id == doc.id)

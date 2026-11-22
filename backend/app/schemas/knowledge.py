@@ -6,7 +6,14 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, date
 import uuid
 from pydantic import BaseModel, Field, AliasChoices, computed_field
-from app.models.enums import EmbeddingStatus, KnowledgeSourceType, ApprovalStatus, PublicationStatus, DocumentType
+from app.models.enums import (
+    EmbeddingStatus,
+    KnowledgeSourceType,
+    ApprovalStatus,
+    PublicationStatus,
+    DocumentType,
+    TrustTier,
+)
 
 
 # --- Document Schemas ---
@@ -25,6 +32,11 @@ class KnowledgeDocumentBase(BaseModel):
     version: Optional[str] = Field(None, max_length=50)
     language: Optional[str] = Field(None, max_length=20)
     source_url: Optional[str] = Field(None, max_length=1024)
+
+    # Versioning & Trust Tier fields
+    supersedes_document_id: Optional[uuid.UUID] = None
+    is_superseded: bool = False
+    trust_tier: Optional[str] = TrustTier.SILVER_UNVERIFIED.value
     
     metadata_: Dict[str, Any] = Field(
         default_factory=dict,
@@ -145,12 +157,36 @@ class KnowledgeDocumentUpdate(BaseModel):
     language: Optional[str] = Field(None, max_length=20)
     source_url: Optional[str] = Field(None, max_length=1024)
     description: Optional[str] = None
+    supersedes_document_id: Optional[uuid.UUID] = None
+    is_superseded: Optional[bool] = None
+    trust_tier: Optional[str] = None
     metadata_: Optional[Dict[str, Any]] = Field(
         None,
         validation_alias=AliasChoices("metadata_", "metadata_dict", "metadata"),
         serialization_alias="metadata",
     )
     project_id: Optional[uuid.UUID] = None
+
+
+class KnowledgeBatchDeleteRequest(BaseModel):
+    document_ids: List[uuid.UUID] = Field(..., min_length=1)
+
+
+class KnowledgeBatchMoveRequest(BaseModel):
+    document_ids: List[uuid.UUID] = Field(..., min_length=1)
+    target_project_id: uuid.UUID
+
+
+class KnowledgeBatchUploadFailedItem(BaseModel):
+    filename: str
+    reason: str
+
+
+class KnowledgeBatchUploadResponse(BaseModel):
+    uploaded: List[KnowledgeDocumentOut] = Field(default_factory=list)
+    failed: List[KnowledgeBatchUploadFailedItem] = Field(default_factory=list)
+    total_uploaded: int = 0
+    total_failed: int = 0
 
 
 class KnowledgeSearchRequest(BaseModel):
@@ -168,6 +204,9 @@ class KnowledgeSearchEvidence(BaseModel):
     author_or_organization: Optional[str] = None
     publication_date: Optional[date] = None
     document_type: Optional[DocumentType] = None
+    document_number: Optional[str] = None
+    version: Optional[str] = None
+    trust_tier: Optional[str] = TrustTier.GOLD_VERIFIED.value
     source_url: Optional[str] = None
     metadata_: Dict[str, Any] = Field(
         default_factory=dict,
@@ -180,3 +219,27 @@ class KnowledgeSearchResult(BaseModel):
     has_sufficient_evidence: bool = True
     evidence: List[KnowledgeSearchEvidence]
     retrieval_metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class LlamaParseQuotaStatus(BaseModel):
+    provider: str = "LlamaParse Cloud (v2 API)"
+    has_api_key: bool
+    enabled: bool
+    billing_cycle: str = "Hàng tháng (Reset ngày 22)"
+    monthly_credits_limit: int = 10000
+    used_credits: int = 0
+    remaining_credits: int = 10000
+    estimated_pages_remaining: int = 3333
+    used_pages: int = 0
+    date: str
+    daily_limit: int = 10000
+    used_today: int = 0
+    remaining_today: int = 10000
+    percent_used: float = 0.0
+    is_exhausted: bool = False
+    tier: str = "cost_effective (3 credits/trang)"
+    reset_time_utc: str = "Làm mới ngày 22 hàng tháng (22/12)"
+    fallback_engine: str = "PDFDocumentIntelligence (Cục bộ)"
+    tier_description: str = "Gói miễn phí: 10.000 credits/tháng (~3.333 trang)"
+
+

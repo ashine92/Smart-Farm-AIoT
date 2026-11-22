@@ -10,7 +10,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 import uuid
 
 from app.models.base import BaseModel
-from app.models.enums import ApprovalStatus, EmbeddingStatus, KnowledgeSourceType, PublicationStatus, DocumentType
+from app.models.enums import (
+    ApprovalStatus,
+    EmbeddingStatus,
+    KnowledgeSourceType,
+    PublicationStatus,
+    DocumentType,
+    TrustTier,
+)
 from app.models.knowledge_chunk import KnowledgeChunk
 
 
@@ -112,6 +119,18 @@ class KnowledgeDocument(BaseModel):
     # New fields for Pipeline
     publication_status: Mapped[PublicationStatus] = mapped_column(
         String(30), default=PublicationStatus.DRAFT, nullable=False,
+    )
+    trust_tier: Mapped[str] = mapped_column(
+        String(30), default=TrustTier.SILVER_UNVERIFIED.value, nullable=False,
+        comment="GOLD_VERIFIED (audited) vs SILVER_UNVERIFIED (unverified/draft)",
+    )
+    supersedes_document_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("knowledge_documents.id", ondelete="SET NULL"), nullable=True,
+        comment="ID of the older document that this document updates or replaces",
+    )
+    is_superseded: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False,
+        comment="True when a newer approved document has replaced this version",
     )
     original_file_path: Mapped[Optional[str]] = mapped_column(
         String(512), nullable=True,

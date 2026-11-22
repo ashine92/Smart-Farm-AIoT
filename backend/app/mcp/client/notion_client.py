@@ -183,10 +183,16 @@ class NotionMcpClient:
         name: str,
         arguments: Dict[str, Any],
         timeout: Optional[float] = None,
+        token: Optional[str] = None,
     ) -> CallToolResult:
         """Call a specific tool on Notion MCP server."""
+        if token and token != self.access_token:
+            self.access_token = token
+            if self.is_connected:
+                await self.disconnect()
+
         if not self.is_connected:
-            await self.connect()
+            await self.connect(token=token)
 
         call_timeout = timeout or self.timeout
         async with self._lock:

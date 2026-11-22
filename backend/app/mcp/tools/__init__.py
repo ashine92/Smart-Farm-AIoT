@@ -18,7 +18,6 @@ def register_all_tools() -> None:
     from app.mcp.tools.system_tool import register_system_tools
     from app.mcp.tools.vision_tool import register_vision_tools
     from app.mcp.tools.forecast_tool import register_forecast_tools
-    from app.mcp.tools.qr_tool import register_qr_tools
     from app.mcp.tools.irrigation_tool import register_irrigation_tools
 
     from app.mcp.core.tool_registry import load_dynamic_tools
@@ -35,7 +34,6 @@ def register_all_tools() -> None:
     # New Tools
     register_vision_tools()
     register_forecast_tools()
-    register_qr_tools()
     register_irrigation_tools()
     
     # VietGAP Annex C Tools (TCVN 11892-1:2026)

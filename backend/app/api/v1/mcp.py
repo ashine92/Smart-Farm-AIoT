@@ -418,51 +418,20 @@ async def callback_notion(
         logger.error(f"Notion OAuth exchange error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Lỗi trao đổi mã OAuth với Notion: {str(e)}")
 
-    # Automatically discover tools upon successful OAuth connection
+    # Automatically discover and reconcile tools upon successful OAuth connection
+    from app.services.mcp_tool_sync_service import reconcile_mcp_tools
     token = oauth_svc.decrypt_token(conn.encrypted_access_token)
     notion_client = NotionMcpClient(access_token=token, endpoint_url=conn.endpoint_url)
     
-    discovered_tools = []
+    reconcile_stats: Dict[str, Any] = {}
     try:
         tools = await notion_client.list_tools()
-        # Sync tools into McpTool table
-        stmt = select(McpTool).where(McpTool.server_id == "notion")
-        res = await db.execute(stmt)
-        existing = {t.remote_tool_name: t for t in res.scalars().all()}
-        
-        for t in tools:
-            schema_dict = t.inputSchema.model_dump() if hasattr(t.inputSchema, "model_dump") else (t.inputSchema if isinstance(t.inputSchema, dict) else {})
-            is_mutating = t.name in ("notion-create-pages", "notion-update-page", "notion-create-comment")
-            internal_name = t.name.replace("-", "_")
-            
-            if t.name in existing:
-                db_tool = existing[t.name]
-                db_tool.description = t.description or "Công cụ Notion MCP"
-                db_tool.input_schema = schema_dict
-                db_tool.category = "Notion Workspace"
-                db_tool.transport = "streamable_http"
-                db_tool.endpoint = conn.endpoint_url
-                db_tool.metadata_config = {"is_mutating": is_mutating}
-                db.add(db_tool)
-            else:
-                db_tool = McpTool(
-                    name=internal_name,
-                    remote_tool_name=t.name,
-                    display_name=f"Notion: {t.name}",
-                    description=t.description or "Công cụ Notion MCP",
-                    input_schema=schema_dict,
-                    enabled=True,
-                    server_id="notion",
-                    source_type="EXTERNAL",
-                    transport="streamable_http",
-                    endpoint=conn.endpoint_url,
-                    category="Notion Workspace",
-                    metadata_config={"is_mutating": is_mutating},
-                )
-                db.add(db_tool)
-            discovered_tools.append({"name": t.name, "description": t.description, "mutating": is_mutating})
-            
-        await db.commit()
+        reconcile_stats = await reconcile_mcp_tools(
+            db=db,
+            server_id="notion",
+            remote_tools=tools,
+            endpoint_url=conn.endpoint_url,
+        )
     except Exception as e:
         logger.warning(f"Could not discover Notion tools immediately: {e}")
     finally:
@@ -470,8 +439,8 @@ async def callback_notion(
 
     safe_info = await oauth_svc.get_connection_info(current_user.id)
     return ApiResponse(
-        data={"connection": safe_info, "tools_count": len(discovered_tools), "tools": discovered_tools},
-        message="Kết nối Notion MCP Server thành công"
+        data={"connection": safe_info, "sync_stats": reconcile_stats, "tools_count": reconcile_stats.get("total_remote", 0)},
+        message="Kết nối và đồng bộ danh mục Notion MCP Server thành công"
     )
 
 
@@ -507,45 +476,18 @@ async def connect_notion_token(
     notion_client = NotionMcpClient(access_token=token, endpoint_url=conn.endpoint_url)
 
     discovered_tools = []
+    sync_summary = {}
     try:
         tools = await notion_client.list_tools()
-        stmt = select(McpTool).where(McpTool.server_id == "notion")
-        res = await db.execute(stmt)
-        existing = {t.remote_tool_name: t for t in res.scalars().all()}
-
-        for t in tools:
-            schema_dict = t.inputSchema.model_dump() if hasattr(t.inputSchema, "model_dump") else (t.inputSchema if isinstance(t.inputSchema, dict) else {})
-            is_mutating = t.name in ("notion-create-pages", "notion-update-page", "notion-create-comment")
-            internal_name = t.name.replace("-", "_")
-
-            if t.name in existing:
-                db_tool = existing[t.name]
-                db_tool.description = t.description or "Công cụ Notion MCP"
-                db_tool.input_schema = schema_dict
-                db_tool.category = "Notion Workspace"
-                db_tool.transport = "streamable_http"
-                db_tool.endpoint = conn.endpoint_url
-                db_tool.metadata_config = {"is_mutating": is_mutating}
-                db.add(db_tool)
-            else:
-                db_tool = McpTool(
-                    name=internal_name,
-                    remote_tool_name=t.name,
-                    display_name=f"Notion: {t.name}",
-                    description=t.description or "Công cụ Notion MCP",
-                    input_schema=schema_dict,
-                    enabled=True,
-                    server_id="notion",
-                    source_type="EXTERNAL",
-                    transport="streamable_http",
-                    endpoint=conn.endpoint_url,
-                    category="Notion Workspace",
-                    metadata_config={"is_mutating": is_mutating},
-                )
-                db.add(db_tool)
-            discovered_tools.append({"name": t.name, "description": t.description, "mutating": is_mutating})
-
-        await db.commit()
+        from app.services.mcp_tool_sync_service import McpToolSyncService
+        sync_svc = McpToolSyncService(db)
+        sync_summary = await sync_svc.reconcile_mcp_tools(
+            server_id="notion",
+            remote_tools=tools,
+            endpoint=conn.endpoint_url,
+            transport="streamable_http",
+        )
+        discovered_tools = [{"name": t.name, "description": t.description} for t in tools]
     except Exception as e:
         logger.warning(f"Could not discover Notion tools immediately: {e}")
     finally:
@@ -553,8 +495,8 @@ async def connect_notion_token(
 
     safe_info = await oauth_svc.get_connection_info(current_user.id)
     return ApiResponse(
-        data={"connection": safe_info, "tools_count": len(discovered_tools), "tools": discovered_tools},
-        message="Kết nối Notion Workspace thành công qua Token"
+        data={"connection": safe_info, "sync_summary": sync_summary, "tools_count": len(discovered_tools), "tools": discovered_tools},
+        message="Kết nối Notion Workspace thành công qua Token và đã đồng bộ tools"
     )
 
 
@@ -699,3 +641,98 @@ async def list_notion_tools(
         raise HTTPException(status_code=502, detail=f"Không thể lấy danh sách tools từ Notion MCP: {str(e)}")
     finally:
         await notion_client.disconnect()
+
+
+@router.post(
+    "/notion/sync",
+    summary="Synchronize and Auto-Update Notion MCP Tools",
+)
+async def sync_notion(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[Dict[str, Any]]:
+    """Query live tools/list from Notion MCP Server and reconcile with database."""
+    from app.services.mcp_tool_sync_service import sync_notion_tools
+    from app.services.notion_oauth_service import NotionOAuthService
+
+    oauth_svc = NotionOAuthService(db)
+    token = await oauth_svc.get_valid_access_token(current_user.id)
+    endpoint = None
+    if not token:
+        # Fallback to any valid connection across workspace
+        conn = await oauth_svc.get_any_valid_connection()
+        if conn:
+            token = oauth_svc.decrypt_token(conn.encrypted_access_token)
+            endpoint = conn.endpoint_url
+
+    if not token:
+        raise HTTPException(
+            status_code=400,
+            detail="Chưa có kết nối Notion Workspace hoặc token đã hết hạn. Vui lòng kết nối Notion trước."
+        )
+
+    try:
+        sync_result = await sync_notion_tools(db, token=token, endpoint_url=endpoint)
+        return ApiResponse(
+            data=sync_result,
+            message="Đồng bộ động danh mục công cụ Notion MCP thành công."
+        )
+    except Exception as e:
+        logger.error(f"Error syncing Notion MCP tools: {e}")
+        raise HTTPException(status_code=500, detail=f"Lỗi đồng bộ Notion MCP: {str(e)}")
+
+
+@router.post(
+    "/tools/sync-external",
+    summary="Synchronize All External MCP Providers (Notion & Google Drive)",
+)
+async def sync_all_external_tools(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("mcp.manage")),
+) -> ApiResponse[Dict[str, Any]]:
+    """Reconcile all external MCP providers against live upstream servers."""
+    from app.services.mcp_tool_sync_service import sync_notion_tools, sync_google_drive_tools
+    from app.services.notion_oauth_service import NotionOAuthService
+    from app.services.google_oauth_service import GoogleOAuthService
+
+    results = {}
+    errors = {}
+
+    # 1. Notion sync
+    try:
+        notion_oauth = NotionOAuthService(db)
+        notion_token = await notion_oauth.get_valid_access_token(current_user.id)
+        endpoint = None
+        if not notion_token:
+            conn = await notion_oauth.get_any_valid_connection()
+            if conn:
+                notion_token = notion_oauth.decrypt_token(conn.encrypted_access_token)
+                endpoint = conn.endpoint_url
+
+        if notion_token:
+            results["notion"] = await sync_notion_tools(db, token=notion_token, endpoint_url=endpoint)
+        else:
+            results["notion"] = {"status": "SKIPPED", "reason": "No active Notion connection found"}
+    except Exception as e:
+        logger.error(f"External sync failed for Notion: {e}")
+        errors["notion"] = str(e)
+
+    # 2. Google Drive sync
+    try:
+        google_oauth = GoogleOAuthService(db)
+        g_token = await google_oauth.get_valid_token(current_user.id, service="drive")
+        if not g_token:
+            g_token = await google_oauth.get_any_valid_token(service="drive")
+
+        if g_token:
+            results["google_drive"] = await sync_google_drive_tools(db, token=g_token)
+        else:
+            results["google_drive"] = {"status": "SKIPPED", "reason": "No active Google Drive connection found"}
+    except Exception as e:
+        logger.error(f"External sync failed for Google Drive: {e}")
+        errors["google_drive"] = str(e)
+
+    return ApiResponse(
+        data={"results": results, "errors": errors},
+        message="Hoàn tất chu kỳ kiểm tra và đồng bộ công cụ MCP External."
+    )

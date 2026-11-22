@@ -81,7 +81,8 @@ class QdrantVectorStore:
                     "doc_id", "chunk_type", "parent_id", "topic",
                     "crop", "cultivar", "growth_stage", "language",
                     "source_type", "variety_specificity",
-                    "evidence_level", "claim_type", "source_organization"
+                    "evidence_level", "claim_type", "source_organization",
+                    "publication_date", "document_number", "trust_tier"
                 ]
                 for field_name in index_fields:
                     try:
@@ -362,6 +363,10 @@ class QdrantVectorStore:
                         claim_type=payload.get("claim_type"),
                         source_organization=payload.get("source_organization"),
                         source_year=payload.get("source_year"),
+                        publication_date=payload.get("publication_date") or (payload.get("metadata") or {}).get("publication_date"),
+                        document_number=payload.get("document_number") or (payload.get("metadata") or {}).get("document_number"),
+                        version=payload.get("version") or (payload.get("metadata") or {}).get("version"),
+                        trust_tier=payload.get("trust_tier") or (payload.get("metadata") or {}).get("trust_tier") or "GOLD_VERIFIED",
                         applicability=payload.get("applicability"),
                         metadata=payload.get("metadata", {})
                     )

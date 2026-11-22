@@ -542,6 +542,30 @@ class NotionOAuthService:
                 
         return self.decrypt_token(conn.encrypted_access_token)
 
+    async def get_any_valid_connection(self) -> Optional[UserNotionConnection]:
+        """Retrieve any valid connection across all users."""
+        if self.db is None:
+            from app.core.database import get_session_context
+            async with get_session_context() as session:
+                self.db = session
+                return await self.get_any_valid_connection()
+
+        stmt = select(UserNotionConnection).order_by(UserNotionConnection.updated_at.desc())
+        result = await self.db.execute(stmt)
+        connections = result.scalars().all()
+        for conn in connections:
+            token = await self.get_valid_access_token(conn.user_id)
+            if token:
+                return conn
+        return None
+
+    async def get_any_valid_token(self) -> Optional[str]:
+        """Retrieve any valid access token across all connected Notion workspaces for background sync/health-checks."""
+        conn = await self.get_any_valid_connection()
+        if conn:
+            return self.decrypt_token(conn.encrypted_access_token)
+        return None
+
     async def refresh_access_token(self, conn: UserNotionConnection) -> str:
         """Execute refresh_token exchange with Notion."""
         if not conn.encrypted_refresh_token:

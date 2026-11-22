@@ -67,9 +67,15 @@ class ToolRegistry:
                 self._aliases[alias] = name
         logger.info(f"Registered MCP tool: {name} (risk={parsed_risk.value}, aliases={aliases})")
 
+    DEPRECATED_NOTION_MAPPINGS = {
+        "notion-query-database-view": "notion-query-data-sources",
+        "notion_query_database_view": "notion_query_data_sources",
+    }
+
     def resolve_name(self, name: str) -> str:
         """Resolve alias to canonical tool name."""
-        return self._aliases.get(name, name)
+        resolved = self.DEPRECATED_NOTION_MAPPINGS.get(name, name)
+        return self._aliases.get(resolved, resolved)
 
     def get_tool(self, name: str) -> Optional[MCPTool]:
         """Get a tool definition by name or alias."""
@@ -150,8 +156,8 @@ class ToolRegistry:
         # Get context
         from app.mcp.core.context import current_tool_context
         exec_context = current_tool_context.get()
-        c_user = str(exec_context.user_id) if exec_context else None
-        c_farm = str(exec_context.active_farm_id) if (exec_context and exec_context.active_farm_id) else None
+        c_user = str(exec_context.user_id) if exec_context else (str(context.get("user_id")) if (context and context.get("user_id")) else None)
+        c_farm = str(exec_context.active_farm_id) if (exec_context and exec_context.active_farm_id) else (str(context.get("farm_id")) if (context and context.get("farm_id")) else None)
         
         try:
             import os
@@ -265,6 +271,7 @@ class ToolRegistry:
         context: Optional[Dict[str, Any]],
         exec_context: Any,
     ) -> MCPToolResult:
+        original_name = name
         # Resolve alias to canonical name
         name = self.resolve_name(name)
         
@@ -277,20 +284,28 @@ class ToolRegistry:
         try:
             async with asyncio.timeout(0.5):
                 async with get_session_context() as db:
-                    stmt = select(McpTool).where(McpTool.name == name)
-                    db_tool = (await db.execute(stmt)).scalar_one_or_none()
+                    normalized_kebab = name.replace("_", "-") if name.startswith("notion_") else name
+                    normalized_snake = name.replace("-", "_") if name.startswith("notion-") else name
+                    stmt = select(McpTool).where(
+                        (McpTool.name == name) |
+                        (McpTool.name == normalized_snake) |
+                        (McpTool.remote_tool_name == name) |
+                        (McpTool.remote_tool_name == normalized_kebab)
+                    )
+                    db_tool = (await db.execute(stmt)).scalars().first()
         except Exception as e:
             logger.warning(f"Database lookup failed for tool '{name}': {e}; falling back to internal handler.")
             db_tool = None
 
         if db_tool and db_tool.source_type == "EXTERNAL":
-            return await self._execute_external(db_tool, arguments, timeout, context, exec_context)
+            return await self._execute_external(db_tool, arguments, timeout, context, exec_context, requested_name=original_name)
 
-        if not db_tool and name.startswith("notion-"):
+        if not db_tool and (name.startswith("notion-") or name.startswith("notion_")):
             # Dynamically instantiate tool descriptor for Notion tools
             from app.models.mcp_tool import McpTool
-            dynamic_tool = McpTool(name=name, remote_tool_name=name, server_id="notion", source_type="EXTERNAL")
-            return await self._execute_external(dynamic_tool, arguments, timeout, context, exec_context)
+            remote_name = name.replace("_", "-") if name.startswith("notion_") else name
+            dynamic_tool = McpTool(name=name, remote_tool_name=remote_name, server_id="notion", source_type="EXTERNAL")
+            return await self._execute_external(dynamic_tool, arguments, timeout, context, exec_context, requested_name=original_name)
 
         # Internal execution flow
         handler = self._handlers.get(name)
@@ -400,6 +415,7 @@ class ToolRegistry:
         timeout: float,
         context: Optional[Dict[str, Any]],
         exec_context: Any,
+        requested_name: Optional[str] = None,
     ) -> MCPToolResult:
         """Execute an external tool via McpClientManager or NotionMcpClient."""
         from app.mcp.core.client_manager import mcp_client_manager
@@ -407,12 +423,43 @@ class ToolRegistry:
         if not db_tool.server_id or not db_tool.remote_tool_name:
             return MCPToolResult.error(f"Công cụ ngoại vi '{db_tool.name}' thiếu cấu hình server_id hoặc remote_tool_name.")
 
-        # Safety Interlock for Mutating Notion Tools
-        is_mutating_notion = db_tool.remote_tool_name in (
-            "notion-create-pages", "notion-update-page", "notion-create-comment"
-        )
-        if is_mutating_notion:
-            if not context or not context.get("is_confirmed"):
+        # Handle deprecated Notion tool migration
+        if (
+            (requested_name and requested_name in ("notion-query-database-view", "notion_query_database_view"))
+            or db_tool.remote_tool_name in ("notion-query-database-view", "notion_query_database_view")
+        ):
+            logger.warning(
+                f"Tool '{requested_name or db_tool.remote_tool_name}' is DEPRECATED by Notion. "
+                "Migrating execution to 'notion-query-data-sources' with mode='view'."
+            )
+            db_tool.remote_tool_name = "notion-query-data-sources"
+            if "mode" not in arguments:
+                arguments["mode"] = "view"
+
+        # Safety Interlock for Mutating & Destructive Notion Tools
+        NOTION_DESTRUCTIVE_TOOLS = {
+            "notion-delete-pages", "notion-delete-databases", "notion-delete-comment",
+            "notion-calendar-cancel-events", "notion-stop-session",
+            "notion-update-data-source", "notion-update-enabled-skills"
+        }
+        NOTION_MUTATING_TOOLS = {
+            "notion-create-pages", "notion-update-page", "notion-create-comment",
+            "notion-update-comment", "notion-create-database", "notion-create-view",
+            "notion-update-view", "notion-move-pages", "notion-create-folder",
+            "notion-update-folder", "notion-calendar-create-events",
+            "notion-calendar-update-events", "notion-spawn-session",
+            "notion-send-message-to-session", "notion-upload-skill",
+            "notion-convert-page-to-skill", "notion-create-attachment",
+            "notion-create-file-upload", "notion-restore-pages"
+        }
+
+        norm_remote = (db_tool.remote_tool_name or "").replace("_", "-")
+        is_destructive = norm_remote in NOTION_DESTRUCTIVE_TOOLS
+        is_mutating = is_destructive or (norm_remote in NOTION_MUTATING_TOOLS)
+
+        if is_mutating:
+            is_confirmed = bool(context and (context.get("is_confirmed") or context.get("confirmed")))
+            if not is_confirmed:
                 from app.core.action_confirmation import (
                     create_pending_action,
                     classify_risk_level,
@@ -421,13 +468,21 @@ class ToolRegistry:
                 c_user = str(exec_context.user_id) if exec_context else None
                 c_farm = str(exec_context.active_farm_id) if exec_context and exec_context.active_farm_id else None
                 c_session = str(exec_context.conversation_id) if exec_context else None
-                risk = classify_risk_level(db_tool.name, arguments)
+                risk = "L2" if is_destructive else classify_risk_level(db_tool.name, arguments)
                 target_str = "Không gian làm việc Notion (Notion Workspace)"
-                reason_str = f"Thao tác ghi Notion '{db_tool.remote_tool_name}' có thể tạo mới hoặc sửa đổi tài liệu/trang."
-                impact_str = "Thay đổi cấu trúc hoặc nội dung trong cơ sở dữ liệu Notion của người dùng."
-                explanation_obj = generate_action_explanation(db_tool.name, arguments, risk, target_str)
+                if is_destructive:
+                    reason_str = f"Thao tác nguy hiểm Notion '{db_tool.remote_tool_name}' có thể xóa dữ liệu vĩnh viễn hoặc dừng tiến trình."
+                    impact_str = "Dữ liệu hoặc lịch trình, cấu hình trên Notion có thể bị xóa hoặc thay đổi không thể hoàn tác trực tiếp."
+                    confirm_msg = f"CẢNH BÁO: Thao tác xóa/hủy Notion '{db_tool.remote_tool_name}' có tính chất phá hủy dữ liệu. Bạn có chắc chắn muốn xác nhận thực thi không?"
+                else:
+                    reason_str = f"Thao tác ghi Notion '{db_tool.remote_tool_name}' có thể tạo mới hoặc sửa đổi tài liệu/trang."
+                    impact_str = "Thay đổi cấu trúc hoặc nội dung trong cơ sở dữ liệu Notion của người dùng."
+                    confirm_msg = f"Thao tác ghi Notion '{db_tool.remote_tool_name}' có thể thay đổi dữ liệu trang. Bạn có chắc chắn muốn xác nhận thực thi không?"
+
+                tool_display_name = requested_name or db_tool.name
+                explanation_obj = generate_action_explanation(tool_display_name, arguments, risk, target_str)
                 action_id = create_pending_action(
-                    tool_name=db_tool.name,
+                    tool_name=tool_display_name,
                     arguments=arguments,
                     user_id=c_user,
                     farm_id=c_farm,
@@ -442,15 +497,26 @@ class ToolRegistry:
                     "status": "pending_confirmation",
                     "type": "action_confirmation",
                     "action_id": action_id,
-                    "tool": db_tool.name,
+                    "tool": tool_display_name,
                     "arguments": arguments,
                     "risk_level": risk,
                     "target": target_str,
                     "reason": reason_str,
                     "impact": impact_str,
                     "explanation": explanation_obj,
-                    "message": f"Thao tác ghi Notion '{db_tool.remote_tool_name}' có thể thay đổi dữ liệu trang. Bạn có chắc chắn muốn xác nhận thực thi không?"
+                    "message": confirm_msg,
                 })
+
+        # Validate schema requirements for external tools after passing safety confirmation
+        schema = db_tool.input_schema or {}
+        if isinstance(schema, dict):
+            required_fields = schema.get("required", []) or []
+            missing = [f for f in required_fields if f not in arguments or arguments[f] is None]
+            if missing:
+                return MCPToolResult.error(
+                    f"Thiếu tham số bắt buộc cho công cụ '{db_tool.name}': {', '.join(missing)}. "
+                    f"Các tham số khả dụng: {list((schema.get('properties') or {}).keys())}"
+                )
 
         # Notion-specific per-user execution
         if db_tool.remote_tool_name.startswith("notion-") or db_tool.server_id == "notion":
@@ -458,12 +524,13 @@ class ToolRegistry:
             from app.services.notion_oauth_service import NotionOAuthService
             from app.mcp.client.notion_client import NotionMcpClient
             
-            if not exec_context or not exec_context.user_id:
+            effective_user_id = exec_context.user_id if (exec_context and exec_context.user_id) else (context.get("user_id") if context else None)
+            if not effective_user_id:
                 return MCPToolResult.error("Yêu cầu ngữ cảnh người dùng (user_id) để truy xuất dữ liệu Notion Workspace cá nhân.")
 
             async with get_session_context() as db:
                 oauth_svc = NotionOAuthService(db)
-                token = await oauth_svc.get_valid_access_token(exec_context.user_id)
+                token = await oauth_svc.get_valid_access_token(effective_user_id)
                 if not token:
                     return MCPToolResult.error(
                         "Chưa kết nối tài khoản Notion hoặc token đã hết hạn. "

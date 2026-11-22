@@ -40,7 +40,7 @@ export default function ToolGuide() {
 
     // 1. Seed with static rich documentation
     Object.entries(TOOL_DOCS).forEach(([id, doc]) => {
-      // Exclude sub-modules / aliases from main grid so it matches the 19 registered MCP tools exactly
+      // Exclude sub-modules / aliases from main grid so it matches the 30 registered MCP tools exactly
       const isSubModule = doc.category?.includes('Sub-module') || doc.name?.includes('(Sub-module)') || doc.name?.includes('(Alias)');
       if (!isSubModule) {
         map.set(id, {

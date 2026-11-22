@@ -66,12 +66,16 @@ class ChunkPayload(BaseModel):
     processing_version: str = "1.0"
     generation_id: Optional[str] = None
     
-    # Evidence-Based Fields
+    # Evidence-Based & Temporal Versioning Fields
     evidence_level: Optional[str] = None
     claim_type: Optional[str] = None
     source_title: Optional[str] = None
     source_organization: Optional[str] = None
     source_year: Optional[int] = None
+    publication_date: Optional[str] = None
+    document_number: Optional[str] = None
+    version: Optional[str] = None
+    trust_tier: str = "GOLD_VERIFIED"
     applicability: Optional[Dict[str, Any]] = None
     
     metadata: Dict[str, Any] = Field(default_factory=dict)
@@ -95,11 +99,15 @@ class RetrievalResult(BaseModel):
     cultivar: Optional[str] = None
     variety_specificity: Optional[str] = None
     
-    # Evidence-Based Fields
+    # Evidence-Based & Temporal Versioning Fields
     evidence_level: Optional[str] = None
     claim_type: Optional[str] = None
     source_organization: Optional[str] = None
     source_year: Optional[int] = None
+    publication_date: Optional[str] = None
+    document_number: Optional[str] = None
+    version: Optional[str] = None
+    trust_tier: str = "GOLD_VERIFIED"
     applicability: Optional[Dict[str, Any]] = None
     
     metadata: Dict[str, Any] = Field(default_factory=dict)
@@ -121,7 +129,8 @@ class SubQuery(BaseModel):
 class ConflictType(str, Enum):
     """Classification of quantitative differences between evidence sources."""
     CONDITION_VARIATION = "CONDITION_VARIATION"  # Different growth stage, region, cultivar
-    CONFLICT = "CONFLICT"                        # Same exact condition but contradictory values
+    TEMPORAL_UPDATE = "TEMPORAL_UPDATE"          # Newer document version overrides older document
+    CONFLICT = "CONFLICT"                        # Same exact condition & era but contradictory values
 
 
 class ConflictReport(BaseModel):
@@ -151,11 +160,15 @@ class Evidence(BaseModel):
     page: Optional[int] = None
     variety_specificity: Optional[str] = None
     
-    # Evidence-Based Fields
+    # Evidence-Based & Temporal Versioning Fields
     evidence_level: Optional[str] = None
     claim_type: Optional[str] = None
     source_organization: Optional[str] = None
     source_year: Optional[int] = None
+    publication_date: Optional[str] = None
+    document_number: Optional[str] = None
+    version: Optional[str] = None
+    trust_tier: str = "GOLD_VERIFIED"
     applicability: Optional[Dict[str, Any]] = None
     
     metadata: Dict[str, Any] = Field(default_factory=dict)

@@ -1,9 +1,14 @@
 """
-Web Search Tool - DuckDuckGo integration through MCP.
+Web Search Tool - Controlled Web Search (RAG-First, Trusted Web Fallback).
+Enforces agricultural safety guardrails:
+- Prioritizes trusted domains (gov.vn, edu.vn, fao.org, scientific institutions).
+- Blocks high-risk open-web queries (unverified pesticide dosage, chemical recipes).
+- Instructs RAG-first for all MD2 VietGAP pineapple agronomy.
 """
 
 import logging
-from typing import Optional
+import re
+from typing import List, Optional
 
 from ddgs import DDGS
 
@@ -12,59 +17,142 @@ from app.mcp.core.types import MCPToolResult, ToolInputSchema
 
 logger = logging.getLogger(__name__)
 
+# High-risk agronomic keywords that must NEVER be resolved via open web search
+HIGH_RISK_AGRONOMIC_PATTERNS = [
+    r"liều lượng.*thuốc",
+    r"thuốc trừ sâu",
+    r"thuốc bvtv",
+    r"bảo vệ thực vật",
+    r"hoạt chất.*trị",
+    r"phun thuốc.*nồng độ",
+    r"liều lượng.*phân bón",
+    r"kích thích ra hoa.*hóa chất",
+    r"xử lý bệnh.*hóa chất",
+]
+
+# Trusted scientific and governmental domains
+TRUSTED_DOMAINS = [
+    "gov.vn",
+    "edu.vn",
+    "fao.org",
+    "iasvn.org",      # Viện KHKT Nông nghiệp Miền Nam
+    "vaas.vn",       # Viện Khoa học Nông nghiệp Việt Nam
+    "mard.gov.vn",   # Bộ Nông nghiệp & PTNT
+    "sofri.org.vn",  # Viện Cây ăn quả Miền Nam
+]
+
+BLOCKED_SPAM_DOMAINS = [
+    "shopee.vn",
+    "lazada.vn",
+    "facebook.com",
+    "tiktok.com",
+    "pinterest.com",
+]
+
 
 async def search_web(
     query: str,
     max_results: int = 5,
 ) -> MCPToolResult:
-    """Search the internet using DuckDuckGo. Always returns structured JSON."""
+    """
+    Search the internet using DuckDuckGo under Controlled Web Search policy.
+    Ensures safe, verifiable, and relevant results.
+    """
+    clean_query = (query or "").strip()
+    if not clean_query:
+        return MCPToolResult.error("Vui lòng cung cấp từ khóa tìm kiếm (query).")
+
+    # 1. Guardrail: Block high-risk chemical/pesticide queries on open web
+    lower_query = clean_query.lower()
+    for pattern in HIGH_RISK_AGRONOMIC_PATTERNS:
+        if re.search(pattern, lower_query):
+            logger.warning(f"Blocked high-risk web search query: '{clean_query}'")
+            return MCPToolResult.json_result({
+                "status": "blocked_by_safety_policy",
+                "policy": "RAG-FIRST_AGRONOMIC_SAFETY",
+                "message": (
+                    "Hệ thống Smart Farm áp dụng chính sách 'Controlled Web Search (RAG-First)': "
+                    "Tuyệt đối không sử dụng tìm kiếm web mở để đưa ra khuyến nghị về liều lượng phân bón, "
+                    "thuốc BVTV, hoặc hóa chất kích thích sinh trưởng chưa được kiểm chứng. "
+                    "Vui lòng sử dụng công cụ 'knowledge.search' để tra cứu tài liệu quy trình VietGAP đã được thẩm định "
+                    "hoặc tham vấn ý kiến kỹ sư nông nghiệp phụ trách."
+                ),
+                "query": clean_query,
+                "suggested_action": "knowledge.search",
+            })
+
+    # 2. Execute search with DuckDuckGo
     try:
-        results = []
+        raw_results = []
         with DDGS() as ddgs:
-            for r in ddgs.text(query, max_results=max_results):
-                results.append({
+            # Prefer Vietnamese region context
+            for r in ddgs.text(clean_query, max_results=max(max_results * 2, 8), region="vn-vi"):
+                url = r.get("href", "")
+                # Skip spam / shopping domains
+                if any(bad in url.lower() for bad in BLOCKED_SPAM_DOMAINS):
+                    continue
+
+                raw_results.append({
                     "title": r.get("title", ""),
                     "snippet": r.get("body", ""),
-                    "url": r.get("href", ""),
+                    "url": url,
+                    "is_trusted_source": any(dom in url.lower() for dom in TRUSTED_DOMAINS),
                 })
-        
-        if not results:
+
+        if not raw_results:
             return MCPToolResult.json_result({
                 "status": "success",
-                "message": "Không tìm thấy kết quả.",
+                "message": "Không tìm thấy kết quả phù hợp trên Internet.",
                 "results": [],
-                "query": query,
+                "query": clean_query,
             })
-            
+
+        # Sort trusted sources (.gov.vn, .edu.vn, fao.org) first
+        sorted_results = sorted(raw_results, key=lambda x: x["is_trusted_source"], reverse=True)
+        final_results = sorted_results[:max_results]
+
         return MCPToolResult.json_result({
             "status": "success",
-            "results": results,
-            "count": len(results),
-            "query": query,
+            "results": final_results,
+            "count": len(final_results),
+            "query": clean_query,
+            "provenance": {
+                "engine": "DuckDuckGo",
+                "policy": "CONTROLLED_WEB_SEARCH",
+                "trusted_count": sum(1 for r in final_results if r["is_trusted_source"]),
+            },
         })
     except Exception as e:
         logger.error(f"Web search error: {e}")
-        # Return structured JSON error instead of free-text for Qwen 1.5B
         return MCPToolResult.json_result({
             "status": "error",
-            "message": f"Tìm kiếm web thất bại: {str(e)}",
+            "message": f"Tìm kiếm web thất bại hoặc bị gián đoạn: {str(e)}",
             "results": [],
-            "query": query,
+            "query": clean_query,
         })
 
 
 def register_web_search_tools() -> None:
-    """Register web search tools."""
+    """Register controlled web search tool."""
     tool_registry.register(
         name="web.search",
-        description="Search the internet for real-time information or documentation",
+        description=(
+            "Tìm kiếm thông tin động trên Internet (giá cả thị trường nông sản, thời tiết, văn bản quy định mới). "
+            "CHÍNH SÁCH: Ưu tiên knowledge.search cho mọi kỹ thuật canh tác dứa MD2 VietGAP. "
+            "KHÔNG sử dụng để tìm kiếm liều lượng phân bón, thuốc bảo vệ thực vật hoặc phác đồ xử lý bệnh."
+        ),
         handler=search_web,
         input_schema=ToolInputSchema(
             properties={
-                "query": {"type": "string", "description": "Search query"},
-                "max_results": {"type": "integer", "description": "Maximum number of results to return", "default": 5},
+                "query": {
+                    "type": "string",
+                    "description": "Từ khóa tìm kiếm (ví dụ: 'giá dứa MD2 Tiền Giang tuần này', 'quy định nhập khẩu dứa EU 2026')",
+                },
+                "max_results": {"type": "integer", "description": "Số lượng kết quả tối đa (mặc định 5)", "default": 5},
             },
             required=["query"],
         ),
         required_permission="ai.web_search.use",
+        category="knowledge",
+        tags=["web", "search", "market", "policy"],
     )

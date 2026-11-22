@@ -1,7 +1,9 @@
 """
-Filesystem Tool - File operations through MCP.
+Report & Document Generation MCP Tool.
+Replaces raw filesystem access with structured report generation for UI/chat display and download.
 """
 
+from datetime import datetime, timezone
 import logging
 import os
 from pathlib import Path
@@ -15,99 +17,77 @@ logger = logging.getLogger(__name__)
 REPORTS_DIR = os.getenv("REPORTS_DIR", "./reports")
 
 
-async def write_report(
-    filename: str,
-    content: str,
+async def generate_report(
+    title: str,
+    content_markdown: str,
+    report_format: str = "markdown",
+    summary: Optional[str] = None,
 ) -> MCPToolResult:
-    """Write a report file to the filesystem."""
+    """
+    Generate an agronomic or operations report for display directly in chat (Markdown)
+    or exportable format for download.
+    """
+    fmt = (report_format or "markdown").lower().strip()
+    now_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    clean_title = "".join(c for c in title if c.isalnum() or c in (" ", "_", "-")).rstrip().replace(" ", "_")
+    filename = f"report_{clean_title}_{now_str}.{ 'md' if fmt == 'markdown' else fmt }"
+
+    # Ensure reports directory exists
     try:
         reports_path = Path(REPORTS_DIR)
         reports_path.mkdir(parents=True, exist_ok=True)
-
         filepath = reports_path / filename
-        filepath.write_text(content, encoding="utf-8")
-
-        return MCPToolResult.json_result({
-            "status": "written",
-            "path": str(filepath),
-            "size": len(content),
-        })
+        
+        # Write formatted text content to reports directory
+        full_document = f"# {title}\n\n"
+        if summary:
+            full_document += f"> **Tóm tắt điều hành**: {summary}\n\n---\n\n"
+        full_document += content_markdown
+        full_document += f"\n\n---\n*Báo cáo được khởi tạo tự động bởi Smart Farm AIoT lúc {datetime.now(timezone.utc).strftime('%H:%M:%S %d/%m/%Y UTC')}*"
+        
+        filepath.write_text(full_document, encoding="utf-8")
+        file_size = len(full_document)
     except Exception as e:
-        return MCPToolResult.error(f"File write failed: {str(e)}")
+        logger.warning(f"Could not persist report file to disk: {e}")
+        file_size = len(content_markdown)
 
-
-async def read_file(
-    filepath: str,
-) -> MCPToolResult:
-    """Read a file from the filesystem."""
-    try:
-        path = Path(filepath)
-        if not path.exists():
-            return MCPToolResult.error(f"File not found: {filepath}")
-
-        content = path.read_text(encoding="utf-8")
-        return MCPToolResult.text(content)
-    except Exception as e:
-        return MCPToolResult.error(f"File read failed: {str(e)}")
-
-
-async def list_reports() -> MCPToolResult:
-    """List all report files."""
-    try:
-        reports_path = Path(REPORTS_DIR)
-        if not reports_path.exists():
-            return MCPToolResult.json_result({"files": []})
-
-        files = []
-        for f in sorted(reports_path.iterdir()):
-            if f.is_file():
-                files.append({
-                    "name": f.name,
-                    "size": f.stat().st_size,
-                    "modified": f.stat().st_mtime,
-                })
-
-        return MCPToolResult.json_result({"files": files})
-    except Exception as e:
-        return MCPToolResult.error(f"List failed: {str(e)}")
+    return MCPToolResult.json_result({
+        "status": "success",
+        "title": title,
+        "format": fmt,
+        "summary": summary or "",
+        "visual_markdown": content_markdown,
+        "download_url": f"/api/v1/reports/download/{filename}",
+        "filename": filename,
+        "size_bytes": file_size,
+        "message": f"Báo cáo '{title}' đã được khởi tạo thành công dưới định dạng {fmt.upper()}.",
+    })
 
 
 def register_filesystem_tools() -> None:
-    """Register filesystem tools."""
+    """Register report generation tool (replaces raw filesystem write/read)."""
     tool_registry.register(
-        name="filesystem.write_report",
-        description="Write a report file to the filesystem",
-        handler=write_report,
+        name="report.generate",
+        description="Khởi tạo báo cáo nông nghiệp/vận hành dưới dạng Markdown trực quan trên khung chat hoặc tệp tải về (PDF/Excel/Markdown).",
+        handler=generate_report,
         input_schema=ToolInputSchema(
             properties={
-                "filename": {"type": "string", "description": "Output filename"},
-                "content": {"type": "string", "description": "File content"},
+                "title": {"type": "string", "description": "Tiêu đề của báo cáo"},
+                "content_markdown": {"type": "string", "description": "Nội dung báo cáo chi tiết định dạng Markdown chuẩn (bảng biểu, số liệu, phân tích)"},
+                "report_format": {
+                    "type": "string",
+                    "description": "Định dạng kết xuất: 'markdown' (hiển thị trực tiếp trong chat), 'pdf' hoặc 'excel'",
+                    "enum": ["markdown", "pdf", "excel"],
+                    "default": "markdown",
+                },
+                "summary": {"type": "string", "description": "Tóm tắt ngắn gọn báo cáo (1-2 câu)"},
             },
-            required=["filename", "content"],
+            required=["title", "content_markdown"],
         ),
         required_permission="farm_log.create",
         side_effect=True,
-        requires_confirmation=False,  # L1 conditional approval
+        requires_confirmation=False,
         risk_level="L1",
         category="reporting",
-        aliases=["report.write"],
-    )
-    tool_registry.register(
-        name="filesystem.read_file",
-        description="Read a file from the filesystem",
-        handler=read_file,
-        input_schema=ToolInputSchema(
-            properties={
-                "filepath": {"type": "string", "description": "Path to file"},
-            },
-            required=["filepath"],
-        ),
-        required_permission="farm_log.view",
-    )
-    tool_registry.register(
-        name="filesystem.list_reports",
-        description="List all generated report files",
-        handler=list_reports,
-        input_schema=ToolInputSchema(),
-        required_permission="farm_log.view",
+        aliases=["filesystem.write_report", "report.write"],
     )

@@ -120,9 +120,27 @@ class DocumentProcessor:
 
     def _extract_pdf(self, file_path: Path) -> str:
         """
-        Primary extractor: PDFDocumentIntelligencePipeline (pdfplumber, layout reconstruction, multi-page tables).
-        Fallback: Docling DocumentConverter or PyMuPDF (fitz).
+        Primary extractor: LlamaParse Cloud API (1,000 free pages/day) if configured.
+        Fallback 1: PDFDocumentIntelligencePipeline (pdfplumber, layout reconstruction, multi-page tables).
+        Fallback 2: Docling DocumentConverter or PyMuPDF (fitz).
         """
+        # 1. Primary SOTA Cloud Parser: LlamaParse (Free 1,000 pages/day)
+        if getattr(settings, "use_llama_parse", True) and getattr(settings, "llama_cloud_api_key", None):
+            try:
+                from app.rag.ingestion.llama_parser import LlamaParseAdapter
+                llama_parser = LlamaParseAdapter()
+                cloud_markdown = llama_parser.parse_pdf_to_markdown(file_path)
+                if cloud_markdown:
+                    self._last_extracted_tables = None
+                    self._last_extracted_toc = None
+                    self._last_extracted_figures = None
+                    self._last_diagnostics = {"parser": "llama_parse_cloud"}
+                    logger.info("LlamaParse Cloud extracted high-fidelity Markdown for %s", file_path.name)
+                    return cloud_markdown
+            except Exception as e:
+                logger.warning("LlamaParse Cloud failed for %s: %s. Falling back to local pipeline.", file_path.name, e)
+
+        # 2. Local fallback 1: PDFDocumentIntelligencePipeline (pdfplumber local)
         try:
             from app.rag.document_intelligence.pipeline_adapter import PDFDocumentIntelligencePipeline
             pipeline = PDFDocumentIntelligencePipeline()
@@ -140,6 +158,7 @@ class DocumentProcessor:
             self._last_extracted_figures = None
             self._last_diagnostics = None
 
+        # 3. Local fallback 2: Docling or PyMuPDF (fitz)
         try:
             from docling.document_converter import DocumentConverter
             converter = DocumentConverter()

@@ -114,6 +114,14 @@ class RAGPipeline:
             claim_type = primary_claim.claim_type.value if primary_claim else None
             evidence_level = primary_claim.evidence_level.value if primary_claim else doc_meta.get("evidence_level")
 
+            pub_date_str = doc_meta.get("publication_date")
+            inferred_year = doc_meta.get("source_year")
+            if not inferred_year and isinstance(pub_date_str, str) and len(pub_date_str) >= 4:
+                try:
+                    inferred_year = int(pub_date_str[:4])
+                except ValueError:
+                    inferred_year = None
+
             payloads.append(
                 ChunkPayload(
                     doc_id=doc_id,
@@ -142,9 +150,13 @@ class RAGPipeline:
                     generation_id=generation_id,
                     evidence_level=evidence_level,
                     claim_type=claim_type,
-                    source_title=doc_meta.get("source_title"),
-                    source_organization=doc_meta.get("source_organization"),
-                    source_year=doc_meta.get("source_year"),
+                    source_title=doc_meta.get("source_title") or doc_meta.get("title"),
+                    source_organization=doc_meta.get("source_organization") or doc_meta.get("author_or_organization"),
+                    source_year=inferred_year,
+                    publication_date=str(pub_date_str) if pub_date_str else None,
+                    document_number=doc_meta.get("document_number"),
+                    version=doc_meta.get("version"),
+                    trust_tier=doc_meta.get("trust_tier") or "GOLD_VERIFIED",
                     applicability={
                         "region": doc_meta.get("region"),
                         "production_system": doc_meta.get("production_system")

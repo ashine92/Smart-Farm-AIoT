@@ -580,6 +580,42 @@ export default function ReviewQueue() {
                   <span className="font-medium text-foreground block mb-0.5">File gốc:</span>
                   <span className="break-all">{selectedDoc.metadata?.filename || selectedDoc.original_file_path?.split('/').pop() || 'N/A'}</span>
                 </div>
+                {selectedDoc.author_or_organization && (
+                  <div>
+                    <span className="font-medium text-foreground block mb-0.5">Tác giả / Cơ quan ban hành:</span>
+                    <span>{selectedDoc.author_or_organization}</span>
+                  </div>
+                )}
+                {selectedDoc.publication_date && (
+                  <div>
+                    <span className="font-medium text-foreground block mb-0.5">Ngày ban hành (Hiệu lực):</span>
+                    <span className="font-semibold text-foreground">{selectedDoc.publication_date}</span>
+                  </div>
+                )}
+                {(selectedDoc.document_number || selectedDoc.version) && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {selectedDoc.document_number && (
+                      <span className="bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded font-semibold">
+                        Số hiệu: {selectedDoc.document_number}
+                      </span>
+                    )}
+                    {selectedDoc.version && (
+                      <span className="bg-purple-500/10 text-purple-600 dark:text-purple-400 px-2 py-0.5 rounded font-mono">
+                        Phiên bản: v{selectedDoc.version}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {(selectedDoc.supersedes_document_id || selectedDoc.metadata?.supersedes_title) && (
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 space-y-1">
+                    <span className="font-bold block">🔄 Cập nhật thay thế tài liệu cũ:</span>
+                    <span>
+                      Tài liệu này sẽ thay thế cho:{' '}
+                      <strong>{selectedDoc.metadata?.supersedes_title || selectedDoc.supersedes_document_id}</strong>.
+                      Khi bấm Duyệt, hệ thống sẽ tự động thu hồi hiệu lực và gỡ vector của bản cũ khỏi Qdrant.
+                    </span>
+                  </div>
+                )}
                 <div>
                   <span className="font-medium text-foreground block mb-0.5">Thời gian upload:</span>
                   <span>{new Date(selectedDoc.created_at).toLocaleString()}</span>

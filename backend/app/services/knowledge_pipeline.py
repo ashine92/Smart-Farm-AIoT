@@ -1,3 +1,4 @@
+import asyncio
 import os
 import uuid
 import logging
@@ -10,13 +11,16 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.models.knowledge import KnowledgeDocument, KnowledgeProject
-from app.models.enums import EmbeddingStatus, ApprovalStatus, PublicationStatus
+from app.models.enums import EmbeddingStatus, ApprovalStatus, PublicationStatus, TrustTier
 from app.rag.ingestion.document_processor import DocumentProcessor
 from app.rag.ingestion.vietnamese_normalizer import VietnameseTextNormalizer
 from app.rag.pipeline import RAGPipeline
 from app.services import knowledge_storage as storage
 
 logger = logging.getLogger(__name__)
+
+# Limit concurrent heavy PDF/DOCX extraction threads to prevent CPU/RAM saturation
+_EXTRACTION_SEMAPHORE = asyncio.Semaphore(2)
 
 
 class KnowledgePipelineService:
@@ -25,12 +29,32 @@ class KnowledgePipelineService:
         self.rag_pipeline = rag_pipeline or RAGPipeline()
         self.normalizer = VietnameseTextNormalizer()
 
+    @staticmethod
+    async def _update_processing_progress(
+        db: AsyncSession,
+        doc: KnowledgeDocument,
+        stage: str,
+        progress: int,
+        label: str,
+        embedding_status: Optional[EmbeddingStatus] = None,
+    ) -> None:
+        meta = dict(doc.metadata_ or {})
+        meta["processing_stage"] = stage
+        meta["processing_progress"] = progress
+        meta["processing_label"] = label
+        meta["processing_updated_at"] = datetime.utcnow().isoformat()
+        doc.metadata_ = meta
+        if embedding_status is not None:
+            doc.embedding_status = embedding_status
+        await db.commit()
+
     async def process_uploaded_document(
         self, db: AsyncSession, document_id: uuid.UUID
     ) -> None:
         """
         Phase 1: Extraction & Normalization
         Extract text from original file, normalize, and generate Markdown.
+        Runs CPU-intensive parsing in a background thread so the event loop never freezes.
         Moves status to PENDING_APPROVAL (ready for Expert review).
         """
         doc = await db.get(KnowledgeDocument, document_id)
@@ -39,79 +63,129 @@ class KnowledgePipelineService:
             return
 
         try:
-            doc.embedding_status = EmbeddingStatus.PROCESSING
-            await db.commit()
-
-            if not doc.original_file_path or not os.path.exists(doc.original_file_path):
-                raise FileNotFoundError(f"Original file not found: {doc.original_file_path}")
-
-            # 1. Parse and extract
-            parsed_doc = self.doc_processor.parse_file(Path(doc.original_file_path))
-            
-            if not parsed_doc.text or len(parsed_doc.text.strip()) == 0:
-                raise ValueError("Extraction resulted in empty text.")
-
-            # 2. Normalize Vietnamese
-            normalized_text = self.normalizer.normalize(parsed_doc.text)
-
-            # 3. Generate Canonical Markdown with metadata frontmatter
-            frontmatter_lines = [
-                "---",
-                f"document_id: {str(doc.id)}",
-                f"title: {doc.title}",
-                f"author: {doc.author_or_organization or ''}",
-                f"publication_date: {doc.publication_date.isoformat() if doc.publication_date else ''}",
-                f"document_type: {doc.document_type or ''}",
-                f"original_file: {Path(doc.original_file_path).name}",
-                "---",
-                "",
-                normalized_text
-            ]
-            markdown_content = "\n".join(frontmatter_lines)
-            
-            # 4. Save normalized markdown into review storage
-            markdown_path = storage.save_normalized_to_review(
-                document_id=str(doc.id),
-                markdown_content=markdown_content,
+            await self._update_processing_progress(
+                db,
+                doc,
+                stage="QUEUED",
+                progress=15,
+                label="Đang chờ đến lượt trích xuất tài liệu...",
+                embedding_status=EmbeddingStatus.PROCESSING,
             )
 
-            # 4b. Save structured tables if extracted
-            if "tables" in parsed_doc.metadata and parsed_doc.metadata["tables"]:
-                storage.save_tables_to_review(
-                    document_id=str(doc.id),
-                    tables_data=parsed_doc.metadata["tables"],
+            async with _EXTRACTION_SEMAPHORE:
+                if not doc.original_file_path or not os.path.exists(doc.original_file_path):
+                    raise FileNotFoundError(f"Original file not found: {doc.original_file_path}")
+
+                await self._update_processing_progress(
+                    db,
+                    doc,
+                    stage="EXTRACTING",
+                    progress=40,
+                    label="Đang trích xuất văn bản, bảng biểu & hình ảnh...",
+                    embedding_status=EmbeddingStatus.PROCESSING,
                 )
 
-            # 4c. Save structured TOC if extracted
-            if "toc" in parsed_doc.metadata and parsed_doc.metadata["toc"]:
-                storage.save_toc_to_review(
-                    document_id=str(doc.id),
-                    toc_data=parsed_doc.metadata["toc"],
+                # 1. Parse and extract in a worker thread to avoid blocking FastAPI event loop
+                parsed_doc = await asyncio.to_thread(
+                    self.doc_processor.parse_file, Path(doc.original_file_path)
                 )
 
-            # 4d. Save structured figures if extracted
-            if "figures" in parsed_doc.metadata and parsed_doc.metadata["figures"]:
-                storage.save_figures_to_review(
-                    document_id=str(doc.id),
-                    figures_data=parsed_doc.metadata["figures"],
+                if not parsed_doc.text or len(parsed_doc.text.strip()) == 0:
+                    raise ValueError("Extraction resulted in empty text.")
+
+                await self._update_processing_progress(
+                    db,
+                    doc,
+                    stage="NORMALIZING",
+                    progress=75,
+                    label="Đang chuẩn hóa tiếng Việt & tạo cấu trúc Markdown...",
                 )
 
-            # 5. Update Database
-            doc.normalized_markdown_path = markdown_path
-            doc.content_hash = parsed_doc.content_hash
-            
-            # Transition to review queue
-            doc.embedding_status = EmbeddingStatus.COMPLETED  # Phase 1 complete
-            doc.approval_status = ApprovalStatus.PENDING_APPROVAL
-            doc.error_code = None
-            doc.error_message = None
-            await db.commit()
+                # 2. Normalize Vietnamese in worker thread
+                normalized_text = await asyncio.to_thread(
+                    self.normalizer.normalize, parsed_doc.text
+                )
+
+                # 3. Generate Canonical Markdown with metadata frontmatter
+                frontmatter_lines = [
+                    "---",
+                    f"document_id: {str(doc.id)}",
+                    f"title: {doc.title}",
+                    f"author: {doc.author_or_organization or ''}",
+                    f"publication_date: {doc.publication_date.isoformat() if doc.publication_date else ''}",
+                    f"document_type: {doc.document_type or ''}",
+                    f"original_file: {Path(doc.original_file_path).name}",
+                    "---",
+                    "",
+                    normalized_text,
+                ]
+                markdown_content = "\n".join(frontmatter_lines)
+
+                await self._update_processing_progress(
+                    db,
+                    doc,
+                    stage="SAVING_ARTIFACTS",
+                    progress=90,
+                    label="Đang lưu bản chuẩn hóa Markdown & dữ liệu bảng/hình...",
+                )
+
+                # 4. Save normalized markdown and structured artifacts in worker thread
+                markdown_path = await asyncio.to_thread(
+                    storage.save_normalized_to_review,
+                    str(doc.id),
+                    markdown_content,
+                )
+
+                if "tables" in parsed_doc.metadata and parsed_doc.metadata["tables"]:
+                    await asyncio.to_thread(
+                        storage.save_tables_to_review,
+                        str(doc.id),
+                        parsed_doc.metadata["tables"],
+                    )
+
+                if "toc" in parsed_doc.metadata and parsed_doc.metadata["toc"]:
+                    await asyncio.to_thread(
+                        storage.save_toc_to_review,
+                        str(doc.id),
+                        parsed_doc.metadata["toc"],
+                    )
+
+                if "figures" in parsed_doc.metadata and parsed_doc.metadata["figures"]:
+                    await asyncio.to_thread(
+                        storage.save_figures_to_review,
+                        str(doc.id),
+                        parsed_doc.metadata["figures"],
+                    )
+
+                # 5. Update Database
+                doc.normalized_markdown_path = markdown_path
+                doc.content_hash = parsed_doc.content_hash
+
+                # Transition to review queue
+                doc.embedding_status = EmbeddingStatus.COMPLETED  # Phase 1 complete
+                doc.approval_status = ApprovalStatus.PENDING_APPROVAL
+                doc.error_code = None
+                doc.error_message = None
+
+                meta = dict(doc.metadata_ or {})
+                meta["processing_stage"] = "READY_FOR_REVIEW"
+                meta["processing_progress"] = 100
+                meta["processing_label"] = "Hoàn tất xử lý • Đang chờ chuyên gia phê duyệt"
+                meta["processing_updated_at"] = datetime.utcnow().isoformat()
+                doc.metadata_ = meta
+                await db.commit()
 
         except Exception as e:
             logger.error(f"Failed to process document {document_id}: {e}", exc_info=True)
             doc.embedding_status = EmbeddingStatus.FAILED
             doc.error_code = "EXTRACTION_FAILED"
             doc.error_message = str(e)
+            meta = dict(doc.metadata_ or {})
+            meta["processing_stage"] = "FAILED"
+            meta["processing_progress"] = 100
+            meta["processing_label"] = f"Lỗi xử lý: {str(e)}"
+            meta["processing_updated_at"] = datetime.utcnow().isoformat()
+            doc.metadata_ = meta
             await db.commit()
 
 
@@ -134,10 +208,17 @@ class KnowledgePipelineService:
         if doc.approval_status != ApprovalStatus.APPROVED:
             raise ValueError("Document must be APPROVED before publishing.")
 
-        # Immediately mark as PUBLISHED once approved by AGRICULTURAL_EXPERT
+        # Immediately mark as PUBLISHED and promote to GOLD_VERIFIED once approved by AGRICULTURAL_EXPERT
         doc.publication_status = PublicationStatus.PUBLISHED
+        doc.trust_tier = TrustTier.GOLD_VERIFIED.value
         doc.published_at = doc.published_at or datetime.utcnow()
         await db.commit()
+
+        # ── Step 0: Version Superseding & Vector Tombstoning (TimelyRAG & TG-RAG) ──
+        try:
+            await self._supersede_older_versions(db, doc)
+        except Exception as sup_err:
+            logger.warning(f"Failed to process version superseding for {document_id}: {sup_err}", exc_info=True)
 
         # Check if chunks are already indexed in PostgreSQL
         from sqlalchemy import select, func
@@ -205,6 +286,8 @@ class KnowledgePipelineService:
             metadata["version"] = doc.version
             metadata["language"] = doc.language
             metadata["source_url"] = doc.source_url
+            metadata["trust_tier"] = doc.trust_tier or TrustTier.GOLD_VERIFIED.value
+            metadata["supersedes_document_id"] = str(doc.supersedes_document_id) if doc.supersedes_document_id else None
             
             chunks_created = await self.rag_pipeline.ingest_document(
                 file_path=shared_content,
@@ -271,6 +354,87 @@ class KnowledgePipelineService:
                 doc.error_code = "INDEXING_FAILED"
                 doc.error_message = str(e)
             await db.commit()
+
+    async def _supersede_older_versions(
+        self, db: AsyncSession, new_doc: KnowledgeDocument
+    ) -> None:
+        """
+        TimelyRAG / Vector Tombstoning mechanism:
+        When a new document is approved and published, automatically supersede and
+        purge Qdrant vectors for any older document it replaces (either explicitly linked
+        via supersedes_document_id or sharing the same document_number with an older publication_date).
+        """
+        from sqlalchemy import delete, func
+        from app.models.knowledge import KnowledgeChunk
+
+        docs_to_supersede: list[KnowledgeDocument] = []
+
+        # 1. Explicit superseding relationship
+        if new_doc.supersedes_document_id and new_doc.supersedes_document_id != new_doc.id:
+            explicit_old = await db.get(KnowledgeDocument, new_doc.supersedes_document_id)
+            if explicit_old and not explicit_old.is_superseded:
+                docs_to_supersede.append(explicit_old)
+
+        # 2. Implicit superseding by matching document_number (if document_number is specified)
+        if new_doc.document_number and new_doc.document_number.strip():
+            norm_num = new_doc.document_number.strip().lower()
+            stmt = select(KnowledgeDocument).where(
+                KnowledgeDocument.id != new_doc.id,
+                KnowledgeDocument.is_active == True,
+                KnowledgeDocument.is_superseded == False,
+                func.lower(KnowledgeDocument.document_number) == norm_num,
+            )
+            res = await db.execute(stmt)
+            matching_docs = res.scalars().all()
+            for cand in matching_docs:
+                if any(d.id == cand.id for d in docs_to_supersede):
+                    continue
+                # Supersede if candidate has an older or equal publication date
+                if not new_doc.publication_date or not cand.publication_date or cand.publication_date <= new_doc.publication_date:
+                    docs_to_supersede.append(cand)
+
+        if not docs_to_supersede:
+            return
+
+        new_meta = dict(new_doc.metadata_ or {})
+        superseded_titles = []
+
+        for old_doc in docs_to_supersede:
+            old_doc.is_superseded = True
+            old_doc.publication_status = PublicationStatus.SUPERSEDED
+            old_meta = dict(old_doc.metadata_ or {})
+            old_meta["superseded_by_id"] = str(new_doc.id)
+            old_meta["superseded_by_title"] = new_doc.title
+            old_meta["superseded_by_date"] = (
+                new_doc.publication_date.isoformat() if new_doc.publication_date else datetime.utcnow().date().isoformat()
+            )
+            old_meta["superseded_at"] = datetime.utcnow().isoformat()
+            old_doc.metadata_ = old_meta
+            superseded_titles.append(old_doc.title)
+
+            if not new_doc.supersedes_document_id:
+                new_doc.supersedes_document_id = old_doc.id
+
+            # Purge vectors of superseded document from Qdrant so RAG never retrieves outdated knowledge
+            try:
+                await self.rag_pipeline.vector_store.delete_by_doc_id(str(old_doc.id))
+                logger.info(f"Tombstoned & purged Qdrant vectors for superseded document {old_doc.id} ('{old_doc.title}')")
+            except Exception as q_err:
+                logger.warning(f"Could not purge Qdrant vectors for superseded document {old_doc.id}: {q_err}")
+
+            # Remove from local fallback search index if present
+            try:
+                if hasattr(self.rag_pipeline.retriever, "fallback_search") and hasattr(
+                    self.rag_pipeline.retriever.fallback_search, "remove_document"
+                ):
+                    await self.rag_pipeline.retriever.fallback_search.remove_document(str(old_doc.id))
+            except Exception:
+                pass
+
+        new_meta["supersedes_title"] = ", ".join(superseded_titles)
+        new_meta["superseded_doc_ids"] = [str(d.id) for d in docs_to_supersede]
+        new_doc.metadata_ = new_meta
+        await db.commit()
 
     async def hard_delete_document(
         self, db: AsyncSession, document_id: uuid.UUID

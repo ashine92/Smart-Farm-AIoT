@@ -218,6 +218,11 @@ class Settings(BaseSettings):
     # FAO-56 Irrigation Decision Support
     irrigation_elevation_m: float = 10.0
     irrigation_default_efficiency: float = 0.85
+
+    # LlamaParse Cloud Document Parser (1,000 free pages/day)
+    llama_cloud_api_key: Optional[str] = None
+    use_llama_parse: bool = True
+    llama_parse_daily_limit: int = 1000
     irrigation_default_fw: float = 1.0
     irrigation_default_flow_rate_m3_h: float = 5.0
     irrigation_default_area_m2: float = 1000.0

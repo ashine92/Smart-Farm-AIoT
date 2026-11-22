@@ -112,6 +112,7 @@ async def get_farm(farm_id: Optional[str] = None) -> MCPToolResult:
         if not farm:
             return MCPToolResult.error(f"Không tìm thấy nông trại với ID: {target_id_str}")
 
+        is_configured = farm.latitude is not None and farm.longitude is not None
         return MCPToolResult.json_result({
             "id": str(farm.id),
             "name": farm.name,
@@ -120,6 +121,11 @@ async def get_farm(farm_id: Optional[str] = None) -> MCPToolResult:
             "crop_type": farm.crop_type,
             "latitude": farm.latitude,
             "longitude": farm.longitude,
+            "coordinates": {
+                "latitude": farm.latitude,
+                "longitude": farm.longitude,
+            } if is_configured else None,
+            "location_configured": is_configured,
             "description": farm.description,
             "device_count": len(farm.devices) if farm.devices else 0,
         })
@@ -292,25 +298,9 @@ def register_farm_tools() -> None:
         ),
         required_permission="farm.view",
         category="farm",
-        additional_search_text="chi tiết trang trại thông tin nông trại farm detail get farm",
-        tags=["farm", "management"],
-    )
-
-    tool_registry.register(
-        name="farm_location_get",
-        description="Lấy tọa độ GPS (vĩ độ, kinh độ) và trạng thái cấu hình vị trí của trang trại.",
-        handler=get_farm_location,
-        input_schema=ToolInputSchema(
-            properties={
-                "farm_id": {"type": "string", "description": "UUID của trang trại (tùy chọn nếu đã chọn farm)"},
-            },
-            required=[],
-        ),
-        required_permission="farm.view",
-        category="farm",
-        aliases=["farm.get_location"],
-        additional_search_text="lấy tọa độ vị trí gps kinh độ vĩ độ get farm location coordinates",
-        tags=["farm", "gis", "location", "coordinates"],
+        aliases=["farm_location_get", "farm.get_location"],
+        additional_search_text="chi tiết trang trại thông tin nông trại farm detail get farm vị trí tọa độ gps coordinates",
+        tags=["farm", "management", "gis", "location"],
     )
 
     tool_registry.register(

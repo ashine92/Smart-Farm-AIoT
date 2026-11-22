@@ -190,23 +190,3 @@ def register_user_tools() -> None:
         additional_search_text="chi tiết người dùng thông tin tài khoản get user user detail",
         tags=["user", "profile"],
     )
-
-    tool_registry.register(
-        name="user.deactivate",
-        description="Vô hiệu hóa (khóa mềm) một tài khoản người dùng. Thao tác rủi ro cao yêu cầu phê duyệt.",
-        handler=deactivate_user,
-        input_schema=ToolInputSchema(
-            properties={
-                "user_id": {"type": "string", "description": "UUID của người dùng cần vô hiệu hóa"},
-                "reason": {"type": "string", "description": "Lý do khóa tài khoản"},
-            },
-            required=["user_id"],
-        ),
-        required_permission="user.manage",
-        side_effect=True,
-        requires_confirmation=True,
-        risk_level=RiskLevel.L3,
-        category="user",
-        additional_search_text="khóa tài khoản vô hiệu hóa người dùng deactivate user disable account",
-        tags=["user", "security", "administration"],
-    )

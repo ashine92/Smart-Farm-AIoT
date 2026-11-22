@@ -250,20 +250,11 @@ async def predict_yield(
 
 
 def register_forecast_tools() -> None:
-    """Register forecast tools with the MCP tool registry."""
-    tool_registry.register(
-        name="forecast.predict_yield",
-        description="Dự báo sản lượng thu hoạch dựa trên mô hình máy học hoặc số liệu nhật ký thu hoạch thực tế (farm_batches).",
-        handler=predict_yield,
-        input_schema=ToolInputSchema(
-            properties={
-                "farm_id": {"type": "string", "description": "Farm UUID"},
-                "crop_type": {"type": "string", "description": "Loại cây trồng (ví dụ: Dứa MD2, Dứa Queen)"},
-                "days_ahead": {"type": "integer", "description": "Số ngày dự báo tới tương lai", "default": 30},
-            },
-            required=["farm_id", "crop_type"],
-        ),
-    )
+    """
+    Register forecast tools with the MCP tool registry.
+    NOTE: forecast.predict_yield is suspended from active tools until real harvest data
+    or trained XGBoost models are deployed in production, preventing empty hallucinated responses.
+    """
     tool_registry.register(
         name="forecast.predict_environment",
         description="Dự báo biến động môi trường vi khí hậu theo giờ (nhiệt độ, độ ẩm) cho nông trại từ Open-Meteo API.",
@@ -271,8 +262,10 @@ def register_forecast_tools() -> None:
         input_schema=ToolInputSchema(
             properties={
                 "farm_id": {"type": "string", "description": "Farm UUID"},
-                "hours_ahead": {"type": "integer", "description": "Số giờ dự báo", "default": 24},
+                "hours_ahead": {"type": "integer", "description": "Số giờ dự báo (tối đa 72 giờ)", "default": 24},
             },
             required=["farm_id"],
         ),
+        category="weather",
+        tags=["forecast", "environment", "open_meteo", "temperature", "humidity"],
     )

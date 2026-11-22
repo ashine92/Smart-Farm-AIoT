@@ -151,6 +151,19 @@ class PublicationStatus(str, enum.Enum):
     DRAFT = "DRAFT"
     PUBLISHED = "PUBLISHED"
     UNPUBLISHED = "UNPUBLISHED"
+    SUPERSEDED = "SUPERSEDED"
+    ARCHIVED = "ARCHIVED"
+
+
+class TrustTier(str, enum.Enum):
+    """Trust and verification tier for Knowledge Base documents.
+
+    - GOLD_VERIFIED: Expert-audited / official standards. Safe for AI Agent autonomous decision support & device control.
+    - SILVER_UNVERIFIED: Draft / community / unverified uploads. Reference-only; blocked from autonomous actuator control.
+    """
+
+    GOLD_VERIFIED = "GOLD_VERIFIED"
+    SILVER_UNVERIFIED = "SILVER_UNVERIFIED"
 
 
 class MemoryType(str, enum.Enum):
