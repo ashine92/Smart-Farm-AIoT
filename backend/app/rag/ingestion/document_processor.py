@@ -29,7 +29,7 @@ class ParsedDocument(BaseModel):
 class DocumentProcessor:
     """Document parser and domain metadata extractor."""
 
-    PARSER_VERSION = "pdfplumber-reconstruct-v2"
+    PARSER_VERSION = "llamaparse-v2"
     CHUNKER_VERSION = "structure-aware-v1"
 
     def __init__(self, embedding_model: Optional[str] = None):
@@ -131,9 +131,18 @@ class DocumentProcessor:
                 llama_parser = LlamaParseAdapter()
                 cloud_markdown = llama_parser.parse_pdf_to_markdown(file_path)
                 if cloud_markdown:
-                    self._last_extracted_tables = None
-                    self._last_extracted_toc = None
-                    self._last_extracted_figures = None
+                    # Also extract structured tables & TOC locally via PDFDocumentIntelligencePipeline for table.query & toc.query
+                    try:
+                        from app.rag.document_intelligence.pipeline_adapter import PDFDocumentIntelligencePipeline
+                        di_res = PDFDocumentIntelligencePipeline().process_pdf(file_path)
+                        self._last_extracted_tables = di_res.structured_tables
+                        self._last_extracted_toc = di_res.structured_toc
+                        self._last_extracted_figures = di_res.structured_figures
+                    except Exception as di_err:
+                        logger.debug("Auxiliary structured table/TOC extraction skipped: %s", di_err)
+                        self._last_extracted_tables = None
+                        self._last_extracted_toc = None
+                        self._last_extracted_figures = None
                     self._last_diagnostics = {"parser": "llama_parse_cloud"}
                     logger.info("LlamaParse Cloud extracted high-fidelity Markdown for %s", file_path.name)
                     return cloud_markdown

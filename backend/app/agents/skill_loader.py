@@ -76,7 +76,12 @@ class SkillLoader:
                 logger.warning(
                     f"Skill '{name}' body truncated from {len(body)} to {max_chars} chars."
                 )
-                body = body[:max_chars] + "\n...(nội dung đã được cắt gọn theo ngân sách token)..."
+                try:
+                    from app.memory.token_budget import TokenBudgetManager
+                    max_skill_tokens = max(64, max_chars // 3)
+                    body = TokenBudgetManager.truncate_to_token_limit(body, max_skill_tokens)
+                except Exception:
+                    body = body[:max_chars] + "\n...(nội dung đã được cắt gọn theo ngân sách token)..."
 
             references: Dict[str, str] = {}
             if load_references and meta.skill_dir:

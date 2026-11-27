@@ -114,7 +114,7 @@ async def test_audit_003_and_004_chat_stream_routes_and_loads_skills():
 
         assert resp.status_code == 200
         assert len(routed_skills) >= 1
-        assert "sensor-validation" in routed_skills
+        assert "farm-data-acquisition" in routed_skills
         assert len(loaded_skills) >= 1
 
 

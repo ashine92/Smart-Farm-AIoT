@@ -60,7 +60,7 @@ class TestPhase7IntegrationCases:
             )
 
             # Assertions
-            assert ctx.active_skill == "weather-analysis"
+            assert ctx.active_skill == "farm-data-acquisition"
             assert mock_weather.called
             assert not mock_rag.called, "RAG Tool should NOT be invoked for weather query"
             assert "29.5" in ctx.final_answer or "Nhiệt độ" in ctx.final_answer
@@ -96,7 +96,7 @@ class TestPhase7IntegrationCases:
                 user_id="user_test",
             )
 
-            assert ctx.active_skill in ("disease-advisor", "pineapple-md2-expert", "rag-evidence")
+            assert ctx.active_skill in ("pineapple-disease-diagnosis", "farm-research")
             assert mock_rag.called
             assert "Phytophthora" in ctx.final_answer or "thối ngọn" in ctx.final_answer
             assert "Sổ tay phòng trừ sâu bệnh Dứa MD2" in ctx.final_answer
@@ -135,7 +135,7 @@ class TestPhase7IntegrationCases:
                 farm_id="farm_md2_demo",
             )
 
-            assert ctx.active_skill == "irrigation-advisor"
+            assert ctx.active_skill == "farm-scientific-advisor"
             tool_names = [t.tool_name for t in ctx.tool_traces]
             assert "sensor_tool.get_latest_telemetry" in tool_names
             assert "weather_tool.get_current_weather" in tool_names
@@ -200,7 +200,7 @@ class TestPhase7IntegrationCases:
                 is_confirmed=False,
             )
 
-            assert ctx.active_skill == "iot-control-safety"
+            assert ctx.active_skill == "farm-controlled-actions"
             assert "XÁC NHẬN" in ctx.final_answer or "yêu cầu xác nhận" in ctx.final_answer.lower()
             # Verify it did not report already executed
             assert "đã bật" not in ctx.final_answer.lower()

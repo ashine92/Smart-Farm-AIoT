@@ -7,11 +7,13 @@ import {
   Save, FolderOpen, Filter, Check, BookOpen, ExternalLink, RefreshCw,
   FolderPlus, Folder, Tag, ArrowLeft, MoreVertical, FileCheck, Eye, Wrench, ShieldCheck,
   PanelLeftClose, PanelLeftOpen, Volume2, VolumeX, Copy, Search, Info, ShieldAlert, AlertCircle,
-  Radio
+  Radio,
+  Pencil,
+  Play
 } from 'lucide-react';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import DocumentDetailModal from '../components/DocumentDetailModal';
-import VoiceConversationModal from '../components/VoiceConversationModal';
+import VoiceConversationModal, { NANO_VOICES } from '../components/VoiceConversationModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { cn } from '../lib/utils';
@@ -719,6 +721,638 @@ function DiseaseInferenceCard({ diseaseData, onRetry }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Error Recovery & Side-by-Side Artifact Panel Helpers
+// ---------------------------------------------------------------------------
+
+function stripMarkdownDecorators(cellText) {
+  if (!cellText) return '';
+  return String(cellText)
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+}
+
+function parseMarkdownTableBlock(tableRaw) {
+  const lines = String(tableRaw || '')
+    .trim()
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('|') && l.endsWith('|'));
+
+  if (lines.length < 3) return null;
+
+  const parseRow = (line) =>
+    line
+      .slice(1, -1)
+      .split('|')
+      .map((c) => c.trim());
+
+  const headers = parseRow(lines[0]);
+  const separator = lines[1];
+  if (!/^[\s|:\-]+$/.test(separator)) return null;
+
+  const rows = lines.slice(2).map(parseRow);
+  return { headers, rows };
+}
+
+const SENSOR_TABLE_KEYWORDS = /(trạm|cảm biến|nhiệt độ|độ ẩm|ph\b|ec\b|npk|thời gian|giá trị|ngưỡng|trạng thái|thiết bị|zone|telemetry|sensor|thống kê|tổng hợp|lịch tưới|dinh dưỡng|độ dẫn)/i;
+
+function extractTableArtifactsFromMarkdown(rawMarkdown, msgIdx = 0) {
+  if (!rawMarkdown || typeof rawMarkdown !== 'string') {
+    return { segments: [{ type: 'markdown', content: '' }], artifacts: [] };
+  }
+
+  // Match GFM markdown tables
+  const tableRegex = /(?:^|\n)((?:\|[^\n]+\|\r?\n)\|[\s:\-|]+\|\r?\n(?:\|[^\n]+\|(?:\r?\n|$))+)/g;
+  const segments = [];
+  const artifacts = [];
+  let lastIndex = 0;
+  let match;
+  let tableCounter = 0;
+
+  while ((match = tableRegex.exec(rawMarkdown)) !== null) {
+    const fullMatch = match[0];
+    const tableBlock = match[1];
+    const matchStart = match.index + (fullMatch.startsWith('\n') ? 1 : 0);
+    const matchEnd = tableRegex.lastIndex;
+
+    const parsed = parseMarkdownTableBlock(tableBlock);
+    if (!parsed) continue;
+
+    const { headers, rows } = parsed;
+    const isSensorOrLargeTable =
+      rows.length >= 3 ||
+      headers.length >= 4 ||
+      tableBlock.length >= 240 ||
+      SENSOR_TABLE_KEYWORDS.test(headers.join(' ')) ||
+      SENSOR_TABLE_KEYWORDS.test(tableBlock);
+
+    if (!isSensorOrLargeTable) {
+      continue;
+    }
+
+    const precedingText = rawMarkdown.substring(lastIndex, matchStart);
+    if (precedingText.trim().length > 0) {
+      segments.push({ type: 'markdown', content: precedingText });
+    }
+
+    // Infer table title from nearest heading in preceding text
+    let inferredTitle = 'Bảng tổng hợp số liệu trạm cảm biến IoT';
+    const preLines = precedingText.trim().split(/\r?\n/).filter(Boolean);
+    for (let k = preLines.length - 1; k >= Math.max(0, preLines.length - 4); k--) {
+      const candidate = preLines[k].trim();
+      const headingMatch = candidate.match(/^(?:#{1,4}\s+|\*\*)([^*#\n:]+)(?:\*\*)?:?$/);
+      if (headingMatch && headingMatch[1].trim().length > 3) {
+        inferredTitle = headingMatch[1].trim();
+        break;
+      }
+    }
+
+    tableCounter += 1;
+    const artifact = {
+      id: `artifact-msg-${msgIdx}-tbl-${tableCounter}`,
+      msgIdx,
+      tableIndex: tableCounter,
+      title: inferredTitle,
+      headers,
+      rows,
+      rowCount: rows.length,
+      colCount: headers.length,
+      rawMarkdown: tableBlock.trim(),
+      isSensorTable: SENSOR_TABLE_KEYWORDS.test(headers.join(' ') + ' ' + inferredTitle),
+    };
+
+    artifacts.push(artifact);
+    segments.push({ type: 'artifact', artifact });
+    lastIndex = matchEnd;
+  }
+
+  if (lastIndex < rawMarkdown.length) {
+    const tail = rawMarkdown.substring(lastIndex);
+    if (tail.trim().length > 0) {
+      segments.push({ type: 'markdown', content: tail });
+    }
+  }
+
+  if (segments.length === 0) {
+    segments.push({ type: 'markdown', content: rawMarkdown });
+  }
+
+  return { segments, artifacts };
+}
+
+function detectMessageErrorInfo(msg) {
+  if (!msg || msg.role !== 'assistant' || msg.isProcessing) {
+    return { hasError: false, failedTool: null, errorSummary: '' };
+  }
+
+  const content = String(msg.content || '').trim();
+  let failedTool = null;
+  let stepErrorMsg = '';
+
+  if (Array.isArray(msg.trace)) {
+    const failedStep = msg.trace.find((s) => {
+      const st = String(s?.status || '').toUpperCase();
+      return st === 'FAIL' || st === 'ERROR' || st === 'TIMEOUT' || Boolean(s?.error);
+    });
+    if (failedStep) {
+      failedTool = failedStep.tool || failedStep.tool_name || null;
+      stepErrorMsg = failedStep.error || `Bước gọi công cụ ${failedTool || 'MCP'} gặp sự cố.`;
+    }
+  }
+
+  const hasReasoningError =
+    Array.isArray(msg.reasoningSteps) &&
+    msg.reasoningSteps.some((s) => s?.status === 'error');
+
+  const isErrorContent =
+    msg.isError === true ||
+    content.startsWith('❌') ||
+    content.startsWith('⚠️') ||
+    /❌\s*Lỗi|kết nối tới Farm Agent thất bại|không tạo được nội dung trả lời cuối cùng|Lỗi thực thi công cụ|Tool execution failed|timeout|Không thể truy xuất dữ liệu/i.test(content);
+
+  const hasError = Boolean(isErrorContent || failedTool || stepErrorMsg || hasReasoningError);
+
+  if (!hasError) {
+    return { hasError: false, failedTool: null, errorSummary: '' };
+  }
+
+  const errorSummary =
+    stepErrorMsg ||
+    (content.startsWith('❌') || content.startsWith('⚠️')
+      ? content.split('\n')[0].replace(/^[❌⚠️\s]+/, '').trim()
+      : 'Quá trình gọi công cụ hoặc truy xuất dữ liệu gặp gián đoạn.');
+
+  return {
+    hasError: true,
+    failedTool,
+    errorSummary,
+  };
+}
+
+function downloadArtifactAsCsv(artifact) {
+  if (!artifact) return;
+  const escapeCsv = (val) => {
+    const clean = stripMarkdownDecorators(val).replace(/"/g, '""');
+    return `"${clean}"`;
+  };
+  const headerLine = artifact.headers.map(escapeCsv).join(',');
+  const rowLines = artifact.rows.map((r) => r.map(escapeCsv).join(','));
+  const csvContent = '\uFEFF' + [headerLine, ...rowLines].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${(artifact.title || 'bang_so_lieu_iot').toLowerCase().replace(/[^a-z0-9]+/gi, '_')}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast.success('Đã tải xuống bảng số liệu CSV!');
+}
+
+function ErrorRecoveryBanner({
+  errorInfo,
+  onRetryAlternative,
+  onSkipTool,
+  disabled,
+  alternativeSuggestions = [],
+}) {
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  if (!errorInfo?.hasError) return null;
+
+  return (
+    <div className="my-2.5 rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/10 via-rose-500/5 to-slate-500/5 dark:from-amber-950/35 dark:via-rose-950/20 dark:to-slate-900/60 p-3.5 shadow-xs space-y-2.5">
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="flex items-start gap-2.5">
+          <div className="p-1.5 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">
+            <AlertTriangle size={15} />
+          </div>
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-foreground flex items-center gap-2 flex-wrap">
+              <span>Khôi phục lỗi thực thi (Error Recovery)</span>
+              {errorInfo.failedTool && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                  Tool: {TOOL_DISPLAY_NAMES[errorInfo.failedTool] || errorInfo.failedTool}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              {errorInfo.errorSummary}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Direct Recovery Action Buttons */}
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onRetryAlternative(null)}
+          className="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          title="Tự động thử lại câu hỏi theo hướng tiếp cận hoặc gợi ý thay thế"
+        >
+          <RefreshCw size={13} />
+          <span>Thử lại với gợi ý khác</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onSkipTool}
+          className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-foreground border border-border/80 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          title="Bỏ qua bước gọi công cụ đang lỗi và yêu cầu AI trả lời trực tiếp dựa trên tri thức sẵn có"
+        >
+          <Zap size={13} className="text-amber-500" />
+          <span>Bỏ qua bước gọi Tool</span>
+        </button>
+
+        {alternativeSuggestions.length > 0 && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => setShowSuggestions((prev) => !prev)}
+            className="ml-auto text-[11px] font-medium text-primary hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            <span>{showSuggestions ? 'Ẩn gợi ý' : 'Chọn câu hỏi gợi ý'}</span>
+            <ChevronDown size={12} className={cn('transition-transform', showSuggestions && 'rotate-180')} />
+          </button>
+        )}
+      </div>
+
+      {/* Optional Expandable Quick Alternative Prompts */}
+      <AnimatePresence>
+        {showSuggestions && alternativeSuggestions.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="pt-1.5 border-t border-border/40 flex flex-wrap gap-1.5 overflow-hidden"
+          >
+            {alternativeSuggestions.map((sug, idx) => (
+              <button
+                key={idx}
+                type="button"
+                disabled={disabled}
+                onClick={() => onRetryAlternative(sug)}
+                className="text-left text-[11px] px-2.5 py-1 rounded-lg bg-background/90 hover:bg-primary/10 hover:text-primary border border-border/60 transition-colors cursor-pointer truncate max-w-full"
+              >
+                💡 {sug}
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function ArtifactPreviewCard({ artifact, isActive, onOpen }) {
+  if (!artifact) return null;
+  const previewRows = artifact.rows.slice(0, 2);
+  const previewCols = artifact.headers.slice(0, 4);
+
+  return (
+    <div
+      className={cn(
+        'my-3 rounded-2xl border p-3.5 transition-all shadow-xs space-y-2.5',
+        isActive
+          ? 'border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary/30'
+          : 'border-border/80 bg-slate-50/90 dark:bg-slate-900/75 hover:border-primary/50'
+      )}
+    >
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+            <Layers size={18} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h4 className="text-xs font-bold text-foreground truncate">
+                {artifact.title}
+              </h4>
+              <span className="shrink-0 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+                {artifact.rowCount} hàng × {artifact.colCount} cột
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground truncate">
+              Đã tách sang Artifact Panel bên phải để giữ khung hội thoại gọn gàng
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => downloadArtifactAsCsv(artifact)}
+            className="px-2.5 py-1.5 rounded-xl border border-border/70 bg-background hover:bg-slate-100 dark:hover:bg-slate-800 text-muted-foreground hover:text-foreground text-[11px] font-medium transition-colors cursor-pointer"
+            title="Tải xuống bảng dữ liệu định dạng CSV"
+          >
+            Xuất CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpen(artifact)}
+            className={cn(
+              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs',
+              isActive
+                ? 'bg-primary text-white'
+                : 'bg-primary/15 hover:bg-primary text-primary hover:text-white border border-primary/30'
+            )}
+          >
+            <Eye size={13} />
+            <span>{isActive ? 'Đang xem ở Panel phải' : 'Mở bảng bên phải'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Mini 2-row summary preview */}
+      {previewRows.length > 0 && (
+        <div className="rounded-xl border border-border/60 bg-background/80 overflow-hidden text-[11px]">
+          <div className="grid grid-cols-4 gap-2 px-3 py-1.5 bg-slate-100/80 dark:bg-slate-800/80 font-semibold text-muted-foreground border-b border-border/40">
+            {previewCols.map((h, idx) => (
+              <div key={idx} className="truncate">{stripMarkdownDecorators(h)}</div>
+            ))}
+          </div>
+          <div className="divide-y divide-border/30">
+            {previewRows.map((r, rIdx) => (
+              <div key={rIdx} className="grid grid-cols-4 gap-2 px-3 py-1.5 text-foreground/90">
+                {previewCols.map((_, cIdx) => (
+                  <div key={cIdx} className="truncate font-mono text-[10px]">
+                    {stripMarkdownDecorators(r[cIdx] || '—')}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          {artifact.rowCount > 2 && (
+            <div
+              onClick={() => onOpen(artifact)}
+              className="px-3 py-1 bg-slate-50 dark:bg-slate-900/50 text-[10px] text-primary font-semibold text-center cursor-pointer hover:underline border-t border-border/30"
+            >
+              + Xem toàn bộ {artifact.rowCount} bản ghi & {artifact.colCount} cột trong Artifact Panel →
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ArtifactSidePanel({
+  artifact,
+  allArtifacts = [],
+  onSelectArtifact,
+  onClose,
+  isExpanded,
+  onToggleExpand,
+}) {
+  const [searchFilter, setSearchFilter] = useState('');
+  const [viewMode, setViewMode] = useState('table'); // 'table' | 'markdown'
+
+  if (!artifact) return null;
+
+  const filteredRows = artifact.rows.filter((row) => {
+    if (!searchFilter.trim()) return true;
+    const q = searchFilter.toLowerCase();
+    return row.some((cell) => String(cell || '').toLowerCase().includes(q));
+  });
+
+  const getCellBadgeStyle = (cellText) => {
+    const clean = stripMarkdownDecorators(cellText).toLowerCase();
+    if (/^(online|bình thường|tốt|đạt|ổn định|an toàn|healthy)$/i.test(clean) || clean.includes('🟢')) {
+      return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-semibold px-2 py-0.5 rounded-full inline-block';
+    }
+    if (/^(cảnh báo|thấp|cao|warning|offline|chú ý)$/i.test(clean) || clean.includes('🟡') || clean.includes('⚠️')) {
+      return 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 font-semibold px-2 py-0.5 rounded-full inline-block';
+    }
+    if (/^(nguy hiểm|lỗi|critical|vượt ngưỡng|khẩn cấp)$/i.test(clean) || clean.includes('🔴')) {
+      return 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30 font-semibold px-2 py-0.5 rounded-full inline-block';
+    }
+    return '';
+  };
+
+  return (
+    <motion.aside
+      initial={{ width: 0, opacity: 0 }}
+      animate={{
+        width: isExpanded ? '56%' : 500,
+        opacity: 1,
+      }}
+      exit={{ width: 0, opacity: 0 }}
+      transition={{ type: 'spring', bounce: 0, duration: 0.28 }}
+      className="h-full border-l border-border/70 bg-white dark:bg-slate-900 flex flex-col shrink-0 z-30 shadow-xl max-w-full"
+      aria-label="Artifact Panel bảng số liệu cảm biến"
+    >
+      {/* Top Header */}
+      <div className="px-4 py-3 border-b border-border/60 bg-slate-50/80 dark:bg-slate-900/90 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-2 rounded-xl bg-primary/15 text-primary shrink-0">
+            <Layers size={17} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3 className="text-xs font-bold text-foreground truncate">
+                {artifact.title}
+              </h3>
+              <span className="shrink-0 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                Artifact
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground truncate">
+              {artifact.rowCount} bản ghi • {artifact.colCount} trường số liệu trạm cảm biến
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(artifact.rawMarkdown);
+              toast.success('Đã sao chép bảng Markdown!');
+            }}
+            className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            title="Sao chép bảng Markdown"
+          >
+            <Copy size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadArtifactAsCsv(artifact)}
+            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 text-[11px] font-semibold transition-colors cursor-pointer"
+            title="Xuất bảng ra tệp CSV / Excel"
+          >
+            Xuất CSV
+          </button>
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-muted-foreground hover:text-foreground transition-colors cursor-pointer hidden lg:flex"
+            title={isExpanded ? 'Thu gọn chiều rộng panel' : 'Mở rộng chiều rộng panel'}
+          >
+            {isExpanded ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg hover:bg-rose-500/15 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
+            title="Đóng Artifact Panel"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+
+      {/* Multi-Artifact Switcher & Search Filter Toolbar */}
+      <div className="p-3 border-b border-border/50 bg-background/60 space-y-2">
+        {allArtifacts.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
+            {allArtifacts.map((art, idx) => (
+              <button
+                key={art.id}
+                type="button"
+                onClick={() => onSelectArtifact(art)}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer border',
+                  art.id === artifact.id
+                    ? 'bg-primary text-white border-primary shadow-2xs'
+                    : 'bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground border-border/50'
+                )}
+              >
+                Bảng #{idx + 1}: {art.title.slice(0, 24)} ({art.rowCount})
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+              placeholder="Lọc nhanh trạm cảm biến, chỉ số, trạng thái..."
+              className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-border bg-slate-50 dark:bg-slate-800/80 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+            {searchFilter && (
+              <button
+                type="button"
+                onClick={() => setSearchFilter('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-border/60 text-[11px] font-medium shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={cn(
+                'px-2.5 py-1 rounded-lg transition-colors cursor-pointer',
+                viewMode === 'table' ? 'bg-white dark:bg-slate-700 text-primary font-bold shadow-2xs' : 'text-muted-foreground'
+              )}
+            >
+              Bảng
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('markdown')}
+              className={cn(
+                'px-2.5 py-1 rounded-lg transition-colors cursor-pointer',
+                viewMode === 'markdown' ? 'bg-white dark:bg-slate-700 text-primary font-bold shadow-2xs' : 'text-muted-foreground'
+              )}
+            >
+              Markdown
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Table / Markdown Content Body */}
+      <div className="flex-1 overflow-auto custom-scrollbar p-3">
+        {viewMode === 'table' ? (
+          <div className="rounded-xl border border-border/70 overflow-hidden shadow-2xs bg-background">
+            <div className="overflow-x-auto custom-scrollbar">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 dark:bg-slate-800/90 border-b border-border/70 text-foreground font-bold">
+                    <th className="py-2.5 px-3 text-[10px] font-mono text-muted-foreground w-10 text-center border-r border-border/40">
+                      #
+                    </th>
+                    {artifact.headers.map((header, hIdx) => (
+                      <th key={hIdx} className="py-2.5 px-3 whitespace-nowrap">
+                        {stripMarkdownDecorators(header)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {filteredRows.length > 0 ? (
+                    filteredRows.map((row, rIdx) => (
+                      <tr
+                        key={rIdx}
+                        className="hover:bg-primary/5 dark:hover:bg-primary/10 transition-colors odd:bg-white even:bg-slate-50/50 dark:odd:bg-slate-900 dark:even:bg-slate-800/30"
+                      >
+                        <td className="py-2 px-2.5 text-[10px] font-mono text-muted-foreground text-center border-r border-border/30">
+                          {rIdx + 1}
+                        </td>
+                        {artifact.headers.map((_, cIdx) => {
+                          const cellVal = row[cIdx] ?? '';
+                          const badgeStyle = getCellBadgeStyle(cellVal);
+                          return (
+                            <td key={cIdx} className="py-2 px-3 align-middle">
+                              {badgeStyle ? (
+                                <span className={cn('text-[11px]', badgeStyle)}>
+                                  {stripMarkdownDecorators(cellVal)}
+                                </span>
+                              ) : (
+                                <span className={cn('text-foreground', cIdx === 0 && 'font-semibold')}>
+                                  {stripMarkdownDecorators(cellVal)}
+                                </span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={artifact.headers.length + 1} className="py-8 text-center text-muted-foreground text-xs">
+                        Không tìm thấy dòng số liệu nào khớp với từ khóa "{searchFilter}".
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <div className="prose prose-sm dark:prose-invert max-w-none p-3 rounded-xl border border-border/60 bg-slate-50/50 dark:bg-slate-950/50">
+            <MarkdownRenderer>{artifact.rawMarkdown}</MarkdownRenderer>
+          </div>
+        )}
+      </div>
+
+      {/* Footer Info */}
+      <div className="px-4 py-2.5 border-t border-border/60 bg-slate-50/70 dark:bg-slate-900/80 flex items-center justify-between text-[11px] text-muted-foreground">
+        <span>
+          Hiển thị <strong>{filteredRows.length}</strong> / {artifact.rowCount} dòng số liệu
+        </span>
+        <span className="font-mono text-[10px] text-primary font-semibold">
+          Side-by-Side Artifact View
+        </span>
+      </div>
+    </motion.aside>
+  );
+}
+
 export default function Chat() {
   const [activeMainTab, setActiveMainTab] = useState('chat'); // 'chat' | 'knowledge'
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
@@ -782,6 +1416,15 @@ export default function Chat() {
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState(null);
   const [showAssistantSettings, setShowAssistantSettings] = useState(false);
+  const [assistantSettingsTab, setAssistantSettingsTab] = useState('memories');
+  const [semanticMemories, setSemanticMemories] = useState([]);
+  const [isLoadingMemories, setIsLoadingMemories] = useState(false);
+  const [editingMemoryId, setEditingMemoryId] = useState(null);
+  const [editSubject, setEditSubject] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [isAddingMemory, setIsAddingMemory] = useState(false);
+  const [newSubject, setNewSubject] = useState('');
+  const [newContent, setNewContent] = useState('');
   const [memorySettings, setMemorySettings] = useState({
     chat_summary_enabled: true,
     user_profile_memory_enabled: true,
@@ -808,12 +1451,22 @@ export default function Chat() {
   const [voiceSettings, setVoiceSettings] = useState(() => {
     try {
       const saved = localStorage.getItem('assistant_voice');
-      return saved ? JSON.parse(saved) : {
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          voice: parsed.voice || 'Minh Quân',
+          rate: parsed.rate || 1.0,
+          autoPlay: Boolean(parsed.autoPlay),
+        };
+      }
+      return {
+        voice: 'Minh Quân',
         rate: 1.0,
         autoPlay: false,
       };
     } catch {
       return {
+        voice: 'Minh Quân',
         rate: 1.0,
         autoPlay: false,
       };
@@ -827,6 +1480,64 @@ export default function Chat() {
   const [selectedCitationDocId, setSelectedCitationDocId] = useState(null);
   const [selectedCitationDocTitle, setSelectedCitationDocTitle] = useState('');
   const [selectedCitationSnippet, setSelectedCitationSnippet] = useState('');
+
+  // Side-by-Side Artifact Panel State (for large sensor summary tables)
+  const [activeArtifact, setActiveArtifact] = useState(null);
+  const [isArtifactExpanded, setIsArtifactExpanded] = useState(false);
+  const lastAutoOpenedArtifactIdRef = useRef(null);
+
+  // Collect all table artifacts across messages in the current conversation
+  const allConversationArtifacts = useMemo(() => {
+    const list = [];
+    messages.forEach((m, idx) => {
+      if (m.role === 'assistant' && m.content && !m.isProcessing) {
+        const { artifacts } = extractTableArtifactsFromMarkdown(m.content, idx);
+        if (artifacts.length > 0) {
+          list.push(...artifacts);
+        }
+      }
+    });
+    return list;
+  }, [messages]);
+
+  // Auto-open Side-by-Side Artifact Panel when a newly completed message contains a large/sensor table
+  useEffect(() => {
+    if (allConversationArtifacts.length === 0) return;
+    const latest = allConversationArtifacts[allConversationArtifacts.length - 1];
+    if (
+      latest &&
+      latest.msgIdx === messages.length - 1 &&
+      lastAutoOpenedArtifactIdRef.current !== latest.id
+    ) {
+      lastAutoOpenedArtifactIdRef.current = latest.id;
+      setActiveArtifact(latest);
+    }
+  }, [allConversationArtifacts, messages.length]);
+
+  const findPrecedingUserPrompt = useCallback(
+    (msgIndex) => {
+      for (let idx = msgIndex - 1; idx >= 0; idx--) {
+        if (messages[idx]?.role === 'user' && messages[idx]?.content) {
+          return messages[idx].content;
+        }
+      }
+      const lastUser = [...messages].reverse().find((m) => m.role === 'user' && m.content);
+      return lastUser?.content || 'Tổng hợp tình trạng cảm biến và khuyến nghị canh tác nông trại dứa hôm nay.';
+    },
+    [messages]
+  );
+
+  const buildAlternativeSuggestions = useCallback(
+    (msgIndex) => {
+      const basePrompt = findPrecedingUserPrompt(msgIndex);
+      return [
+        `Tra cứu dữ liệu tổng hợp từ tất cả các trạm cảm biến khả dụng: ${basePrompt}`,
+        `Phân tích câu hỏi dựa trên tài liệu Cẩm nang Nông học RAG: ${basePrompt}`,
+        'Tổng hợp bảng số liệu cảm biến nhiệt độ, độ ẩm đất, pH, EC mới nhất của nông trại dứa.',
+      ];
+    },
+    [findPrecedingUserPrompt]
+  );
 
   const handleOpenCitationDetail = (citeOrDoc, msg = null) => {
     let docId = null;
@@ -924,31 +1635,208 @@ export default function Chat() {
 
   // Knowledge Base Document Picker Filter State
   const [kbDocFilter, setKbDocFilter] = useState('');
+  const [previewingVoiceId, setPreviewingVoiceId] = useState(null);
+  const [isLoadingVoiceTts, setIsLoadingVoiceTts] = useState(false);
+  const ttsAudioRef = useRef(null);
+  const ttsAbortRef = useRef(null);
 
-  const handleReadAloud = (rawText, id) => {
+  const stopAllTtsPlayback = useCallback(() => {
+    if (ttsAbortRef.current) {
+      try {
+        ttsAbortRef.current.abort();
+      } catch {
+        // ignore
+      }
+      ttsAbortRef.current = null;
+    }
+    if (ttsAudioRef.current) {
+      try {
+        ttsAudioRef.current.pause();
+        if (ttsAudioRef.current._blobUrl) {
+          URL.revokeObjectURL(ttsAudioRef.current._blobUrl);
+        }
+      } catch {
+        // ignore
+      }
+      ttsAudioRef.current = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+
+  const speakBrowserFallback = useCallback((text, voiceName, rate, onDone) => {
     if (!('speechSynthesis' in window)) {
-      toast.error('Trình duyệt không hỗ trợ Web Speech API tổng hợp giọng nói (TTS)');
+      onDone?.();
       return;
     }
-    if (window.speechSynthesis.speaking) {
+    try {
       window.speechSynthesis.cancel();
-      if (speakingMsgId === id) {
-        setSpeakingMsgId(null);
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'vi-VN';
+      utterance.rate = rate || 1.0;
+      const voices = window.speechSynthesis.getVoices();
+      const isFemale = ['Ái Hân', 'Mỹ Duyên', 'Xuân Tiên', 'Mai Anh', 'Trúc Ly'].includes(voiceName);
+      const viVoices = voices.filter(v => v.lang.startsWith('vi') || v.lang.includes('VN') || v.lang.includes('vi_VN'));
+      if (viVoices.length > 0) {
+        const matched = viVoices.find(v => {
+          const name = v.name.toLowerCase();
+          return isFemale
+            ? (name.includes('female') || name.includes('nữ') || name.includes('hoaimy') || name.includes('linh') || name.includes('an'))
+            : (name.includes('male') || name.includes('nam') || name.includes('namminh'));
+        });
+        utterance.voice = matched || viVoices[0];
+      }
+      utterance.onend = () => onDone?.();
+      utterance.onerror = () => onDone?.();
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      onDone?.();
+    }
+  }, []);
+
+  const handlePreviewVoice = async (voiceItem) => {
+    if (previewingVoiceId === voiceItem.id) {
+      stopAllTtsPlayback();
+      setPreviewingVoiceId(null);
+      setIsLoadingVoiceTts(false);
+      return;
+    }
+
+    stopAllTtsPlayback();
+    setSpeakingMsgId(null);
+    setPreviewingVoiceId(voiceItem.id);
+    setIsLoadingVoiceTts(true);
+
+    const sample = `Xin chào! Tôi là ${voiceItem.name}, trợ lý nông nghiệp thông minh đồng hành cùng bạn.`;
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+
+    try {
+      const res = await fetch('/api/v1/speech/synthesize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: sample,
+          voice_id: voiceItem.id,
+          speed: voiceSettings.rate || 1.0,
+          provider: 'cit_voice_studio',
+        }),
+        signal: controller.signal,
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('audio/')) {
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio._blobUrl = url;
+        ttsAudioRef.current = audio;
+        setIsLoadingVoiceTts(false);
+
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
+          setPreviewingVoiceId(null);
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
+          setPreviewingVoiceId(null);
+        };
+        await audio.play();
         return;
       }
+
+      // Fallback if CIT Voice Studio is offline
+      setIsLoadingVoiceTts(false);
+      toast('Máy chủ VieNeu-TTS đang ngoại tuyến, phát tạm bằng giọng trình duyệt.', { icon: 'ℹ️' });
+      speakBrowserFallback(sample, voiceItem.id, voiceSettings.rate || 1.0, () => {
+        setPreviewingVoiceId(null);
+      });
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      console.warn('Voice preview error:', e);
+      setIsLoadingVoiceTts(false);
+      speakBrowserFallback(sample, voiceItem.id, voiceSettings.rate || 1.0, () => {
+        setPreviewingVoiceId(null);
+      });
     }
+  };
+
+  const handleReadAloud = async (rawText, id) => {
+    if (speakingMsgId === id) {
+      stopAllTtsPlayback();
+      setSpeakingMsgId(null);
+      setIsLoadingVoiceTts(false);
+      return;
+    }
+
+    stopAllTtsPlayback();
+    setPreviewingVoiceId(null);
     const cleanText = rawText.replace(/[#*`_\[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.lang = 'vi-VN';
-    utterance.rate = voiceSettings.rate || 1.0;
-    utterance.onend = () => setSpeakingMsgId(null);
-    utterance.onerror = () => setSpeakingMsgId(null);
+    if (!cleanText) return;
+
+    const targetVoice = voiceSettings.voice || 'Minh Quân';
     setSpeakingMsgId(id);
-    window.speechSynthesis.speak(utterance);
+    setIsLoadingVoiceTts(true);
+
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+
+    try {
+      const res = await fetch('/api/v1/speech/synthesize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: cleanText,
+          voice_id: targetVoice,
+          speed: voiceSettings.rate || 1.0,
+          provider: 'cit_voice_studio',
+        }),
+        signal: controller.signal,
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('audio/')) {
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio._blobUrl = url;
+        ttsAudioRef.current = audio;
+        setIsLoadingVoiceTts(false);
+
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
+          setSpeakingMsgId(null);
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
+          setSpeakingMsgId(null);
+        };
+        await audio.play();
+        return;
+      }
+
+      setIsLoadingVoiceTts(false);
+      speakBrowserFallback(cleanText, targetVoice, voiceSettings.rate || 1.0, () => {
+        setSpeakingMsgId(null);
+      });
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      setIsLoadingVoiceTts(false);
+      speakBrowserFallback(cleanText, targetVoice, voiceSettings.rate || 1.0, () => {
+        setSpeakingMsgId(null);
+      });
+    }
   };
   const [isBuildingTool, setIsBuildingTool] = useState(false);
 
-  const token = localStorage.getItem('accessToken');
+  const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
   const authHeaders = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' };
 
   const scrollToBottom = useCallback(() => {
@@ -1055,7 +1943,8 @@ export default function Chat() {
         headers: authHeaders,
       });
       if (res.ok) {
-        toast.success('Đã xóa dữ liệu bộ nhớ dài hạn của Trợ lý');
+        toast.success('Đã xóa toàn bộ bộ nhớ dài hạn của Trợ lý');
+        setSemanticMemories([]);
       } else {
         toast.success('Đã làm mới bộ nhớ đệm thành công');
       }
@@ -1063,6 +1952,114 @@ export default function Chat() {
       toast.error('Không thể xóa bộ nhớ');
     }
   };
+
+  const fetchSemanticMemories = useCallback(async () => {
+    setIsLoadingMemories(true);
+    try {
+      const res = await fetch('/api/v1/memory', { headers: authHeaders });
+      if (res.ok) {
+        const data = await res.json();
+        setSemanticMemories(Array.isArray(data) ? data : []);
+      }
+    } catch (e) {
+      console.warn('Could not fetch semantic memories:', e);
+    } finally {
+      setIsLoadingMemories(false);
+    }
+  }, []);
+
+  const handleStartEditMemory = (mem) => {
+    setEditingMemoryId(mem.id);
+    setEditSubject(mem.subject || '');
+    setEditContent(mem.content || '');
+  };
+
+  const handleCancelEditMemory = () => {
+    setEditingMemoryId(null);
+    setEditSubject('');
+    setEditContent('');
+  };
+
+  const handleSaveEditMemory = async (memId) => {
+    if (!editContent.trim()) {
+      toast.error('Nội dung sự thật không được để trống');
+      return;
+    }
+    try {
+      const res = await fetch(`/api/v1/memory/${memId}`, {
+        method: 'PUT',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject: editSubject.trim() || undefined,
+          content: editContent.trim(),
+        }),
+      });
+      if (res.ok) {
+        toast.success('Đã cập nhật sự thật thành công');
+        setEditingMemoryId(null);
+        fetchSemanticMemories();
+      } else {
+        toast.error('Cập nhật thất bại');
+      }
+    } catch (e) {
+      toast.error('Lỗi kết nối khi cập nhật sự thật');
+    }
+  };
+
+  const handleDeleteMemory = async (memId) => {
+    if (!window.confirm('Bạn có chắc muốn xóa sự thật này khỏi trí nhớ Agent?')) return;
+    try {
+      const res = await fetch(`/api/v1/memory/${memId}`, {
+        method: 'DELETE',
+        headers: authHeaders,
+      });
+      if (res.ok) {
+        toast.success('Đã xóa sự thật khỏi bộ nhớ');
+        setSemanticMemories(prev => prev.filter(m => m.id !== memId));
+      } else {
+        toast.error('Xóa sự thật thất bại');
+      }
+    } catch (e) {
+      toast.error('Lỗi khi xóa sự thật');
+    }
+  };
+
+  const handleCreateMemory = async (e) => {
+    e?.preventDefault();
+    if (!newSubject.trim() || !newContent.trim()) {
+      toast.error('Vui lòng nhập đầy đủ Chủ đề và Nội dung sự thật');
+      return;
+    }
+    try {
+      const res = await fetch('/api/v1/memory', {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject: newSubject.trim(),
+          content: newContent.trim(),
+          memory_type: 'farm_fact',
+          confidence: 1.0,
+        }),
+      });
+      if (res.ok) {
+        toast.success('Đã thêm sự thật vào bộ nhớ Agent');
+        setNewSubject('');
+        setNewContent('');
+        setIsAddingMemory(false);
+        fetchSemanticMemories();
+      } else {
+        toast.error('Thêm thất bại');
+      }
+    } catch (e) {
+      toast.error('Lỗi kết nối khi thêm sự thật');
+    }
+  };
+
+  useEffect(() => {
+    if (showAssistantSettings) {
+      fetchSemanticMemories();
+    }
+  }, [showAssistantSettings, fetchSemanticMemories]);
 
   useEffect(() => {
     fetchLLMStatus();
@@ -1555,10 +2552,12 @@ export default function Chat() {
     try {
       if (!token) { window.location.href = '/login'; return; }
 
+      const activeFarmId = localStorage.getItem('farmId');
       const payload = {
         message: userMsg.content,
         content: userMsg.content,
         session_id: sessionId,
+        farm_id: activeFarmId || undefined,
         selected_doc_ids: Array.isArray(selectedDocIds) && selectedDocIds.length > 0 ? selectedDocIds : undefined,
         selected_tools: Array.isArray(toolsToSend) && toolsToSend.length > 0 ? toolsToSend : undefined,
         image_data: imageBase64
@@ -1895,8 +2894,33 @@ export default function Chat() {
             </div>
           </div>
 
-          {/* Real-Time Live Voice Mode Action */}
+          {/* Real-Time Live Voice Mode & Artifact Panel Toggle Action */}
           <div className="flex items-center gap-2 z-10">
+            {allConversationArtifacts.length > 0 && activeMainTab === 'chat' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeArtifact) {
+                    setActiveArtifact(null);
+                  } else {
+                    setActiveArtifact(allConversationArtifacts[allConversationArtifacts.length - 1]);
+                  }
+                }}
+                title="Đóng / Mở bảng dữ liệu cảm biến ở Panel bên phải (Side-by-Side Artifact)"
+                className={cn(
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer",
+                  activeArtifact
+                    ? "bg-primary/15 border-primary/40 text-primary shadow-2xs"
+                    : "bg-slate-100 dark:bg-slate-800 border-border/60 text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Layers size={14} className="text-primary" />
+                <span className="hidden md:inline">Artifact Panel</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-primary text-white text-[10px] font-bold">
+                  {allConversationArtifacts.length}
+                </span>
+              </button>
+            )}
             <button
               onClick={() => setIsVoiceModalOpen(true)}
               title="Mở Chế độ Hội thoại Giọng nói Trực tiếp (ChatGPT Voice / Gemini Live Style)"
@@ -1914,7 +2938,8 @@ export default function Chat() {
 
         {/* ---------------- TAB 1: TRÒ CHUYỆN AI AGENT ---------------- */}
         {activeMainTab === 'chat' && (
-          <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+          <div className="flex-1 flex min-h-0 overflow-hidden relative">
+            <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
 
             {/* Messages Scroll Area */}
             <div className="flex-1 overflow-y-auto w-full scroll-smooth custom-scrollbar p-4">
@@ -2026,9 +3051,62 @@ export default function Chat() {
 
                           {msg.content && msg.content.trim().length > 0 && (
                             <div className="space-y-2">
-                              <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
-                                <MarkdownRenderer>{msg.content}</MarkdownRenderer>
-                              </div>
+                              {!isUser && !msg.isProcessing ? (() => {
+                                const { segments } = extractTableArtifactsFromMarkdown(msg.content, i);
+                                return segments.map((seg, segIdx) => {
+                                  if (seg.type === 'artifact') {
+                                    return (
+                                      <ArtifactPreviewCard
+                                        key={seg.artifact.id || segIdx}
+                                        artifact={seg.artifact}
+                                        isActive={activeArtifact?.id === seg.artifact.id}
+                                        onOpen={(art) => setActiveArtifact(art)}
+                                      />
+                                    );
+                                  }
+                                  return (
+                                    <div
+                                      key={segIdx}
+                                      className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown"
+                                    >
+                                      <MarkdownRenderer>{seg.content}</MarkdownRenderer>
+                                    </div>
+                                  );
+                                });
+                              })() : (
+                                <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
+                                  <MarkdownRenderer>{msg.content}</MarkdownRenderer>
+                                </div>
+                              )}
+
+                              {/* Error Recovery UI Banner with Direct Action Buttons */}
+                              {!isUser && (() => {
+                                const errInfo = detectMessageErrorInfo(msg);
+                                if (!errInfo.hasError) return null;
+                                const altList = buildAlternativeSuggestions(i);
+                                return (
+                                  <ErrorRecoveryBanner
+                                    errorInfo={errInfo}
+                                    disabled={isStreaming}
+                                    alternativeSuggestions={altList}
+                                    onRetryAlternative={(chosenPrompt) => {
+                                      const promptToRun = chosenPrompt || altList[0];
+                                      toast.success('Đang thử lại với hướng tiếp cận gợi ý mới...');
+                                      handleSend(promptToRun, null, true);
+                                    }}
+                                    onSkipTool={() => {
+                                      const baseQuery = findPrecedingUserPrompt(i);
+                                      toast.success('Đã bỏ qua bước gọi Tool lỗi, đang tổng hợp từ tri thức sẵn có...');
+                                      handleSend(
+                                        `${baseQuery} (Lưu ý: Bỏ qua bước gọi công cụ vừa gặp sự cố, hãy phân tích và trả lời trực tiếp dựa trên dữ liệu hiện có và Cẩm nang Nông học RAG)`,
+                                        [],
+                                        true
+                                      );
+                                    }}
+                                  />
+                                );
+                              })()}
+
                               {/* Interactive Farm & Telemetry Station Selector Card */}
                               {!isUser && msg.telemetrySelector && (
                                 <TelemetryStationSelectorCard
@@ -2048,7 +3126,7 @@ export default function Chat() {
                                 />
                               )}
                               {!isUser && (
-                                <div className="flex items-center gap-2 pt-1">
+                                <div className="flex items-center gap-2 pt-1 flex-wrap">
                                   <button
                                     onClick={() => handleReadAloud(msg.content, msg.id || i)}
                                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-border/50 text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
@@ -2196,8 +3274,42 @@ export default function Chat() {
                                                 </div>
 
                                                 {step.error && (
-                                                  <div className="text-[11px] text-red-600 dark:text-red-400 font-mono bg-red-500/10 p-1.5 rounded">
-                                                    Lỗi: {step.error}
+                                                  <div className="space-y-1.5">
+                                                    <div className="text-[11px] text-red-600 dark:text-red-400 font-mono bg-red-500/10 p-1.5 rounded">
+                                                      Lỗi: {step.error}
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                                      <button
+                                                        type="button"
+                                                        disabled={isStreaming}
+                                                        onClick={() => {
+                                                          const altList = buildAlternativeSuggestions(i);
+                                                          toast.success('Đang thử lại với gợi ý khác...');
+                                                          handleSend(altList[0], null, true);
+                                                        }}
+                                                        className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary text-primary hover:text-white text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                                      >
+                                                        <RefreshCw size={11} />
+                                                        <span>Thử lại với gợi ý khác</span>
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        disabled={isStreaming}
+                                                        onClick={() => {
+                                                          const baseQuery = findPrecedingUserPrompt(i);
+                                                          toast.success('Đang bỏ qua bước gọi Tool lỗi...');
+                                                          handleSend(
+                                                            `${baseQuery} (Lưu ý: Bỏ qua bước gọi công cụ ${step.tool || ''} vừa lỗi, hãy trả lời trực tiếp dựa trên tri thức nông học)`,
+                                                            [],
+                                                            true
+                                                          );
+                                                        }}
+                                                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-foreground border border-border/70 text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                                      >
+                                                        <Zap size={11} className="text-amber-500" />
+                                                        <span>Bỏ qua bước gọi Tool</span>
+                                                      </button>
+                                                    </div>
                                                   </div>
                                                 )}
                                               </div>
@@ -2738,6 +3850,22 @@ export default function Chat() {
               </div>
             </div>
 
+            </div>
+
+            {/* Side-by-Side Right Artifact Panel for Large Sensor Summary Tables */}
+            <AnimatePresence>
+              {activeArtifact && (
+                <ArtifactSidePanel
+                  key="side-by-side-artifact-panel"
+                  artifact={activeArtifact}
+                  allArtifacts={allConversationArtifacts}
+                  onSelectArtifact={(art) => setActiveArtifact(art)}
+                  onClose={() => setActiveArtifact(null)}
+                  isExpanded={isArtifactExpanded}
+                  onToggleExpand={() => setIsArtifactExpanded((prev) => !prev)}
+                />
+              )}
+            </AnimatePresence>
           </div>
         )}
 
@@ -3070,7 +4198,7 @@ export default function Chat() {
                   </div>
                   <div>
                     <h3 className="font-semibold text-foreground text-base">Cài đặt Trợ lý AI</h3>
-                    <p className="text-xs text-muted-foreground">Cấu hình Bộ nhớ ngữ cảnh (Memory), Chốt an toàn (Guardrails) & Giọng nói (TTS)</p>
+                    <p className="text-xs text-muted-foreground">Quản lý Bộ nhớ sự thật (Semantic Memory), Chốt an toàn (Guardrails) & Giọng nói (TTS)</p>
                   </div>
                 </div>
                 <button
@@ -3083,189 +4211,506 @@ export default function Chat() {
                 </button>
               </div>
 
+              {/* Navigation Tabs */}
+              <div className="flex items-center gap-2 px-6 border-b border-border bg-muted/20 overflow-x-auto">
+                <button
+                  type="button"
+                  onClick={() => setAssistantSettingsTab('memories')}
+                  className={cn(
+                    "px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer shrink-0",
+                    assistantSettingsTab === 'memories'
+                      ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Database size={14} />
+                  <span>Bộ nhớ Sự thật (Semantic Memory)</span>
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold">
+                    {semanticMemories.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssistantSettingsTab('guardrails')}
+                  className={cn(
+                    "px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer shrink-0",
+                    assistantSettingsTab === 'guardrails'
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <ShieldCheck size={14} />
+                  <span>Chốt An toàn & Cấu hình</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssistantSettingsTab('voice')}
+                  className={cn(
+                    "px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer shrink-0",
+                    assistantSettingsTab === 'voice'
+                      ? "border-amber-500 text-amber-600 dark:text-amber-400"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Volume2 size={14} />
+                  <span>Giọng nói (TTS)</span>
+                </button>
+              </div>
+
               {/* Body */}
               <div className="p-6 overflow-y-auto space-y-6 custom-scrollbar text-sm">
 
-                {/* 1. Bộ nhớ dài hạn (Long-term Memory) */}
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-foreground font-semibold">
-                    <Database size={16} className="text-emerald-500" />
-                    <span>Bộ nhớ dài hạn & Lưu trữ ngữ cảnh (Long-Term Memory)</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Kiểm soát cách Trợ lý AI trích xuất, ghi nhớ và vận dụng thông tin xuyên suốt các phiên trao đổi.
-                  </p>
-
-                  <div className="space-y-2.5 bg-muted/30 border border-border/60 rounded-xl p-3.5">
-                    {/* Toggle: Chat summary */}
-                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                {/* TAB 1: BỘ NHỚ SỰ THẬT (SEMANTIC FACT MEMORY) */}
+                {assistantSettingsTab === 'memories' && (
+                  <div className="space-y-4">
+                    {/* Header banner */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-3.5">
                       <div className="space-y-0.5">
-                        <span className="font-medium text-xs text-foreground block">Tóm tắt tiến trình hội thoại (Chat Summary)</span>
-                        <span className="text-[11px] text-muted-foreground block">Tự động tóm tắt các điểm quan trọng để duy trì mạch hội thoại dài không bị tràn bộ nhớ.</span>
+                        <div className="flex items-center gap-2 font-semibold text-foreground text-xs">
+                          <Sparkles size={14} className="text-emerald-500" />
+                          <span>Danh sách Dữ kiện Nông trại (Semantic Fact Memory)</span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground leading-relaxed">
+                          Các sự thật thực tế Agent đã học và lưu trữ vector BGE-M3 trong Qdrant. Bạn có toàn quyền xem, sửa hoặc xóa.
+                        </p>
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={memorySettings.chat_summary_enabled}
-                        onChange={(e) => setMemorySettings(prev => ({ ...prev, chat_summary_enabled: e.target.checked }))}
-                        className="w-4 h-4 rounded border-border text-primary focus:ring-primary mt-1 cursor-pointer"
-                      />
-                    </label>
-
-                    <div className="border-t border-border/40 my-1.5" />
-
-                    {/* Toggle: User profile */}
-                    <label className="flex items-start justify-between gap-3 cursor-pointer">
-                      <div className="space-y-0.5">
-                        <span className="font-medium text-xs text-foreground block">Hồ sơ người dùng & Thói quen canh tác (User Profile Memory)</span>
-                        <span className="text-[11px] text-muted-foreground block">Ghi nhớ sở thích, diện tích trang trại và thói quen chăm sóc của bạn để phản hồi phù hợp hơn.</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={memorySettings.user_profile_memory_enabled}
-                        onChange={(e) => setMemorySettings(prev => ({ ...prev, user_profile_memory_enabled: e.target.checked }))}
-                        className="w-4 h-4 rounded border-border text-primary focus:ring-primary mt-1 cursor-pointer"
-                      />
-                    </label>
-
-                    <div className="border-t border-border/40 my-1.5" />
-
-                    {/* Toggle: Procedural memory */}
-                    <label className="flex items-start justify-between gap-3 cursor-pointer">
-                      <div className="space-y-0.5">
-                        <span className="font-medium text-xs text-foreground block">Thủ tục & Quy chuẩn canh tác đã duyệt (Procedural Memory)</span>
-                        <span className="text-[11px] text-muted-foreground block">Ghi nhớ các kịch bản tưới, lịch bón phân và quy trình thao tác đã được bạn phê duyệt.</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={memorySettings.procedural_memory_enabled}
-                        onChange={(e) => setMemorySettings(prev => ({ ...prev, procedural_memory_enabled: e.target.checked }))}
-                        className="w-4 h-4 rounded border-border text-primary focus:ring-primary mt-1 cursor-pointer"
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                {/* 2. Chốt chặn an toàn IoT & Nông học (Guardrails) */}
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-foreground font-semibold">
-                    <ShieldCheck size={16} className="text-blue-500" />
-                    <span>Chốt an toàn thiết bị & Nông học (IoT & Agronomy Guardrails)</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Bảo đảm an toàn tuyệt đối cho thiết bị bơm tưới và tuân thủ giới hạn sinh trưởng cây dứa MD2.
-                  </p>
-
-                  <div className="space-y-2.5 bg-muted/30 border border-border/60 rounded-xl p-3.5">
-                    {/* Toggle: Two-factor pump actuation */}
-                    <label className="flex items-start justify-between gap-3 cursor-pointer">
-                      <div className="space-y-0.5">
-                        <span className="font-medium text-xs text-foreground block">Xác thực 2 bước khi bật máy bơm (Human-in-the-Loop Interlock)</span>
-                        <span className="text-[11px] text-muted-foreground block">Yêu cầu người dùng bấm nút xác nhận trực tiếp trước khi AI gửi lệnh kích hoạt bơm tưới thực tế.</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={guardrailSettings.twoFactorPump}
-                        onChange={(e) => setGuardrailSettings(prev => ({ ...prev, twoFactorPump: e.target.checked }))}
-                        className="w-4 h-4 rounded border-border text-blue-500 focus:ring-blue-500 mt-1 cursor-pointer"
-                      />
-                    </label>
-
-                    <div className="border-t border-border/40 my-1.5" />
-
-                    {/* Toggle: Soil moisture lockout */}
-                    <label className="flex items-start justify-between gap-3 cursor-pointer">
-                      <div className="space-y-0.5">
-                        <span className="font-medium text-xs text-foreground block">Khóa an toàn chống úng rễ (Độ ẩm đất &ge; 38%)</span>
-                        <span className="text-[11px] text-muted-foreground block">Chặn cứng lệnh tưới khi độ ẩm đất vượt ngưỡng ngập úng an toàn của giống dứa MD2.</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={guardrailSettings.soilMoistureLockout}
-                        onChange={(e) => setGuardrailSettings(prev => ({ ...prev, soilMoistureLockout: e.target.checked }))}
-                        className="w-4 h-4 rounded border-border text-blue-500 focus:ring-blue-500 mt-1 cursor-pointer"
-                      />
-                    </label>
-
-                    <div className="border-t border-border/40 my-1.5" />
-
-                    {/* Max irrigation duration */}
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <span className="font-medium text-xs text-foreground block">Thời gian tưới tối đa cho một phiên (Phút)</span>
-                        <span className="text-[11px] text-muted-foreground block">Ngắt khẩn cấp nếu bơm chạy liên tục vượt giới hạn an toàn.</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <input
-                          type="number"
-                          min="5"
-                          max="120"
-                          value={guardrailSettings.maxIrrigationDuration}
-                          onChange={(e) => setGuardrailSettings(prev => ({ ...prev, maxIrrigationDuration: Number(e.target.value) }))}
-                          className="w-16 px-2 py-1 text-xs text-center rounded-lg border border-border bg-background focus:ring-1 focus:ring-blue-500"
-                        />
-                        <span className="text-xs text-muted-foreground">phút</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={fetchSemanticMemories}
+                          disabled={isLoadingMemories}
+                          className="px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-xs text-muted-foreground hover:text-foreground transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          title="Tải lại danh sách"
+                        >
+                          <RefreshCw size={12} className={isLoadingMemories ? "animate-spin text-emerald-500" : ""} />
+                          <span>Làm mới</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsAddingMemory(!isAddingMemory)}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                        >
+                          <Plus size={13} />
+                          <span>Thêm sự thật</span>
+                        </button>
                       </div>
                     </div>
-                  </div>
-                </div>
 
-                {/* 3. Giọng đọc & Âm thanh (Speech TTS) */}
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-foreground font-semibold">
-                    <Volume2 size={16} className="text-amber-500" />
-                    <span>Giọng nói & Tùy chọn đọc to (Speech / TTS)</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Tùy chỉnh tốc độ và cách Trợ lý AI đọc nội dung câu trả lời.
-                  </p>
-
-                  <div className="space-y-3 bg-muted/30 border border-border/60 rounded-xl p-3.5">
-                    {/* Tốc độ đọc */}
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <span className="font-medium text-xs text-foreground block">Tốc độ phát âm (Speed Rate)</span>
-                        <span className="text-[11px] text-muted-foreground block">Điều chỉnh tốc độ nhanh hoặc chậm khi nhấn "Đọc to".</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        {[
-                          { val: 0.85, label: '0.85x Chậm' },
-                          { val: 1.0, label: '1.0x Chuẩn' },
-                          { val: 1.25, label: '1.25x Nhanh' }
-                        ].map(opt => (
+                    {/* Form thêm mới sự thật */}
+                    {isAddingMemory && (
+                      <form onSubmit={handleCreateMemory} className="bg-muted/40 border border-emerald-500/30 rounded-xl p-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-xs text-foreground flex items-center gap-1.5">
+                            <Plus size={14} className="text-emerald-500" />
+                            <span>Thêm sự thật mới vào bộ nhớ Agent</span>
+                          </span>
                           <button
-                            key={opt.val}
                             type="button"
-                            onClick={() => setVoiceSettings(prev => ({ ...prev, rate: opt.val }))}
-                            className={cn(
-                              "px-2.5 py-1 text-xs rounded-lg border transition-colors cursor-pointer",
-                              voiceSettings.rate === opt.val
-                                ? "bg-amber-500 text-white border-amber-500 font-semibold shadow-xs"
-                                : "bg-background border-border text-muted-foreground hover:text-foreground"
-                            )}
+                            onClick={() => setIsAddingMemory(false)}
+                            className="text-muted-foreground hover:text-foreground text-xs cursor-pointer"
                           >
-                            {opt.label}
+                            Đóng
                           </button>
-                        ))}
+                        </div>
+                        <div className="space-y-2">
+                          <div>
+                            <label className="text-[11px] font-medium text-muted-foreground block mb-1">Chủ đề (Subject / Tag):</label>
+                            <input
+                              type="text"
+                              value={newSubject}
+                              onChange={(e) => setNewSubject(e.target.value)}
+                              placeholder="Ví dụ: Phân khu lô B2, Đất đỏ bazan, Kho vật tư..."
+                              className="w-full px-3 py-1.5 text-xs rounded-lg border border-border bg-background focus:ring-1 focus:ring-emerald-500 outline-none text-foreground"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-medium text-muted-foreground block mb-1">Nội dung sự thật (Content):</label>
+                            <textarea
+                              rows={2}
+                              value={newContent}
+                              onChange={(e) => setNewContent(e.target.value)}
+                              placeholder="Ví dụ: Lô B2 chuyên trồng giống dứa MD2 xuất khẩu, độ pH đất 5.2..."
+                              className="w-full px-3 py-1.5 text-xs rounded-lg border border-border bg-background focus:ring-1 focus:ring-emerald-500 outline-none text-foreground resize-none"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setIsAddingMemory(false)}
+                            className="px-3 py-1.5 rounded-lg border border-border text-xs text-muted-foreground hover:bg-muted cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs cursor-pointer"
+                          >
+                            Lưu vào Trí nhớ
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {/* Danh sách các Facts */}
+                    <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                      {isLoadingMemories ? (
+                        <div className="py-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
+                          <Activity size={18} className="animate-spin text-emerald-500" />
+                          <span>Đang tải các dữ kiện bộ nhớ...</span>
+                        </div>
+                      ) : semanticMemories.length === 0 ? (
+                        <div className="py-8 px-4 text-center border border-dashed border-border/80 rounded-xl bg-muted/20 flex flex-col items-center justify-center">
+                          <div className="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center mb-2.5">
+                            <Database size={20} />
+                          </div>
+                          <p className="text-xs font-semibold text-foreground mb-1">Chưa có sự thật nào trong bộ nhớ</p>
+                          <p className="text-[11px] text-muted-foreground max-w-sm mb-3">
+                            Agent sẽ tự động trích xuất các dữ kiện thực tế khi bạn trò chuyện, hoặc bạn có thể bấm "Thêm sự thật" ở trên để lưu chủ động.
+                          </p>
+                        </div>
+                      ) : (
+                        semanticMemories.map((mem) => {
+                          const isEditing = editingMemoryId === mem.id;
+                          return (
+                            <div
+                              key={mem.id}
+                              className="bg-card border border-border/70 hover:border-emerald-500/40 rounded-xl p-3.5 transition-all shadow-2xs space-y-2"
+                            >
+                              {isEditing ? (
+                                <div className="space-y-2.5">
+                                  <div>
+                                    <label className="text-[10px] font-medium text-muted-foreground block mb-1">Chủ đề:</label>
+                                    <input
+                                      type="text"
+                                      value={editSubject}
+                                      onChange={(e) => setEditSubject(e.target.value)}
+                                      className="w-full px-2.5 py-1 text-xs rounded-lg border border-border bg-background focus:ring-1 focus:ring-emerald-500 outline-none text-foreground"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] font-medium text-muted-foreground block mb-1">Nội dung sự thật:</label>
+                                    <textarea
+                                      rows={2}
+                                      value={editContent}
+                                      onChange={(e) => setEditContent(e.target.value)}
+                                      className="w-full px-2.5 py-1 text-xs rounded-lg border border-border bg-background focus:ring-1 focus:ring-emerald-500 outline-none text-foreground resize-none"
+                                    />
+                                  </div>
+                                  <div className="flex items-center justify-end gap-2 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={handleCancelEditMemory}
+                                      className="px-2.5 py-1 text-xs rounded-lg border border-border text-muted-foreground hover:bg-muted cursor-pointer"
+                                    >
+                                      Hủy
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSaveEditMemory(mem.id)}
+                                      className="px-3 py-1 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-xs cursor-pointer"
+                                    >
+                                      Lưu thay đổi
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div>
+                                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                                        {mem.subject || 'Sự thật nông trại'}
+                                      </span>
+                                      <span className="text-[10px] text-muted-foreground font-mono">
+                                        {Math.round((mem.confidence || 1) * 100)}% tin cậy
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleStartEditMemory(mem)}
+                                        className="p-1.5 rounded-md text-muted-foreground hover:text-emerald-600 hover:bg-emerald-500/10 transition cursor-pointer"
+                                        title="Sửa sự thật này"
+                                      >
+                                        <Pencil size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteMemory(mem.id)}
+                                        className="p-1.5 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10 transition cursor-pointer"
+                                        title="Xóa sự thật này"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <p className="text-xs text-foreground leading-relaxed pl-0.5 font-normal">
+                                    {mem.content}
+                                  </p>
+                                  {mem.created_at && (
+                                    <p className="text-[10px] text-muted-foreground/70 mt-1 pl-0.5">
+                                      Ghi nhận: {new Date(mem.created_at).toLocaleString('vi-VN')}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Toggles điều khiển */}
+                    <div className="border-t border-border/60 pt-3 mt-4 space-y-2">
+                      <span className="font-semibold text-xs text-foreground block">Tùy chọn trích xuất & Tóm tắt bộ nhớ:</span>
+                      <div className="space-y-2 bg-muted/30 border border-border/60 rounded-xl p-3">
+                        <label className="flex items-start justify-between gap-3 cursor-pointer">
+                          <div className="space-y-0.5">
+                            <span className="font-medium text-xs text-foreground block">Tóm tắt tiến trình hội thoại (Chat Summary)</span>
+                            <span className="text-[11px] text-muted-foreground block">Tự động tóm tắt các điểm quan trọng để duy trì mạch hội thoại dài.</span>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={memorySettings.chat_summary_enabled}
+                            onChange={(e) => setMemorySettings(prev => ({ ...prev, chat_summary_enabled: e.target.checked }))}
+                            className="w-4 h-4 rounded border-border text-primary focus:ring-primary mt-1 cursor-pointer"
+                          />
+                        </label>
+                        <div className="border-t border-border/40 my-1" />
+                        <label className="flex items-start justify-between gap-3 cursor-pointer">
+                          <div className="space-y-0.5">
+                            <span className="font-medium text-xs text-foreground block">Hồ sơ người dùng & Thói quen canh tác (User Profile Memory)</span>
+                            <span className="text-[11px] text-muted-foreground block">Ghi nhớ sở thích, diện tích trang trại và thói quen chăm sóc của bạn.</span>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={memorySettings.user_profile_memory_enabled}
+                            onChange={(e) => setMemorySettings(prev => ({ ...prev, user_profile_memory_enabled: e.target.checked }))}
+                            className="w-4 h-4 rounded border-border text-primary focus:ring-primary mt-1 cursor-pointer"
+                          />
+                        </label>
+                        <div className="border-t border-border/40 my-1" />
+                        <label className="flex items-start justify-between gap-3 cursor-pointer">
+                          <div className="space-y-0.5">
+                            <span className="font-medium text-xs text-foreground block">Thủ tục & Quy chuẩn canh tác đã duyệt (Procedural Memory)</span>
+                            <span className="text-[11px] text-muted-foreground block">Ghi nhớ các kịch bản tưới, lịch bón phân và quy trình thao tác đã được bạn phê duyệt.</span>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={memorySettings.procedural_memory_enabled}
+                            onChange={(e) => setMemorySettings(prev => ({ ...prev, procedural_memory_enabled: e.target.checked }))}
+                            className="w-4 h-4 rounded border-border text-primary focus:ring-primary mt-1 cursor-pointer"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 2: CHỐT AN TOÀN IOT & NÔNG HỌC */}
+                {assistantSettingsTab === 'guardrails' && (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 text-foreground font-semibold">
+                      <ShieldCheck size={16} className="text-blue-500" />
+                      <span>Chốt an toàn thiết bị & Nông học (IoT & Agronomy Guardrails)</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Bảo đảm an toàn tuyệt đối cho thiết bị bơm tưới và tuân thủ giới hạn sinh trưởng cây dứa MD2.
+                    </p>
+
+                    <div className="space-y-2.5 bg-muted/30 border border-border/60 rounded-xl p-3.5">
+                      {/* Toggle: Two-factor pump actuation */}
+                      <label className="flex items-start justify-between gap-3 cursor-pointer">
+                        <div className="space-y-0.5">
+                          <span className="font-medium text-xs text-foreground block">Xác thực 2 bước khi bật máy bơm (Human-in-the-Loop Interlock)</span>
+                          <span className="text-[11px] text-muted-foreground block">Yêu cầu người dùng bấm nút xác nhận trực tiếp trước khi AI gửi lệnh kích hoạt bơm tưới thực tế.</span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={guardrailSettings.twoFactorPump}
+                          onChange={(e) => setGuardrailSettings(prev => ({ ...prev, twoFactorPump: e.target.checked }))}
+                          className="w-4 h-4 rounded border-border text-blue-500 focus:ring-blue-500 mt-1 cursor-pointer"
+                        />
+                      </label>
+
+                      <div className="border-t border-border/40 my-1.5" />
+
+                      {/* Toggle: Soil moisture lockout */}
+                      <label className="flex items-start justify-between gap-3 cursor-pointer">
+                        <div className="space-y-0.5">
+                          <span className="font-medium text-xs text-foreground block">Khóa an toàn chống úng rễ (Độ ẩm đất &ge; 38%)</span>
+                          <span className="text-[11px] text-muted-foreground block">Chặn cứng lệnh tưới khi độ ẩm đất vượt ngưỡng ngập úng an toàn của giống dứa MD2.</span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={guardrailSettings.soilMoistureLockout}
+                          onChange={(e) => setGuardrailSettings(prev => ({ ...prev, soilMoistureLockout: e.target.checked }))}
+                          className="w-4 h-4 rounded border-border text-blue-500 focus:ring-blue-500 mt-1 cursor-pointer"
+                        />
+                      </label>
+
+                      <div className="border-t border-border/40 my-1.5" />
+
+                      {/* Max irrigation duration */}
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <span className="font-medium text-xs text-foreground block">Thời gian tưới tối đa cho một phiên (Phút)</span>
+                          <span className="text-[11px] text-muted-foreground block">Ngắt khẩn cấp nếu bơm chạy liên tục vượt giới hạn an toàn.</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <input
+                            type="number"
+                            min="5"
+                            max="120"
+                            value={guardrailSettings.maxIrrigationDuration}
+                            onChange={(e) => setGuardrailSettings(prev => ({ ...prev, maxIrrigationDuration: Number(e.target.value) }))}
+                            className="w-16 px-2 py-1 text-xs text-center rounded-lg border border-border bg-background focus:ring-1 focus:ring-blue-500"
+                          />
+                          <span className="text-xs text-muted-foreground">phút</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 3: GIỌNG ĐỌC & ÂM THANH (TTS) */}
+                {assistantSettingsTab === 'voice' && (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 text-foreground font-semibold">
+                      <Volume2 size={16} className="text-amber-500" />
+                      <span>Giọng nói & Tùy chọn đọc to (Speech / TTS)</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Lựa chọn giọng đọc AI cho Chế độ Giọng nói trực tiếp (VieNeu-TTS) và chức năng Đọc to (Web Speech API).
+                    </p>
+
+                    {/* Danh sách nhân vật giọng đọc */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                          <Radio size={13} className="text-amber-500" />
+                          <span>Nhân vật giọng đọc ({NANO_VOICES.length} giọng)</span>
+                        </label>
+                        <span className="text-[11px] text-muted-foreground">
+                          Đang chọn: <strong className="text-amber-500">{voiceSettings.voice || 'Minh Quân'}</strong>
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-60 overflow-y-auto p-1.5 border border-border/60 rounded-xl bg-muted/20">
+                        {NANO_VOICES.map((v) => {
+                          const isSelected = (voiceSettings.voice || 'Minh Quân') === v.id;
+                          return (
+                            <div
+                              key={v.id}
+                              onClick={() => setVoiceSettings(prev => ({ ...prev, voice: v.id }))}
+                              className={cn(
+                                "group relative p-2.5 rounded-xl border text-left cursor-pointer transition-all flex flex-col justify-between gap-2 select-none",
+                                isSelected
+                                  ? "bg-amber-500/10 border-amber-500/70 shadow-xs ring-1 ring-amber-500/30"
+                                  : "bg-card hover:bg-muted/50 border-border/60"
+                              )}
+                            >
+                              <div className="flex items-start justify-between gap-1">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-semibold text-xs text-foreground truncate">{v.name}</span>
+                                    {isSelected && <Check size={13} className="text-amber-500 shrink-0" />}
+                                  </div>
+                                  <span className="text-[10px] text-muted-foreground block line-clamp-1">{v.desc}</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handlePreviewVoice(v);
+                                  }}
+                                  className={cn(
+                                    "p-1.5 rounded-md transition-colors shrink-0 flex items-center gap-1 text-[10px] font-medium",
+                                    previewingVoiceId === v.id
+                                      ? "bg-amber-500 text-white shadow-xs"
+                                      : "text-muted-foreground hover:text-amber-500 hover:bg-amber-500/10"
+                                  )}
+                                  title={previewingVoiceId === v.id ? "Dừng nghe thử" : "Nghe thử giọng VieNeu-TTS"}
+                                >
+                                  {previewingVoiceId === v.id ? (
+                                    isLoadingVoiceTts ? (
+                                      <RefreshCw size={12} className="animate-spin" />
+                                    ) : (
+                                      <Square size={11} fill="currentColor" />
+                                    )
+                                  ) : (
+                                    <Play size={12} fill="currentColor" />
+                                  )}
+                                </button>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 text-[10px]">
+                                <span className={cn(
+                                  "px-1.5 py-0.5 rounded-md font-medium",
+                                  v.gender === 'Nữ'
+                                    ? "bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20"
+                                    : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20"
+                                )}>
+                                  {v.gender}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border/40">
+                                  {v.region}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 
-                    <div className="border-t border-border/40 my-1" />
-
-                    {/* Auto-read toggle */}
-                    <label className="flex items-start justify-between gap-3 cursor-pointer">
-                      <div className="space-y-0.5">
-                        <span className="font-medium text-xs text-foreground block">Tự động đọc to phản hồi mới</span>
-                        <span className="text-[11px] text-muted-foreground block">Tự động phát âm thanh ngay khi Trợ lý AI hoàn thành trả lời.</span>
+                    <div className="space-y-3 bg-muted/30 border border-border/60 rounded-xl p-3.5">
+                      {/* Tốc độ đọc */}
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <span className="font-medium text-xs text-foreground block">Tốc độ phát âm (Speed Rate)</span>
+                          <span className="text-[11px] text-muted-foreground block">Điều chỉnh tốc độ nhanh hoặc chậm khi nhấn "Đọc to".</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {[
+                            { val: 0.85, label: '0.85x Chậm' },
+                            { val: 1.0, label: '1.0x Chuẩn' },
+                            { val: 1.25, label: '1.25x Nhanh' }
+                          ].map(opt => (
+                            <button
+                              key={opt.val}
+                              type="button"
+                              onClick={() => setVoiceSettings(prev => ({ ...prev, rate: opt.val }))}
+                              className={cn(
+                                "px-2.5 py-1 text-xs rounded-lg border transition-colors cursor-pointer",
+                                voiceSettings.rate === opt.val
+                                  ? "bg-amber-500 text-white border-amber-500 font-semibold shadow-xs"
+                                  : "bg-background border-border text-muted-foreground hover:text-foreground"
+                              )}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={voiceSettings.autoPlay}
-                        onChange={(e) => setVoiceSettings(prev => ({ ...prev, autoPlay: e.target.checked }))}
-                        className="w-4 h-4 rounded border-border text-amber-500 focus:ring-amber-500 mt-1 cursor-pointer"
-                      />
-                    </label>
+
+                      <div className="border-t border-border/40 my-1" />
+
+                      {/* Auto-read toggle */}
+                      <label className="flex items-start justify-between gap-3 cursor-pointer">
+                        <div className="space-y-0.5">
+                          <span className="font-medium text-xs text-foreground block">Tự động đọc to phản hồi mới</span>
+                          <span className="text-[11px] text-muted-foreground block">Tự động phát âm thanh ngay khi Trợ lý AI hoàn thành trả lời.</span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={voiceSettings.autoPlay}
+                          onChange={(e) => setVoiceSettings(prev => ({ ...prev, autoPlay: e.target.checked }))}
+                          className="w-4 h-4 rounded border-border text-amber-500 focus:ring-amber-500 mt-1 cursor-pointer"
+                        />
+                      </label>
+                    </div>
                   </div>
-                </div>
+                )}
 
               </div>
 
@@ -3452,6 +4897,7 @@ export default function Chat() {
           isOpen={isVoiceModalOpen}
           onClose={() => setIsVoiceModalOpen(false)}
           initialVoice={voiceSettings?.voice || 'Minh Quân'}
+          onVoiceChange={(v) => setVoiceSettings(prev => ({ ...prev, voice: v }))}
           onActionExecuted={(res) => {
             toast.success(res?.reply_text || "Đã thực thi lệnh từ Chế độ Giọng nói!");
           }}

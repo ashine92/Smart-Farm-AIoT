@@ -46,9 +46,9 @@ def clean_for_speech(text: str) -> str:
     text = re.sub(r'\[AGENT_TRACE\][\s\S]*?\[/AGENT_TRACE\]', '', text)
     text = re.sub(r'\[\^?\d+\]', '', text)  # citations like [1]
     text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', text)  # markdown links keep text
-    # Strip agent status/timing traces
-    text = re.sub(r'\*\([^)]*TTFT[^)]*\)\*', '', text)
-    text = re.sub(r'(?:⚙️|✅|🧠|⚠️|🛡️|⏹)[^\n]*', '', text)
+    # Strip agent status/timing traces like *(⏱️ TTFT: 15.1s | Chat)* or *(TTFT: ...)*
+    text = re.sub(r'\*?\s*\([^)]*TTFT[^)]*\)\s*\*?', '', text, flags=re.IGNORECASE)
+    text = re.sub(r'(?:⚙️|✅|🧠|⚠️|🛡️|⏹|⏱️)[^\n]*', '', text)
     # Strip markdown symbols
     text = re.sub(r'[\*\#\_~`>]', ' ', text)
     # Strip emojis
@@ -92,7 +92,7 @@ async def voice_conversation_ws(
 
     # Authenticate via query param token using a short-lived DB session
     user: Optional[User] = None
-    user_id_str = str(uuid_mod.uuid4())
+    user_id_str = None
     user_role = UserRole.FARMER
     default_farm_id = None
     allowed_farms = set()
@@ -125,6 +125,38 @@ async def voice_conversation_ws(
                             allowed_farms.add(user.farm_id)
         except Exception as auth_err:
             logger.warning(f"[VoiceWS] Auth check error (proceeding as guest): {auth_err}")
+
+    # Fallback to first active user if guest to satisfy PostgreSQL Foreign Key
+    if not user_id_str:
+        try:
+            async with get_session_context() as db:
+                from app.models.user import User as UserModel
+                from sqlalchemy import select
+                u_res = await db.execute(select(UserModel.id).filter(UserModel.is_active == True).limit(1))
+                first_uid = u_res.scalar_one_or_none()
+                if first_uid:
+                    user_id_str = str(first_uid)
+        except Exception:
+            pass
+    if not user_id_str:
+        user_id_str = str(uuid_mod.uuid4())
+
+    # Ensure allowed_farms and active_farm_id are populated so voice tool calls succeed
+    if not allowed_farms:
+        try:
+            async with get_session_context() as db:
+                from app.models.farm import Farm
+                from sqlalchemy import select
+                result = await db.execute(select(Farm.id))
+                allowed_farms = set(result.scalars().all())
+        except Exception:
+            pass
+    if not default_farm_id or default_farm_id == "00000000-0000-0000-0000-000000000000":
+        pref_uuid = uuid_mod.UUID("11497658-c7a1-43a8-a1f2-a973af70537a")
+        if pref_uuid in allowed_farms:
+            default_farm_id = str(pref_uuid)
+        elif allowed_farms:
+            default_farm_id = str(next(iter(allowed_farms)))
 
     # Session State
     session_id = str(uuid_mod.uuid4())
@@ -207,11 +239,18 @@ async def voice_conversation_ws(
         """Executes a conversational LLM turn with sentence-boundary TTS pipelining."""
         nonlocal pending_action
         try:
+            t_turn_start = time.time()
+            first_llm_chunk = True
             logger.info(f"[VoiceWS] 🚀 Executing voice turn for user: '{user_text}'")
             await update_state("THINKING")
 
             # In direct voice mode, pass user_text cleanly so routers and tool selectors match accurately
             clean_user_message = user_text.strip()
+            await send_json({
+                "type": "llm_start",
+                "text": clean_user_message,
+                "timestamp": t_turn_start,
+            })
 
             tool_context = ToolExecutionContext(
                 user_id=user.id if user else uuid_mod.uuid4(),
@@ -234,6 +273,23 @@ async def voice_conversation_ws(
                 farm_id=active_farm_id or "00000000-0000-0000-0000-000000000000",
                 tool_context=tool_context,
             ):
+                if first_llm_chunk and chunk.strip():
+                    first_llm_chunk = False
+                    ttft = round(time.time() - t_turn_start, 2)
+                    logger.info(f"[VoiceWS] ⚡ LLM First Token received in {ttft}s")
+                    await send_json({
+                        "type": "llm_first_token",
+                        "ttft": ttft,
+                    })
+
+                # Filter out internal agent status/timing/trace chunks from voice stream buffer
+                chunk = re.sub(r'\*?\s*\([^)]*TTFT[^)]*\)\s*\*?', '', chunk, flags=re.IGNORECASE)
+                chunk = re.sub(r'\[AGENT_TRACE\][\s\S]*?\[/AGENT_TRACE\]', '', chunk)
+                chunk = re.sub(r'\[TELEMETRY_SELECTOR\][\s\S]*?\[/TELEMETRY_SELECTOR\]', '', chunk)
+                chunk = re.sub(r'(?:⚙️|✅|🧠|⏹|⏱️)[^\n]*\n?', '', chunk)
+                if not chunk or not chunk.strip():
+                    continue
+
                 full_reply += chunk
                 sentence_buffer += chunk
 
@@ -257,7 +313,6 @@ async def voice_conversation_ws(
                                 "voice_prompt": voice_prompt,
                             })
 
-                            # Immediately synthesize voice confirmation prompt
                             if not has_started_speaking:
                                 await update_state("SPEAKING")
                                 has_started_speaking = True
@@ -274,14 +329,13 @@ async def voice_conversation_ws(
                         except Exception as parse_err:
                             logger.warning(f"[VoiceWS] Failed to parse action payload: {parse_err}")
 
-                # Sentence-Boundary Detection
-                # Split when sentence terminator is encountered or when buffer exceeds 8 words with a comma
+                # Sentence-Boundary Detection (avoid splitting on decimal points like 23.5%)
                 words = sentence_buffer.split()
-                has_terminator = bool(re.search(r'[.!?\n]', sentence_buffer))
-                has_comma_pause = (',' in sentence_buffer and len(words) >= 8)
+                has_terminator = bool(re.search(r'(?:(?<!\d)\.(?!\d)|[!?;\n])', sentence_buffer))
+                has_comma_pause = (',' in sentence_buffer and len(words) >= 10)
 
                 if has_terminator or has_comma_pause:
-                    parts = re.split(r'([.!?\n,]+)', sentence_buffer, maxsplit=1)
+                    parts = re.split(r'((?:(?<!\d)\.(?!\d)|[!?;\n,])+)', sentence_buffer, maxsplit=1)
                     if len(parts) >= 2:
                         ready_sentence = parts[0] + parts[1]
                         sentence_buffer = parts[2] if len(parts) > 2 else ""
@@ -371,12 +425,8 @@ async def voice_conversation_ws(
 
             # 3. User Speech Start (VAD triggered)
             if msg_type == "user_speech_start":
-                # Only Barge-in if AI is currently playing audio (SPEAKING)
-                # NEVER halt or cancel while the AI is in THINKING state!
-                if state == "SPEAKING":
-                    logger.info("[VoiceWS] Barge-in detected while SPEAKING! Halting AI playback immediately.")
-                    await cancel_active_turn()
-                    await update_state("LISTENING")
+                # Do NOT cancel active turn on raw mic noise / speaker echo (`user_speech_start`).
+                # Explicit barge-in is handled by `msg_type == "interrupt"` or a new committed `user_transcript`.
                 continue
 
             # 4. Immediate Interrupt (Client Barge-in event)

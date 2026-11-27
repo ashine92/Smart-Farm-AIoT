@@ -177,7 +177,7 @@ async def synthesize_speech(req: SynthesizeRequest):
     settings = get_settings()
     cit_provider = CITVoiceStudioProvider()
 
-    selected_voice = req.voice_id or req.voice_name or "Hải Đăng"
+    selected_voice = req.voice_id or req.voice_name or "Minh Quân"
 
     target_provider = (req.provider or "").lower()
     if not target_provider:

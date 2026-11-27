@@ -728,3 +728,41 @@ class IntentRouter:
         if intent in KNOWLEDGE_INTENTS:
             return Lane.KNOWLEDGE
         return Lane.CHAT
+
+
+def is_conversational_greeting(query: str) -> bool:
+    """
+    Return True if query is a short greeting or conversation check-in that doesn't
+    need heavy semantic vector memory retrieval or tool shortlisting.
+    """
+    if not query:
+        return True
+    clean = re.sub(r'[^\w\s]', '', query.strip().lower())
+    words = clean.split()
+    if not words:
+        return True
+
+    greetings = {
+        "alo", "alô", "halo", "hello", "hi", "chào", "xin chào", "chào bạn",
+        "bạn ơi", "ê", "ê bạn", "test", "testing", "có ai không", "nghe rõ không",
+        "bạn có nghe không", "ơi", "ơi bạn", "có đó không", "bot ơi", "ai ơi",
+        "chào em", "chào anh", "chào chị", "hé lô", "hế lô", "bạn tên gì", "bạn là ai",
+        "hôm nay thế nào", "khỏe không", "bạn khỏe không", "oke", "ok", "dạ", "vâng"
+    }
+    if clean in greetings:
+        return True
+    if len(words) == 1 and words[0] in greetings:
+        return True
+
+    # If short (<= 2 words) and contains no agricultural or device terms
+    domain_terms = {
+        "bơm", "quạt", "đèn", "nhiệt", "ẩm", "ec", "ph", "cây", "bệnh",
+        "vietgap", "thiết bị", "báo cáo", "thời tiết", "tưới", "dinh dưỡng",
+        "cảm biến", "telemetry", "rpc", "alarm", "cảnh báo", "máy", "pin",
+        "dứa", "khóm", "đất", "nước", "phân", "thuốc"
+    }
+    if len(words) <= 2 and not any(term in clean for term in domain_terms):
+        return True
+
+    return False
+

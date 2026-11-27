@@ -230,8 +230,14 @@ class KnowledgePipelineService:
 
         # ── Step 1: Promote files to shared Knowledge Base ──
         shared_content = doc.normalized_markdown_path or doc.file_path
+        already_promoted_md = Path(settings.knowledge_base_dir).resolve() / "documents" / str(doc.id) / "content.md"
         try:
-            if doc.original_file_path and doc.normalized_markdown_path:
+            if already_promoted_md.exists():
+                shared_content = str(already_promoted_md)
+                doc.file_path = shared_content
+                doc.normalized_markdown_path = shared_content
+                await db.commit()
+            elif doc.original_file_path and doc.normalized_markdown_path:
                 _, shared_content = storage.promote_to_shared(
                     document_id=str(doc.id),
                     original_path=doc.original_file_path,
@@ -301,8 +307,8 @@ class KnowledgePipelineService:
             doc.published_at = datetime.utcnow()
             doc.indexed_at = datetime.utcnow()
             
-            doc.parser_version = self.doc_processor.PARSER_VERSION
-            doc.chunker_version = self.doc_processor.CHUNKER_VERSION
+            doc.parser_version = (self.doc_processor.PARSER_VERSION or "")[:20]
+            doc.chunker_version = (self.doc_processor.CHUNKER_VERSION or "")[:20]
             doc.error_code = None
             doc.error_message = None
 
@@ -343,17 +349,20 @@ class KnowledgePipelineService:
 
         except Exception as e:
             logger.error(f"Failed to publish document {document_id}: {e}", exc_info=True)
-            if existing_chunks > 0:
-                doc.chunk_count = existing_chunks
-                doc.embedding_status = EmbeddingStatus.COMPLETED
-                doc.publication_status = PublicationStatus.PUBLISHED
-                doc.error_code = None
-                doc.error_message = None
-            else:
-                doc.embedding_status = EmbeddingStatus.FAILED
-                doc.error_code = "INDEXING_FAILED"
-                doc.error_message = str(e)
-            await db.commit()
+            await db.rollback()
+            doc = await db.get(KnowledgeDocument, document_id)
+            if doc:
+                if existing_chunks > 0:
+                    doc.chunk_count = existing_chunks
+                    doc.embedding_status = EmbeddingStatus.COMPLETED
+                    doc.publication_status = PublicationStatus.PUBLISHED
+                    doc.error_code = None
+                    doc.error_message = None
+                else:
+                    doc.embedding_status = EmbeddingStatus.FAILED
+                    doc.error_code = "INDEXING_FAILED"
+                    doc.error_message = str(e)[:250]
+                await db.commit()
 
     async def _supersede_older_versions(
         self, db: AsyncSession, new_doc: KnowledgeDocument

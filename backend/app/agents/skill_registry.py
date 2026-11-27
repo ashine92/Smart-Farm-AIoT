@@ -71,6 +71,9 @@ class SkillRegistry:
         for item in self.skills_dir.iterdir():
             if not item.is_dir():
                 continue
+            if item.name.startswith("_") or item.name.startswith("."):
+                logger.debug(f"Skipping archive/hidden directory {item.name}")
+                continue
 
             # Path Traversal Protection using safe path containment
             try:

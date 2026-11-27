@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import Chat from './pages/Chat.jsx';
 import Login from './pages/Login.jsx';
+import ResetPassword from './pages/ResetPassword.jsx';
 import Landing from './pages/Landing.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import DeviceManagement from './pages/DeviceManagement.jsx';
@@ -27,7 +28,7 @@ import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
 const PrivateRoute = ({ children }) => {
-  const token = localStorage.getItem('accessToken');
+  const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
   if (!token) {
     return <Navigate to="/login" replace />;
   }
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/landing" element={<Navigate to="/" replace />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           
           {/* Protected: App routes under /app */}
           <Route path="/app" element={

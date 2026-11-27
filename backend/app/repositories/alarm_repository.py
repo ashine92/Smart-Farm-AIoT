@@ -68,3 +68,13 @@ class AlarmRepository(BaseRepository[Alarm]):
         )
         result = await self.db.execute(stmt)
         return result.scalars().all()
+
+    async def get_recent_by_farm(
+        self,
+        farm_id: uuid.UUID,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> Sequence[Alarm]:
+        """Alias for get_by_farm used by GET /api/v1/alarms/farm/{farm_id}."""
+        return await self.get_by_farm(farm_id, offset=offset, limit=limit)

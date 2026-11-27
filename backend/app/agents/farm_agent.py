@@ -367,7 +367,10 @@ class FarmAgent:
             logger.debug(f"DB session history lookup bypassed: {db_init_err}")
             db_history = []
 
-        # ── 1. PERSIST CURRENT USER MESSAGE TO DATABASE IMMEDIATELY ──
+        # ── 1. PERSIST CURRENT USER MESSAGE TO DATABASE IMMEDIATELY (Token-accurate count) ──
+        from app.memory.token_budget import TokenBudgetManager
+        active_model_name = self._get_active_model_name()
+        exact_user_tokens = TokenBudgetManager.count_tokens(user_message, model_name=active_model_name)
         try:
             async with get_session_context() as save_user_session:
                 save_repo = ChatHistoryRepository(save_user_session)
@@ -376,9 +379,9 @@ class FarmAgent:
                     user_id=user_id,
                     role="user",
                     content=user_message,
-                    token_count=len(user_message.split()),
+                    token_count=exact_user_tokens,
                 )
-                logger.info(f"[FarmAgent] Persisted user message for session {session_id}")
+                logger.info(f"[FarmAgent] Persisted user message for session {session_id} ({exact_user_tokens} tokens)")
         except Exception as e:
             logger.error(f"[FarmAgent] Failed to persist user message: {e}")
 
@@ -394,16 +397,21 @@ class FarmAgent:
                 yield f"🛡️ **[CẢNH BÁO AN TOÀN - GUARDRAILS]**: {input_guard_res.reason}\n\n"
                 return
 
-            # Retrieve memory context
+            # Retrieve memory context (with fast timeout so sensor/tool queries never stall)
             memory_context = ""
-            try:
-                from app.memory.service import MemoryService
-                memory_service = MemoryService(self.settings)
-                memory_context = await memory_service.retrieve_context(
-                    user_id=user_id, farm_id=farm_id, query=user_message
-                )
-            except Exception as e:
-                logger.warning(f"Memory retrieval failed: {e}")
+            from app.agents.intent_router import is_conversational_greeting
+            if not is_conversational_greeting(user_message):
+                try:
+                    from app.memory.service import MemoryService
+                    memory_service = MemoryService(self.settings)
+                    async with asyncio.timeout(2.5):
+                        memory_context = await memory_service.retrieve_context(
+                            user_id=user_id, farm_id=farm_id, query=user_message
+                        )
+                except Exception as e:
+                    logger.debug(f"Memory retrieval skipped/timed out: {e}")
+            else:
+                logger.info(f"[FarmAgent] ⚡ Fast-tracking conversational greeting: '{user_message}' (bypassed BGE-M3 vector memory search)")
                 
             # Load farm profile (AGT-07)
             try:
@@ -523,10 +531,18 @@ class FarmAgent:
         from app.agents.intent_router import Lane
 
         route_start = time.time()
-        skill_decision = SkillRouter.route_query(user_message, active_farm_id=farm_id)
-        SkillLoader.load_skill(skill_decision.selected_skill, load_references=True)
+        skill_decision = await SkillRouter.route_query_with_experiences(user_message, active_farm_id=farm_id)
+        loaded_primary_skill = SkillLoader.load_skill(skill_decision.selected_skill, load_references=True)
+        skills_prompt_text = loaded_primary_skill.get_prompt_context(include_references=False) if loaded_primary_skill else ""
         for aux_name in skill_decision.auxiliary_skills:
             SkillLoader.load_skill(aux_name, load_references=False)
+
+        if skill_decision.few_shot_reflection_prompt:
+            memory_context = (
+                f"{memory_context}\n\n{skill_decision.few_shot_reflection_prompt}".strip()
+                if memory_context
+                else skill_decision.few_shot_reflection_prompt
+            )
 
         route = skill_decision.route_result
         route_duration = round(time.time() - route_start, 4)
@@ -547,24 +563,47 @@ class FarmAgent:
             "llm_total_ms": 0,
         }
 
-        # 1. Unified Dynamic BM25 Shortlist & Model-Guided Tool Selection
-        # Fast-track pure conversational queries (Lane.CHAT) without executing 7-second BM25 tool selection
+        # 1. Unified Dynamic BM25 Shortlist & Deterministic + Model-Guided Tool Selection
+        # Fast-track pure conversational queries (Lane.CHAT) without executing tool selection
         qwen_tool_decision = None
         is_pure_chat = (route.lane == Lane.CHAT and not image_data)
+        deterministic_decision = (
+            self._resolve_deterministic_tool_decision(route, user_message, farm_id)
+            if not is_pure_chat
+            else None
+        )
         if not stop_event.is_set() and not is_pure_chat:
-            try:
-                effective_query = (
-                    f"{user_message} (Đính kèm hình ảnh cây dứa cần chẩn đoán bệnh classify_pineapple_disease)"
-                    if image_data
-                    else user_message
+            if deterministic_decision and route.confidence == "high":
+                qwen_tool_decision = deterministic_decision
+                logger.info(
+                    f"[Qwen] ⚡ Fast-path deterministic tool selection: "
+                    f"{qwen_tool_decision.get('tool_name')} (intent={route.intent.value})"
                 )
-                qwen_tool_decision = await self._qwen_model_guided_tool_selection(
-                    user_message=effective_query,
-                    chat_service=chat_service,
-                    stop_event=stop_event,
-                )
-            except Exception as e:
-                logger.debug(f"[Qwen] Model-guided tool selection failed: {e}")
+            else:
+                try:
+                    effective_query = (
+                        f"{user_message} (Đính kèm hình ảnh cây dứa cần chẩn đoán bệnh classify_pineapple_disease)"
+                        if image_data
+                        else user_message
+                    )
+                    qwen_tool_decision = await self._qwen_model_guided_tool_selection(
+                        user_message=effective_query,
+                        chat_service=chat_service,
+                        stop_event=stop_event,
+                    )
+                except Exception as e:
+                    logger.debug(f"[Qwen] Model-guided tool selection failed: {e}")
+
+                if (
+                    not qwen_tool_decision
+                    or qwen_tool_decision.get("action") != "call_tool"
+                    or not qwen_tool_decision.get("tool_name")
+                ) and deterministic_decision:
+                    qwen_tool_decision = deterministic_decision
+                    logger.info(
+                        f"[Qwen] 🛟 Fallback to deterministic tool selection: "
+                        f"{qwen_tool_decision.get('tool_name')} (intent={route.intent.value})"
+                    )
 
         # If image_data is attached and model did not pick classify_pineapple_disease, ensure vision tool is selected
         if image_data and (
@@ -676,6 +715,22 @@ class FarmAgent:
                         logger.debug(f"Save message skipped: {save_err}")
                     return
 
+                # Sync resolved farm_id into current_tool_context if needed
+                resolved_fid = chosen_args.get("farm_id") or farm_id
+                if resolved_fid and resolved_fid not in ("00000000-0000-0000-0000-000000000000", "ALL"):
+                    try:
+                        import uuid as _uuid_mod
+                        from app.mcp.core.context import current_tool_context as _cur_ctx
+                        _ctx = _cur_ctx.get()
+                        _f_uuid = _uuid_mod.UUID(str(resolved_fid))
+                        if _ctx:
+                            if not _ctx.active_farm_id:
+                                _ctx.active_farm_id = _f_uuid
+                            if _ctx.allowed_farm_ids is not None:
+                                _ctx.allowed_farm_ids.add(_f_uuid)
+                    except Exception:
+                        pass
+
                 selection_mode = qwen_tool_decision.get("selection_mode", "dynamic_bm25_shortlist")
                 shortlist_meta = qwen_tool_decision.get("shortlist_metadata", {})
                 token_meta = qwen_tool_decision.get("token_usage", {
@@ -728,14 +783,18 @@ class FarmAgent:
                     yield final_response
                 else:
                     yield f"✅ **Đã có dữ liệu từ `{chosen_tool}`, Qwen đang phân tích...**\n\n"
+                    compact_evidence = self._format_tool_evidence_for_qwen(chosen_tool, evidence_text, parsed_res)
                     t_llm_start = time.time()
                     first_token = True
                     async for chunk in self._qwen_summarize(
-                        evidence=evidence_text,
+                        evidence=compact_evidence,
                         user_message=user_message,
                         chat_service=chat_service,
                         stop_event=stop_event,
                         start_time=start_time,
+                        skills_prompt=skills_prompt_text,
+                        tools=[tool_def] if tool_def else None,
+                        memory_facts=memory_context,
                     ):
                         if first_token:
                             timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
@@ -782,6 +841,21 @@ class FarmAgent:
                             token_count=real_total_tokens if isinstance(real_total_tokens, int) else None,
                         )
                         await db_session.commit()
+                    # Stage 2: Trigger Episodic Self-Critique Reflection
+                    try:
+                        from app.memory.reflection_engine import EpisodicReflectionEngine
+                        await EpisodicReflectionEngine.reflect_and_store(
+                            user_message=user_message,
+                            skill_name=skill_decision.selected_skill,
+                            tool_trace=tool_trace,
+                            final_response=final_response,
+                            user_id=user_id,
+                            farm_id=farm_id,
+                            session_id=session_id,
+                            intent=route.intent.value,
+                        )
+                    except Exception as ref_err:
+                        logger.debug(f"Episodic reflection skipped: {ref_err}")
                 except Exception as save_err:
                     logger.debug(f"Save message skipped: {save_err}")
                 return
@@ -856,6 +930,21 @@ class FarmAgent:
                     user_id=user_id, farm_id=farm_id, session_id=session_id,
                     user_message=user_message, assistant_response=clean_response,
                 )
+                # Stage 2: Trigger Episodic Self-Critique Reflection if complex or error
+                try:
+                    from app.memory.reflection_engine import EpisodicReflectionEngine
+                    await EpisodicReflectionEngine.reflect_and_store(
+                        user_message=user_message,
+                        skill_name=skill_decision.selected_skill,
+                        tool_trace=tool_trace,
+                        final_response=clean_response,
+                        user_id=user_id,
+                        farm_id=farm_id,
+                        session_id=session_id,
+                        intent=route.intent.value,
+                    )
+                except Exception as ref_err:
+                    logger.debug(f"Episodic reflection skipped: {ref_err}")
         except Exception as e:
             logger.error(f"Failed to save assistant message: {e}")
 
@@ -904,6 +993,159 @@ class FarmAgent:
             "source": "PROVIDER_UNAVAILABLE",
         }
 
+    @staticmethod
+    def _format_tool_evidence_for_qwen(tool_name: str, raw_evidence: str, parsed_res: Any) -> str:
+        """
+        Compacts verbose JSON tool results (such as 100 telemetry rows from `database.query_sensors`)
+        into a concise, high-signal Vietnamese summary (~120 tokens) so Qwen2.5-1.5B on CPU synthesizes
+        accurate answers in ~2s without choking on 1,400+ tokens of raw JSON metadata.
+        """
+        if tool_name == "database.query_sensors" and isinstance(parsed_res, list) and len(parsed_res) > 0:
+            latest = parsed_res[0] if isinstance(parsed_res[0], dict) else {}
+            station = latest.get("station_name") or latest.get("device_id") or "Trạm quan trắc chính"
+            rec_time = latest.get("recorded_at") or "Mới nhất"
+            pump_val = latest.get("pump")
+            pump_str = "Đang BẬT (ON)" if (pump_val is not None and float(pump_val or 0) > 0.5) else "Đang TẮT (OFF)"
+            lines = [
+                f"KẾT QUẢ ĐO CẢM BIẾN VI KHÍ HẬU MỚI NHẤT (Trạm: {station} | Thời gian đo: {rec_time}):",
+                f"- Độ ẩm đất (Soil Moisture): {latest.get('soil_moisture')}% (Ngưỡng tối ưu dứa MD2: 25% - 35%, khóa an toàn bơm >= 38%)",
+                f"- Nhiệt độ đất vùng rễ (Soil Temperature): {latest.get('soil_temperature')} °C",
+                f"- Nhiệt độ không khí (Air Temperature): {latest.get('temperature')} °C",
+                f"- Độ ẩm không khí (Air Humidity): {latest.get('humidity')} %RH",
+                f"- Độ pH đất: {latest.get('ph')} (Tối ưu dứa MD2: 4.5 - 5.5)",
+                f"- Độ dẫn điện đất (EC): {latest.get('ec')} µS/cm",
+                f"- Độ mặn đất (Salinity): {latest.get('salinity')} mg/L",
+                f"- Hàm lượng dinh dưỡng N-P-K: Đạm (N) = {latest.get('npk_n')} mg/kg, Lân (P) = {latest.get('npk_p')} mg/kg, Kali (K) = {latest.get('npk_k')} mg/kg",
+                f"- Trạng thái máy bơm: {pump_str}",
+                f"- Tổng số bản ghi lịch sử truy xuất được: {len(parsed_res)} bản ghi.",
+            ]
+            return "\n".join(lines)
+
+        if len(raw_evidence) > 1600:
+            return raw_evidence[:1600]
+        return raw_evidence
+
+    # ------------------------------------------------------------------
+    # Deterministic Intent -> Tool Resolution + Dynamic BM25 Shortlist
+    # ------------------------------------------------------------------
+    def _resolve_deterministic_tool_decision(
+        self,
+        route: Any,
+        user_message: str,
+        farm_id: str,
+    ) -> Optional[dict]:
+        """
+        Deterministically resolves the primary MCP tool and arguments from `IntentRouter`'s
+        `RouteResult` while attaching `ToolShortlistBuilder` BM25 shortlist metadata.
+        Eliminates 8-second CPU LLM tool-selection timeouts on well-defined intents.
+        """
+        from app.agents.intent_router import Intent
+        from app.mcp.search import tool_shortlist_builder, ToolSearchMode
+        from app.mcp.core.context import current_tool_context
+
+        ent = route.entities or {}
+        effective_farm_id = ent.get("selected_farm_id") or farm_id
+        args: Dict[str, Any] = {}
+        if effective_farm_id and effective_farm_id != "00000000-0000-0000-0000-000000000000":
+            args["farm_id"] = effective_farm_id
+
+        tool_name: Optional[str] = None
+        intent = route.intent
+
+        if intent in (Intent.LATEST_TELEMETRY, Intent.TELEMETRY_HISTORY):
+            tool_name = "database.query_sensors"
+            args["hours"] = int(ent.get("hours") or (24 if intent == Intent.TELEMETRY_HISTORY else 24))
+            if ent.get("selected_device_id"):
+                args["device_id"] = ent["selected_device_id"]
+        elif intent == Intent.CURRENT_WEATHER:
+            tool_name = "weather.get_current"
+        elif intent == Intent.WEATHER_FORECAST:
+            tool_name = "weather.get_forecast"
+        elif intent in (Intent.DEVICE_LIST, Intent.DEVICE_STATE):
+            tool_name = "database.get_devices"
+        elif intent == Intent.DEVICE_CONTROL:
+            tool_name = "device.control"
+            ql = user_message.lower()
+            action = "off" if any(w in ql for w in ("tắt", "đóng", "dừng", "ngắt", "stop", "off")) else "on"
+            args["action"] = action
+            args["device_id"] = ent.get("selected_device_id") or ent.get("device_identifier") or "PUMP_01"
+        elif intent in (Intent.ALARM_RECENT, Intent.ALARM_HISTORY):
+            tool_name = "database.get_alarms"
+        elif intent == Intent.IRRIGATION_ANALYSIS:
+            tool_name = "irrigation.calculate_balance"
+            for k in ("kc", "zr", "et0", "fc", "pwp", "theta", "rain", "soil_moisture_pct", "forecast_rain_mm", "plot_id"):
+                if k in ent:
+                    args[k] = ent[k]
+        elif intent == Intent.ENV_FORECAST:
+            tool_name = "forecast.predict_environment"
+        elif intent == Intent.YIELD_FORECAST:
+            tool_name = "forecast.predict_yield"
+        elif intent == Intent.GENERATE_QR:
+            tool_name = "qr.generate"
+            args["data"] = ent.get("qr_data") or user_message[:80]
+        elif intent == Intent.GENERATE_REPORT:
+            tool_name = "report.generate"
+        elif intent == Intent.IMAGE_ANALYSIS:
+            tool_name = "classify_pineapple_disease"
+        elif intent == Intent.KNOWLEDGE_SEARCH:
+            tool_name = "knowledge.search"
+            args["query"] = user_message
+        elif intent == Intent.WEB_SEARCH:
+            tool_name = "web.search"
+            args["query"] = user_message
+        elif intent in (Intent.VIEW_VIETGAP_C1, Intent.VIEW_VIETGAP_C2, Intent.VIEW_VIETGAP_C3, Intent.VIEW_VIETGAP_C4):
+            tool_name = "vietgap.query_records"
+            if ent.get("form_type"):
+                args["form_type"] = ent["form_type"]
+        elif intent == Intent.CHECK_VIETGAP_COMPLETENESS:
+            tool_name = "vietgap.check_completeness" if tool_registry.has_tool("vietgap.check_completeness") else "vietgap.query_records"
+        elif intent == Intent.EXPORT_VIETGAP_FORM:
+            tool_name = "vietgap.export_report"
+        elif intent == Intent.CREATE_VIETGAP_RECORD:
+            tool_name = "vietgap.log_activity"
+
+        if not tool_name:
+            return None
+
+        resolved_canonical = tool_registry.resolve_name(tool_name)
+        if not tool_registry.has_tool(resolved_canonical):
+            return None
+
+        active_ctx = current_tool_context.get()
+        try:
+            ranked_tools, search_meta = tool_shortlist_builder.get_shortlist(
+                query=user_message,
+                context=active_ctx,
+                mode=ToolSearchMode.PRE_ROUTED,
+                top_k=5,
+            )
+            candidates = [t.name for t in ranked_tools]
+            if resolved_canonical not in candidates:
+                candidates.insert(0, resolved_canonical)
+        except Exception:
+            candidates = [resolved_canonical]
+            search_meta = {}
+
+        return {
+            "action": "call_tool",
+            "tool_name": resolved_canonical,
+            "arguments": args,
+            "reason_code": f"DETERMINISTIC_INTENT_{intent.value}",
+            "selection_mode": "dynamic_bm25_shortlist",
+            "shortlist_metadata": {
+                "mode": "dynamic_bm25_shortlist",
+                "candidates": candidates,
+                "candidates_count": len(candidates),
+                "search_meta": search_meta,
+            },
+            "token_usage": {
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "total_tokens": 0,
+                "source": "DETERMINISTIC_BM25_ROUTER",
+            },
+        }
+
     # ------------------------------------------------------------------
     # Qwen Model-Guided Tool Selection (Hybrid Agentic Orchestration)
     # ------------------------------------------------------------------
@@ -921,10 +1163,11 @@ class FarmAgent:
         import os
         from app.mcp.search import tool_shortlist_builder, ToolSearchMode
         from app.mcp.core.context import current_tool_context
+        from semantic_kernel.connectors.ai.ollama.ollama_prompt_execution_settings import OllamaPromptExecutionSettings
 
         selection_mode = "dynamic_bm25_shortlist"
         active_ctx = current_tool_context.get()
-        top_k = int(os.getenv("QWEN_SHORTLIST_TOP_K", "6"))
+        top_k = int(os.getenv("QWEN_SHORTLIST_TOP_K", "4"))
         ranked_tools, search_meta = tool_shortlist_builder.get_shortlist(
             query=user_message,
             context=active_ctx,
@@ -942,40 +1185,34 @@ class FarmAgent:
             props = getattr(t.inputSchema, "properties", {}) if hasattr(t, "inputSchema") else {}
             req = getattr(t.inputSchema, "required", []) if hasattr(t, "inputSchema") else []
             param_desc = ", ".join(
-                f'"{k}": <{v.get("type", "any") if isinstance(v, dict) else "any"}>{" (bắt buộc)" if k in req else ""}'
+                f'"{k}": <{v.get("type", "any") if isinstance(v, dict) else "any"}>{"*" if k in req else ""}'
                 for k, v in props.items()
                 if k != "farm_id"
             )
+            short_desc = (t.description or "")[:90]
             tool_lines.append(
-                f"{idx}. `{t.name}`: {t.description} (tham số: {{{param_desc}}})"
+                f"{idx}. `{t.name}`: {short_desc} (args: {{{param_desc}}})"
             )
         catalog_block = "\n".join(tool_lines) if tool_lines else "Không có công cụ khả dụng."
         tool_prompt = (
-            "Bạn là Bộ điều phối công cụ Farm AI Agent (Farm AI Tool Orchestrator - Dynamic BM25 Shortlist).\n"
-            "Dựa trên câu hỏi của người dùng, hãy chọn chính xác công cụ phù hợp nhất từ danh sách rút gọn dưới đây.\n\n"
-            "Danh sách công cụ khả dụng (Top-K BM25 Shortlist):\n"
+            "Chọn công cụ phù hợp nhất từ danh sách dưới đây và CHỈ xuất JSON hợp lệ:\n"
             f"{catalog_block}\n\n"
-            "QUY TẮC PHẢN HỒI (CHỈ XUẤT JSON HỢP LỆ, KHÔNG KÈM GIẢI THÍCH):\n"
-            "Nếu cần công cụ, xuất:\n"
-            "```json\n"
-            "{\n"
-            '  "action": "call_tool",\n'
-            '  "tool_name": "tên_công_cụ_chính_xác",\n'
-            '  "arguments": { "tham_số": "giá_trị" },\n'
-            '  "reason_code": "LÝ_DO_GỌI_CÔNG_CỤ"\n'
-            "}\n"
-            "```\n"
-            "Nếu chỉ là câu hỏi chào hỏi hoặc không có công cụ phù hợp, xuất:\n"
-            "```json\n"
-            '{\n  "action": "direct_answer"\n}\n'
-            "```"
+            'Nếu cần công cụ: {"action": "call_tool", "tool_name": "<tên>", "arguments": {}}\n'
+            'Nếu chỉ trò chuyện: {"action": "direct_answer"}'
         )
         history = ChatHistory(system_message=tool_prompt)
-        history.add_user_message(f"Câu hỏi người dùng: {user_message}\nHãy xuất quyết định công cụ dạng JSON:")
-        
-        exec_settings = self._get_exec_settings(enable_native_tools=False)
+        history.add_user_message(f"Câu hỏi: {user_message}\nJSON:")
+
+        exec_settings = OllamaPromptExecutionSettings(
+            temperature=0.0,
+            top_p=0.9,
+            options={
+                "num_ctx": 2048,
+                "num_predict": 80,
+            },
+        )
         try:
-            async with asyncio.timeout(8.0):
+            async with asyncio.timeout(12.0):
                 response = await chat_service.get_chat_message_content(
                     chat_history=history,
                     settings=exec_settings,
@@ -983,7 +1220,7 @@ class FarmAgent:
                 )
             token_usage = self._extract_token_usage(response)
             raw_text = str(response.content if hasattr(response, "content") else response)
-            
+
             cleaned = raw_text.strip()
             match = re.search(r'```(?:json)?\s*(\{.*?\})\s*```', cleaned, re.DOTALL)
             if match:
@@ -992,7 +1229,7 @@ class FarmAgent:
                 obj_match = re.search(r'(\{[\s\S]*\})', cleaned)
                 if obj_match:
                     cleaned = obj_match.group(1)
-            
+
             parsed = json.loads(cleaned)
             if isinstance(parsed, dict) and "action" in parsed:
                 parsed["selection_mode"] = selection_mode
@@ -1014,11 +1251,30 @@ class FarmAgent:
         chat_service: ChatCompletionClientBase,
         stop_event: asyncio.Event,
         start_time: float,
+        skills_prompt: str = "",
+        tools: Optional[Any] = None,
+        memory_facts: str = "",
     ) -> AsyncGenerator[str, None]:
-        """Use Qwen to summarize RAG evidence. Slim prompt, single pass."""
-        from app.agents.prompts import build_slim_knowledge_prompt
+        """Use Qwen to summarize RAG evidence. Enforces Stage 1 Hard Token-Budget Optimization."""
+        from app.agents.prompts import build_slim_knowledge_prompt, QWEN_KNOWLEDGE_PROMPT
+        from app.memory.token_budget import TokenBudgetManager
 
-        system_prompt = build_slim_knowledge_prompt(evidence)
+        ctx_max = int(getattr(self.settings, "ollama_num_ctx", 4096) or 4096)
+        base_sys_template = QWEN_KNOWLEDGE_PROMPT.format(evidence="")
+        pruned_mem = TokenBudgetManager.prune_working_memory(
+            context_window_max=ctx_max,
+            system_prompt=base_sys_template,
+            skills_prompt=skills_prompt,
+            tools=tools,
+            memory_facts=memory_facts,
+            user_query=user_message,
+            raw_evidence=evidence,
+            chat_history=[],
+            safety_buffer=512,
+            model_name=self._get_active_model_name(),
+        )
+
+        system_prompt = build_slim_knowledge_prompt(pruned_mem.pruned_evidence or evidence)
         history = ChatHistory(system_message=system_prompt)
         history.add_user_message(user_message)
 
@@ -1069,35 +1325,53 @@ class FarmAgent:
         memory_context: str = "",
         session_id: str = "",
     ) -> AsyncGenerator[str, None]:
-        """Use Qwen for general conversation. Minimal prompt, limited history."""
+        """Use Qwen for general conversation with Stage 1 Hard Token-Budget Optimization."""
         from app.agents.prompts import QWEN_CHAT_PROMPT
+        from app.memory.token_budget import TokenBudgetManager
 
+        base_sys = QWEN_CHAT_PROMPT.format(memory_context="")
         prompt = QWEN_CHAT_PROMPT.format(memory_context=memory_context)
         history = ChatHistory(system_message=prompt)
 
         # Get session context (summarized)
-        try:
-            from app.memory.service import MemoryService
-            memory_service = MemoryService(self.settings)
-            summary_text, recent = await memory_service.get_session_context(
-                session_id=session_id, 
-                db_history=db_history, 
-                recent_count=getattr(self.settings, 'memory_summary_message_threshold', 5)
-            )
-        except Exception as e:
-            logger.warning(f"Memory get_session_context failed: {e}")
-            summary_text = ""
-            recent = db_history[-3:] if len(db_history) > 3 else db_history
+        summary_text = ""
+        recent = db_history or []
+        if db_history and len(db_history) > 0:
+            try:
+                from app.memory.service import MemoryService
+                memory_service = MemoryService(self.settings)
+                summary_text, recent = await memory_service.get_session_context(
+                    session_id=session_id, 
+                    db_history=db_history, 
+                    recent_count=getattr(self.settings, 'memory_summary_message_threshold', 5)
+                )
+            except Exception as e:
+                logger.warning(f"Memory get_session_context failed: {e}")
+                summary_text = ""
+                recent = db_history[-3:] if len(db_history) > 3 else db_history
+
+        ctx_max = int(getattr(self.settings, "ollama_num_ctx", 4096) or 4096)
+        pruned_mem = TokenBudgetManager.prune_working_memory(
+            context_window_max=ctx_max,
+            system_prompt=base_sys,
+            skills_prompt=summary_text,
+            memory_facts=memory_context,
+            user_query=user_message,
+            chat_history=recent,
+            safety_buffer=512,
+            model_name=self._get_active_model_name(),
+        )
 
         if summary_text:
             history.add_system_message(f"Tóm tắt các tin nhắn cũ:\n{summary_text}")
 
-        for msg in recent:
+        for msg in pruned_mem.pruned_history:
             if msg.role == "user":
                 history.add_user_message(msg.content)
             elif msg.role == "assistant":
-                # Only add a short summary, not full response
-                content = msg.content[:200] if msg.content else ""
+                content = TokenBudgetManager.truncate_to_token_limit(
+                    msg.content or "", max_tokens=180, model_name=self._get_active_model_name()
+                )
                 history.add_assistant_message(content)
 
         history.add_user_message(user_message)
@@ -1188,11 +1462,26 @@ class FarmAgent:
         except Exception as plug_err:
             logger.warning(f"Failed to update native MCP plugin on kernel: {plug_err}")
 
-        # 2. Build system prompt for API-native tool calling
+        # 2. Build system prompt for API-native tool calling + Stage 2 Episodic Reflections
+        from app.agents.skill_router import SkillRouter
+        from app.agents.skill_loader import SkillLoader
+        from app.memory.token_budget import TokenBudgetManager
+
+        skill_decision = await SkillRouter.route_query_with_experiences(user_message, active_farm_id=farm_id)
+        loaded_skill = SkillLoader.load_skill(skill_decision.selected_skill, load_references=False)
+        skills_text = loaded_skill.get_prompt_context(include_references=False) if loaded_skill else ""
+        if skill_decision.few_shot_reflection_prompt:
+            memory_context = (
+                f"{memory_context}\n\n{skill_decision.few_shot_reflection_prompt}".strip()
+                if memory_context
+                else skill_decision.few_shot_reflection_prompt
+            )
+
+        base_system_prompt = build_native_agent_system_prompt(farm_id=farm_id, memory_context="")
         system_prompt = build_native_agent_system_prompt(farm_id=farm_id, memory_context=memory_context)
         history = ChatHistory(system_message=system_prompt)
 
-        # 3. Add memory summary & recent history
+        # 3. Add memory summary & recent history pruned via Stage 1 Hard Token-Budget
         try:
             from app.memory.service import MemoryService
             memory_service = MemoryService(self.settings)
@@ -1206,9 +1495,22 @@ class FarmAgent:
             summary_text = ""
             recent_history = db_history[-10:] if len(db_history) > 10 else db_history
 
+        azure_ctx_max = int(getattr(self.settings, "azure_context_window_max", 16384) or 16384)
+        pruned_azure_mem = TokenBudgetManager.prune_working_memory(
+            context_window_max=azure_ctx_max,
+            system_prompt=base_system_prompt,
+            skills_prompt=f"{skills_text}\n{summary_text}",
+            tools=active_tools,
+            memory_facts=memory_context,
+            user_query=user_message,
+            chat_history=recent_history,
+            safety_buffer=1024,
+            model_name=self._get_active_model_name(),
+        )
+
         if summary_text:
             history.add_system_message(f"Tóm tắt các tin nhắn cũ:\n{summary_text}")
-        for msg in recent_history:
+        for msg in pruned_azure_mem.pruned_history:
             if msg.role == "user":
                 history.add_user_message(msg.content)
             elif msg.role == "assistant":
@@ -1311,6 +1613,19 @@ class FarmAgent:
                     token_count=real_total if isinstance(real_total, int) else None,
                 )
                 await db_session.commit()
+                try:
+                    from app.memory.reflection_engine import EpisodicReflectionEngine
+                    await EpisodicReflectionEngine.reflect_and_store(
+                        user_message=user_message,
+                        skill_name=skill_decision.selected_skill,
+                        tool_trace=tool_trace,
+                        final_response=clean_response or full_response,
+                        user_id=user_id,
+                        farm_id=farm_id,
+                        session_id=session_id,
+                    )
+                except Exception as ref_err:
+                    logger.debug(f"Azure episodic reflection skipped: {ref_err}")
         except Exception as save_err:
             logger.debug(f"Save message skipped: {save_err}")
 

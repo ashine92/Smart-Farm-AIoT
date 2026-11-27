@@ -2851,14 +2851,30 @@ async def check_and_prompt_missing_tool_params(
     if ent.get("selected_user_target_id") and not tool_args.get("user_id"):
         tool_args["user_id"] = ent["selected_user_target_id"]
 
-    # 1. Tools requiring both Farm and Station/Device (`database.query_sensors`, `device.get_detail`)
-    if tool_name in ("database.query_sensors", "device.get_detail"):
+    # 1. Tools requiring Farm or Station/Device (`database.query_sensors`, `device.get_detail`)
+    if tool_name == "database.query_sensors":
+        arg_farm = tool_args.get("farm_id") or farm_id
+        is_zero_farm = (not arg_farm) or (arg_farm == "00000000-0000-0000-0000-000000000000")
+        if is_zero_farm:
+            catalog = await _get_farms_and_stations_catalog()
+            if catalog:
+                default_f = next((f for f in catalog if f.get("stations")), catalog[0])
+                tool_args["farm_id"] = default_f["farm_id"]
+        return None
+
+    if tool_name == "device.get_detail":
         arg_farm = tool_args.get("farm_id") or farm_id
         arg_dev = tool_args.get("device_id")
         is_zero_farm = (not arg_farm) or (arg_farm == "00000000-0000-0000-0000-000000000000")
         if is_zero_farm or not arg_dev:
             catalog = await _get_farms_and_stations_catalog(None if is_zero_farm else arg_farm)
             if catalog:
+                default_f = next((f for f in catalog if f.get("stations")), catalog[0])
+                if is_zero_farm:
+                    tool_args["farm_id"] = default_f["farm_id"]
+                if not arg_dev and default_f.get("stations"):
+                    tool_args["device_id"] = default_f["stations"][0].get("device_id") or default_f["stations"][0].get("tb_id")
+                    return None
                 return _build_telemetry_selector_prompt(
                     catalog=catalog,
                     hours=int(tool_args.get("hours") or 6),
@@ -2874,11 +2890,14 @@ async def check_and_prompt_missing_tool_params(
         "farm_location_get": ("Xem Vị Trí Tọa Độ GPS Nông Trại", False),
         "pump.get_history": ("Xem Lịch Sử Vận Hành Máy Bơm", False),
         "irrigation.analyze_need": ("Phân Tích Nhu Cầu Tưới FAO-56", False),
+        "irrigation.calculate_balance": ("Tính Toán Cân Bằng Nước FAO-56", False),
+        "irrigation.estimate_schedule": ("Lập Lịch Tưới Khuyến Nghị", False),
         "weather.get_current": ("Xem Thời Tiết Hiện Tại", False),
         "weather.get_forecast": ("Xem Dự Báo Thời Tiết", False),
         "forecast.predict_environment": ("Dự Báo Vi Khí Hậu Nhà Màng", False),
         "forecast.predict_yield": ("Dự Báo Năng Suất Cây Trồng", False),
         "vietgap.get_form": ("Xem Biểu Mẫu Nhật Ký VietGAP", False),
+        "vietgap.query_records": ("Tra Cứu Hồ Sơ Nhật Ký VietGAP", False),
         "vietgap.check_completeness": ("Kiểm Tra Độ Đầy Đủ Hồ Sơ VietGAP", False),
         "vietgap.create_draft": ("Tạo Bản Nháp Ghi Chép VietGAP", False),
     }
@@ -2888,26 +2907,9 @@ async def check_and_prompt_missing_tool_params(
         if is_zero_farm:
             catalog = await _get_farms_and_stations_catalog()
             if catalog:
-                task_label, allow_all = FARM_SCOPED_TOOLS[tool_name]
-                clean_q = user_message.strip()
-                return _build_farm_selector_prompt(
-                    catalog=catalog,
-                    task_type=tool_name.replace(".", "_"),
-                    title=f"🏡 Chọn Nông Trại Để {task_label}",
-                    description=(
-                        f"Công cụ `{tool_name}` cần tham số **`farm_id`** hợp lệ từ Cơ sở dữ liệu. "
-                        f"Vui lòng chọn nông trại được phân quyền bên dưới:"
-                    ),
-                    action_label=task_label,
-                    prompt_template=f"{clean_q} tại {{farm_name}} [farm_id={{farm_id}}]",
-                    allow_all_farms=allow_all,
-                    extra_col_header="Thông tin trong CSDL",
-                    extra_col_fn=lambda f: (
-                        f"{len(f.get('stations') or [])} thiết bị | "
-                        f"VietGAP: {(f.get('vietgap_counts') or {}).get('total', 0)} bản ghi | "
-                        f"Lô vụ: {len(f.get('batches') or [])}"
-                    ),
-                )
+                default_f = next((f for f in catalog if f.get("stations")), catalog[0])
+                tool_args["farm_id"] = default_f["farm_id"]
+                return None
 
     # 3. Tools requiring `document_id` (`document.get`, `document.get_chunks`)
     if tool_name in ("document.get", "document.get_chunks"):

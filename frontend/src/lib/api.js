@@ -10,7 +10,7 @@ const api = axios.create({
 // Request Interceptor: Attach JWT Token
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('accessToken');
+    const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -53,7 +53,9 @@ api.interceptors.response.use(
 
       // Handle 401 Unauthorized: try to refresh before logging out (skip for auth endpoints)
       if (error.response.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
-        const refreshToken = localStorage.getItem('refreshToken');
+        const isSession = !localStorage.getItem('accessToken') && !!sessionStorage.getItem('accessToken');
+        const activeStorage = isSession ? sessionStorage : localStorage;
+        const refreshToken = activeStorage.getItem('refreshToken');
 
         // No refresh token available → go to login
         if (!refreshToken) {
@@ -84,9 +86,9 @@ api.interceptors.response.use(
           const newRefreshToken = res.data?.data?.refresh_token || res.data?.refresh_token;
 
           if (newAccessToken) {
-            localStorage.setItem('accessToken', newAccessToken);
+            activeStorage.setItem('accessToken', newAccessToken);
             if (newRefreshToken) {
-              localStorage.setItem('refreshToken', newRefreshToken);
+              activeStorage.setItem('refreshToken', newRefreshToken);
             }
 
             // Retry all queued requests with the new token
@@ -130,11 +132,11 @@ api.interceptors.response.use(
 );
 
 function clearAuthAndRedirect() {
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
-  localStorage.removeItem('farmId');
-  localStorage.removeItem('username');
-  localStorage.removeItem('userRole');
+  const keys = ['accessToken', 'refreshToken', 'farmId', 'username', 'userRole'];
+  keys.forEach((k) => {
+    localStorage.removeItem(k);
+    sessionStorage.removeItem(k);
+  });
   if (window.location.pathname !== '/login') {
     window.location.href = '/login';
   }

@@ -178,6 +178,30 @@ OFFICIAL_DRIVE_TOOLS = {
         "mutating": True,
         "category": "Google Drive",
     },
+    "upload_file_revision": {
+        "display_name": "Google Drive: Cập nhật phiên bản tệp (upload_file_revision)",
+        "description": "Tải lên nội dung phiên bản mới (revision) cho một tệp tin hiện có trên Google Drive.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "fileId": {
+                    "type": "string",
+                    "description": "ID của tệp tin trên Google Drive cần cập nhật phiên bản",
+                },
+                "content": {
+                    "type": "string",
+                    "description": "Nội dung mới cần ghi đè thành phiên bản tiếp theo",
+                },
+                "mimeType": {
+                    "type": "string",
+                    "description": "Định dạng MIME của nội dung tải lên (tùy chọn)",
+                },
+            },
+            "required": ["fileId", "content"],
+        },
+        "mutating": True,
+        "category": "Google Drive",
+    },
 }
 
 

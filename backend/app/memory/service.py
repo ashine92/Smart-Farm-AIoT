@@ -198,5 +198,26 @@ class MemoryService:
                 
                 if supersedes_id and is_single:
                     old_mem.superseded_by_id = new_mem.id
+                    try:
+                        from app.memory.vector_store import FarmMemoryVectorStore
+                        await FarmMemoryVectorStore.get_instance().delete_memory(str(supersedes_id))
+                    except Exception:
+                        pass
+
+                # Sync active memory fact into Qdrant `farm_memories` with BGE-M3 embedding
+                try:
+                    from app.memory.vector_store import FarmMemoryVectorStore
+                    await FarmMemoryVectorStore.get_instance().upsert_memory(
+                        memory_id=str(new_mem.id),
+                        user_id=str(u_id),
+                        farm_id=str(f_id) if f_id else None,
+                        memory_type=cand.memory_type.value if hasattr(cand.memory_type, "value") else str(cand.memory_type),
+                        subject=cand.subject,
+                        content=cand.content,
+                        confidence=cand.confidence,
+                        status="active",
+                    )
+                except Exception as vec_sync_err:
+                    logger.debug(f"Qdrant farm_memories sync deferred: {vec_sync_err}")
                     
             await db.commit()

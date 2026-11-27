@@ -4,7 +4,7 @@ description: >
   Tự động hóa tổng hợp báo cáo nông trại định kỳ (PDF/CSV/Markdown) và phát cảnh báo (In-App / Email / Webhook) theo các quy tắc đã được cấu hình trước. Phân định rõ giữa tạo báo cáo và gửi báo cáo ra bên ngoài.
 version: "1.0.0"
 tools_required:
-  - "report.write"
+  - "report.generate"
   - "filesystem.write_report"
   - "filesystem.read_file"
   - "filesystem.list_reports"
@@ -23,7 +23,7 @@ metadata:
 # Kỹ Năng Tự Động Hóa Báo Cáo & Cảnh Báo (S05: Farm Report Automation)
 
 ## 1. Nguyên Tắc Quản Lý Báo Cáo & Cảnh Báo
-1. **Tạo Báo Cáo (`report.write` / `filesystem.write_report`):**
+1. **Tạo Báo Cáo (`report.generate` / `filesystem.write_report`):**
    - Thuộc cấp rủi ro L1 (Conditional). Được phép tạo và lưu trữ tệp báo cáo vào không gian lưu trữ đã cấp phép.
    - **Tạo báo cáo KHÔNG đồng nghĩa với tự ý gửi báo cáo đi.**
 2. **Gửi Thông Báo (`notification.send`):**

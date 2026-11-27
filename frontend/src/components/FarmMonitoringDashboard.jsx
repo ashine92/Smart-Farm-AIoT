@@ -262,6 +262,13 @@ export default function FarmMonitoringDashboard({ farmId }) {
   const [pumpAnalytics, setPumpAnalytics] = useState(null);
   const [loadingTelemetry, setLoadingTelemetry] = useState(false);
   const [lastRefreshedAt, setLastRefreshedAt] = useState(new Date());
+  const [telemetrySource, setTelemetrySource] = useState('thingsboard');
+
+  // ── Microclimate Telemetry Log Table State (B7) ──────────────────────────
+  const [logSearchQuery, setLogSearchQuery] = useState('');
+  const [logStatusFilter, setLogStatusFilter] = useState('all');
+  const [logPage, setLogPage] = useState(1);
+  const LOG_PAGE_SIZE = 15;
 
   // ── Visible Telemetry Cue Keys & Modal State ─────────────────────────────
   const [visibleCueKeys, setVisibleCueKeys] = useState(() => {
@@ -364,10 +371,14 @@ export default function FarmMonitoringDashboard({ farmId }) {
       const data = res?.data || res;
 
       if (data) {
+        if (data.source) {
+          setTelemetrySource(data.source);
+        }
         // Items are in reverse chronological order from backend, reverse for charts (left-to-right)
         const rawItems = Array.isArray(data.items) ? data.items : [];
         const chronological = [...rawItems].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
         setTelemetryItems(chronological);
+        setLogPage(1);
 
         // Normalize latest readings, preserving all incoming ThingsBoard telemetry fields
         const latest = data.latest || {};
@@ -1660,6 +1671,298 @@ export default function FarmMonitoringDashboard({ farmId }) {
           </div>
         </div>
       </div>
+
+      {/* ── B7: NHẬT KÝ GHI LOG DỮ LIỆU VI KHÍ HẬU & QUAN TRẮC IOT ──────────── */}
+      {(() => {
+        const reversedLogs = [...telemetryItems].reverse().map((row, idx) => {
+          const airTemp = row.sht_temp ?? row.temperature ?? null;
+          const airHum = row.sht_hum ?? row.humidity ?? null;
+          const soilTemp = row.soil_temp ?? row.soil_temperature ?? null;
+          const soilMoist = row.soil_moisture ?? row.moisture ?? null;
+          const phVal = row.ph ?? row.pH ?? null;
+          const ecVal = row.ec ?? row.conductivity ?? null;
+          const nVal = row.npk_n ?? row.nitrogen ?? null;
+          const pVal = row.npk_p ?? row.phosphorus ?? null;
+          const kVal = row.npk_k ?? row.potassium ?? null;
+          const pumpOn = row.pump === 1 || row.pump === true || row.pump > 0.5;
+          const stationLabel = Array.isArray(row.devices_reported) && row.devices_reported.length > 0
+            ? row.devices_reported.join(', ')
+            : (devices[0]?.name || 'Trạm quan trắc IoT');
+          const timeStr = row.recorded_at || formatTimestamp(row.timestamp);
+
+          let statusKey = 'normal';
+          let statusLabel = 'Bình thường';
+          let statusClass = 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
+
+          if (soilMoist !== null && soilMoist >= 38) {
+            statusKey = 'interlock';
+            statusLabel = 'Khóa an toàn (Ẩm ≥38%)';
+            statusClass = 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20';
+          } else if (
+            (airTemp !== null && (airTemp > 35 || airTemp < 18)) ||
+            (soilMoist !== null && soilMoist < 22) ||
+            (phVal !== null && (phVal < 4.5 || phVal > 7.0))
+          ) {
+            statusKey = 'warning';
+            statusLabel = 'Cảnh báo ngưỡng';
+            statusClass = 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
+          } else if (
+            airTemp !== null && airTemp >= 24 && airTemp <= 31 &&
+            (soilMoist === null || (soilMoist >= 25 && soilMoist < 38))
+          ) {
+            statusKey = 'optimal';
+            statusLabel = 'Tối ưu (MD2)';
+            statusClass = 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
+          }
+
+          return {
+            key: `${row.timestamp || idx}-${idx}`,
+            timeStr,
+            stationLabel,
+            airTemp,
+            airHum,
+            soilTemp,
+            soilMoist,
+            phVal,
+            ecVal,
+            nVal,
+            pVal,
+            kVal,
+            pumpOn,
+            statusKey,
+            statusLabel,
+            statusClass,
+          };
+        });
+
+        const filteredLogs = reversedLogs.filter((item) => {
+          if (logStatusFilter !== 'all' && item.statusKey !== logStatusFilter) return false;
+          if (logSearchQuery.trim()) {
+            const q = logSearchQuery.toLowerCase().trim();
+            return (
+              String(item.timeStr).toLowerCase().includes(q) ||
+              String(item.stationLabel).toLowerCase().includes(q) ||
+              String(item.statusLabel).toLowerCase().includes(q)
+            );
+          }
+          return true;
+        });
+
+        const totalPages = Math.max(1, Math.ceil(filteredLogs.length / LOG_PAGE_SIZE));
+        const safePage = Math.min(logPage, totalPages);
+        const pageItems = filteredLogs.slice((safePage - 1) * LOG_PAGE_SIZE, safePage * LOG_PAGE_SIZE);
+
+        const handleExportCsv = () => {
+          if (filteredLogs.length === 0) {
+            toast.error('Không có bản ghi nhật ký vi khí hậu nào để xuất CSV.');
+            return;
+          }
+          const headers = [
+            'Thoi gian ghi nhan',
+            'Tram quan trac',
+            'Nhiet do KK (C)',
+            'Do am KK (%RH)',
+            'Nhiet do dat (C)',
+            'Do am dat (%)',
+            'pH dat',
+            'EC (uS/cm)',
+            'N (mg/kg)',
+            'P (mg/kg)',
+            'K (mg/kg)',
+            'May bom',
+            'Danh gia vi khi hau',
+          ];
+          const csvRows = [
+            headers.join(','),
+            ...filteredLogs.map((r) => [
+              `"${r.timeStr}"`,
+              `"${r.stationLabel}"`,
+              r.airTemp != null ? r.airTemp.toFixed(1) : '',
+              r.airHum != null ? r.airHum.toFixed(1) : '',
+              r.soilTemp != null ? r.soilTemp.toFixed(1) : '',
+              r.soilMoist != null ? r.soilMoist.toFixed(1) : '',
+              r.phVal != null ? r.phVal.toFixed(2) : '',
+              r.ecVal != null ? r.ecVal.toFixed(0) : '',
+              r.nVal != null ? r.nVal.toFixed(0) : '',
+              r.pVal != null ? r.pVal.toFixed(0) : '',
+              r.kVal != null ? r.kVal.toFixed(0) : '',
+              r.pumpOn ? 'ON' : 'OFF',
+              `"${r.statusLabel}"`,
+            ].join(',')),
+          ];
+          const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `nhat-ky-vi-khi-hau-${selectedFarmId ? selectedFarmId.slice(0, 8) : 'farm'}-${timeRange}.csv`;
+          a.click();
+          URL.revokeObjectURL(url);
+          toast.success(`Đã xuất ${filteredLogs.length} bản ghi nhật ký vi khí hậu ra tệp CSV!`);
+        };
+
+        return (
+          <div className="bg-card/70 backdrop-blur-md rounded-2xl border border-border/60 p-5 shadow-sm space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-border/40 pb-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
+                    <Clock size={19} className="text-primary" />
+                    <span>Nhật ký Ghi Log Dữ liệu Vi khí hậu & Quan trắc IoT</span>
+                  </h2>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                    Đã lưu: {filteredLogs.length} bản ghi ({telemetrySource === 'postgresql_fallback' ? 'PostgreSQL Storage' : 'ThingsBoard ⇄ PostgreSQL Sync'})
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Toàn bộ chuỗi dữ liệu vi khí hậu (Nhiệt độ, Độ ẩm KK, Nhiệt độ/Độ ẩm đất, pH, EC, NPK, Trạng thái bơm) được ghi log tự động vào bảng <code className="px-1 py-0.5 rounded bg-muted font-mono text-[11px]">public.telemetry</code> và đối chiếu ngưỡng sinh trưởng dứa MD2.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={logSearchQuery}
+                    onChange={(e) => {
+                      setLogSearchQuery(e.target.value);
+                      setLogPage(1);
+                    }}
+                    placeholder="Tìm theo giờ, trạm, trạng thái..."
+                    className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-border bg-card text-foreground w-48 sm:w-56 focus:ring-1 focus:ring-primary outline-none"
+                  />
+                </div>
+
+                <select
+                  value={logStatusFilter}
+                  onChange={(e) => {
+                    setLogStatusFilter(e.target.value);
+                    setLogPage(1);
+                  }}
+                  className="px-3 py-1.5 text-xs rounded-xl border border-border bg-card text-foreground font-medium cursor-pointer"
+                >
+                  <option value="all">Tất cả trạng thái ({reversedLogs.length})</option>
+                  <option value="optimal">Tối ưu MD2</option>
+                  <option value="interlock">Khóa an toàn (Ẩm ≥38%)</option>
+                  <option value="warning">Cảnh báo vượt ngưỡng</option>
+                  <option value="normal">Bình thường</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition cursor-pointer"
+                >
+                  Xuất CSV ({filteredLogs.length})
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-border/60 bg-card">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-muted/40 border-b border-border/60 text-muted-foreground font-semibold">
+                  <tr>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Thời gian ghi log</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Trạm quan trắc</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">T-Không khí</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Ẩm KK</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">T-Đất (Rễ)</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Ẩm đất</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">pH đất</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">EC (µS/cm)</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">N - P - K (mg/kg)</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Máy bơm</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Đánh giá Vi khí hậu</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/40 font-mono text-[11px]">
+                  {pageItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={11} className="py-8 text-center text-muted-foreground font-sans">
+                        Chưa có bản ghi nhật ký vi khí hậu nào trong khung thời gian hoặc bộ lọc đã chọn.
+                      </td>
+                    </tr>
+                  ) : (
+                    pageItems.map((row) => (
+                      <tr key={row.key} className="hover:bg-muted/20 transition-colors">
+                        <td className="py-2 px-3 font-semibold text-foreground whitespace-nowrap">{row.timeStr}</td>
+                        <td className="py-2 px-3 font-sans font-medium text-foreground/90 whitespace-nowrap">{row.stationLabel}</td>
+                        <td className="py-2 px-3 text-amber-500 font-semibold whitespace-nowrap">
+                          {row.airTemp != null ? `${Number(row.airTemp).toFixed(1)}°C` : '--'}
+                        </td>
+                        <td className="py-2 px-3 text-blue-500 font-semibold whitespace-nowrap">
+                          {row.airHum != null ? `${Number(row.airHum).toFixed(1)}%` : '--'}
+                        </td>
+                        <td className="py-2 px-3 text-orange-500 font-semibold whitespace-nowrap">
+                          {row.soilTemp != null ? `${Number(row.soilTemp).toFixed(1)}°C` : '--'}
+                        </td>
+                        <td className="py-2 px-3 text-emerald-500 font-bold whitespace-nowrap">
+                          {row.soilMoist != null ? `${Number(row.soilMoist).toFixed(1)}%` : '--'}
+                        </td>
+                        <td className="py-2 px-3 text-purple-500 font-semibold whitespace-nowrap">
+                          {row.phVal != null ? Number(row.phVal).toFixed(2) : '--'}
+                        </td>
+                        <td className="py-2 px-3 text-cyan-500 font-semibold whitespace-nowrap">
+                          {row.ecVal != null ? Number(row.ecVal).toFixed(0) : '--'}
+                        </td>
+                        <td className="py-2 px-3 text-muted-foreground whitespace-nowrap">
+                          {row.nVal != null || row.pVal != null || row.kVal != null
+                            ? `${row.nVal != null ? Number(row.nVal).toFixed(0) : '--'} / ${row.pVal != null ? Number(row.pVal).toFixed(0) : '--'} / ${row.kVal != null ? Number(row.kVal).toFixed(0) : '--'}`
+                            : '--'}
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <span className={cn(
+                            "px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                            row.pumpOn
+                              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                              : "bg-muted text-muted-foreground border-border"
+                          )}>
+                            {row.pumpOn ? 'ON' : 'OFF'}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 font-sans whitespace-nowrap">
+                          <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-semibold border", row.statusClass)}>
+                            {row.statusLabel}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredLogs.length > LOG_PAGE_SIZE && (
+              <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
+                <span>
+                  Hiển thị {(safePage - 1) * LOG_PAGE_SIZE + 1} – {Math.min(safePage * LOG_PAGE_SIZE, filteredLogs.length)} trên tổng số {filteredLogs.length} bản ghi log
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setLogPage((p) => Math.max(1, p - 1))}
+                    className="px-2.5 py-1 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-40 cursor-pointer"
+                  >
+                    Trước
+                  </button>
+                  <span className="px-2 font-semibold text-foreground">
+                    Trang {safePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setLogPage((p) => Math.min(totalPages, p + 1))}
+                    className="px-2.5 py-1 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-40 cursor-pointer"
+                  >
+                    Sau
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ── CẤU HÌNH CHỈ SỐ TELEMETRY THINGSBOARD MODAL ───────────────────── */}
       {showConfigModal && (

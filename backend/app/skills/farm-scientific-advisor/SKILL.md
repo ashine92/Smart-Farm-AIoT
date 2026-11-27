@@ -5,6 +5,8 @@ description: >
 version: "1.0.0"
 tools_required:
   - "irrigation.analyze_need"
+  - "pump.get_history"
+  - "forecast.predict_environment"
   - "database.query_sensors"
   - "weather.get_current"
   - "weather.get_forecast"

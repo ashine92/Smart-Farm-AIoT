@@ -1,60 +1,65 @@
-# 03. Kiến Trúc AI Agent, Skills, Memory & Hybrid MCP
+# 03. Nền Tảng AI Agent, 13 Skills, Bộ Nhớ 3 Tầng & Hybrid MCP (AI Platform Architecture)
 
-## 1. Động cơ `FarmAgent` (`backend/app/agents/farm_agent.py`)
+## 1. Động Cơ Trung Tâm `FarmAgent` (`backend/app/agents/farm_agent.py`)
 
-`FarmAgent` xây dựng trên **Microsoft Semantic Kernel** (`semantic-kernel>=1.17.1`), đăng ký song song hai LLM providers:
-- **Azure OpenAI** (`gpt-5` qua `AzureChatCompletion`).
-- **Ollama Local LLM** (`qwen2.5:1.5b` / `qwen2.5:7b` qua `OllamaChatCompletion`, service_id `"ollama"`).
+`FarmAgent` được xây dựng trên **Microsoft Semantic Kernel** (`semantic-kernel>=1.17.1`), vận hành song song hai động cơ suy luận với khả năng chuyển đổi nóng (Hot-switch) trên giao diện:
+1. **Local SLM (`OllamaChatCompletion` — `qwen2.5:1.5b` / `qwen2.5:3b`)**: Tối ưu hóa cho máy chủ biên/cục bộ (CPU/GPU), kết hợp **Fast-Path Deterministic Intent Router**, **Dynamic BM25 Tool Shortlist** và bộ nén bằng chứng `_format_tool_evidence_for_qwen()` giúp phản hồi chính xác số liệu cảm biến mà không bị quá tải token.
+2. **Cloud Frontier LLM (`AzureChatCompletion` — `gpt-5`)**: Vận hành quy trình Agentic RAG 4 pha với Native Function Calling đa bước.
 
-Người dùng có thể xem trạng thái và chuyển đổi nóng provider qua API `GET /api/v1/llm/status` và `POST /api/v1/llm/switch` ngay trên thanh tiêu đề của ứng dụng web.
+---
 
-## 2. Kiến trúc Định tuyến & Điều phối Đa tầng
+## 2. Kiến Trúc Định Tuyến Ý Định, 13 Agent Skills & Dynamic BM25 Shortlist
 
 ```mermaid
 flowchart LR
-    Q["Truy vấn Người dùng"] --> PI["Kiểm tra Prompt Injection<br/>(AgentOrchestrator)"]
-    PI --> IR["IntentRouter (Deterministic)<br/>Phân loại Intent & Lane"]
-    IR -->|Lane: SIMPLE| H["Deterministic Handlers<br/>Gọi Tool + Template (<2s)"]
-    IR -->|Lane: KNOWLEDGE| RAG["Knowledge Handler<br/>Hybrid RAG + NLG + Citations"]
-    IR -->|Lane: COMPLEX| SK["SkillRouter -> SkillLoader<br/>Semantic Kernel / ReAct Loop"]
-    IR -->|Lane: CHAT| LLM["LLM Direct Minimal Prompt"]
-    H & RAG & SK --> RB["ResponseBuilder + Guardrails<br/>(Phân tách Evidence vs Inference)"]
+    Q["Câu hỏi / Giọng nói Người dùng"] --> GRD["GuardrailsEngine<br/>Chặn Prompt Injection & Kiểm tra RBAC"]
+    GRD --> SR["SkillRouter + IntentRouter<br/>Phân loại Intent, Lane & 13 Skills"]
+    SR --> MEM["3-Stage Memory<br/>TokenBudget + Episodic Few-Shot + BGE-M3 Facts"]
+    MEM --> BM25["ToolShortlistBuilder (Dynamic BM25)<br/>Rút gọn 103 Tools -> Top-K Tools"]
+    BM25 -->|Fast-Path / Tool Call| EXEC["ToolRegistry.execute()<br/>Kèm ToolExecutionContext & Interlock"]
+    EXEC --> COMP["_format_tool_evidence_for_qwen()<br/>Nén dữ liệu & Tổng hợp Câu trả lời"]
 ```
 
-### 2.1 `IntentRouter` & `CapabilityRegistry`
-- **`IntentRouter`** (`backend/app/agents/intent_router.py`): Phân loại truy vấn vào hơn 30 `Intent` (thời tiết, telemetry hiện tại/lịch sử, danh sách/trạng thái/điều khiển thiết bị, cảnh báo, dự báo năng suất/môi trường, phân tích tưới FAO-56, tạo QR, xuất báo cáo, chẩn đoán ảnh, Notion/Google Drive/Gmail, VietGAP C.1–C.4) và ánh xạ vào 4 làn (`Lane`): `SIMPLE`, `KNOWLEDGE`, `COMPLEX`, `CHAT`.
-- **`CapabilityRegistry`** (`backend/app/agents/capability_registry.py`): Khai báo trạng thái khả dụng (`ACTIVE`, `MOCK`, `SCAFFOLD`, `DISABLED`), danh sách tool yêu cầu, điều kiện tiên quyết (`preconditions`) và thông điệp từ chối trung thực nhằm ngăn mô hình tự bịa tính năng không tồn tại.
+### 2.1. Danh mục 13 Agent Skills Chuẩn `SKILL.md` (`backend/app/skills/`)
+- **Nhóm Nông học & Bệnh hại Dứa MD2**: `pineapple-md2-expert`, `irrigation-advisor`, `farm-scientific-advisor`, `pineapple-disease-diagnosis`, `disease-advisor`.
+- **Nhóm Thu thập Dữ liệu, Cảm biến & RAG**: `farm-data-acquisition`, `sensor-validation`, `weather-analysis`, `rag-evidence`, `farm-research`.
+- **Nhóm Điều khiển An toàn, VietGAP & Báo cáo**: `farm-controlled-actions`, `iot-control-safety`, `farm-report-automation`.
 
-### 2.2 Hệ thống 13 Agent Skills (`backend/app/skills/` & `skill_registry.py`, `skill_router.py`, `skill_loader.py`)
-Mỗi skill là một thư mục chứa `SKILL.md` với YAML frontmatter được validate path-traversal khi khởi tạo `SkillRegistry`:
-- **Nông học & Canh tác**: `pineapple-md2-expert`, `irrigation-advisor`, `farm-scientific-advisor`, `pineapple-disease-diagnosis`, `disease-advisor`.
-- **Dữ liệu & Tri thức**: `farm-data-acquisition`, `sensor-validation`, `weather-analysis`, `rag-evidence`, `farm-research`.
-- **Hành động & Báo cáo**: `farm-controlled-actions`, `iot-control-safety`, `farm-report-automation`.
+### 2.2. Kết hợp Fast-Path Deterministic & Model-Guided BM25 Tool Selection
+- Khi `IntentRouter` nhận diện truy vấn có độ tin cậy cao (`confidence="high"`, ví dụ `LATEST_TELEMETRY`, `CURRENT_WEATHER`, `IRRIGATION_ANALYSIS`, `DEVICE_CONTROL`, `KNOWLEDGE_SEARCH`), hàm `_resolve_deterministic_tool_decision()` ánh xạ tức thì sang công cụ chuẩn trong **< 2ms** (kèm metadata `dynamic_bm25_shortlist`), loại bỏ hoàn toàn hiện tượng timeout khi chạy LLM trên CPU.
+- Với các câu hỏi mở, `_qwen_model_guided_tool_selection()` sử dụng danh sách rút gọn Top-4 công cụ từ `ToolShortlistBuilder` để mô hình tự chọn tool dưới dạng JSON có kiểm soát.
 
-## 3. Hệ thống Bộ nhớ Dài hạn (`backend/app/memory/`)
+---
 
-Hỗ trợ 3 lớp bộ nhớ lưu trong PostgreSQL (`AgentMemory`, `SessionSummary`):
-1. **Chat Summary (`summarizer.py`)**: Tóm tắt ngữ cảnh phiên trò chuyện dài.
-2. **User & Farm Profile (`extractor.py`, `retriever.py`)**: Trích xuất thông tin trang trại, giống cây, thói quen vận hành.
-3. **Procedural Memory (`policies.py`)**: Lưu quy trình/sở thích thao tác của người dùng.
+## 3. Kiến Trúc Bộ Nhớ AI 3 Tầng (3-Stage Agent Memory — `backend/app/memory/`)
 
-Người dùng toàn quyền bật/tắt từng loại bộ nhớ và xóa dữ liệu cá nhân thông qua `/api/v1/memory` (`backend/app/api/v1/memory.py`).
+1. **Stage 1 — Hard Token-Budget Working Memory (`token_budget.py`)**:
+   - Thay thế cách đếm từ thô sơ bằng bộ mã hóa BPE chuyên dụng `tiktoken` (`cl100k_base` / `o200k_base`).
+   - Cưỡng chế công thức phân bổ ngân sách cứng:
+     $$\text{Available Budget} = \text{Context Window Max} - (\text{System Prompt} + \text{Skills} + \text{Tools} + \text{Memory Facts} + \text{Safety Buffer})$$
+   - Tự động cắt tỉa các đoạn tài liệu RAG điểm thấp và lịch sử chat cũ để bảo vệ cửa sổ ngữ cảnh.
+2. **Stage 2 — Episodic Reflection Engine (`reflection_engine.py`)**:
+   - Sau mỗi lượt gọi công cụ, hệ thống tự đánh giá và lưu bộ 4 kinh nghiệm `<Goal, Plan, Error/Outcome, Lesson Learned>` vào bảng `agent_reflections`.
+   - Khi gặp câu hỏi có ngữ cảnh tương tự, `SkillRouter` tự động truy xuất Top-2 bài học quá khứ nạp vào prompt dưới dạng **Few-Shot Experience Replay**.
+3. **Stage 3 — Hybrid Vector Semantic Fact Memory (`vector_store.py` & `api/v1/memory.py`)**:
+   - Trích xuất tự động các sự thật dài hạn về trang trại (giống cây, diện tích, độ pH lô đất, thói quen canh tác) lưu song song vào PostgreSQL (`agent_memories`) và Qdrant (`farm_memories` với vector `BAAI/bge-m3`).
+   - Hỗ trợ giao diện bảng **Xem / Thêm mới / Chỉnh sửa / Xóa** từng dòng Semantic Memory trực tiếp trong modal *Cài đặt Trợ lý* trên trang Chat.
 
-## 4. Kiến trúc Hybrid MCP (`backend/app/mcp/`)
+---
 
-### 4.1 `ToolRegistry` & Execution Context (`mcp/core/`)
-- `tool_registry` (`tool_registry.py`) quản lý schema JSON chuẩn của tất cả công cụ nội bộ và công cụ ngoài đồng bộ từ DB (`McpTool`, `ToolExecution`).
-- `context.py` (`ToolExecutionContext`) truyền `user_id`, `role`, `farm_id`, `session_id` qua `contextvars` vào từng lần thực thi tool để cưỡng chế phạm vi dữ liệu trang trại (`_enforce_farm_scope`) và ghi log kiểm toán (`ToolExecution`).
-- `mcp/search/` (`indexer.py`, `search_service.py`, `shortlist_builder.py`): Hỗ trợ tìm kiếm công cụ động (`system_search_tool.py`) khi số lượng tool lớn.
+## 4. Kiến Trúc Hybrid MCP (31 Internal Tools & 72 External Tools — `backend/app/mcp/`)
 
-### 4.2 Danh mục 18 Module MCP Tools Nội bộ (`backend/app/mcp/tools/`)
-- **IoT & Nông trại**: `database_tool.py` (cảm biến, thiết bị, cảnh báo, điều khiển bơm qua `DeviceCommandService`), `farm_tool.py`, `irrigation_tool.py`, `forecast_tool.py`.
-- **Khí tượng & Tìm kiếm**: `weather_tool.py`, `web_search.py` (`ddgs`), `system_search_tool.py`, `system_tool.py`.
-- **Tri thức & Tài liệu**: `rag_tool.py`, `document_tool.py`, `table_tool.py`, `toc_tool.py`.
-- **Nghiệp vụ & Tiện ích**: `vietgap_tool.py`, `vision_tool.py`, `qr_tool.py`, `notification_tool.py`, `user_tool.py`, `filesystem_tool.py`.
+### 4.1. Ma trận 9 Nhóm Công cụ MCP Nội bộ (31 Internal Tools)
+1. **IoT & Telemetry (`database_tool.py`)**: `database.query_sensors`, `database.get_devices`, `device.get_detail`, `pump.get_history`, `database.get_alarms`.
+2. **Phân tích Cảm biến (`sensor_tool.py`)**: `sensor.statistical_analysis`, `sensor.detect_anomalies`, `sensor.spatial_correlation`.
+3. **Thời tiết & Dự báo (`weather_tool.py`, `forecast_tool.py`)**: `weather.get_current`, `weather.get_forecast`, `forecast.predict_environment`.
+4. **Cân bằng Nước FAO-56 (`irrigation_tool.py`)**: `irrigation.calculate_balance`, `irrigation.estimate_schedule`.
+5. **Chẩn đoán Bệnh hại (`vision_tool.py`)**: `vision.diagnose_plant_disease`, `disease.recommend_treatment`, `disease.search_similar_cases`.
+6. **RAG Tri thức Nông học (`rag_tool.py`, `document_tool.py`, `table_tool.py`, `toc_tool.py`)**: `knowledge.search`, `document.get`, `table.query`, `toc.query`.
+7. **VietGAP & Truy xuất QR (`vietgap_tool.py`, `qr_tool.py`)**: `vietgap.log_activity`, `vietgap.query_records`, `vietgap.export_report`, `report.generate`, `qr.generate`.
+8. **Quản trị Hệ thống (`user_tool.py`)**: `user.list`, `user.create` (HITL L2), `user.deactivate` (HITL L2).
+9. **Điều khiển Chấp hành (`database_tool.py`)**: `device.control` (Bắt buộc Interlock & HITL L2), `schedule.set`, `emergency.stop`.
 
-### 4.3 MCP Server & Client Tích hợp Ngoài
-- **STDIO MCP Server** (`backend/app/mcp/main.py` -> `core/server.py`): Dùng `mcp==1.29.1` (`Server("smartfarm-mcp")`, `stdio_server`) phơi bày `list_tools` và `call_tool` cho Claude Desktop / Cursor IDE.
-- **Notion MCP Client** (`mcp/client/notion_client.py` + `services/notion_oauth_service.py`): Kết nối Official Hosted Streamable HTTP (`https://mcp.notion.com/mcp`) thông qua **OAuth 2.0 + PKCE (RFC 7636)** & Dynamic Client Registration, lưu kết nối theo từng user (`UserNotionConnection`).
-- **Google Drive MCP & Gmail API** (`mcp/client/google_drive_client.py` + `services/google_oauth_service.py`, `gmail_notification_service.py`): Kết nối Official Hosted Drive MCP (`https://drivemcp.googleapis.com/mcp/v1`) và Gmail REST API thông qua OAuth 2.0 (`UserGoogleConnection`).
-
+### 4.2. Phối hợp Đa Công cụ Phức hợp (Multi-Tool Chaining) & 72 External Tools
+- Hỗ trợ chuỗi suy luận phối hợp **2 đến 4 MCP Tools** trong một lượt yêu cầu (ví dụ: `database.query_sensors` $\rightarrow$ `weather.get_forecast` $\rightarrow$ `irrigation.calculate_balance` $\rightarrow$ `device.control`).
+- Tích hợp **9 Google Drive MCP Tools** (`https://drivemcp.googleapis.com/mcp/v1`) và **63 Notion MCP Tools** (`https://mcp.notion.com/mcp`) qua chuẩn **OAuth 2.0 + PKCE**.

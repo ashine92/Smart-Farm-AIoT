@@ -41,6 +41,7 @@ router = APIRouter(prefix="/farms", tags=["Farms"])
 
 # ── FARM-02: Create farm ─────────────────────────────────────────────────
 
+@router.post("", response_model=ApiResponse[FarmResponse], status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=ApiResponse[FarmResponse], status_code=status.HTTP_201_CREATED)
 async def create_farm(
     farm_in: FarmCreate,
@@ -72,6 +73,7 @@ async def create_farm(
 
 # ── FARM-01: List farms (scoped) ─────────────────────────────────────────
 
+@router.get("", response_model=ApiResponse[List[FarmResponse]], include_in_schema=False)
 @router.get("/", response_model=ApiResponse[List[FarmResponse]])
 async def list_farms(
     skip: int = 0,

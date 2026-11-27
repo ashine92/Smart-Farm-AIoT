@@ -66,6 +66,48 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
   const voiceIdRef = useRef(voiceId);
   voiceIdRef.current = voiceId;
 
+  const hasReceivedAudioRef = useRef(false);
+
+  // Helper: Speak text via browser Web Speech API fallback if server neural TTS is offline
+  const speakWithBrowserTTS = useCallback((text) => {
+    if (!('speechSynthesis' in window) || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const clean = text.replace(/[*#`_~\[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!clean) return;
+      const utterance = new SpeechSynthesisUtterance(clean);
+      utterance.lang = 'vi-VN';
+      utterance.rate = 1.05;
+
+      const voices = window.speechSynthesis.getVoices();
+      const isFemale = ['Ái Hân', 'Mỹ Duyên', 'Xuân Tiên', 'Mai Anh', 'Trúc Ly'].includes(voiceIdRef.current);
+      const viVoices = voices.filter(v => v.lang.startsWith('vi') || v.lang.includes('VN') || v.lang.includes('vi_VN'));
+      if (viVoices.length > 0) {
+        const matched = viVoices.find(v => {
+          const name = v.name.toLowerCase();
+          return isFemale
+            ? (name.includes('female') || name.includes('nữ') || name.includes('hoaimy') || name.includes('linh') || name.includes('an'))
+            : (name.includes('male') || name.includes('nam') || name.includes('namminh'));
+        });
+        utterance.voice = matched || viVoices[0];
+      }
+
+      utterance.onstart = () => {
+        setAgentState('SPEAKING');
+      };
+      utterance.onend = () => {
+        setAgentState('LISTENING');
+      };
+      utterance.onerror = () => {
+        setAgentState('LISTENING');
+      };
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      console.warn('[RealtimeVoice] Browser TTS fallback failed:', e);
+      setAgentState('LISTENING');
+    }
+  }, []);
+
   // Helper: Get Auth Token
   const getAuthToken = () => {
     return localStorage.getItem('accessToken') || '';
@@ -73,6 +115,12 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
 
   // Instant Playback Stop (Barge-in / Interrupt)
   const stopPlayback = useCallback(() => {
+    // 0. Cancel any browser speech synthesis
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    hasReceivedAudioRef.current = false;
+
     // 1. Stop and disconnect all queued Web Audio nodes
     activeSourcesRef.current.forEach((src) => {
       try {
@@ -211,7 +259,7 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
 
       // Parse 44-byte WAV header on sentence start
       if (!headerParsedRef.current) {
-        if (bytes.length >= 44) {
+        if (bytes.length >= 44 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
           const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const numChannels = view.getUint16(22, true) || 1;
           const sampleRate = view.getUint32(24, true) || 24000;
@@ -219,11 +267,13 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
           headerParsedRef.current = true;
           pcmBytes = bytes.subarray(44);
         } else {
-          return;
+          // Raw PCM without RIFF header
+          headerParsedRef.current = true;
         }
       }
 
       if (pcmBytes.length > 0) {
+        hasReceivedAudioRef.current = true;
         pcmAccumulatorRef.current.push(pcmBytes);
         pcmAccumulatedLengthRef.current += pcmBytes.length;
         flushPcmChunk(false);
@@ -285,9 +335,17 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
         return;
       }
 
-      console.log(`[RealtimeVoice] 🚀 Committing user utterance (${source}): "${text}"`);
+      console.log(
+        `%c[LiveVoice] 📤 [1/5] Đã ghi nhận & nạp câu nói vào mô hình LLM (%c${source}%c): "${text}"`,
+        'color: #0284c7; font-weight: bold; font-size: 13px',
+        'color: #f59e0b; font-weight: bold',
+        'color: #0284c7; font-weight: bold; font-size: 13px'
+      );
       isCommittedRef.current = true;
       turnCompletedRef.current = false;
+
+      // Immediately show user prompt in UI and indicate thinking
+      setAgentState('THINKING');
 
       // Send final transcript over WebSocket
       sendWsMessage({
@@ -299,13 +357,6 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
       // Clear buffer so we don't commit it again
       currentUtteranceRef.current = '';
       accumulatedFinalTextRef.current = '';
-
-      // Gracefully stop recognition for a clean slate
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch (e) { }
-      }
     },
     [sendWsMessage]
   );
@@ -337,19 +388,31 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
     };
 
     recognition.onspeechstart = () => {
+      // Ignore microphone audio while AI is speaking or thinking to prevent speaker echo from cutting off TTS
+      if (
+        activeSourcesRef.current.length > 0 ||
+        agentStateRef.current === 'SPEAKING' ||
+        agentStateRef.current === 'THINKING' ||
+        ('speechSynthesis' in window && window.speechSynthesis.speaking)
+      ) {
+        return;
+      }
       console.log('[RealtimeVoice] 🗣️ Speech audio detected');
       isCommittedRef.current = false;
-
-      // Only Barge-in if AI is currently playing audio (SPEAKING)
-      // NEVER barge-in while AI is THINKING!
-      if (activeSourcesRef.current.length > 0 || agentStateRef.current === 'SPEAKING') {
-        interrupt();
-      }
       sendWsMessage({ type: 'user_speech_start' });
     };
 
     recognition.onresult = (event) => {
       if (isMutedRef.current) return;
+      // Ignore speaker echo while AI is actively speaking or thinking
+      if (
+        activeSourcesRef.current.length > 0 ||
+        agentStateRef.current === 'SPEAKING' ||
+        agentStateRef.current === 'THINKING' ||
+        ('speechSynthesis' in window && window.speechSynthesis.speaking)
+      ) {
+        return;
+      }
 
       let interim = '';
       let newlyFinal = '';
@@ -375,13 +438,9 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
 
       if (!fullSpokenText) return;
 
+      console.log(`%c[LiveVoice] 🎙️ Đang nhận diện tiếng nói: "${fullSpokenText}"`, 'color: #64748b; font-style: italic');
       currentUtteranceRef.current = fullSpokenText;
       isCommittedRef.current = false;
-
-      // Barge-in check on interim speech: ONLY if AI is actively speaking audio!
-      if (activeSourcesRef.current.length > 0 || agentStateRef.current === 'SPEAKING') {
-        interrupt();
-      }
 
       // Live transcript echo to UI
       sendWsMessage({
@@ -567,14 +626,58 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
         const data = JSON.parse(event.data);
 
         switch (data.type) {
+          case 'llm_start':
+            console.log(
+              `%c[LiveVoice] 🧠 [2/5] Mô hình LLM đã nhận luồng suy nghĩ và đang phân tích: "${data.text}"`,
+              'color: #a855f7; font-weight: bold; font-size: 13px'
+            );
+            break;
+
           case 'state_change':
+            // Do not switch UI state back to LISTENING while Web Audio or Browser TTS is still actively playing
+            if (
+              data.state === 'LISTENING' &&
+              (activeSourcesRef.current.length > 0 || ('speechSynthesis' in window && window.speechSynthesis.speaking))
+            ) {
+              break;
+            }
             setAgentState(data.state);
+            if (data.state === 'THINKING') {
+              console.log(
+                '%c[LiveVoice] ⏳ Trạng thái: THINKING (Mô hình đang suy luận câu trả lời...)',
+                'color: #9333ea; font-weight: bold'
+              );
+            } else if (data.state === 'SPEAKING') {
+              console.log(
+                '%c[LiveVoice] 🗣️ Trạng thái: SPEAKING (Đang phát phản hồi âm thanh...)',
+                'color: #059669; font-weight: bold'
+              );
+            } else if (data.state === 'LISTENING') {
+              console.log(
+                '%c[LiveVoice] 👂 [5/5] Trạng thái: LISTENING (Đã hoàn tất, sẵn sàng lắng nghe tiếp...)',
+                'color: #2563eb; font-weight: bold'
+              );
+            }
+            break;
+
+          case 'llm_first_token':
+            console.log(
+              `%c[LiveVoice] ⚡ [3/5] Mô hình LLM hoàn tất suy nghĩ ban đầu & trả về token đầu tiên (TTFT: ${data.ttft}s)! Bắt đầu chuẩn bị phát TTS...`,
+              'color: #eab308; font-weight: bold; font-size: 13px'
+            );
             break;
 
           case 'transcript': {
             const role = data.role; // 'user' | 'assistant'
             const text = data.text;
             const isFinal = data.is_final;
+
+            if (role === 'assistant') {
+              console.log(
+                `%c[LiveVoice] 💬 Trả lời (câu #${data.sentence_index ?? 0}): "${text}"`,
+                'color: #0d9488; font-weight: 500'
+              );
+            }
 
             setTranscripts((prev) => {
               const last = prev[prev.length - 1];
@@ -605,12 +708,22 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
           }
 
           case 'audio_start':
-            setAgentState('SPEAKING');
+            headerParsedRef.current = false;
+            leftoverByteRef.current = null;
+            currentSentenceIdxRef.current = data.sentence_index ?? 0;
+            if (playbackAudioCtxRef.current && playbackAudioCtxRef.current.state === 'suspended') {
+              playbackAudioCtxRef.current.resume();
+            }
+            console.log(
+              `%c[LiveVoice] 🔊 [4/5] Bắt đầu tổng hợp và phát âm thanh TTS câu #${data.sentence_index}: "${data.text}"`,
+              'color: #16a34a; font-weight: bold; font-size: 13px'
+            );
             break;
 
           case 'audio_chunk':
             if (data.chunk) {
-              handleIncomingAudioChunk(data.chunk, data.sentence_index || 0);
+              setAgentState('SPEAKING');
+              handleIncomingAudioChunk(data.chunk, data.sentence_index ?? 0);
             }
             break;
 
@@ -620,9 +733,10 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
 
           case 'turn_complete':
             turnCompletedRef.current = true;
-            if (activeSourcesRef.current.length === 0) {
-              setAgentState('LISTENING');
-            }
+            console.log(
+              `%c[LiveVoice] ✅ Mô hình LLM đã hoàn tất suy nghĩ & câu trả lời trọn vẹn: "${data.full_text}"`,
+              'color: #059669; font-weight: bold; font-size: 13px'
+            );
             if (data.full_text) {
               setTranscripts((prev) => {
                 const updated = [...prev];
@@ -635,6 +749,14 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
                 return prev;
               });
             }
+
+            // If server neural TTS did not stream any audio chunks, speak via browser Web Speech API
+            if (!hasReceivedAudioRef.current && data.full_text) {
+              speakWithBrowserTTS(data.full_text);
+            } else if (activeSourcesRef.current.length === 0) {
+              setAgentState('LISTENING');
+            }
+            hasReceivedAudioRef.current = false;
             break;
 
           case 'interrupted':
@@ -679,7 +801,7 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
       setConnectionStatus('disconnected');
       setAgentState('IDLE');
     };
-  }, [initSpeechRecognition, handleIncomingAudioChunk, flushPcmChunk, stopPlayback]);
+  }, [initSpeechRecognition, handleIncomingAudioChunk, flushPcmChunk, stopPlayback, speakWithBrowserTTS]);
 
   // Disconnect & Cleanup
   const disconnect = useCallback(() => {

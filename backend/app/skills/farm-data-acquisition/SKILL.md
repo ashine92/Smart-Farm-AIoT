@@ -6,8 +6,10 @@ version: "1.0.0"
 tools_required:
   - "database.query_sensors"
   - "database.get_alarms"
+  - "device.get_detail"
   - "weather.get_current"
   - "weather.get_forecast"
+  - "forecast.predict_environment"
 tags:
   - "telemetry"
   - "iot"

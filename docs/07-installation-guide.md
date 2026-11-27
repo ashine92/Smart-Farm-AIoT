@@ -1,318 +1,221 @@
-# 07. Hướng Dẫn Cài Đặt & Triển Khai Hệ Thống Từ A–Z
+# 07. Hướng dẫn Cài đặt, Triển khai Docker, CIT Voice Studio & Ngrok HTTPS
 
-Tài liệu này hướng dẫn từng bước cài đặt, cấu hình, khởi chạy và kiểm tra toàn bộ hệ thống **Smart Farm AIoT** trên môi trường **Docker Compose** (khuyên dùng) và **Local Development**.
-
----
-
-## Mục Lục
-1. [Yêu cầu Hệ thống & Công cụ](#1-yêu-cầu-hệ-thống--công-cụ)
-2. [Tải Mã Nguồn & Cấu Hình `.env`](#2-tải-mã-nguồn--cấu-hình-env)
-3. [Chuẩn Bị Model AI & Script Khởi Chạy](#3-chuẩn-bị-model-ai--script-khởi-chạy)
-4. [Cách 1: Triển Khai Toàn Bộ Bằng Docker Compose (Khuyên Dùng)](#4-cách-1-triển-khai-toàn-bộ-bằng-docker-compose-khuyên-dùng)
-5. [Cách 2: Cài Đặt Môi Trường Phát Triển Cục Bộ (Local Dev)](#5-cách-2-cài-đặt-môi-trường-phát-triển-cục-bộ-local-dev)
-6. [Khởi Tạo Cơ Sở Dữ Liệu & Tài Khoản Mẫu](#6-khởi-tạo-cơ-sở-dữ-liệu--tài-khoản-mẫu)
-7. [Cấu Hình Ollama, ThingsBoard & Firmware STM32](#7-cấu-hình-ollama-thingsboard--firmware-stm32)
-8. [Cấu Hình Tích Hợp Ngoài (Notion MCP, Google Drive, Gmail)](#8-cấu-hình-tích-hợp-ngoài-notion-mcp-google-drive-gmail)
-9. [Kiểm Tra Sau Cài Đặt & Xử Lý Sự Cố Thường Gặp](#9-kiểm-tra-sau-cài-đặt--xử-lý-sự-cố-thường-gặp)
+Tài liệu này hướng dẫn từng bước cách cài đặt, cấu hình biến môi trường, khởi chạy cụm **8 Docker Microservices**, nạp dữ liệu mẫu với **5 tài khoản phân quyền RBAC**, kích hoạt máy chủ giọng nói thần kinh **CIT Voice Studio (`VieNeu-TTS-v3-Nano`)**, nạp firmware **STM32F103C8T6**, và mở đường hầm **Ngrok HTTPS** để demo trực tiếp trên điện thoại di động.
 
 ---
 
-## 1. Yêu cầu Hệ thống & Công cụ
+## 1. Yêu cầu Hệ thống (Prerequisites)
 
-### Phần cứng tối thiểu khuyến nghị
-- **RAM**: Tối thiểu `8 GB` (khuyên dùng `16 GB` để chạy đồng thời `BGE-M3` embedding trên CPU + `Ollama Qwen2.5` + PostgreSQL + Qdrant).
-- **Ổ cứng trống**: `15–20 GB` (cho Docker images, model `BAAI/bge-m3` và model Ollama).
+### 1.1. Phần mềm & Công cụ
+- **Hệ điều hành**: Windows 10/11 (WSL2), Ubuntu 22.04+, hoặc macOS.
+- **Docker & Docker Compose**: Docker Desktop `>= 4.25` (hỗ trợ Compose v2).
+- **Python**: `>= 3.11` (nếu chạy Backend hoặc CIT Voice Studio trực tiếp trên máy host).
+- **Node.js**: `>= 20.x` & `npm >= 10.x` (nếu chạy Frontend Vite ở chế độ Local Dev).
+- **Ollama** (Tuỳ chọn cho Local LLM): Cài đặt Ollama và tải mô hình nhẹ `ollama pull qwen2.5:1.5b` hoặc `ollama pull qwen2.5:3b`.
+- **Ngrok** (Tuỳ chọn để demo qua Internet / Điện thoại): `ngrok >= 3.x`.
 
-### Phần mềm cần cài đặt
-- **Git**
-- **Docker Desktop** (Windows/macOS) hoặc **Docker Engine + Docker Compose v2** (Linux)
-- *(Nếu chạy Local Dev ngoài Docker)*:
-  - **Python `3.11+`**
-  - **Node.js `20.x`** & `npm`
-- *(Nếu biên dịch và nạp firmware STM32)*: **STM32CubeIDE**
+### 1.2. Phần cứng IoT (Khi kết nối Node Thực tế)
+- Vi điều khiển **STM32F103C8T6**, mạch nạp **ST-Link V2** và phần mềm **STM32CubeIDE**.
+- Cảm biến đất **RS485 Modbus RTU 9-in-1** + module chuyển đổi **MAX485**.
+- Cảm biến nhiệt ẩm không khí **SHT30 (I2C)**.
+- Module **SIM7670C 4G LTE** kèm thẻ SIM có kết nối dữ liệu 4G và nguồn cấp xung `5V-2A`.
 
 ---
 
-## 2. Tải Mã Nguồn & Cấu Hình `.env`
+## 2. Cấu hình Biến Môi trường (`.env`)
 
-### Bước 2.1: Clone repository
+Tại thư mục gốc của dự án (`smart-farm-aiot/`), sao chép tệp `.env.example` thành `.env`:
+
 ```bash
-git clone https://github.com/ashine92/Smart-Farm-AIoT.git
-cd Smart-Farm-AIoT
+cp .env.example .env
 ```
 
-### Bước 2.2: Tạo tệp `.env` từ `.env.example`
-- **Linux / macOS**:
-  ```bash
-  cp .env.example .env
-  ```
-- **Windows (PowerShell)**:
-  ```powershell
-  Copy-Item .env.example .env
-  ```
+Mở tệp `.env` và kiểm tra/cập nhật các nhóm thông số quan trọng sau:
 
-### Bước 2.3: Cấu hình các nhóm biến quan trọng trong `.env`
+```dotenv
+# ============================================================================
+# 1. CƠ SỞ DỮ LIỆU & LƯU TRỮ (POSTGRESQL 16, REDIS 7, QDRANT)
+# ============================================================================
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=smart_farm
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/smart_farm
+REDIS_URL=redis://redis:6379/0
+QDRANT_HOST=qdrant
+QDRANT_PORT=6333
 
-1. **Bảo mật & JWT**:
-   ```env
-   SECRET_KEY=<chuỗi_bí_mật_ngẫu_nhiên_dài>
-   JWT_SECRET_KEY=${SECRET_KEY}
-   ```
-2. **Nhà cung cấp LLM (`azure` hoặc `ollama`)**:
-   - Dùng **Local SLM (Ollama)**:
-     ```env
-     DEFAULT_LLM_PROVIDER=ollama
-     OLLAMA_HOST=http://ollama:11434
-     OLLAMA_MODEL=qwen2.5:1.5b
-     ```
-   - Hoặc dùng **Azure OpenAI (GPT-5)**:
-     ```env
-     DEFAULT_LLM_PROVIDER=azure
-     AZURE_OPENAI_ENDPOINT=https://<ten-resource>.openai.azure.com/
-     AZURE_OPENAI_API_KEY=<api_key>
-     AZURE_OPENAI_MODEL=gpt-5
-     AZURE_OPENAI_API_VERSION=2024-12-01-preview
-     ```
-3. **ThingsBoard Cloud (IoT Telemetry & Điều khiển Bơm)**:
-   ```env
-   THINGSBOARD_URL=https://eu.thingsboard.cloud
-   THINGSBOARD_USERNAME=<email_tai_khoan_thingsboard>
-   THINGSBOARD_PASSWORD=<mat_khau_thingsboard>
-   THINGSBOARD_DEVICE_ID=<device_uuid_mac_dinh>
-   ```
-4. **Chẩn đoán bệnh dứa (Edge Impulse)**:
-   - Nếu có sẵn file `./models/pineapple_disease.eim` thì container chạy offline không cần key.
-   - Nếu tải model trực tiếp từ Edge Impulse Studio:
-     ```env
-     EDGE_IMPULSE_API_KEY=ei_xxxxxxxxxxxxxxxx
-     ```
-5. **Email thông báo (SMTP hoặc Google OAuth)**:
-   ```env
-   SMTP_HOST=smtp.gmail.com
-   SMTP_PORT=587
-   SMTP_USERNAME=<email_cua_ban>@gmail.com
-   SMTP_PASSWORD=<google_app_password_16_ky_tu>
-   SMTP_FROM_EMAIL=<email_cua_ban>@gmail.com
-   ```
+# ============================================================================
+# 2. BẢO MẬT & XÁC THỰC JWT (5-ROLE RBAC)
+# ============================================================================
+SECRET_KEY=smart-farm-aiot-super-secret-jwt-key-2026
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=1440
+
+# ============================================================================
+# 3. THINGSBOARD CLOUD & ĐỒNG BỘ IOT 2 CHIỀU
+# ============================================================================
+THINGSBOARD_URL=https://eu.thingsboard.cloud
+THINGSBOARD_USERNAME=your_thingsboard_email@example.com
+THINGSBOARD_PASSWORD=your_thingsboard_password
+THINGSBOARD_DEVICE_ID=your_device_uuid
+THINGSBOARD_DEVICE_TOKEN=h3ps3763222938472285
+
+# ============================================================================
+# 4. NỀN TẢNG AI ĐA MÔ HÌNH (GEMINI, OPENAI, OLLAMA) & LLAMACLOUD
+# ============================================================================
+GEMINI_API_KEY=your_gemini_api_key_here
+OPENAI_API_KEY=your_openai_api_key_here
+OLLAMA_BASE_URL=http://host.docker.internal:11434
+DEFAULT_LLM_PROVIDER=ollama
+DEFAULT_LLM_MODEL=qwen2.5:1.5b
+LLAMA_CLOUD_API_KEY=llx-your_llamacloud_api_key
+
+# ============================================================================
+# 5. GIỌNG NÓI THẦN KINH (CIT VOICE STUDIO - VIENEU-TTS-V3-NANO)
+# ============================================================================
+CIT_VOICE_STUDIO_URL=http://host.docker.internal:8001
+DEFAULT_TTS_VOICE=Binh
+```
 
 ---
 
-## 3. Chuẩn Bị Model AI & Script Khởi Chạy
+## 3. Khởi chạy Hệ thống bằng Docker Compose (Khuyên dùng)
 
-1. **Kiểm tra Model Edge Impulse**:
-   Đảm bảo file `./models/pineapple_disease.eim` tồn tại (nếu chạy chế độ offline) hoặc đã điền `EDGE_IMPULSE_API_KEY` trong `.env`.
-2. **Kiểm tra file `scripts/inference_entrypoint.sh` (đặc biệt trên Windows)**:
-   File này được bind-mount trực tiếp vào container `pineapple-disease-inference` (`docker-compose.yml`). Hãy đảm bảo:
-   - Đường dẫn `scripts/inference_entrypoint.sh` là **file** (không phải thư mục rỗng).
-   - Định dạng xuống dòng là **LF (`\n`)**, không phải CRLF (`\r\n`). Có thể kiểm tra/chuẩn hóa nhanh bằng Python:
-     ```bash
-     python -c "from pathlib import Path; p=Path('scripts/inference_entrypoint.sh'); p.write_bytes(p.read_bytes().replace(b'\r\n', b'\n'))"
-     ```
-
----
-
-## 4. Cách 1: Triển Khai Toàn Bộ Bằng Docker Compose (Khuyên Dùng)
-
-### Bước 4.1: Build và khởi chạy 8 services
+### Bước 1: Build và Khởi chạy Cụm 8 Containers
 ```bash
 docker compose up -d --build
 ```
 
-Kiểm tra trạng thái toàn bộ container:
+Kiểm tra trạng thái hoạt động của các container:
 ```bash
 docker compose ps
 ```
-Các container hoạt động gồm:
-- `smartfarm-postgres` (`5432`)
-- `smartfarm-redis` (`6379`)
-- `smartfarm-qdrant` (`6333`, `6334`)
-- `smartfarm-ollama` (`11434`)
-- `smartfarm-disease-inference` (`1337` nội bộ)
-- `smartfarm-backend` (`8000`)
-- `smartfarm-frontend` (`3000`)
-- `smartfarm-nginx` (`80`)
 
-### Bước 4.2: Kéo model Ollama cục bộ (nếu dùng Ollama)
+| Tên Container | Cổng ánh xạ (Host -> Container) | Vai trò |
+| :--- | :---: | :--- |
+| **`smart-farm-gateway`** | `80:80` | Cổng vào duy nhất (Nginx Reverse Proxy định tuyến `/`, `/api/`, `/api/v1/voice/ws`) |
+| **`smart-farm-frontend`** | `5173:80` (Nội bộ) | Giao diện Web App React 18 + Vite 8 |
+| **`smart-farm-backend`** | `8000:8000` | Máy chủ FastAPI, FarmAgent, 31 Internal MCP Tools, IoT Sync Daemon |
+| **`smart-farm-postgres`** | `5432:5432` | Cơ sở dữ liệu quan hệ PostgreSQL 16 (28 bảng ORM + `public.telemetry`) |
+| **`smart-farm-qdrant`** | `6333:6333` | Cơ sở dữ liệu Vector Qdrant (`BAAI/bge-m3` 1024 chiều) |
+| **`smart-farm-redis`** | `6379:6379` | Bộ nhớ đệm Redis 7 |
+| **`smart-farm-edge-impulse`**| `1337:1337` | Máy chủ suy luận TinyML chẩn đoán 4 lớp bệnh lá dứa |
+| **`smart-farm-cloudflared`** | Nội bộ | Dịch vụ đường hầm Cloudflared (tuỳ chọn) |
+
+### Bước 2: Chạy Migration Alembic & Khởi tạo 5 Tài khoản Phân quyền (Seeding)
+Hệ thống tự động thực thi `alembic upgrade head` khi container `backend` khởi động. Để nạp dữ liệu mẫu (bao gồm 5 tài khoản phân quyền RBAC, hồ sơ cây dứa MD2, nhật ký VietGAP mẫu và dữ liệu vi khí hậu ban đầu):
+
 ```bash
-docker exec smartfarm-ollama ollama pull qwen2.5:1.5b
-# Hoặc bản 7B nếu RAM/VRAM cho phép:
-# docker exec smartfarm-ollama ollama pull qwen2.5:7b
+docker compose exec backend python -m app.db.seed
 ```
 
-### Bước 4.3: Chạy Migration & Seed dữ liệu ban đầu
-Xem chi tiết ở [Mục 6](#6-khởi-tạo-cơ-sở-dữ-liệu--tài-khoản-mẫu).
+Sau khi seed thành công, bạn có thể đăng nhập tại **[http://localhost/login](http://localhost/login)** với **5 tài khoản phân quyền chuẩn**:
 
-### Bước 4.4: Truy cập các cổng dịch vụ
-| Dịch vụ | Địa chỉ |
-|---|---|
-| Giao diện Web (trực tiếp Vite) | `http://localhost:3000` |
-| Giao diện Web qua Nginx Reverse Proxy | `http://localhost` (cổng `80`) |
-| Backend API & Swagger UI | `http://localhost:8000/docs` |
-| Backend Healthcheck | `http://localhost:8000/health` |
-| Qdrant Dashboard | `http://localhost:6333/dashboard` |
+| Vai trò (Role) | Tên đăng nhập (`username`) | Email | Mật khẩu mặc định |
+| :--- | :--- | :--- | :--- |
+| **`ADMIN`** | `admin` | `admin@smartfarm.vn` | `admin123` |
+| **`MANAGER`** | `manager` | `manager@smartfarm.vn` | `manager123` |
+| **`EXPERT`** | `expert` | `expert@smartfarm.vn` | `expert123` |
+| **`FARMER`** | `farmer` | `farmer@smartfarm.vn` | `farmer123` |
+| **`VIEWER`** | `viewer` | `viewer@smartfarm.vn` | `viewer123` |
 
 ---
 
-## 5. Cách 2: Cài Đặt Môi Trường Phát Triển Cục Bộ (Local Dev)
+## 4. Khởi chạy Máy chủ Giọng nói Thần kinh `CIT Voice Studio` (`:8001`)
 
-Nếu muốn chạy `backend` và `frontend` trực tiếp trên máy host để debug nhanh:
+Để sử dụng 11 giọng đọc nhân vật tiếng Việt chất lượng cao (`VieNeu-TTS-v3-Nano` 24kHz) cho tính năng **"Nghe thử"**, **"Đọc to"** và chế độ đàm thoại trực tiếp **Live Voice**, hãy khởi chạy dịch vụ `CIT Voice Studio` trên cổng `8001` của máy host:
 
-### Bước 5.1: Khởi chạy hạ tầng nền bằng Docker
 ```bash
-docker compose up -d postgres redis qdrant ollama
+# Kiểm tra dịch vụ CIT Voice Studio đang lắng nghe tại cổng 8001
+curl http://localhost:8001/health
 ```
-Khi chạy backend trực tiếp trên host, chỉnh trong `.env` (hoặc export biến môi trường):
-```env
-POSTGRES_HOST=localhost
-REDIS_HOST=localhost
-QDRANT_URL=http://localhost:6333
-OLLAMA_HOST=http://localhost:11434
-TELEMETRY_SNAPSHOT_DIR=./knowledge_base/telemetry
+- Khi `CIT Voice Studio` hoạt động tại `http://localhost:8001`, container `backend` sẽ kết nối qua `http://host.docker.internal:8001` để tổng hợp âm thanh WAV 24,000 Hz cho cả 11 nhân vật (`Binh`, `Tuyen`, `Nguyen`, `Son`, `Vinh`, `Doan`, `Ly`, `Ngoc`, `Huong`, `Dung`, `uyen`).
+- Nếu máy chủ `:8001` tạm thời tắt, hệ thống sẽ tự động kích hoạt cơ chế **Fallback** sang `Edge-TTS` (`vi-VN-NamMinhNeural` / `vi-VN-HoaiMyNeural`) để đảm bảo tính năng giọng nói luôn hoạt động liên tục.
+
+---
+
+## 5. Mở Đường hầm Ngrok HTTPS để Demo trên Điện thoại & Live Voice
+
+Trình duyệt trên điện thoại di động (iOS Safari / Android Chrome) bắt buộc trang web phải chạy trên giao thức bảo mật **HTTPS** (Secure Context) mới cấp quyền truy cập **Microphone (`navigator.mediaDevices.getUserMedia`)** cho chế độ **Live Voice** và **Camera** để chụp ảnh bệnh lá dứa.
+
+Do toàn bộ Frontend, REST API (`/api/v1/*`), SSE Streaming và WebSocket (`/api/v1/voice/ws`) đều đã được hợp nhất qua cổng **Nginx Gateway (`Port 80`)**, bạn chỉ cần mở **một đường hầm Ngrok duy nhất** vào cổng `80`:
+
+```bash
+ngrok http 80
 ```
 
-### Bước 5.2: Cài đặt & chạy Backend (FastAPI)
+Ngrok sẽ cấp một địa chỉ HTTPS công khai, ví dụ:
+```text
+Forwarding    https://a1b2-c3d4-e5f6.ngrok-free.app -> http://localhost:80
+```
+- Mở đường dẫn `https://a1b2-c3d4-e5f6.ngrok-free.app` trên điện thoại hoặc máy tính bảng ở bất kỳ mạng 4G/Wi-Fi nào.
+- Mọi kết nối API, luồng SSE Chat và WebSocket Live Voice (`wss://.../api/v1/voice/ws`) sẽ tự động định tuyến qua cùng domain HTTPS mà không cần cấu hình lại CORS hay mở thêm cổng phụ.
+
+---
+
+## 6. Chạy Phát triển Cục bộ (Local Development Mode)
+
+Nếu bạn muốn chỉnh sửa mã nguồn và tận hưởng tính năng Hot-Reload cho từng dịch vụ:
+
+### 6.1. Chỉ bật Hạ tầng Cơ sở dữ liệu trên Docker
+```bash
+docker compose up -d postgres redis qdrant edge-impulse
+```
+
+### 6.2. Chạy Backend FastAPI với Uvicorn Reload
 ```bash
 cd backend
-python -m venv venv
-
-# Windows:
-venv\Scripts\activate
+python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
 # Linux / macOS:
-# source venv/bin/activate
+# source .venv/bin/activate
 
-pip install --upgrade pip
 pip install -r requirements.txt
-
-# Chạy migration CSDL
 alembic upgrade head
-
-# Khởi động API server
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
+- Tài liệu Swagger UI trực quan: **[http://localhost:8000/docs](http://localhost:8000/docs)**
 
-### Bước 5.3: Cài đặt & chạy Frontend (React 18 + Vite)
-Mở terminal mới:
+### 6.3. Chạy Frontend React 18 + Vite 8
 ```bash
 cd frontend
-npm install --legacy-peer-deps
+npm install
 npm run dev
 ```
-Theo `frontend/vite.config.js`, dev server chạy tại **`http://localhost:3000`** và tự động proxy `/api` và `/ws` về `http://127.0.0.1:8000`.
-
-### Bước 5.4: (Tùy chọn) Chạy MCP Server STDIO hoặc CLI Chat
-```bash
-# Chạy MCP Server cho Claude Desktop / Cursor IDE:
-cd backend
-python -m app.mcp.main
-
-# Hoặc test hội thoại trực tiếp trên terminal:
-python cli_chat.py
-```
+- Truy cập giao diện phát triển tại: **[http://localhost:5173](http://localhost:5173)**
 
 ---
 
-## 6. Khởi Tạo Cơ Sở Dữ Liệu & Tài Khoản Mẫu
+## 7. Biên dịch & Nạp Firmware STM32F103C8T6
 
-### Bước 6.1: Chạy Alembic Migration (14 phiên bản schema)
-- Với Docker:
-  ```bash
-  docker exec smartfarm-backend alembic upgrade head
-  ```
-- Với Local Dev (trong thư mục `backend/`):
-  ```bash
-  alembic upgrade head
-  ```
-
-### Bước 6.2: Tạo 4 tài khoản mẫu (RBAC)
-Chạy script `backend/scripts/seed_users.py`:
-```bash
-docker exec smartfarm-backend python scripts/seed_users.py
-```
-Danh sách tài khoản được tạo sẵn (mật khẩu chung: **`Password123!`**):
-
-| Username | Email | Mật khẩu | Vai trò (`UserRole`) | Quyền chính |
-|---|---|---|---|---|
-| `admin` | `admin@smartfarm.com` | `Password123!` | `ADMIN` | Toàn quyền quản trị hệ thống, thiết bị, MCP |
-| `manager` | `manager@smartfarm.com` | `Password123!` | `FARM_MANAGER` | Quản lý trang trại được gán, thiết bị, nhân công, báo cáo |
-| `farmer` | `farmer@smartfarm.com` | `Password123!` | `FARMER` | Giám sát cảm biến, điều khiển bơm, ghi nhật ký, Trợ lý AI |
-| `expert` | `expert@smartfarm.com` | `Password123!` | `AGRICULTURAL_EXPERT` | Kiểm duyệt và phê duyệt tài liệu tri thức (`kb.approve`) |
-
-### Bước 6.3: (Tùy chọn — Chỉ dùng cho DB trống) Nạp dữ liệu trang trại & telemetry mẫu
-> **Cảnh báo**: Hai script `seed.py` và `scripts/seed_farms.py` sẽ **xóa toàn bộ** bản ghi `Farm`/`Device`/`Telemetry` hiện có trước khi tạo dữ liệu mẫu mới. Chỉ chạy khi khởi tạo môi trường demo mới hoàn toàn.
-```bash
-docker exec smartfarm-backend python seed.py
-# Hoặc tạo 3 trang trại mẫu (Tiền Giang, Đắk Lắk, Đồng Nai):
-# docker exec smartfarm-backend python scripts/seed_farms.py
-```
-
----
-
-## 7. Cấu Hình Ollama, ThingsBoard & Firmware STM32
-
-### 7.1 Đồng bộ Tri thức RAG mặc định
-Khi backend khởi động (`app/main.py`), hệ thống tự động:
-1. Quét thư mục `knowledge_base/` và index vào Qdrant collection `smart_farm_knowledge`.
-2. Warm-up mô hình `BAAI/bge-m3` trong background (~40s trên CPU ở lần tải đầu tiên).
-3. Nếu cần nạp/reindex lại toàn bộ tài liệu đã duyệt:
-   ```bash
-   docker exec smartfarm-backend python scripts/reindex_approved_docs.py
+1. Mở phần mềm **STM32CubeIDE**.
+2. Chọn **File -> Open Projects from File System...** và trỏ tới thư mục:
+   `firmware/stm32/BANCHINH`
+3. Kiểm tra cấu hình Device Access Token của ThingsBoard trong tệp `Core/Src/main.c`:
+   ```c
+   #define TB_MQTT_BROKER "tcp://eu.thingsboard.cloud:1883"
+   #define TB_ACCESS_TOKEN "h3ps3763222938472285"
    ```
-
-### 7.2 Kết nối Phần cứng STM32 & ThingsBoard Cloud
-1. Mở project `firmware/stm32/BANCHINH/` trong **STM32CubeIDE**.
-2. Kiểm tra thông số trong `firmware/stm32/BANCHINH/Core/Src/main.c`:
-   - `mqtt_server`: `"tcp://eu.thingsboard.cloud:1883"`
-   - `tb_token`: Access Token của thiết bị trên ThingsBoard Cloud.
-3. Build & nạp firmware vào vi điều khiển STM32F103 (kết nối SIM7670C qua `UART3`, cảm biến đất RS485 slave `0x02`, SHT30 qua `I2C1`, relay bơm & nút nhấn `PA0`).
-4. Đăng nhập Web App (`http://localhost:3000`) -> vào **Bảng điều khiển** -> tab **Quản lý thiết bị** -> thêm thiết bị với **ThingsBoard Device ID** và **Access Token** để Dashboard đồng bộ telemetry và điều khiển máy bơm qua RPC/Shared Attributes.
-5. Vào **Chỉnh sửa vị trí** trên Dashboard để gắn tọa độ GPS (`latitude`, `longitude`) cho trang trại nhằm đồng bộ dữ liệu thời tiết Open-Meteo & cân bằng nước FAO-56.
+4. Nhấn biểu tượng **Build (🔨)** để biên dịch mã nguồn C (HAL Driver).
+5. Kết nối mạch nạp **ST-Link V2** vào chân `SWDIO`, `SWCLK`, `GND`, `3.3V` của board STM32F103C8T6 và nhấn **Run (▶️)** để nạp firmware.
 
 ---
 
-## 8. Cấu Hình Tích Hợp Ngoài (Notion MCP, Google Drive, Gmail)
+## 8. Kiểm thử Hệ thống (Running Test Suites)
 
-### 8.1 Notion MCP (Official Hosted Streamable HTTP)
-- Hệ thống hỗ trợ kết nối `https://mcp.notion.com/mcp` bằng **OAuth 2.0 + PKCE** và Dynamic Client Registration.
-- Không cần tạo Client ID thủ công trong `.env`; chỉ cần vào `/app/mcp-workspace` trên giao diện web và bấm **Connect Notion** (hoặc điền `NOTION_API_TOKEN` nếu dùng token tĩnh).
-
-### 8.2 Google Drive MCP & Gmail REST API
-1. Tạo OAuth 2.0 Client ID (Web Application) trên [Google Cloud Console](https://console.cloud.google.com/), bật **Gmail API** và **Google Drive API** (cùng quyền Drive MCP nếu sử dụng).
-2. Thêm Redirect URI khớp với cấu hình backend/frontend của bạn.
-3. Điền `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` vào `.env`, khởi động lại backend (`docker compose up -d backend`), sau đó kết nối tại `/app/mcp-workspace`.
-
----
-
-## 9. Kiểm Tra Sau Cài Đặt & Xử Lý Sự Cố Thường Gặp
-
-### Checklist kiểm tra nhanh
 ```bash
-# 1. Kiểm tra API backend
-curl http://localhost:8000/health
+# 1. Chạy bộ kiểm thử đơn vị & tích hợp Backend (Pytest)
+docker compose exec backend pytest -v
 
-# 2. Kiểm tra dịch vụ nhận diện bệnh dứa Edge Impulse
-docker exec smartfarm-backend python -c "import httpx; r=httpx.get('http://pineapple-disease-inference:1337/api/info'); print(r.status_code)"
-
-# 3. Kiểm tra model Ollama đã sẵn sàng
-docker exec smartfarm-ollama ollama list
-
-# 4. Chạy bộ test backend cốt lõi
-docker exec smartfarm-backend pytest tests/integration/test_pump_control_integration.py tests/remediation/test_p0_security.py -v
-
-# 5. Kiểm tra build frontend
-docker exec smartfarm-frontend npm run build
+# 2. Kiểm tra trạng thái sức khỏe toàn bộ dịch vụ
+curl http://localhost/api/v1/health
 ```
 
-### Xử lý một số lỗi thường gặp
-- **Lỗi `not a directory` khi mount `scripts/inference_entrypoint.sh`**:
-  - Nguyên nhân: file bị xóa hoặc bị Docker tạo thành thư mục rỗng, hoặc file dùng CRLF trên Windows dẫn đến `Exited (127)`.
-  - Khắc phục: xóa thư mục rỗng nếu có, đảm bảo file tồn tại với line-ending **LF**, rồi chạy:
-    ```bash
-    docker compose up -d --force-recreate pineapple-disease-inference
-    ```
-- **Truy vấn RAG đầu tiên bị chậm (~30–40s)**:
-  - Do mô hình `BAAI/bge-m3` đang tải/warm-up vào RAM lúc backend mới khởi động. Kiểm tra tiến độ qua `docker logs smartfarm-backend --tail 50`.
-- **Không thấy dữ liệu thời tiết / FAO-56 trên Dashboard**:
-  - Kiểm tra trang trại đã được cấu hình `latitude` và `longitude` hợp lệ chưa (dùng nút **Chỉnh sửa vị trí** trên Dashboard).
-- **Lỗi `401` hoặc không gửi được lệnh máy bơm ThingsBoard**:
-  - Kiểm tra lại `THINGSBOARD_USERNAME`, `THINGSBOARD_PASSWORD` trong `.env` và kiểm tra trạm đã khai báo đúng `thingsboard_id` trong tab **Quản lý thiết bị**.
+---
 
+## 9. Tác giả (Author)
+
+* **Họ và tên**: **Nguyễn Ánh** (`ashine92`)
+* **Email**: [nguyenatm0902@gmail.com](mailto:nguyenatm0902@gmail.com)
+* **GitHub**: [https://github.com/ashine92/Smart-Farm-AIoT](https://github.com/ashine92/Smart-Farm-AIoT)

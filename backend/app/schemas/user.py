@@ -24,6 +24,8 @@ class UserCreate(UserBase):
 
     password: str = Field(..., min_length=8, max_length=128)
     role: UserRole = Field(default=UserRole.FARMER)
+    farm_name: Optional[str] = Field(default="SATY Smart Farm", max_length=150)
+    farm_location: Optional[str] = Field(default="Việt Nam", max_length=255)
 
 
 class UserUpdate(BaseModel):
@@ -93,3 +95,33 @@ class RefreshTokenRequest(BaseModel):
     """Schema for token refresh request."""
 
     refresh_token: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Schema for forgot password request (Username + Email verification)."""
+
+    username: str = Field(..., min_length=1, max_length=100)
+    email: EmailStr
+
+
+class VerifyResetOtpRequest(BaseModel):
+    """Schema for verifying 6-digit password reset OTP."""
+
+    username: str = Field(..., min_length=1, max_length=100)
+    otp: str = Field(..., min_length=6, max_length=6)
+
+
+class ResetPasswordRequest(BaseModel):
+    """Schema for resetting password with reset_token or OTP."""
+
+    reset_token: Optional[str] = None
+    username: Optional[str] = None
+    otp: Optional[str] = None
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class GoogleLoginRequest(BaseModel):
+    """Schema for Google SSO Login."""
+
+    credential: str = Field(..., min_length=10)
+

@@ -27,8 +27,68 @@ def _get_review_kb_dir() -> Path:
     return Path(settings.knowledge_review_dir).resolve()
 
 
+def _extract_tables_from_markdown_file(md_path: Path, doc_id: str) -> Optional[Dict[str, Any]]:
+    """Synthesize structured tables from Markdown pipe tables when tables.json is absent (e.g. LlamaCloud parse)."""
+    if not md_path.exists():
+        return None
+    try:
+        content = md_path.read_text(encoding="utf-8", errors="replace")
+        lines = content.splitlines()
+        tables: List[Dict[str, Any]] = []
+        current_heading = "Bảng số liệu kỹ thuật"
+        idx = 0
+        while idx < len(lines):
+            line = lines[idx].strip()
+            if line.startswith("#"):
+                current_heading = line.lstrip("#").replace("*", "").strip()
+                idx += 1
+                continue
+            if line.startswith("|") and line.endswith("|") and idx + 1 < len(lines):
+                sep_line = lines[idx + 1].strip()
+                if sep_line.startswith("|") and "-" in sep_line:
+                    headers = [c.strip().replace("*", "") for c in line.strip("|").split("|")]
+                    rows_data = []
+                    cells_data = []
+                    r_idx = 0
+                    idx += 2
+                    while idx < len(lines) and lines[idx].strip().startswith("|"):
+                        r_cells = [c.strip().replace("*", "") for c in lines[idx].strip().strip("|").split("|")]
+                        row_dict = {}
+                        for c_i, h_name in enumerate(headers):
+                            col_key = h_name or f"col_{c_i}"
+                            val = r_cells[c_i] if c_i < len(r_cells) else ""
+                            row_dict[col_key] = val
+                            cells_data.append({
+                                "row_index": r_idx,
+                                "col_index": c_i,
+                                "column_name": col_key,
+                                "raw_text": val,
+                                "page_number": 1,
+                            })
+                        rows_data.append(row_dict)
+                        r_idx += 1
+                        idx += 1
+                    if rows_data:
+                        tbl_id = f"md_table_{len(tables) + 1}"
+                        tables.append({
+                            "table_id": tbl_id,
+                            "title": current_heading,
+                            "page_numbers": [1],
+                            "columns": [{"name": h or f"col_{i}", "index": i} for i, h in enumerate(headers)],
+                            "rows": rows_data,
+                            "cells": cells_data,
+                        })
+                    continue
+            idx += 1
+        if tables:
+            return {"document_id": doc_id, "tables": tables}
+    except Exception as e:
+        logger.error(f"Error extracting markdown tables from {md_path}: {e}")
+    return None
+
+
 def _load_document_tables(doc_id: str) -> Optional[Dict[str, Any]]:
-    """Loads tables.json from shared knowledge base or review staging."""
+    """Loads tables.json from shared knowledge base or review staging, falling back to Markdown table extraction."""
     shared_path = _get_shared_kb_dir() / "documents" / doc_id / "tables.json"
     if shared_path.exists():
         try:
@@ -44,6 +104,14 @@ def _load_document_tables(doc_id: str) -> Optional[Dict[str, Any]]:
                 return json.load(f)
         except Exception as e:
             logger.error(f"Error reading review tables.json for doc {doc_id}: {e}")
+
+    for md_candidate in (
+        _get_shared_kb_dir() / "documents" / doc_id / "content.md",
+        _get_review_kb_dir() / doc_id / "content.md",
+    ):
+        synthesized = _extract_tables_from_markdown_file(md_candidate, doc_id)
+        if synthesized:
+            return synthesized
 
     return None
 

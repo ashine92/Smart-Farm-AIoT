@@ -157,6 +157,9 @@ class CITVoiceStudioProvider(SpeechProvider):
         "http://localhost:8001",
     ]
 
+    _cached_endpoint: Optional[str] = None
+    _cached_at: float = 0.0
+
     def __init__(self, endpoint: Optional[str] = None, api_key: Optional[str] = None):
         custom_endpoint = endpoint or os.getenv("CIT_VOICE_STUDIO_URL") or os.getenv("TTS_API_URL")
         self.endpoints = [custom_endpoint.rstrip("/")] if custom_endpoint else self.DEFAULT_ENDPOINTS
@@ -170,20 +173,34 @@ class CITVoiceStudioProvider(SpeechProvider):
 
     async def resolve_active_endpoint(self) -> Optional[str]:
         import httpx
+        import time
+
+        now = time.time()
+        if (
+            CITVoiceStudioProvider._cached_endpoint
+            and CITVoiceStudioProvider._cached_endpoint in self.endpoints
+            and (now - CITVoiceStudioProvider._cached_at) < 60.0
+        ):
+            return CITVoiceStudioProvider._cached_endpoint
+
         for ep in self.endpoints:
             try:
-                async with httpx.AsyncClient(timeout=1.5, headers=self._headers()) as client:
+                async with httpx.AsyncClient(timeout=4.0, headers=self._headers()) as client:
                     resp = await client.get(f"{ep}/health")
                     if resp.status_code == 200:
+                        CITVoiceStudioProvider._cached_endpoint = ep
+                        CITVoiceStudioProvider._cached_at = now
                         return ep
             except Exception:
                 continue
 
         for ep in self.endpoints:
             try:
-                async with httpx.AsyncClient(timeout=1.5, headers=self._headers()) as client:
+                async with httpx.AsyncClient(timeout=4.0, headers=self._headers()) as client:
                     resp = await client.get(f"{ep}/voices")
                     if resp.status_code == 200:
+                        CITVoiceStudioProvider._cached_endpoint = ep
+                        CITVoiceStudioProvider._cached_at = now
                         return ep
             except Exception:
                 continue
@@ -306,12 +323,32 @@ class CITVoiceStudioProvider(SpeechProvider):
         except Exception as e:
             logger.warning(f"CIT Voice Studio /api/tts/generate lỗi: {e}")
 
-        # 2. Thử endpoint OpenAI-compatible: POST /v1/audio/speech
+        # 2. Thử endpoint streaming /stream và cập nhật WAV header chuẩn
+        try:
+            import struct
+            stream_payload: Dict[str, Any] = {"text": text}
+            if voice_name:
+                stream_payload["voice_id"] = voice_name
+            if kwargs.get("language"):
+                stream_payload["language"] = kwargs["language"]
+
+            async with httpx.AsyncClient(timeout=60.0, headers=self._headers()) as client:
+                resp = await client.post(f"{ep}/stream", json=stream_payload)
+                if resp.status_code == 200 and len(resp.content) > 44:
+                    raw = bytearray(resp.content)
+                    if raw[:4] == b"RIFF" and raw[36:40] == b"data":
+                        struct.pack_into("<I", raw, 4, len(raw) - 8)
+                        struct.pack_into("<I", raw, 40, len(raw) - 44)
+                    return bytes(raw)
+        except Exception as e:
+            logger.warning(f"CIT Voice Studio /stream fallback lỗi: {e}")
+
+        # 3. Thử endpoint OpenAI-compatible: POST /v1/audio/speech
         try:
             payload_openai = {
                 "model": "vieneu-tts",
                 "input": text,
-                "voice": voice_name or "Hải Đăng",
+                "voice": voice_name or "Minh Quân",
                 "response_format": "wav",
                 "speed": speed,
             }

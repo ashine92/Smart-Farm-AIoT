@@ -40,12 +40,16 @@ async def list_users(
     is_active: Optional[bool] = None,
     page: int = 1,
     page_size: int = 20,
+    limit: Optional[int] = None,
+    **kwargs: Any,
 ) -> MCPToolResult:
     """List users in the system with search and filtering."""
     try:
         _enforce_admin_manage_permission()
     except (ValueError, PermissionError) as e:
         return MCPToolResult.error(str(e))
+
+    effective_page_size = int(limit) if limit is not None else int(page_size or 20)
 
     async with get_session_context() as session:
         service = UserService(session)
@@ -58,7 +62,7 @@ async def list_users(
 
         users, total = await service.list_users(
             page=page,
-            page_size=page_size,
+            page_size=effective_page_size,
             search=search,
             role=user_role_enum,
             is_active=is_active,
@@ -67,7 +71,7 @@ async def list_users(
         result_data = {
             "total": total,
             "page": page,
-            "page_size": page_size,
+            "page_size": effective_page_size,
             "users": [
                 {
                     "id": str(u.id),
@@ -166,6 +170,7 @@ def register_user_tools() -> None:
                 "is_active": {"type": "boolean", "description": "Lọc theo trạng thái hoạt động (true/false)"},
                 "page": {"type": "integer", "description": "Số trang (mặc định 1)"},
                 "page_size": {"type": "integer", "description": "Số lượng bản ghi mỗi trang (mặc định 20)"},
+                "limit": {"type": "integer", "description": "Giới hạn số lượng bản ghi trả về (tương đương page_size)"},
             },
             required=[],
         ),

@@ -13,21 +13,23 @@ import {
   ChevronDown,
   Radio,
   Zap,
+  Play,
+  RefreshCw,
 } from 'lucide-react';
 import { useRealtimeVoice } from '../hooks/useRealtimeVoice';
 
-const NANO_VOICES = [
-  { id: 'Minh Quân', name: 'Minh Quân (Nam · Bắc · 24 kHz · Chuẩn)' },
-  { id: 'Ái Hân', name: 'Ái Hân (Nữ · Nam · Tin tức · 24 kHz)' },
-  { id: 'Adam', name: 'Adam (Nam · Nam · Tự nhiên · 24 kHz)' },
-  { id: 'Mỹ Duyên', name: 'Mỹ Duyên (Nữ · Bắc · Đọc truyện · 24 kHz)' },
-  { id: 'Đức Trí', name: 'Đức Trí (Nam · Bắc · Đọc truyện · 24 kHz)' },
-  { id: 'Hữu Quân', name: 'Hữu Quân (Nam · Bắc · Tin tức · 24 kHz)' },
-  { id: 'Xuân Tiên', name: 'Xuân Tiên (Nữ · Bắc · Tin tức · 24 kHz)' },
-  { id: 'Mai Anh', name: 'Mai Anh (Nữ · Bắc · Tin tức · 24 kHz)' },
-  { id: 'Trúc Ly', name: 'Trúc Ly (Nữ · Bắc · Tự nhiên · 24 kHz)' },
-  { id: 'Anh Khôi', name: 'Anh Khôi (Nam · Bắc · Kể chuyện · 24 kHz)' },
-  { id: 'Mạnh Dũng', name: 'Mạnh Dũng (Nam · Bắc · Tự nhiên · 24 kHz)' },
+export const NANO_VOICES = [
+  { id: 'Minh Quân', name: 'Minh Quân', gender: 'Nam', region: 'Miền Bắc', desc: 'Nam · Bắc · 24 kHz · Chuẩn' },
+  { id: 'Ái Hân', name: 'Ái Hân', gender: 'Nữ', region: 'Miền Nam', desc: 'Nữ · Nam · Tin tức · 24 kHz' },
+  { id: 'Adam', name: 'Adam', gender: 'Nam', region: 'Miền Nam', desc: 'Nam · Nam · Tự nhiên · 24 kHz' },
+  { id: 'Mỹ Duyên', name: 'Mỹ Duyên', gender: 'Nữ', region: 'Miền Bắc', desc: 'Nữ · Bắc · Đọc truyện · 24 kHz' },
+  { id: 'Đức Trí', name: 'Đức Trí', gender: 'Nam', region: 'Miền Bắc', desc: 'Nam · Bắc · Đọc truyện · 24 kHz' },
+  { id: 'Hữu Quân', name: 'Hữu Quân', gender: 'Nam', region: 'Miền Bắc', desc: 'Nam · Bắc · Tin tức · 24 kHz' },
+  { id: 'Xuân Tiên', name: 'Xuân Tiên', gender: 'Nữ', region: 'Miền Bắc', desc: 'Nữ · Bắc · Tin tức · 24 kHz' },
+  { id: 'Mai Anh', name: 'Mai Anh', gender: 'Nữ', region: 'Miền Bắc', desc: 'Nữ · Bắc · Tin tức · 24 kHz' },
+  { id: 'Trúc Ly', name: 'Trúc Ly', gender: 'Nữ', region: 'Miền Bắc', desc: 'Nữ · Bắc · Tự nhiên · 24 kHz' },
+  { id: 'Anh Khôi', name: 'Anh Khôi', gender: 'Nam', region: 'Miền Bắc', desc: 'Nam · Bắc · Kể chuyện · 24 kHz' },
+  { id: 'Mạnh Dũng', name: 'Mạnh Dũng', gender: 'Nam', region: 'Miền Bắc', desc: 'Nam · Bắc · Tự nhiên · 24 kHz' },
 ];
 
 export default function VoiceConversationModal({
@@ -36,9 +38,112 @@ export default function VoiceConversationModal({
   farmId,
   initialVoice = 'Minh Quân',
   onActionExecuted,
+  onVoiceChange,
 }) {
   const [selectedVoice, setSelectedVoice] = useState(initialVoice);
   const [showVoiceDropdown, setShowVoiceDropdown] = useState(false);
+  const [previewingId, setPreviewingId] = useState(null);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  const previewAudioRef = useRef(null);
+  const previewAbortRef = useRef(null);
+  const dropdownRef = useRef(null);
+
+  const stopPreviewAudio = () => {
+    if (previewAbortRef.current) {
+      try {
+        previewAbortRef.current.abort();
+      } catch {
+        // ignore
+      }
+      previewAbortRef.current = null;
+    }
+    if (previewAudioRef.current) {
+      try {
+        previewAudioRef.current.pause();
+        if (previewAudioRef.current._blobUrl) {
+          URL.revokeObjectURL(previewAudioRef.current._blobUrl);
+        }
+      } catch {
+        // ignore
+      }
+      previewAudioRef.current = null;
+    }
+  };
+
+  const handlePreviewVoice = async (e, v) => {
+    e.stopPropagation();
+    if (previewingId === v.id) {
+      stopPreviewAudio();
+      setPreviewingId(null);
+      setIsPreviewLoading(false);
+      return;
+    }
+    stopPreviewAudio();
+    setPreviewingId(v.id);
+    setIsPreviewLoading(true);
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
+    try {
+      const res = await fetch('/api/v1/speech/synthesize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: `Xin chào! Tôi là ${v.name}, trợ lý nông nghiệp thông minh của bạn.`,
+          voice_id: v.id,
+          speed: 1.0,
+          provider: 'cit_voice_studio',
+        }),
+        signal: controller.signal,
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('audio/')) {
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio._blobUrl = url;
+        previewAudioRef.current = audio;
+        setIsPreviewLoading(false);
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          setPreviewingId(null);
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          setPreviewingId(null);
+        };
+        await audio.play();
+        return;
+      }
+      setIsPreviewLoading(false);
+      setPreviewingId(null);
+    } catch {
+      setIsPreviewLoading(false);
+      setPreviewingId(null);
+    }
+  };
+
+  // Sync state if initialVoice prop changes
+  useEffect(() => {
+    if (initialVoice) {
+      setSelectedVoice(initialVoice);
+    }
+  }, [initialVoice]);
+
+  // Click outside to close dropdown
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setShowVoiceDropdown(false);
+      }
+    }
+    if (showVoiceDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showVoiceDropdown]);
 
   const {
     connectionStatus,
@@ -76,6 +181,17 @@ export default function VoiceConversationModal({
     setSelectedVoice(voiceId);
     changeVoice(voiceId);
     setShowVoiceDropdown(false);
+    if (onVoiceChange) {
+      onVoiceChange(voiceId);
+    }
+    try {
+      const saved = localStorage.getItem('assistant_voice');
+      const parsed = saved ? JSON.parse(saved) : {};
+      parsed.voice = voiceId;
+      localStorage.setItem('assistant_voice', JSON.stringify(parsed));
+    } catch {
+      // ignore
+    }
   };
 
   // Get active volume for visualizer
@@ -147,7 +263,7 @@ export default function VoiceConversationModal({
             {/* Voice Selection & Close */}
             <div className="flex items-center space-x-2">
               {/* Voice Selector */}
-              <div className="relative">
+              <div className="relative" ref={dropdownRef}>
                 <button
                   onClick={() => setShowVoiceDropdown(!showVoiceDropdown)}
                   className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-slate-800/70 hover:bg-slate-800 border border-slate-700/60 text-xs text-slate-300 transition-colors"
@@ -158,24 +274,52 @@ export default function VoiceConversationModal({
                 </button>
 
                 {showVoiceDropdown && (
-                  <div className="absolute right-0 mt-2 w-64 max-h-64 overflow-y-auto rounded-2xl bg-slate-800/95 border border-slate-700 shadow-xl backdrop-blur-xl py-1 z-30">
-                    <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-700/50">
-                      Giọng đọc VieNeu-TTS Nano
+                  <div className="absolute right-0 mt-2 w-72 max-h-72 overflow-y-auto rounded-2xl bg-slate-800/95 border border-slate-700 shadow-xl backdrop-blur-xl py-1 z-30 divide-y divide-slate-700/40">
+                    <div className="px-3 py-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                      <span>Giọng đọc VieNeu-TTS Nano</span>
+                      <span className="text-[10px] text-emerald-400 lowercase font-normal">24kHz Neural</span>
                     </div>
-                    {NANO_VOICES.map((v) => (
-                      <button
-                        key={v.id}
-                        onClick={() => handleVoiceSelect(v.id)}
-                        className={`w-full text-left px-3 py-2 text-xs transition-colors flex items-center justify-between ${
-                          selectedVoice === v.id
-                            ? 'bg-emerald-500/20 text-emerald-300 font-medium'
-                            : 'text-slate-300 hover:bg-slate-700/50'
-                        }`}
-                      >
-                        <span className="truncate">{v.name}</span>
-                        {selectedVoice === v.id && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 ml-1" />}
-                      </button>
-                    ))}
+                    <div className="py-1">
+                      {NANO_VOICES.map((v) => (
+                        <div
+                          key={v.id}
+                          onClick={() => handleVoiceSelect(v.id)}
+                          className={`w-full text-left px-3 py-2 text-xs transition-colors flex items-center justify-between cursor-pointer ${
+                            selectedVoice === v.id
+                              ? 'bg-emerald-500/20 text-emerald-300 font-medium'
+                              : 'text-slate-300 hover:bg-slate-700/50'
+                          }`}
+                        >
+                          <div className="flex flex-col min-w-0 pr-2">
+                            <span className="font-medium text-slate-200 truncate">{v.name}</span>
+                            <span className="text-[10px] text-slate-400 truncate">{v.desc}</span>
+                          </div>
+                          <div className="flex items-center space-x-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => handlePreviewVoice(e, v)}
+                              className={`p-1.5 rounded-lg transition-colors ${
+                                previewingId === v.id
+                                  ? 'bg-emerald-500 text-slate-950'
+                                  : 'bg-slate-700/60 hover:bg-slate-600 text-slate-300'
+                              }`}
+                              title={previewingId === v.id ? 'Dừng nghe thử' : 'Nghe thử giọng này'}
+                            >
+                              {previewingId === v.id ? (
+                                isPreviewLoading ? (
+                                  <RefreshCw className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Square className="w-3 h-3" fill="currentColor" />
+                                )
+                              ) : (
+                                <Play className="w-3 h-3" fill="currentColor" />
+                              )}
+                            </button>
+                            {selectedVoice === v.id && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

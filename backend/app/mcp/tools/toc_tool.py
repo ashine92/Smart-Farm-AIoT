@@ -26,8 +26,50 @@ def _get_review_kb_dir() -> Path:
     return Path(settings.knowledge_review_dir).resolve()
 
 
+def _extract_toc_from_markdown_file(md_path: Path, doc_id: str) -> Optional[Dict[str, Any]]:
+    """Synthesize structured TOC entries from Markdown headings when toc.json is not present (e.g., LlamaCloud parse)."""
+    if not md_path.exists():
+        return None
+    try:
+        content = md_path.read_text(encoding="utf-8", errors="replace")
+        entries: List[Dict[str, Any]] = []
+        heading_pattern = re.compile(r"^(#{1,4})\s+(.+)$")
+        num_pattern = re.compile(r"^(?:\*\*)?([IVXLCDM]+|\d+(?:\.\d+)*)[\.\-\)]*\s*(.+)$")
+
+        for idx, raw_line in enumerate(content.splitlines(), start=1):
+            m = heading_pattern.match(raw_line.strip())
+            if not m:
+                continue
+            level = len(m.group(1))
+            clean_title = re.sub(r"\*+", "", m.group(2)).strip()
+            if not clean_title or clean_title == "***":
+                continue
+
+            sec_num = None
+            nm = num_pattern.match(clean_title)
+            if nm:
+                sec_num = nm.group(1).strip(".")
+
+            entries.append({
+                "entry_id": f"md_sec_{len(entries) + 1}",
+                "number": sec_num,
+                "title": clean_title,
+                "level": level,
+                "target_printed_page": None,
+                "target_pdf_page": max(1, idx // 45 + 1),
+                "resolution_status": "resolved_from_markdown",
+                "source_pdf_page": 1,
+            })
+
+        if entries:
+            return {"document_id": doc_id, "toc_entries": entries, "source": "markdown_headings"}
+    except Exception as e:
+        logger.error(f"Error extracting TOC from markdown {md_path}: {e}")
+    return None
+
+
 def _load_document_toc(doc_id: str) -> Optional[Dict[str, Any]]:
-    """Loads toc.json from shared knowledge base or review staging."""
+    """Loads toc.json from shared knowledge base or review staging, falling back to Markdown heading extraction."""
     shared_path = _get_shared_kb_dir() / "documents" / doc_id / "toc.json"
     if shared_path.exists():
         try:
@@ -44,6 +86,15 @@ def _load_document_toc(doc_id: str) -> Optional[Dict[str, Any]]:
         except Exception as e:
             logger.error(f"Error reading review toc.json for doc {doc_id}: {e}")
 
+    # Fallback: synthesize TOC from normalized content.md (LlamaCloud v2 / Markdown documents)
+    for md_candidate in (
+        _get_shared_kb_dir() / "documents" / doc_id / "content.md",
+        _get_review_kb_dir() / doc_id / "content.md",
+    ):
+        synthesized = _extract_toc_from_markdown_file(md_candidate, doc_id)
+        if synthesized:
+            return synthesized
+
     return None
 
 
@@ -57,13 +108,20 @@ async def query_document_toc(
     Looks up sections, chapters, and page locations in the Structured Table of Contents.
     """
     try:
-        # If doc_id not directly passed, try discovering from review dir or shared dir
+        # If doc_id not directly passed, try discovering from shared dir or review dir
         target_doc_id = doc_id
+        if not target_doc_id:
+            shared_docs_dir = _get_shared_kb_dir() / "documents"
+            if shared_docs_dir.exists():
+                for sub in shared_docs_dir.iterdir():
+                    if sub.is_dir() and ((sub / "toc.json").exists() or (sub / "content.md").exists()):
+                        target_doc_id = sub.name
+                        break
         if not target_doc_id:
             review_dir = _get_review_kb_dir()
             if review_dir.exists():
                 for sub in review_dir.iterdir():
-                    if sub.is_dir() and (sub / "toc.json").exists():
+                    if sub.is_dir() and ((sub / "toc.json").exists() or (sub / "content.md").exists()):
                         target_doc_id = sub.name
                         break
 

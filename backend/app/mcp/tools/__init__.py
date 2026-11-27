@@ -62,6 +62,10 @@ def register_all_tools() -> None:
     from app.mcp.tools.document_tool import register_document_tools
     register_document_tools()
 
+    # QR Code Generation Tool (S07: vietgap-traceability)
+    from app.mcp.tools.qr_tool import register_qr_tools
+    register_qr_tools()
+
     # Load dynamically generated tools
     load_dynamic_tools()
 

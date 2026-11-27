@@ -353,6 +353,39 @@ class ToolRegistry:
         if "context" in sig.parameters and context is not None:
             sanitized_args["context"] = context
 
+        # Pre-Confirmation Agronomic Safety Interlock check for hardware actuation (device.control)
+        # Ensures unsafe commands (e.g. soil_moisture >= 38%, forecast_rain >= 15mm, duration > 60m)
+        # are blocked IMMEDIATELY before generating a HITL confirmation dialog.
+        if name == "device.control":
+            from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
+            action_norm = str(sanitized_args.get("action") or "").strip().lower()
+            is_turning_on = action_norm in ("on", "start", "bật", "mở", "turn_on", "turn-on", "activate", "open")
+            dur_val = sanitized_args.get("duration_minutes")
+            if dur_val is not None:
+                try:
+                    if float(dur_val) <= 0 or float(dur_val) > IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES:
+                        return MCPToolResult.error(
+                            f"KHÓA AN TOÀN NÔNG HỌC (MAX_DURATION_EXCEEDED): Thời lượng yêu cầu ({dur_val} phút) "
+                            f"vượt quá giới hạn an toàn tối đa ({IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES} phút)."
+                        )
+                except (ValueError, TypeError):
+                    return MCPToolResult.error(f"KHÓA AN TOÀN: Thời lượng tưới không hợp lệ ({dur_val}).")
+
+            eval_pre = IoTSafetyInterlock.evaluate_control_request(
+                device_id=str(sanitized_args.get("device_id") or "unknown"),
+                device_type="pump",
+                action="on" if is_turning_on else "off",
+                soil_moisture_pct=sanitized_args.get("soil_moisture_pct"),
+                forecast_rain_mm=sanitized_args.get("forecast_rain_mm"),
+                user_role=str(exec_context.user_role) if exec_context else "VIEWER",
+                is_confirmed=True,
+            )
+            if not eval_pre.get("allowed", False):
+                return MCPToolResult.error(
+                    f"{eval_pre.get('status', 'BLOCKED_INTERLOCK')}: {eval_pre.get('reason', 'Blocked by safety interlock')} "
+                    f"[interlocks={eval_pre.get('interlocks_triggered', [])}]"
+                )
+
         # Check confirmation if required (Interceptor Pattern)
         if tool.requires_confirmation:
             if not context or not context.get("is_confirmed"):

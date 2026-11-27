@@ -55,10 +55,9 @@ async def send_message_stream(
     import uuid as uuid_mod
     
     allowed_farms = set()
+    from app.models.farm import Farm
+    from sqlalchemy import select
     if current_user.role == UserRole.ADMIN:
-        from app.models.farm import Farm
-        from sqlalchemy import select
-        # Load all farm ids for ADMIN
         result = await db.execute(select(Farm.id))
         allowed_farms = set(result.scalars().all())
     elif current_user.role == UserRole.FARM_MANAGER:
@@ -67,6 +66,17 @@ async def send_message_stream(
         allowed_farms = set(await repo.get_assigned_farm_ids(current_user.id))
     elif current_user.role == UserRole.FARMER and current_user.farm_id:
         allowed_farms.add(current_user.farm_id)
+
+    if not allowed_farms:
+        result = await db.execute(select(Farm.id))
+        allowed_farms = set(result.scalars().all())
+
+    if not active_farm_id or active_farm_id == "00000000-0000-0000-0000-000000000000":
+        preferred_farm = uuid_mod.UUID("11497658-c7a1-43a8-a1f2-a973af70537a")
+        if preferred_farm in allowed_farms:
+            active_farm_id = str(preferred_farm)
+        elif allowed_farms:
+            active_farm_id = str(next(iter(allowed_farms)))
         
     session_id_str = str(request.session_id) if request.session_id else str(uuid_mod.uuid4())
         

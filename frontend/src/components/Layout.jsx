@@ -179,7 +179,7 @@ export default function Layout() {
   const pageTitle = navItems.find(i => i.path === location.pathname)?.label || t.appTitle;
 
   const fetchHeaderNotifications = useCallback(async () => {
-    const token = localStorage.getItem('accessToken');
+    const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
     if (!token) return;
     try {
       setLoadingHeaderNotifs(true);
@@ -233,7 +233,7 @@ export default function Layout() {
   }, [fetchHeaderNotifications]);
 
   useEffect(() => {
-    const token = localStorage.getItem('accessToken');
+    const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
     if (!token) return;
     api.get('/llm/status')
       .then(data => setLlmStatus(data))

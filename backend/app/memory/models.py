@@ -137,3 +137,67 @@ class SessionSummary(BaseModel):
     session = relationship("ChatSession")
     user = relationship("User")
     last_message = relationship("ChatMessage")
+
+
+class AgentReflection(BaseModel):
+    """
+    Stage 2: Episodic Reflection & Experience Replay model (`agent_reflections`).
+    Stores structured self-critique tuples:
+      Experience = <Goal (Mục tiêu), Plan (Kế hoạch), Error Encountered (Lỗi gặp phải), Lesson Learned (Bài học kinh nghiệm)>
+    """
+
+    __tablename__ = "agent_reflections"
+
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    farm_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("farms.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chat_sessions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    skill_name: Mapped[str] = mapped_column(
+        String(100), nullable=False, index=True, default="farm-research"
+    )
+    intent: Mapped[str | None] = mapped_column(
+        String(100), nullable=True, index=True
+    )
+
+    # Experience = <Mục tiêu, Kế hoạch, Lỗi gặp phải, Bài học kinh nghiệm>
+    goal: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )
+    plan: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )
+    error_encountered: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )
+    lesson_learned: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )
+
+    had_error: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, index=True
+    )
+    confidence: Mapped[float] = mapped_column(
+        Float, default=0.85, nullable=False
+    )
+    tool_trace: Mapped[list | None] = mapped_column(
+        JSON().with_variant(PG_JSONB, "postgresql"), default=list, nullable=True
+    )
+    metadata_: Mapped[dict | None] = mapped_column(
+        "metadata", JSON().with_variant(PG_JSONB, "postgresql"), default=dict, nullable=True
+    )
+

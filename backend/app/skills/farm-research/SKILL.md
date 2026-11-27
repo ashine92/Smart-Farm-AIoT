@@ -5,6 +5,8 @@ description: >
 version: "1.0.0"
 tools_required:
   - "knowledge.search"
+  - "document.get"
+  - "toc.query"
   - "table.query"
   - "web.search"
 tags:
