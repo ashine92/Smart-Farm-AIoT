@@ -47,6 +47,18 @@ def _clean_id(val: Any) -> Optional[str]:
     return s
 
 
+def _extract_device_tb_id(device: Optional[Device]) -> Optional[str]:
+    """Extract canonical ThingsBoard device ID from a Device ORM instance."""
+    if not device or not isinstance(getattr(device, "metadata_", None), dict):
+        return None
+    tb_id = (
+        device.metadata_.get("thingsboard_id")
+        or device.metadata_.get("thingsboard_device_id")
+        or device.metadata_.get("tb_device_id")
+    )
+    return _clean_id(tb_id)
+
+
 class DeviceCommandService:
     """Centralized service for executing hardware device commands."""
 
@@ -86,51 +98,104 @@ class DeviceCommandService:
                 detail=f"Quyền truy cập bị từ chối: vai trò '{current_user.role}' không có thẩm quyền điều khiển thiết bị (device.control).",
             )
 
-        # 2. Resolve Target Device & ThingsBoard ID for multi-device support
-        db_device = None
-        target_tb_id = None
+        # 2. Zero-Trust Resolution of Target Device & ThingsBoard ID
+        db_device: Optional[Device] = None
+        db_device_by_dev_id: Optional[Device] = None
+        db_device_by_tb_id: Optional[Device] = None
+        target_tb_id: Optional[str] = None
         farm_id = str(current_user.farm_id) if current_user.farm_id else None
+        is_admin = str(current_user.role) == UserRole.ADMIN.value
 
         cmd_tb_id = _clean_id(getattr(command, "tb_device_id", None))
         cmd_dev_id = _clean_id(getattr(command, "device_id", None))
         arg_dev_id = _clean_id(device_id)
-        raw_id = cmd_tb_id or cmd_dev_id or arg_dev_id
-        if self.db and raw_id:
-            # 2a. Lookup by PostgreSQL Device.id if raw_id is a valid UUID
-            try:
-                dev_uuid = UUID(raw_id)
-                res = await self.db.execute(select(Device).where(Device.id == dev_uuid))
-                db_device = res.scalar_one_or_none()
-            except (ValueError, TypeError):
-                pass
+        explicit_dev_id = cmd_dev_id or arg_dev_id
+        raw_id = cmd_tb_id or explicit_dev_id
 
-            # 2b. Lookup by ThingsBoard ID in Device.metadata_
-            if not db_device:
-                try:
-                    res = await self.db.execute(select(Device))
-                    for d in res.scalars().all():
-                        if isinstance(d.metadata_, dict):
-                            m_tb = d.metadata_.get("thingsboard_id") or d.metadata_.get("thingsboard_device_id") or d.metadata_.get("tb_device_id")
-                            if m_tb and str(m_tb).lower() == raw_id.lower():
-                                db_device = d
-                                break
-                except Exception as e:
-                    logger.debug("Device lookup by TB ID failed: %s", e)
+        if self.db is not None:
+            res = await self.db.execute(select(Device))
+            all_devices = list(res.scalars().all())
 
-        # Extract ThingsBoard ID from Device metadata if resolved
-        if cmd_tb_id:
-            target_tb_id = cmd_tb_id
-        elif db_device and isinstance(db_device.metadata_, dict):
-            target_tb_id = db_device.metadata_.get("thingsboard_id") or db_device.metadata_.get("thingsboard_device_id") or db_device.metadata_.get("tb_device_id")
+            def _find_in_devices(identifier: str) -> Optional[Device]:
+                id_lower = identifier.lower()
+                for d in all_devices:
+                    if str(d.id).lower() == id_lower:
+                        return d
+                    m_tb = _extract_device_tb_id(d)
+                    if m_tb and m_tb.lower() == id_lower:
+                        return d
+                return None
 
-        if not target_tb_id:
-            target_tb_id = cmd_dev_id or arg_dev_id or self.settings.thingsboard_device_id
+            if explicit_dev_id:
+                db_device_by_dev_id = _find_in_devices(explicit_dev_id)
+            if cmd_tb_id:
+                db_device_by_tb_id = _find_in_devices(cmd_tb_id)
 
-        target_device_id = str(db_device.id) if db_device else (target_tb_id or "default_pump")
-        action = "on" if command.enabled else "off"
+            # 2a. Prevent Parameter Pollution (valid device_id + foreign tb_device_id)
+            if explicit_dev_id and cmd_tb_id:
+                if (
+                    db_device_by_dev_id is not None
+                    and db_device_by_tb_id is not None
+                    and db_device_by_dev_id.id != db_device_by_tb_id.id
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Từ chối truy cập (Zero-Trust): ThingsBoard ID không khớp với thiết bị được chỉ định.",
+                    )
+                if db_device_by_dev_id is not None:
+                    bound_tb = _extract_device_tb_id(db_device_by_dev_id)
+                    if bound_tb and bound_tb.lower() != cmd_tb_id.lower() and str(db_device_by_dev_id.id).lower() != cmd_tb_id.lower():
+                        raise HTTPException(
+                            status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Từ chối truy cập (Zero-Trust): ThingsBoard ID truyền vào không thuộc về thiết bị của nông trại.",
+                        )
 
-        # Ownership validation (supports multi-farm managers via FarmAssignmentRepository)
-        if db_device and str(current_user.role) != UserRole.ADMIN.value:
+            db_device = db_device_by_tb_id or db_device_by_dev_id
+
+            # 2b. Zero-Trust rejection for non-admin passing unknown/unregistered ThingsBoard ID or Device ID
+            if not is_admin:
+                if cmd_tb_id and db_device_by_tb_id is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Từ chối truy cập (Zero-Trust): ThingsBoard ID không tồn tại hoặc không thuộc phạm vi quản lý của trang trại của bạn.",
+                    )
+                if explicit_dev_id and db_device_by_dev_id is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Từ chối truy cập (Zero-Trust): Thiết bị không tồn tại hoặc không thuộc phạm vi quản lý của trang trại của bạn.",
+                    )
+
+            # 2c. If no explicit ID was supplied, resolve the default device scoped to the user's farm
+            if db_device is None and not raw_id and all_devices:
+                if farm_id:
+                    for d in all_devices:
+                        if str(d.farm_id) == farm_id:
+                            db_device = d
+                            break
+                if db_device is None and not is_admin:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Từ chối truy cập (Zero-Trust): Không tìm thấy thiết bị nào thuộc trang trại của bạn.",
+                    )
+        else:
+            # Stateless / No-DB mode: block non-admin from injecting an arbitrary foreign tb_device_id
+            if not is_admin and cmd_tb_id:
+                configured_tb_id = _clean_id(self.settings.thingsboard_device_id)
+                if explicit_dev_id and cmd_tb_id.lower() != explicit_dev_id.lower() and (
+                    not configured_tb_id or cmd_tb_id.lower() != configured_tb_id.lower()
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Từ chối truy cập (Zero-Trust): ThingsBoard ID không khớp với thiết bị thuộc trang trại của bạn.",
+                    )
+                if not explicit_dev_id and configured_tb_id and cmd_tb_id.lower() != configured_tb_id.lower():
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Từ chối truy cập (Zero-Trust): ThingsBoard ID không thuộc phạm vi quản lý của trang trại của bạn.",
+                    )
+
+        # 2d. Ownership validation on resolved db_device (supports multi-farm managers via FarmAssignmentRepository)
+        if db_device and not is_admin:
             if self.db is not None:
                 from app.core.dependencies import require_farm_access
                 from app.core.exceptions import ForbiddenException
@@ -146,6 +211,17 @@ class DeviceCommandService:
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Thiết bị không thuộc phạm vi quản lý của trang trại của bạn.",
                 )
+
+        # 2e. Authoritative ThingsBoard ID extraction (always prefer DB metadata over client payload)
+        if db_device is not None:
+            target_tb_id = _extract_device_tb_id(db_device) or str(db_device.id)
+        elif is_admin and cmd_tb_id:
+            target_tb_id = cmd_tb_id
+        else:
+            target_tb_id = explicit_dev_id or self.settings.thingsboard_device_id
+
+        target_device_id = str(db_device.id) if db_device else (target_tb_id or "default_pump")
+        action = "on" if command.enabled else "off"
 
         # 3. Two-Step Human Confirmation
         if command.enabled:

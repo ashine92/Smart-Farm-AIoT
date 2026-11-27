@@ -225,6 +225,144 @@ async def test_audit_002_sensor_unavailable_blocks_unsafe_activation():
         assert mock_rpc.call_count == 0
 
 
+class DummyDevice:
+    """Mock Device ORM object for Zero-Trust ThingsBoard ID & Farm Ownership tests."""
+    def __init__(self, device_id=None, farm_id=None, tb_id=None):
+        self.id = device_id or uuid.uuid4()
+        self.farm_id = farm_id or uuid.uuid4()
+        self.metadata_ = {"thingsboard_id": tb_id} if tb_id else {}
+
+
+def _make_mock_db_with_devices(devices):
+    """Build an AsyncSession mock whose execute().scalars().all() returns `devices`."""
+    mock_db = AsyncMock()
+    mock_result = MagicMock()
+    mock_scalars = MagicMock()
+    mock_scalars.all.return_value = devices
+    mock_result.scalars.return_value = mock_scalars
+    mock_db.execute.return_value = mock_result
+    return mock_db
+
+
+@pytest.mark.asyncio
+async def test_audit_002_zero_trust_rejects_foreign_farm_thingsboard_id():
+    """User with device.control (FARMER) passing a ThingsBoard ID belonging to another farm is strictly rejected (403)."""
+    farm_a = uuid.uuid4()
+    farm_b = uuid.uuid4()
+    dev_a = DummyDevice(farm_id=farm_a, tb_id="tb-farm-a-001")
+    dev_b = DummyDevice(farm_id=farm_b, tb_id="tb-farm-b-999")
+
+    mock_db = _make_mock_db_with_devices([dev_a, dev_b])
+    service = DeviceCommandService(db=mock_db)
+    farmer_a = DummyUser(role=UserRole.FARMER.value, farm_id=farm_a)
+
+    # Attempt to control Farm B's device using its ThingsBoard ID
+    cmd = PumpControlRequest(enabled=False, tb_device_id="tb-farm-b-999")
+
+    with patch.object(service, "_dispatch_rpc", AsyncMock()) as mock_rpc:
+        with pytest.raises(HTTPException) as exc_info:
+            await service.execute_pump_command(cmd, farmer_a)
+        assert exc_info.value.status_code == 403
+        assert "không thuộc phạm vi quản lý" in exc_info.value.detail
+        assert mock_rpc.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_audit_002_zero_trust_rejects_unregistered_external_thingsboard_id():
+    """User with device.control passing an unregistered/unknown ThingsBoard ID is strictly rejected (403)."""
+    farm_a = uuid.uuid4()
+    dev_a = DummyDevice(farm_id=farm_a, tb_id="tb-farm-a-001")
+
+    mock_db = _make_mock_db_with_devices([dev_a])
+    service = DeviceCommandService(db=mock_db)
+    farmer_a = DummyUser(role=UserRole.FARMER.value, farm_id=farm_a)
+
+    # Attempt to pass an arbitrary external ThingsBoard UUID not in PostgreSQL devices
+    cmd = PumpControlRequest(enabled=False, tb_device_id="tb-unregistered-ghost-device")
+
+    with patch.object(service, "_dispatch_rpc", AsyncMock()) as mock_rpc:
+        with pytest.raises(HTTPException) as exc_info:
+            await service.execute_pump_command(cmd, farmer_a)
+        assert exc_info.value.status_code == 403
+        assert "Zero-Trust" in exc_info.value.detail
+        assert mock_rpc.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_audit_002_zero_trust_rejects_parameter_pollution_device_id_vs_tb_id():
+    """Passing own farm's device_id combined with another farm's tb_device_id (parameter pollution) is rejected (403)."""
+    farm_a = uuid.uuid4()
+    farm_b = uuid.uuid4()
+    dev_a = DummyDevice(farm_id=farm_a, tb_id="tb-farm-a-001")
+    dev_b = DummyDevice(farm_id=farm_b, tb_id="tb-farm-b-999")
+
+    mock_db = _make_mock_db_with_devices([dev_a, dev_b])
+    service = DeviceCommandService(db=mock_db)
+    farmer_a = DummyUser(role=UserRole.FARMER.value, farm_id=farm_a)
+
+    # Parameter pollution: valid device_id of Farm A + forged tb_device_id of Farm B
+    cmd = PumpControlRequest(
+        enabled=False,
+        device_id=str(dev_a.id),
+        tb_device_id="tb-farm-b-999",
+    )
+
+    with patch.object(service, "_dispatch_rpc", AsyncMock()) as mock_rpc:
+        with pytest.raises(HTTPException) as exc_info:
+            await service.execute_pump_command(cmd, farmer_a)
+        assert exc_info.value.status_code == 403
+        assert "Zero-Trust" in exc_info.value.detail
+        assert mock_rpc.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_audit_002_zero_trust_stateless_mode_rejects_mismatched_tb_device_id():
+    """Even when db=None, non-admin passing a mismatched tb_device_id is rejected (403)."""
+    service = DeviceCommandService(db=None)
+    farmer_a = DummyUser(role=UserRole.FARMER.value)
+
+    cmd = PumpControlRequest(
+        enabled=False,
+        device_id="pump_01",
+        tb_device_id="forged-external-tb-id-999",
+    )
+
+    with patch.object(service, "_dispatch_rpc", AsyncMock()) as mock_rpc:
+        with pytest.raises(HTTPException) as exc_info:
+            await service.execute_pump_command(cmd, farmer_a)
+        assert exc_info.value.status_code == 403
+        assert "Zero-Trust" in exc_info.value.detail
+        assert mock_rpc.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_audit_002_zero_trust_allows_authorized_owner_own_thingsboard_id():
+    """Authorized FARMER passing their own farm's valid ThingsBoard ID succeeds and dispatches authoritative TB ID."""
+    farm_a = uuid.uuid4()
+    dev_a = DummyDevice(farm_id=farm_a, tb_id="tb-farm-a-001")
+
+    mock_db = _make_mock_db_with_devices([dev_a])
+    service = DeviceCommandService(db=mock_db)
+    farmer_a = DummyUser(role=UserRole.FARMER.value, farm_id=farm_a)
+
+    cmd = PumpControlRequest(enabled=False, tb_device_id="tb-farm-a-001")
+
+    with patch.object(
+        service,
+        "_dispatch_rpc",
+        AsyncMock(return_value={"status": "transport_accepted"}),
+    ) as mock_rpc:
+        res = await service.execute_pump_command(cmd, farmer_a)
+        assert res.status == "transport_accepted"
+        assert res.tb_device_id == "tb-farm-a-001"
+        assert res.device_id == str(dev_a.id)
+        mock_rpc.assert_called_once_with(
+            device_id="tb-farm-a-001",
+            enabled=False,
+            db_device=dev_a,
+        )
+
+
 # =========================================================================
 # AUDIT-009: IoT Interlock Fail-Open & Sensor Validation
 # =========================================================================
