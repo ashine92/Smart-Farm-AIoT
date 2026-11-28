@@ -64,10 +64,57 @@ export function normalizeInlineMath(text) {
 }
 
 /**
+ * Convert raw HTML <table>...</table> and false <sub>/<sup> tags (from LlamaCloud v2)
+ * into clean GitHub-Flavored Markdown tables before passing to ReactMarkdown.
+ */
+function normalizeHtmlTablesAndTags(rawText) {
+  if (!rawText || typeof rawText !== 'string') return '';
+
+  // 1. Strip false <sub> / <sup> tags that split Vietnamese syllables (e.g. <sub>Loại ch</sub>ố<sub>i</sub> -> Loại chồi)
+  let cleaned = rawText.replace(/<\/?(?:sub|sup)\b[^>]*>/gi, '');
+
+  // 2. Convert <table>...</table> blocks to GFM Markdown tables
+  if (/<table\b/i.test(cleaned)) {
+    cleaned = cleaned.replace(/<table\b[^>]*>[\s\S]*?<\/table>/gi, (tableHtml) => {
+      const rowMatches = [...tableHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
+      if (!rowMatches.length) return tableHtml;
+
+      const rows = [];
+      for (const rm of rowMatches) {
+        const cellMatches = [...rm[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)];
+        if (!cellMatches.length) continue;
+        const cells = cellMatches.map((cm) =>
+          cm[1]
+            .replace(/<br\s*\/?>/gi, ' ')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .replace(/\|/g, '\\|')
+        );
+        rows.push(cells);
+      }
+
+      if (!rows.length) return '';
+      const maxCols = Math.max(...rows.map((r) => r.length));
+      if (maxCols === 0) return '';
+
+      const padded = rows.map((r) => [...r, ...Array(maxCols - r.length).fill('')]);
+      const header = `| ${padded[0].join(' | ')} |`;
+      const sep = `| ${Array(maxCols).fill('---').join(' | ')} |`;
+      const body = padded.slice(1).map((r) => `| ${r.join(' | ')} |`);
+      return `\n\n${[header, sep, ...body].join('\n')}\n\n`;
+    });
+  }
+
+  return cleaned;
+}
+
+/**
  * Split text into segments: display math blocks vs markdown segments.
  */
 function parseSegments(rawText) {
   if (!rawText || typeof rawText !== 'string') return [];
+  rawText = normalizeHtmlTablesAndTags(rawText);
 
   const segments = [];
   let lastIndex = 0;

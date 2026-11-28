@@ -17,7 +17,7 @@ function HighlightMatch({ text = '', query = '' }) {
   return (
     <>
       {parts.map((part, i) =>
-        regex.test(part) ? (
+        part.toLowerCase() === query.trim().toLowerCase() ? (
           <mark key={i} className="bg-amber-300 dark:bg-amber-500/40 text-foreground px-0.5 rounded font-bold">
             {part}
           </mark>
@@ -29,6 +29,24 @@ function HighlightMatch({ text = '', query = '' }) {
   );
 }
 
+/**
+ * Paginate large Markdown documents into ~150-line pages so <MarkdownRenderer>
+ * never blocks the browser main thread on 200KB+ documents.
+ */
+function paginateDocumentMarkdown(markdownText, pageSizeLines = 150) {
+  if (!markdownText) return { pages: [''], totalLines: 0 };
+  const allLines = markdownText.split('\n');
+  const totalLines = allLines.length;
+  if (totalLines <= 200 && markdownText.length < 25000) {
+    return { pages: [markdownText], totalLines };
+  }
+  const pages = [];
+  for (let i = 0; i < totalLines; i += pageSizeLines) {
+    pages.push(allLines.slice(i, i + pageSizeLines).join('\n'));
+  }
+  return { pages: pages.length > 0 ? pages : [markdownText], totalLines };
+}
+
 export default function DocumentDetailModal({
   isOpen,
   onClose,
@@ -36,24 +54,27 @@ export default function DocumentDetailModal({
   documentTitle,
   initialDoc = null,
   initialSnippet = '',
+  initialTab = 'chunks',
+  onChunkCountSynced = null,
 }) {
-  const [activeTab, setActiveTab] = useState('content'); // 'content' | 'chunks' | 'snippet' | 'metadata'
+  const [activeTab, setActiveTab] = useState(initialSnippet ? 'snippet' : initialTab); // 'content' | 'chunks' | 'snippet' | 'metadata'
   const [docData, setDocData] = useState(initialDoc);
   const [chunks, setChunks] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [expandedChunks, setExpandedChunks] = useState(new Set());
   const [copiedId, setCopiedId] = useState(null);
 
-  // Search & Filter state for Full Content
+  // Search & Pagination state for Full Content
   const [docSearchTerm, setDocSearchTerm] = useState('');
   const [filterOnlyMatching, setFilterOnlyMatching] = useState(false);
+  const [contentPage, setContentPage] = useState(1);
 
   // Search & Pagination state for Chunks
   const [chunkSearchTerm, setChunkSearchTerm] = useState('');
   const [chunkPage, setChunkPage] = useState(1);
   const chunksPerPage = 10;
 
-  // Load document content and chunks
+  // Load document content and chunks in parallel
   useEffect(() => {
     if (!isOpen) return;
 
@@ -64,7 +85,9 @@ export default function DocumentDetailModal({
       setChunkSearchTerm('');
       setFilterOnlyMatching(false);
       setChunkPage(1);
+      setContentPage(1);
       setExpandedChunks(new Set());
+      setActiveTab(initialSnippet ? 'snippet' : initialTab);
 
       const token = localStorage.getItem('accessToken');
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
@@ -82,28 +105,33 @@ export default function DocumentDetailModal({
           }
         }
 
-        // 2. Fetch full content if not already available or missing content
-        if (resolvedId && (!currentDoc || !currentDoc.content)) {
-          const res = await fetch(`/api/v1/knowledge/documents/${resolvedId}/content`, { headers });
-          if (res.ok) {
-            const data = await res.json();
+        if (resolvedId) {
+          const needContent = !currentDoc || !currentDoc.content;
+          const [contentRes, chunkRes] = await Promise.all([
+            needContent
+              ? fetch(`/api/v1/knowledge/documents/${resolvedId}/content`, { headers }).catch(() => null)
+              : Promise.resolve(null),
+            fetch(`/api/v1/knowledge/documents/${resolvedId}/chunks`, { headers }).catch(() => null),
+          ]);
+
+          if (contentRes && contentRes.ok) {
+            const data = await contentRes.json();
             currentDoc = { ...(currentDoc || {}), ...data };
+          }
+          if (chunkRes && chunkRes.ok) {
+            const chunkList = await chunkRes.json();
+            if (isMounted) {
+              const validChunks = Array.isArray(chunkList) ? chunkList : [];
+              setChunks(validChunks);
+              if (onChunkCountSynced && resolvedId) {
+                onChunkCountSynced(resolvedId, validChunks.length);
+              }
+            }
           }
         }
 
         if (isMounted && currentDoc) {
           setDocData(currentDoc);
-        }
-
-        // 3. Fetch granular chunks
-        if (resolvedId) {
-          const chunkRes = await fetch(`/api/v1/knowledge/documents/${resolvedId}/chunks`, { headers });
-          if (chunkRes.ok) {
-            const chunkList = await chunkRes.json();
-            if (isMounted) {
-              setChunks(Array.isArray(chunkList) ? chunkList : []);
-            }
-          }
         }
       } catch (err) {
         console.error('Failed to load document detail and chunks:', err);
@@ -119,22 +147,26 @@ export default function DocumentDetailModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, documentId, documentTitle, initialDoc]);
+  }, [isOpen, documentId, documentTitle, initialDoc, initialSnippet, initialTab]);
 
-  // Content Paragraphs for in-document searching
-  const contentParagraphs = useMemo(() => {
-    if (!docData?.content) return [];
+  // Paginated Full Content pages (prevents rendering 200KB+ Markdown in a single frame)
+  const { pages: contentPages } = useMemo(
+    () => paginateDocumentMarkdown(docData?.content || '', 150),
+    [docData?.content]
+  );
+  const totalContentPages = contentPages.length || 1;
+  const currentPageMarkdown = contentPages[Math.min(contentPage - 1, totalContentPages - 1)] || '';
+
+  // Lazy paragraph splitting ONLY when searching inside full document
+  const matchingParagraphs = useMemo(() => {
+    const q = docSearchTerm.trim().toLowerCase();
+    if (!q || !docData?.content) return [];
     return docData.content
       .split(/\n\n+/)
       .map((p, idx) => ({ id: idx, text: p.trim() }))
-      .filter(p => p.text.length > 0);
-  }, [docData?.content]);
-
-  const matchingParagraphs = useMemo(() => {
-    if (!docSearchTerm.trim()) return contentParagraphs;
-    const q = docSearchTerm.trim().toLowerCase();
-    return contentParagraphs.filter(p => p.text.toLowerCase().includes(q));
-  }, [contentParagraphs, docSearchTerm]);
+      .filter(p => p.text.length > 0 && p.text.toLowerCase().includes(q))
+      .slice(0, 50);
+  }, [docData?.content, docSearchTerm]);
 
   // Filtered & Paginated Chunks
   const filteredChunks = useMemo(() => {
@@ -389,11 +421,55 @@ export default function DocumentDetailModal({
                       ))}
                     </div>
                   ) : (
-                    <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-border/70 shadow-xs">
+                    <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-border/70 shadow-xs space-y-4">
                       {docData?.content ? (
-                        <div className="prose prose-sm dark:prose-invert max-w-none break-words leading-relaxed chat-markdown">
-                          <MarkdownRenderer>{docData.content}</MarkdownRenderer>
-                        </div>
+                        <>
+                          {totalContentPages > 1 && (
+                            <div className="flex items-center justify-between pb-3 border-b border-border/60 text-xs text-muted-foreground">
+                              <span>
+                                Đang xem trang <strong>{contentPage}</strong> / {totalContentPages} (Phân trang tự động giúp hiển thị mượt mà)
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setContentPage(1)}
+                                  disabled={contentPage === 1}
+                                  className="p-1 rounded border border-border bg-background hover:bg-muted disabled:opacity-40 cursor-pointer"
+                                >
+                                  <ChevronsLeft size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setContentPage(p => Math.max(1, p - 1))}
+                                  disabled={contentPage === 1}
+                                  className="p-1 rounded border border-border bg-background hover:bg-muted disabled:opacity-40 cursor-pointer"
+                                >
+                                  <ChevronLeft size={13} />
+                                </button>
+                                <span className="px-2 font-semibold text-foreground">{contentPage} / {totalContentPages}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setContentPage(p => Math.min(totalContentPages, p + 1))}
+                                  disabled={contentPage === totalContentPages}
+                                  className="p-1 rounded border border-border bg-background hover:bg-muted disabled:opacity-40 cursor-pointer"
+                                >
+                                  <ChevronRight size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setContentPage(totalContentPages)}
+                                  disabled={contentPage === totalContentPages}
+                                  className="p-1 rounded border border-border bg-background hover:bg-muted disabled:opacity-40 cursor-pointer"
+                                >
+                                  <ChevronsRight size={13} />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          <div className="prose prose-sm dark:prose-invert max-w-none break-words leading-relaxed chat-markdown">
+                            <MarkdownRenderer documentId={docData?.id || documentId}>{currentPageMarkdown}</MarkdownRenderer>
+                          </div>
+                        </>
                       ) : (
                         <div className="py-16 text-center text-muted-foreground">
                           <FileText size={40} className="mx-auto mb-3 opacity-30" />

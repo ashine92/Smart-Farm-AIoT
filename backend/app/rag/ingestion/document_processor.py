@@ -120,52 +120,116 @@ class DocumentProcessor:
 
     def _extract_pdf(self, file_path: Path) -> str:
         """
-        Primary extractor: LlamaParse Cloud API (1,000 free pages/day) if configured.
-        Fallback 1: PDFDocumentIntelligencePipeline (pdfplumber, layout reconstruction, multi-page tables).
-        Fallback 2: Docling DocumentConverter or PyMuPDF (fitz).
+        Smart Multi-Tier PDF Extractor:
+        - Fast pre-flight inspection with PyMuPDF (fitz) to detect page count and native text vs scanned image PDF.
+        - Large native-text PDFs (> 60 pages, e.g. 279-page TT75-2025): fast PyMuPDF page-aware Markdown extraction
+          to prevent pdfplumber OOM crashes and save LlamaCloud credits.
+        - Scanned PDFs or medium complex PDFs (<= 60 pages): LlamaParse Cloud v2 API (with OCR & table reconstruction).
+        - Local Fallback: PDFDocumentIntelligencePipeline (<= 60 pages) or PyMuPDF.
         """
-        # 1. Primary SOTA Cloud Parser: LlamaParse (Free 1,000 pages/day)
+        page_count = 0
+        sample_text_chars = 0
+        try:
+            import fitz
+            with fitz.open(file_path) as pdf_doc:
+                page_count = len(pdf_doc)
+                sample_pages = min(5, page_count)
+                for i in range(sample_pages):
+                    sample_text_chars += len(pdf_doc[i].get_text().strip())
+        except Exception as e:
+            logger.debug("Pre-flight fitz inspection failed for %s: %s", file_path.name, e)
+
+        is_scanned_pdf = (page_count > 0 and sample_text_chars < 50)
+        is_large_native_pdf = (page_count > 60 and not is_scanned_pdf)
+
+        # Tier 0: Large Native-Text PDF (> 60 pages with embedded text layer, e.g. 279-page legal annexes)
+        # Prevents pdfplumber OOM crash and avoids burning 800+ LlamaCloud credits on plain text pages.
+        if is_large_native_pdf:
+            try:
+                import fitz
+                logger.info(
+                    "Large native-text PDF detected (%s, %d pages). Using fast PyMuPDF structured extraction.",
+                    file_path.name,
+                    page_count,
+                )
+                doc = fitz.open(file_path)
+                pages_md = []
+                toc_list = doc.get_toc() or []
+                for idx in range(len(doc)):
+                    p_text = doc[idx].get_text("text").strip()
+                    if p_text:
+                        pages_md.append(f"<!-- page: {idx + 1} -->\n{p_text}")
+                doc.close()
+                self._last_extracted_tables = None
+                self._last_extracted_toc = (
+                    {"entries": [{"level": t[0], "title": t[1], "page": t[2]} for t in toc_list]}
+                    if toc_list else None
+                )
+                self._last_extracted_figures = None
+                self._last_diagnostics = {
+                    "parser": "pymupdf_large_document",
+                    "page_count": page_count,
+                }
+                return "\n\n".join(pages_md)
+            except Exception as fitz_err:
+                logger.warning("Fast PyMuPDF extraction failed for %s: %s", file_path.name, fitz_err)
+
+        # 1. Primary SOTA Cloud Parser: LlamaParse (Handles scanned PDFs via Cloud OCR & complex tables)
         if getattr(settings, "use_llama_parse", True) and getattr(settings, "llama_cloud_api_key", None):
             try:
                 from app.rag.ingestion.llama_parser import LlamaParseAdapter
                 llama_parser = LlamaParseAdapter()
                 cloud_markdown = llama_parser.parse_pdf_to_markdown(file_path)
                 if cloud_markdown:
-                    # Also extract structured tables & TOC locally via PDFDocumentIntelligencePipeline for table.query & toc.query
-                    try:
-                        from app.rag.document_intelligence.pipeline_adapter import PDFDocumentIntelligencePipeline
-                        di_res = PDFDocumentIntelligencePipeline().process_pdf(file_path)
-                        self._last_extracted_tables = di_res.structured_tables
-                        self._last_extracted_toc = di_res.structured_toc
-                        self._last_extracted_figures = di_res.structured_figures
-                    except Exception as di_err:
-                        logger.debug("Auxiliary structured table/TOC extraction skipped: %s", di_err)
+                    # Only run auxiliary local pdfplumber table/TOC extraction on small/medium native-text PDFs (<= 40 pages)
+                    if not is_scanned_pdf and 0 < page_count <= 40:
+                        try:
+                            from app.rag.document_intelligence.pipeline_adapter import PDFDocumentIntelligencePipeline
+                            di_res = PDFDocumentIntelligencePipeline().process_pdf(file_path)
+                            self._last_extracted_tables = di_res.structured_tables
+                            self._last_extracted_toc = di_res.structured_toc
+                            self._last_extracted_figures = di_res.structured_figures
+                        except Exception as di_err:
+                            logger.debug("Auxiliary structured table/TOC extraction skipped: %s", di_err)
+                            self._last_extracted_tables = None
+                            self._last_extracted_toc = None
+                            self._last_extracted_figures = None
+                    else:
                         self._last_extracted_tables = None
                         self._last_extracted_toc = None
                         self._last_extracted_figures = None
-                    self._last_diagnostics = {"parser": "llama_parse_cloud"}
-                    logger.info("LlamaParse Cloud extracted high-fidelity Markdown for %s", file_path.name)
+                    self._last_diagnostics = {"parser": "llama_parse_cloud", "page_count": page_count, "is_scanned": is_scanned_pdf}
+                    logger.info("LlamaParse Cloud extracted high-fidelity Markdown for %s (%d pages)", file_path.name, page_count)
                     return cloud_markdown
             except Exception as e:
                 logger.warning("LlamaParse Cloud failed for %s: %s. Falling back to local pipeline.", file_path.name, e)
 
-        # 2. Local fallback 1: PDFDocumentIntelligencePipeline (pdfplumber local)
-        try:
-            from app.rag.document_intelligence.pipeline_adapter import PDFDocumentIntelligencePipeline
-            pipeline = PDFDocumentIntelligencePipeline()
-            result = pipeline.process_pdf(file_path)
-            self._last_extracted_tables = result.structured_tables
-            self._last_extracted_toc = result.structured_toc
-            self._last_extracted_figures = result.structured_figures
-            self._last_diagnostics = result.diagnostics
-            logger.info("PDFDocumentIntelligencePipeline extracted %d tables, %d figures across %d pages (TOC detected: %s) for %s", result.table_count, result.figure_count, result.page_count, bool(result.structured_toc), file_path.name)
-            return result.extended_markdown
-        except Exception as e:
-            logger.warning("PDFDocumentIntelligencePipeline failed on %s: %s. Falling back to Docling/PyMuPDF.", file_path, e)
-            self._last_extracted_tables = None
-            self._last_extracted_toc = None
-            self._last_extracted_figures = None
-            self._last_diagnostics = None
+        # 2. Local fallback 1: PDFDocumentIntelligencePipeline (pdfplumber local - skip if scanned or > 60 pages)
+        if not is_scanned_pdf and (page_count == 0 or page_count <= 60):
+            try:
+                from app.rag.document_intelligence.pipeline_adapter import PDFDocumentIntelligencePipeline
+                pipeline = PDFDocumentIntelligencePipeline()
+                result = pipeline.process_pdf(file_path)
+                self._last_extracted_tables = result.structured_tables
+                self._last_extracted_toc = result.structured_toc
+                self._last_extracted_figures = result.structured_figures
+                self._last_diagnostics = result.diagnostics
+                logger.info(
+                    "PDFDocumentIntelligencePipeline extracted %d tables, %d figures across %d pages (TOC detected: %s) for %s",
+                    result.table_count,
+                    result.figure_count,
+                    result.page_count,
+                    bool(result.structured_toc),
+                    file_path.name,
+                )
+                if result.extended_markdown and result.extended_markdown.strip():
+                    return result.extended_markdown
+            except Exception as e:
+                logger.warning("PDFDocumentIntelligencePipeline failed on %s: %s. Falling back to Docling/PyMuPDF.", file_path, e)
+                self._last_extracted_tables = None
+                self._last_extracted_toc = None
+                self._last_extracted_figures = None
+                self._last_diagnostics = None
 
         # 3. Local fallback 2: Docling or PyMuPDF (fitz)
         try:

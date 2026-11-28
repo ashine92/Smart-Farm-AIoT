@@ -209,36 +209,46 @@ async def fetch_and_broadcast_live_data():
 
 async def monitor_pump_state_rapidly():
     """
-    Theo dõi trạng thái máy bơm phản hồi nhanh (polling 3s) từ ThingsBoard cho TẤT CẢ các trạm.
+    Theo dõi trạng thái máy bơm phản hồi nhanh từ ThingsBoard cho TẤT CẢ các trạm.
     Cung cấp lớp phản hồi OBSERVED (quan trắc thực tế từ phần cứng) đối chứng với REQUESTED và ACKNOWLEDGED.
     Khi nút vật lý được bấm trên bo mạch hoặc firmware cập nhật, WebSocket phát thông báo trạng thái tức thời.
+    Tối ưu CPU: Cache danh sách thiết bị 60s và tái sử dụng kết nối HTTP keep-alive.
     """
     settings = get_settings()
     last_known_pump: dict[str, int] = {}
-    logger.info("Khởi động rapid pump monitor worker đa trạm (chu kỳ 3s)")
+    cached_target_ids: set[str] = set()
+    last_db_refresh: float = 0.0
+    logger.info("Khởi động rapid pump monitor worker đa trạm (chu kỳ 6s, keep-alive)")
 
-    while True:
-        try:
-            target_ids = set()
-            if settings.thingsboard_device_id:
-                target_ids.add(settings.thingsboard_device_id)
-
+    async with httpx.AsyncClient(timeout=4.0) as client:
+        while True:
             try:
-                async with get_session_context() as db:
-                    res = await db.execute(select(Device))
-                    for d in res.scalars().all():
-                        if isinstance(d.metadata_, dict):
-                            t_id = d.metadata_.get("thingsboard_id") or d.metadata_.get("thingsboard_device_id") or d.metadata_.get("tb_device_id")
-                            if t_id:
-                                target_ids.add(str(t_id))
-            except Exception as e:
-                logger.debug("Device TB IDs lookup for pump monitor: %s", e)
+                now = time.time()
+                if not cached_target_ids or (now - last_db_refresh) >= 60.0:
+                    target_ids = set()
+                    if settings.thingsboard_device_id:
+                        target_ids.add(settings.thingsboard_device_id)
+                    try:
+                        async with get_session_context() as db:
+                            res = await db.execute(select(Device))
+                            for d in res.scalars().all():
+                                if isinstance(d.metadata_, dict):
+                                    t_id = (
+                                        d.metadata_.get("thingsboard_id")
+                                        or d.metadata_.get("thingsboard_device_id")
+                                        or d.metadata_.get("tb_device_id")
+                                    )
+                                    if t_id:
+                                        target_ids.add(str(t_id))
+                        cached_target_ids = target_ids
+                        last_db_refresh = now
+                    except Exception as e:
+                        logger.debug("Device TB IDs lookup for pump monitor: %s", e)
 
-            token = await get_tb_token()
-            if token and target_ids:
-                headers = {"X-Authorization": f"Bearer {token}"}
-                async with httpx.AsyncClient(timeout=4.0) as client:
-                    for target_id in target_ids:
+                token = await get_tb_token()
+                if token and cached_target_ids:
+                    headers = {"X-Authorization": f"Bearer {token}"}
+                    for target_id in cached_target_ids:
                         try:
                             url = (
                                 f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
@@ -253,7 +263,6 @@ async def monitor_pump_state_rapidly():
                                     prev_val = last_known_pump.get(target_id)
                                     if prev_val is not None and val != prev_val:
                                         logger.info("Phát hiện trạng thái bơm phần cứng thay đổi trạm %s: %s -> %s (observed)", target_id, prev_val, val)
-                                        # Phát broadcast trạng thái quan trắc (observed)
                                         await ws_manager.broadcast_all({
                                             "type": "NEW_SENSOR_DATA",
                                             "pump": val,
@@ -262,7 +271,6 @@ async def monitor_pump_state_rapidly():
                                             "thingsboard_device_id": target_id,
                                             "timestamp": int(pump_pts[0]["ts"]),
                                         })
-                                        # Đồng bộ shared attribute trên ThingsBoard để firmware poll nhận đúng
                                         try:
                                             attr_url = (
                                                 f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
@@ -278,9 +286,9 @@ async def monitor_pump_state_rapidly():
                                     last_known_pump[target_id] = val
                         except Exception as dev_err:
                             logger.debug("Error checking pump for %s: %s", target_id, dev_err)
-        except asyncio.CancelledError:
-            break
-        except Exception as e:
-            logger.debug("Rapid pump monitor tick: %s", e)
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.debug("Rapid pump monitor tick: %s", e)
 
-        await asyncio.sleep(3)
+            await asyncio.sleep(6)

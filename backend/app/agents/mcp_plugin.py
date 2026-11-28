@@ -73,12 +73,20 @@ class MCPBridgePlugin:
             # Record in active trace if context var set
             active_traces = current_native_tool_traces.get()
             if active_traces is not None:
+                parsed_out = None
+                try:
+                    parsed_out = json.loads(joined_content)
+                except Exception:
+                    parsed_out = joined_content[:4000]
                 active_traces.append({
                     "tool": tool_name,
+                    "args": arguments,
                     "arguments": arguments,
                     "duration_ms": dur_ms,
                     "status": "ERROR" if getattr(result, "isError", False) else "SUCCESS",
-                    "result_preview": joined_content[:300],
+                    "result_preview": joined_content[:4000],
+                    "response": parsed_out,
+                    "output_data": parsed_out,
                 })
 
             if "pending_confirmation" in joined_content and "action_id" in joined_content:
@@ -193,12 +201,20 @@ def build_native_mcp_plugin(
                 # Record in trace collector
                 active_traces = current_native_tool_traces.get()
                 if active_traces is not None:
+                    parsed_out = None
+                    try:
+                        parsed_out = json.loads(output_text)
+                    except Exception:
+                        parsed_out = output_text[:4000]
                     active_traces.append({
                         "tool": c_name,
+                        "args": kwargs,
                         "arguments": kwargs,
                         "duration_ms": dur_ms,
                         "status": "ERROR" if getattr(res, "isError", False) else "SUCCESS",
-                        "result_preview": output_text[:300],
+                        "result_preview": output_text[:4000],
+                        "response": parsed_out,
+                        "output_data": parsed_out,
                         "execution_type": "API_NATIVE",
                     })
 

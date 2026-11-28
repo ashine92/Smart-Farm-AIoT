@@ -167,15 +167,21 @@ export default function UploadDocumentModal({
 
         const docMap = new Map(docs.map((d) => [String(d.id), d]));
 
+        // Notify parent component OUTSIDE the setFileItems state updater to prevent
+        // React's "Cannot update a component (ProjectDetail) while rendering (UploadDocumentModal)" warning
+        if (onDocumentStatusUpdated) {
+          docs.forEach((latestDoc) => {
+            if (latestDoc) {
+              onDocumentStatusUpdated(latestDoc);
+            }
+          });
+        }
+
         setFileItems((prev) =>
           prev.map((item) => {
             if (!item.docId || item.phase !== 'processing') return item;
             const latestDoc = docMap.get(String(item.docId));
             if (!latestDoc) return item;
-
-            if (onDocumentStatusUpdated) {
-              onDocumentStatusUpdated(latestDoc);
-            }
 
             const embStatus = String(latestDoc.embedding_status || '').toLowerCase();
             const meta = latestDoc.metadata || {};

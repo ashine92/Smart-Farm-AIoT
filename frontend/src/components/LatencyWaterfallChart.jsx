@@ -162,6 +162,29 @@ export default function LatencyWaterfallChart({
       const friendlyName = doc?.name || name;
       const docDesc = doc?.description || null;
 
+      const rawArgs = item.args || item.arguments || item.input_data || item.parameters || {};
+      let rawResult =
+        item.response !== undefined && item.response !== null
+          ? item.response
+          : item.output_data?.result !== undefined
+          ? item.output_data.result
+          : item.output_data !== undefined && item.output_data !== null
+          ? item.output_data
+          : item.result !== undefined && item.result !== null
+          ? item.result
+          : item.result_preview || null;
+
+      if (typeof rawResult === 'string') {
+        const trimmed = rawResult.trim();
+        if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+          try {
+            rawResult = JSON.parse(trimmed);
+          } catch {
+            // keep string if partial
+          }
+        }
+      }
+
       return {
         id: item.id || item.execution_id || `step-${idx}`,
         index: idx + 1,
@@ -175,8 +198,8 @@ export default function LatencyWaterfallChart({
         status: isError ? 'error' : (item.status || 'success'),
         categoryKey,
         category,
-        args: item.args || item.input_data || item.parameters || null,
-        result: item.result_preview || item.output_data?.result || item.output_data || null,
+        args: rawArgs,
+        result: rawResult,
         errorMessage: item.error_message || item.error || null,
         startedAt: item.started_at || null,
         raw: item
@@ -440,34 +463,32 @@ export default function LatencyWaterfallChart({
                           </div>
 
                           {/* Arguments JSON */}
-                          {step.args && Object.keys(step.args).length > 0 && (
-                            <div className="space-y-1">
-                              <div className="flex items-center justify-between text-[11px] text-muted-foreground font-semibold">
-                                <span>Tham số đầu vào (Arguments):</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopy(step.args, `args-${idx}`)}
-                                  className="text-[10px] text-primary hover:underline flex items-center gap-1"
-                                >
-                                  {copiedIndex === `args-${idx}` ? <Check size={11} /> : <Copy size={11} />}
-                                  Sao chép
-                                </button>
-                              </div>
-                              <pre className="p-2 rounded bg-slate-900 text-slate-100 font-mono text-[10px] overflow-x-auto max-h-36">
-                                {JSON.stringify(step.args, null, 2)}
-                              </pre>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px] text-muted-foreground font-semibold">
+                              <span>JSON Tham số đầu vào (Input Arguments):</span>
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(step.args || {}, `args-${idx}`)}
+                                className="text-[10px] text-primary hover:underline flex items-center gap-1"
+                              >
+                                {copiedIndex === `args-${idx}` ? <Check size={11} /> : <Copy size={11} />}
+                                Sao chép
+                              </button>
                             </div>
-                          )}
+                            <pre className="p-2 rounded bg-slate-900 text-slate-100 font-mono text-[10px] overflow-x-auto max-h-36">
+                              {JSON.stringify(step.args || {}, null, 2)}
+                            </pre>
+                          </div>
 
-                          {/* Result / Error */}
+                          {/* Result / Error JSON */}
                           {step.errorMessage ? (
                             <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 font-mono text-[11px]">
                               <b>Lỗi thực thi:</b> {step.errorMessage}
                             </div>
-                          ) : step.result ? (
+                          ) : step.result !== null && step.result !== undefined && step.result !== '' ? (
                             <div className="space-y-1">
                               <div className="flex items-center justify-between text-[11px] text-muted-foreground font-semibold">
-                                <span>Dữ liệu trả về (Preview):</span>
+                                <span>JSON Response đầu ra (Output Response):</span>
                                 <button
                                   type="button"
                                   onClick={() => handleCopy(step.result, `res-${idx}`)}
@@ -477,7 +498,7 @@ export default function LatencyWaterfallChart({
                                   Sao chép
                                 </button>
                               </div>
-                              <pre className="p-2 rounded bg-slate-900 text-emerald-400 font-mono text-[10px] overflow-x-auto max-h-36">
+                              <pre className="p-2 rounded bg-slate-900 text-emerald-400 font-mono text-[10px] overflow-x-auto max-h-48">
                                 {typeof step.result === 'object' ? JSON.stringify(step.result, null, 2) : String(step.result)}
                               </pre>
                             </div>

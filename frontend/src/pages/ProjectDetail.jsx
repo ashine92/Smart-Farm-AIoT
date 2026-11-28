@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  ArrowLeft, FileText, CheckCircle2, 
+import {
+  ArrowLeft, FileText, CheckCircle2,
   Upload, Loader2, Clock, Trash2, AlertTriangle, XCircle,
   ArrowRightLeft, BookOpen, X, Eye, Search, CheckSquare, Square, Cpu,
   ShieldCheck, ShieldAlert, Calendar, Hash, GitBranch
@@ -16,7 +16,7 @@ export default function ProjectDetail() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  
+
   // Project detail state
   const [project, setProject] = useState(location.state?.project || {
     id: id,
@@ -25,7 +25,7 @@ export default function ProjectDetail() {
     domain: 'agriculture',
     documents: []
   });
-  
+
   const [isLoading, setIsLoading] = useState(false);
   const [allProjects, setAllProjects] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -59,11 +59,11 @@ export default function ProjectDetail() {
         setIsLoading(false);
       }
     };
-    
+
     fetchProject();
     fetchAllProjects();
   }, [id]);
-  
+
   const [activeTab, setActiveTab] = useState('documents');
   const [isUploading, setIsUploading] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -309,7 +309,28 @@ export default function ProjectDetail() {
     setIsDetailModalOpen(true);
   };
 
+  const isDocumentVerified = (doc) =>
+    Boolean(
+      doc &&
+        (doc.trust_tier === 'GOLD_VERIFIED' ||
+          doc.approval_status === 'APPROVED' ||
+          doc.publication_status === 'PUBLISHED') &&
+        !doc.is_superseded &&
+        doc.publication_status !== 'SUPERSEDED'
+    );
+
   const getStatusBadge = (doc) => {
+    if (doc.is_superseded || doc.publication_status === 'SUPERSEDED') {
+      return (
+        <span className="flex items-center gap-1 text-rose-600 dark:text-rose-400 font-semibold bg-rose-500/10 px-2 py-0.5 rounded-full">
+          <XCircle size={12} /> Đã bị thay thế (Hết hiệu lực • Đã gỡ vector RAG)
+        </span>
+      );
+    }
+    // Once a document is verified ("Đã thẩm định"), do not show any processing/pending review text
+    if (isDocumentVerified(doc)) {
+      return null;
+    }
     const embStatus = String(doc.embedding_status || '').toLowerCase();
     if (embStatus === 'failed') {
       return (
@@ -318,28 +339,21 @@ export default function ProjectDetail() {
         </span>
       );
     }
+    if (doc.approval_status === 'PENDING_APPROVAL') {
+      return <span className="flex items-center gap-1 text-yellow-600 dark:text-yellow-400"><Clock size={12} /> Chờ chuyên gia duyệt</span>;
+    }
     if (embStatus === 'pending' || embStatus === 'processing') {
       const progress = doc.metadata?.processing_progress || 15;
-      const label = doc.metadata?.processing_label || 'Đang trích xuất & chuẩn hóa...';
+      const rawLabel = doc.metadata?.processing_label || 'Đang trích xuất & chuẩn hóa...';
+      const label = rawLabel.includes('chờ chuyên gia')
+        ? 'Đang trích xuất & chuẩn hóa...'
+        : rawLabel;
       return (
         <span className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-medium">
           <Loader2 size={12} className="animate-spin" />
           <span>{label} ({progress}%)</span>
         </span>
       );
-    }
-    if (doc.is_superseded || doc.publication_status === 'SUPERSEDED') {
-      return (
-        <span className="flex items-center gap-1 text-rose-600 dark:text-rose-400 font-semibold bg-rose-500/10 px-2 py-0.5 rounded-full">
-          <XCircle size={12} /> Đã bị thay thế (Hết hiệu lực • Đã gỡ vector RAG)
-        </span>
-      );
-    }
-    if (doc.approval_status === 'APPROVED' && doc.publication_status === 'PUBLISHED') {
-      return <span className="flex items-center gap-1 text-green-600 dark:text-green-400 font-medium"><CheckCircle2 size={12} /> Đã phê duyệt (PUBLISHED)</span>;
-    }
-    if (doc.approval_status === 'PENDING_APPROVAL') {
-      return <span className="flex items-center gap-1 text-yellow-600 dark:text-yellow-400"><Clock size={12} /> Chờ chuyên gia duyệt</span>;
     }
     if (doc.approval_status === 'DRAFT' || doc.publication_status === 'DRAFT') {
       return <span className="flex items-center gap-1 text-slate-500"><Clock size={12} /> Bản nháp</span>;
@@ -348,35 +362,22 @@ export default function ProjectDetail() {
   };
 
   const getTrustTierBadge = (doc) => {
-    const isGold =
-      doc.trust_tier === 'GOLD_VERIFIED' ||
-      (doc.approval_status === 'APPROVED' && doc.publication_status === 'PUBLISHED');
-    if (isGold && !doc.is_superseded && doc.publication_status !== 'SUPERSEDED') {
+    if (isDocumentVerified(doc)) {
       return (
         <span
           className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
-          title="Dữ liệu đã được Chuyên gia Nông nghiệp thẩm định (Gold Tier) - Được phép dùng cho hỗ trợ ra quyết định & điều khiển tự động"
+          title="Dữ liệu đã được Chuyên gia Nông nghiệp thẩm định - Được phép dùng cho hỗ trợ ra quyết định & điều khiển tự động"
         >
-          <ShieldCheck size={11} /> Gold Tier (Đã thẩm định)
+          <ShieldCheck size={11} /> Đã thẩm định
         </span>
       );
     }
-    if (doc.is_superseded || doc.publication_status === 'SUPERSEDED') {
-      return null;
-    }
-    return (
-      <span
-        className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
-        title="Dữ liệu chưa qua kiểm chứng (Silver Tier) - Chỉ lưu nháp/tham khảo, khóa quyền ra quyết định điều khiển thiết bị"
-      >
-        <ShieldAlert size={11} /> Silver Tier (Chưa kiểm chứng)
-      </span>
-    );
+    return null;
   };
 
   return (
     <div className="max-w-5xl mx-auto pb-12 space-y-6">
-      <button 
+      <button
         onClick={() => navigate('/app/knowledge')}
         className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
       >
@@ -400,7 +401,7 @@ export default function ProjectDetail() {
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 text-xs font-semibold">
                 <BookOpen size={15} /> Chuyên mục tri thức
               </div>
-              <button 
+              <button
                 onClick={() => setIsUploadModalOpen(true)}
                 disabled={isUploading}
                 className="flex items-center gap-2 bg-primary hover:bg-primary-hover text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors disabled:opacity-60"
@@ -415,7 +416,7 @@ export default function ProjectDetail() {
 
       {/* Tabs */}
       <div className="flex gap-2 border-b border-border">
-        <button 
+        <button
           onClick={() => setActiveTab('documents')}
           className="flex items-center gap-2 px-6 py-3 font-medium text-sm text-primary relative"
         >
@@ -510,17 +511,21 @@ export default function ProjectDetail() {
                     {filteredDocuments.map((doc, idx) => {
                       const isSelected = selectedDocIds.includes(doc.id);
                       const embStatus = String(doc.embedding_status || '').toLowerCase();
-                      const isDocProcessing = embStatus === 'pending' || embStatus === 'processing';
+                      const verified = isDocumentVerified(doc);
+                      const statusBadge = getStatusBadge(doc);
+                      const isDocProcessing =
+                        !verified &&
+                        doc.approval_status !== 'PENDING_APPROVAL' &&
+                        (embStatus === 'pending' || embStatus === 'processing');
                       const docProgress = doc.metadata?.processing_progress || 15;
 
                       return (
                         <div
                           key={doc.id || idx}
-                          className={`flex flex-col p-4 transition-colors ${
-                            isSelected
-                              ? 'bg-primary/[0.04] dark:bg-primary/[0.08]'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                          }`}
+                          className={`flex flex-col p-4 transition-colors ${isSelected
+                            ? 'bg-primary/[0.04] dark:bg-primary/[0.08]'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                            }`}
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3.5 flex-1 min-w-0 mr-3">
@@ -539,7 +544,7 @@ export default function ProjectDetail() {
                                 </button>
                               )}
 
-                              <div 
+                              <div
                                 onClick={() => handleOpenDocDetail(doc)}
                                 className="flex items-center gap-3.5 cursor-pointer group flex-1 min-w-0"
                                 title="Nhấp để xem chi tiết & phân đoạn Chunks của tài liệu này"
@@ -555,7 +560,6 @@ export default function ProjectDetail() {
                                     {getTrustTierBadge(doc)}
                                   </div>
                                   <div className="flex items-center gap-2.5 text-xs text-muted-foreground mt-1 flex-wrap">
-                                    <span>• {doc.metadata?.filename || doc.file_path?.split('/').pop() || doc.title}</span>
                                     {doc.document_number && (
                                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 px-1.5 py-0.5 rounded">
                                         <Hash size={10} /> {doc.document_number}
@@ -574,8 +578,12 @@ export default function ProjectDetail() {
                                     <span className="text-[11px] font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
                                       {doc.chunk_count || 0} chunks
                                     </span>
-                                    <span>•</span>
-                                    {getStatusBadge(doc)}
+                                    {statusBadge && (
+                                      <>
+                                        <span>•</span>
+                                        {statusBadge}
+                                      </>
+                                    )}
                                   </div>
                                   {(doc.metadata?.supersedes_title || doc.metadata?.superseded_by_title) && (
                                     <div className="mt-1.5 flex items-center gap-2 flex-wrap text-[11px]">
@@ -661,7 +669,7 @@ export default function ProjectDetail() {
                 <FileText size={40} className="mx-auto mb-3 opacity-20" />
                 <p>Chưa có tài liệu nào trong chuyên mục này.</p>
                 <p className="text-xs mt-1 mb-4">Tài liệu upload sẽ được chuyên gia xem xét và phê duyệt trước khi kích hoạt.</p>
-                <button 
+                <button
                   onClick={() => setIsUploadModalOpen(true)}
                   disabled={isUploading}
                   className="inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-foreground px-4 py-2 rounded-xl text-sm font-medium transition-colors"
@@ -979,7 +987,7 @@ export default function ProjectDetail() {
       )}
 
       {/* Upload Modal (Supports Per-File Live Upload Progress & Processing Status) */}
-      <UploadDocumentModal 
+      <UploadDocumentModal
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
         defaultProjectId={project.id}
@@ -999,6 +1007,19 @@ export default function ProjectDetail() {
         documentId={selectedDocForDetail?.id}
         documentTitle={selectedDocForDetail?.title}
         initialDoc={selectedDocForDetail}
+        onChunkCountSynced={(docId, count) => {
+          setProject((prev) => {
+            if (!prev || !Array.isArray(prev.documents)) return prev;
+            return {
+              ...prev,
+              documents: prev.documents.map((d) =>
+                String(d.id) === String(docId) && d.chunk_count !== count
+                  ? { ...d, chunk_count: count }
+                  : d
+              ),
+            };
+          });
+        }}
       />
     </div>
   );

@@ -18,7 +18,7 @@ settings = get_settings()
 
 engine = create_async_engine(
     settings.async_database_url,
-    echo=settings.debug,
+    echo=False,
     pool_size=20,
     max_overflow=10,
     pool_pre_ping=True,
@@ -66,27 +66,47 @@ async def get_session_context() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    """Create all database tables and apply non-destructive schema upgrades."""
+    """Create all database tables and apply non-destructive schema upgrades with startup retry."""
+    import asyncio
+    import logging
     from sqlalchemy import text
 
-    async with engine.begin() as conn:
-        tables = [
-            table for table in Base.metadata.sorted_tables
-            if table.name not in {"telemetry_raw", "telemetry_agg"}
-        ]
-        await conn.run_sync(lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables))
+    log = logging.getLogger("app.database")
+    max_attempts = 5
+    for attempt in range(1, max_attempts + 1):
+        try:
+            async with engine.begin() as conn:
+                tables = [
+                    table for table in Base.metadata.sorted_tables
+                    if table.name not in {"telemetry_raw", "telemetry_agg"}
+                ]
+                await conn.run_sync(lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables))
 
-        # Ensure new Temporal RAG & Tiered Trust columns exist on existing installations
-        alter_statements = [
-            "ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS trust_tier VARCHAR(30) NOT NULL DEFAULT 'SILVER_UNVERIFIED'",
-            "ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS supersedes_document_id UUID REFERENCES knowledge_documents(id) ON DELETE SET NULL",
-            "ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS is_superseded BOOLEAN NOT NULL DEFAULT FALSE",
-        ]
-        for stmt in alter_statements:
-            try:
-                await conn.execute(text(stmt))
-            except Exception:
-                pass
+                # Ensure new Temporal RAG & Tiered Trust columns exist on existing installations
+                alter_statements = [
+                    "ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS trust_tier VARCHAR(30) NOT NULL DEFAULT 'SILVER_UNVERIFIED'",
+                    "ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS supersedes_document_id UUID REFERENCES knowledge_documents(id) ON DELETE SET NULL",
+                    "ALTER TABLE knowledge_documents ADD COLUMN IF NOT EXISTS is_superseded BOOLEAN NOT NULL DEFAULT FALSE",
+                ]
+                for stmt in alter_statements:
+                    try:
+                        await conn.execute(text(stmt))
+                    except Exception:
+                        pass
+            return
+        except Exception as exc:
+            if attempt == max_attempts:
+                log.error("Database initialization failed after %d attempts: %s", max_attempts, exc)
+                raise
+            wait_s = attempt * 2
+            log.warning(
+                "Database not ready on attempt %d/%d (%s). Retrying in %ds...",
+                attempt,
+                max_attempts,
+                exc,
+                wait_s,
+            )
+            await asyncio.sleep(wait_s)
 
 
 async def close_db() -> None:

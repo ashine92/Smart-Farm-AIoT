@@ -352,7 +352,70 @@ docker exec smartfarm-backend python scripts/seed_users.py
 ```
 > **Lưu ý**: Luôn trỏ ngrok vào **cổng 80 (Nginx)** để hợp nhất cả Frontend, REST API `/api/v1/*` và luồng WebSocket `/api/v1/voice/ws` trên cùng một tên miền HTTPS (`https://<subdomain>.ngrok-free.app`), giúp trình duyệt trên điện thoại cấp quyền Microphone cho Live Voice và Camera cho quét mã QR.
 
-### 8.5. Tài khoản Mẫu & 5 Phân quyền RBAC
+### 8.5. Hướng dẫn Truy cập & Quản trị Cơ sở Dữ liệu Vector Qdrant
+
+Hệ thống chạy container **`smartfarm-qdrant`** mở cổng REST API / Web UI tại **`6333`** và cổng gRPC tại **`6334`**, quản lý 2 Collections tách biệt hoàn toàn về mục đích nghiệp vụ và phạm vi cô lập dữ liệu:
+
+#### Bảng So sánh Chi tiết 2 Collections trong Qdrant (`smart_farm_knowledge` vs. `farm_memories`)
+
+| Tiêu chí So sánh | **`smart_farm_knowledge`** (Kho Tri thức Nông học RAG) | **`farm_memories`** (Bộ nhớ Ngữ nghĩa Dài hạn của AI Agent) |
+| :--- | :--- | :--- |
+| **1. Mục đích cốt lõi** | Lưu trữ **tri thức khoa học, quy chuẩn kỹ thuật & pháp lý dùng chung** (Quy trình canh tác dứa MD2, tiêu chuẩn VietGAP TCVN 11892-1:2026, danh mục thuốc BVTV, bảng liều lượng phân bón) để phục vụ truy hồi **Hybrid RAG** và chống ảo giác (`CitationGuardrail`). | Lưu trữ **ký ức cá nhân hóa & ngữ cảnh thực tế của từng nông dân / từng nông trại** (đặc điểm thổ nhưỡng lô đất, ngày xuống giống, tiền sử sâu bệnh, thói quen canh tác và bài học tự phản tư `ReflectionEngine`). |
+| **2. Nguồn dữ liệu đầu vào** | Các tài liệu PDF / DOCX / Markdown được tải lên tại trang **Kho Tri Thức (`/app/knowledge`)** và đã được Chuyên gia Nông học (`EXPERT`) thẩm định & nhấn **Phê duyệt (`APPROVED`)** tại trang `/app/review-queue`. | Tự động trích xuất ngầm sau mỗi cuộc hội thoại tại `/app/chat` (Stage 1 Extractor -> Stage 2 Consolidator -> Stage 3 Reflection) hoặc người dùng thêm/sửa trực tiếp trong hộp thoại **Bộ nhớ AI**. |
+| **3. Phạm vi truy cập (Scope)** | **Toàn hệ thống (Global Shared Knowledge)**: Mọi người dùng và AI Agent đều tra cứu chung nguồn tri thức chuẩn đã được kiểm duyệt. | **Cô lập tuyệt đối theo Người dùng & Nông trại (Multi-Tenant Isolation)**: Bắt buộc lọc cứng theo `user_id` và `farm_id` (chống rò rỉ ký ức giữa các nông trại). |
+| **4. Cấu hình Vector** | **Hybrid Vector**: Dense `dense` (`BAAI/bge-m3`, `1024` chiều, `Cosine`) + Sparse `sparse` (BM25 từ khóa kỹ thuật). | **Hybrid Vector**: Dense `dense` (`BAAI/bge-m3`, `1024` chiều, `Cosine`) + Sparse `sparse` (BM25 thực thể nông trại). |
+| **5. Lược đồ Payload (Payload Schema)** | `doc_id`, `chunk_type`, `crop`, `cultivar`, `growth_stage`, `topic`, `claim_type`, `evidence_level`, `variety_specificity`, `source_type`, `source_organization`, `parent_id`, `language`. | `memory_id`, `user_id`, `farm_id`, `memory_type` (`fact`, `episodic`, `preference`, `reflection`), `subject`, `status` (`active`, `superseded`, `archived`). |
+| **6. Module & MCP Tool sử dụng** | `KnowledgeRetriever` (`backend/app/rag/retrieval/retriever.py`), công cụ MCP `knowledge.search_kb`, `document.get_with_chunks`. | `MemoryVectorStore` & `MemoryRetriever` (`backend/app/memory/vector_store.py`, `retriever.py`), bơm ngữ cảnh vào System Prompt của `FarmAgent`. |
+| **7. Bảng PostgreSQL song hành** | Đồng bộ 1-1 với bảng `knowledge_documents` & `knowledge_chunks` (qua trường `qdrant_point_id`). | Đồng bộ 1-1 với bảng `user_memories` & `agent_reflections`. |
+
+#### Cách 1: Truy cập Giao diện Đồ họa Qdrant Web UI Dashboard (Khuyên dùng)
+1. Mở trình duyệt và truy cập: **[http://localhost:6333/dashboard](http://localhost:6333/dashboard)**
+2. Tại mục **Collections** (thanh menu bên trái):
+   - Nhấn vào **`smart_farm_knowledge`** hoặc **`farm_memories`** để xem danh sách toàn bộ các **Points (Vectors)**, cấu hình chiều vector (`1024`, khoảng cách `Cosine`) và toàn bộ trường **Payload Metadata** (`doc_id`, `title`, `heading`, `section_path`, `text`, `chunk_type`, `trust_tier`, `approval_status`).
+3. Tại mục **Console** (biểu tượng `>_` bên trái trên Qdrant Dashboard): Bạn có thể chạy trực tiếp các truy vấn REST để lọc hoặc kiểm tra chunks theo tài liệu:
+   ```http
+   POST collections/smart_farm_knowledge/points/scroll
+   {
+     "limit": 10,
+     "with_payload": true,
+     "with_vector": false
+   }
+   ```
+4. Tại mục **Visualize**: Trực quan hóa phân bố không gian vector 2D/3D theo `document_type` hoặc `heading`.
+
+#### Cách 2: Truy cập qua REST API (PowerShell / Terminal / Postman)
+```bash
+# 1. Liệt kê danh sách tất cả Collections đang có trong Qdrant
+curl http://localhost:6333/collections
+
+# 2. Xem chi tiết cấu hình Vector, số lượng Points & trạng thái Index của kho tri thức
+curl http://localhost:6333/collections/smart_farm_knowledge
+
+# 3. Xem chi tiết Collection bộ nhớ dài hạn của AI Agent
+curl http://localhost:6333/collections/farm_memories
+
+# 4. Lấy thử 5 phân đoạn (chunks) kèm toàn bộ metadata từ smart_farm_knowledge
+curl -X POST http://localhost:6333/collections/smart_farm_knowledge/points/scroll \
+  -H "Content-Type: application/json" \
+  -d "{\"limit\": 5, \"with_payload\": true, \"with_vector\": false}"
+```
+
+#### Cách 3: Truy cập bằng Python (`qdrant-client`) từ Backend / Script
+```python
+from qdrant_client import QdrantClient
+
+# Kết nối từ máy Host (localhost:6333) hoặc từ trong Docker (http://qdrant:6333)
+client = QdrantClient(url="http://localhost:6333")
+
+# Kiểm tra danh sách collections và tổng số chunks đã vector hóa
+collections = client.get_collections()
+print("Collections:", [c.name for c in collections.collections])
+
+kb_info = client.get_collection("smart_farm_knowledge")
+print("Tổng số vector chunks trong smart_farm_knowledge:", kb_info.points_count)
+```
+
+### 8.6. Tài khoản Mẫu & 5 Phân quyền RBAC
 
 | Vai trò (`UserRole`) | Email Đăng nhập | Mật khẩu Mẫu | Phạm vi Quyền hạn |
 | :--- | :--- | :--- | :--- |
@@ -362,7 +425,7 @@ docker exec smartfarm-backend python scripts/seed_users.py
 | **`FARMER`** | `farmer@smartfarm.com` | `Password123!` | Vận hành nông trại, theo dõi cảm biến, bật/tắt bơm, ghi sổ VietGAP |
 | **`VIEWER`** | `viewer@smartfarm.com` | `Password123!` | Tài khoản quan sát chỉ đọc (Read-only) |
 
-### 8.6. Kiểm thử Tự động & Đánh giá Khoa học (`evaluation/`)
+### 8.7. Kiểm thử Tự động & Đánh giá Khoa học (`evaluation/`)
 
 ```bash
 # Chạy bộ kiểm thử tích hợp Điều khiển Bơm, Bảo mật P0 & Document Intelligence

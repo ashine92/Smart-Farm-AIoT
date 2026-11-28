@@ -260,7 +260,47 @@ class StructureAwareChunker(BaseChunker):
         if current_block:
             blocks.append("\n".join(current_block).strip())
 
-        return [b for b in blocks if b]
+        # Sub-split any oversized atomic block (e.g. a 100-row table or a long single-newline page)
+        # so no single chunk ever exceeds max_chunk_size and triggers O(L^2) long-context slowdown
+        bounded_blocks: List[str] = []
+        for blk in blocks:
+            if not blk:
+                continue
+            if len(blk) <= self.max_chunk_size:
+                bounded_blocks.append(blk)
+                continue
+
+            blk_lines = blk.split("\n")
+            is_tbl = len(blk_lines) >= 2 and bool(re.match(r'^\s*\|.*\|\s*$', blk_lines[0]))
+            tbl_header = blk_lines[:2] if is_tbl else []
+            body_lines = blk_lines[2:] if is_tbl else blk_lines
+
+            cur_lines: List[str] = list(tbl_header)
+            cur_len = sum(len(x) + 1 for x in cur_lines)
+
+            for bl in body_lines:
+                # If a single line is itself huge, slice it safely
+                if len(bl) > self.max_chunk_size:
+                    if len(cur_lines) > len(tbl_header):
+                        bounded_blocks.append("\n".join(cur_lines).strip())
+                        cur_lines = list(tbl_header)
+                        cur_len = sum(len(x) + 1 for x in cur_lines)
+                    for start_i in range(0, len(bl), self.max_chunk_size):
+                        bounded_blocks.append(bl[start_i:start_i + self.max_chunk_size].strip())
+                    continue
+
+                if cur_len + len(bl) + 1 > self.max_chunk_size and len(cur_lines) > len(tbl_header):
+                    bounded_blocks.append("\n".join(cur_lines).strip())
+                    cur_lines = list(tbl_header) + [bl]
+                    cur_len = sum(len(x) + 1 for x in cur_lines)
+                else:
+                    cur_lines.append(bl)
+                    cur_len += len(bl) + 1
+
+            if len(cur_lines) > len(tbl_header):
+                bounded_blocks.append("\n".join(cur_lines).strip())
+
+        return [b for b in bounded_blocks if b]
 
 
 class ParentChildChunker(BaseChunker):

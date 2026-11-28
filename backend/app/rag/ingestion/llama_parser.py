@@ -286,38 +286,61 @@ class LlamaParseAdapter:
                 v2_err,
             )
 
-        # 2. Secondary: Fallback to v1 parser (for legacy accounts)
+        # 2. Secondary: Direct httpx REST API fallback (zero SDK dependency, works even if llama-cloud/llama-parse pip package is absent)
         try:
-            from llama_parse import LlamaParse
+            import time
+            import httpx
 
-            logger.info("Trying legacy LlamaParse v1 client for %s...", file_path.name)
-            parser = LlamaParse(
-                api_key=self.api_key,
-                result_type="markdown",
-                language="vi",
-                parsing_instruction=AGRICULTURAL_PARSING_INSTRUCTIONS,
-                verbose=False,
-            )
+            logger.info("Using direct LlamaCloud REST API via httpx for %s...", file_path.name)
+            base_url = "https://api.cloud.llamaindex.ai/api/v1/parsing"
+            headers = {"Authorization": f"Bearer {self.api_key}", "Accept": "application/json"}
 
-            documents = parser.load_data(str(file_path))
-            if documents and len(documents) > 0:
-                page_count = len(documents)
-                llama_usage_tracker.record_usage(page_count, file_path.name)
-
-                full_markdown = "\n\n".join([doc.text for doc in documents if doc.text])
-                logger.info(
-                    "LlamaParse v1 successfully parsed %s: %d pages, %d characters.",
-                    file_path.name,
-                    page_count,
-                    len(full_markdown),
-                )
-                return full_markdown.strip()
-
-        except Exception as v1_err:
-            logger.warning(
-                "LlamaParse v1 parsing also failed for %s: %s.",
-                file_path.name,
-                v1_err,
-            )
+            with httpx.Client(timeout=120.0) as http_client:
+                with open(file_path, "rb") as f:
+                    files = {"file": (file_path.name, f, "application/pdf")}
+                    data = {
+                        "language": "vi",
+                        "parsing_instruction": AGRICULTURAL_PARSING_INSTRUCTIONS,
+                    }
+                    up_resp = http_client.post(f"{base_url}/upload", headers=headers, files=files, data=data)
+                if up_resp.status_code in (200, 201, 202):
+                    job_id = up_resp.json().get("id")
+                    if job_id:
+                        for _ in range(90):
+                            time.sleep(2.0)
+                            st_resp = http_client.get(f"{base_url}/job/{job_id}", headers=headers)
+                            if st_resp.status_code == 200:
+                                status_str = str(st_resp.json().get("status", "")).upper()
+                                if status_str == "SUCCESS":
+                                    md_resp = http_client.get(
+                                        f"{base_url}/job/{job_id}/result/markdown",
+                                        headers=headers,
+                                    )
+                                    if md_resp.status_code == 200:
+                                        full_markdown = (md_resp.json().get("markdown") or "").strip()
+                                        if full_markdown:
+                                            page_cnt = 1
+                                            try:
+                                                import fitz
+                                                with fitz.open(file_path) as d:
+                                                    page_cnt = len(d)
+                                            except Exception:
+                                                pass
+                                            llama_usage_tracker.record_usage(page_cnt, file_path.name)
+                                            logger.info(
+                                                "LlamaCloud REST API parsed %s: %d pages, %d chars.",
+                                                file_path.name,
+                                                page_cnt,
+                                                len(full_markdown),
+                                            )
+                                            return full_markdown
+                                    break
+                                if status_str in ("ERROR", "FAILED", "CANCELLED"):
+                                    logger.warning("LlamaCloud job %s ended with status %s", job_id, status_str)
+                                    break
+                else:
+                    logger.warning("LlamaCloud REST upload returned HTTP %s: %s", up_resp.status_code, up_resp.text[:300])
+        except Exception as rest_err:
+            logger.warning("LlamaCloud direct REST fallback failed for %s: %s", file_path.name, rest_err)
 
         return None

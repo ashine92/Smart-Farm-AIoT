@@ -153,6 +153,42 @@ Forwarding    https://a1b2-c3d4-e5f6.ngrok-free.app -> http://localhost:80
 
 ---
 
+## 5.5. Hướng dẫn Truy cập & Kiểm tra Cơ sở Dữ liệu Vector Qdrant (`:6333`)
+
+Container **`smartfarm-qdrant`** mở cổng REST API & Web Dashboard tại `6333` và cổng gRPC tại `6334`, lưu trữ 2 Collections tách biệt:
+
+| Tiêu chí | **`smart_farm_knowledge`** (Kho Tri thức Nông học RAG) | **`farm_memories`** (Bộ nhớ Ngữ nghĩa Dài hạn AI Agent) |
+| :--- | :--- | :--- |
+| **Vai trò** | Lưu trữ các phân đoạn (`chunks`) từ tài liệu kỹ thuật canh tác dứa MD2, tiêu chuẩn VietGAP, danh mục thuốc BVTV dùng chung toàn hệ thống. | Lưu trữ ký ức cá nhân hóa của từng nông dân & từng nông trại (đặc điểm lô đất, lịch sử bón phân/sâu bệnh, thói quen canh tác, bài học phản tư `reflection`). |
+| **Thời điểm ghi vào Qdrant** | Chỉ khi Chuyên gia Nông học (`EXPERT`) nhấn **Phê duyệt (`APPROVED`)** tài liệu tại trang `/app/review-queue`. | Tự động trích xuất sau mỗi lượt hội thoại `/app/chat` (Kiến trúc Bộ nhớ 3 tầng) hoặc khi người dùng thêm/sửa trong mục **Bộ nhớ AI**. |
+| **Phạm vi cô lập** | **Dùng chung toàn hệ thống (Global)** cho mọi truy vấn kiến thức nông học. | **Cô lập theo từng tài khoản & nông trại** (lọc bắt buộc theo `user_id` và `farm_id`). |
+| **Cấu trúc Vector** | Hybrid: `dense` (`1024` chiều `BAAI/bge-m3`, `Cosine`) + `sparse` (BM25). | Hybrid: `dense` (`1024` chiều `BAAI/bge-m3`, `Cosine`) + `sparse` (BM25). |
+| **Các trường Payload được đánh chỉ mục** | `doc_id`, `chunk_type`, `crop`, `cultivar`, `growth_stage`, `topic`, `claim_type`, `evidence_level`, `variety_specificity`, `source_type`, `source_organization`, `parent_id`, `language`. | `memory_id`, `user_id`, `farm_id`, `memory_type`, `subject`, `status`. |
+
+### Cách 1: Giao diện Web UI Dashboard
+- Truy cập trực tiếp trên trình duyệt: **[http://localhost:6333/dashboard](http://localhost:6333/dashboard)**
+- Chọn tab **Collections** -> nhấn vào **`smart_farm_knowledge`** để duyệt từng vector point, kiểm tra nội dung `text`, `heading`, `section_path`, `doc_id`, `trust_tier`.
+- Chọn tab **Console (`>_`)** để chạy truy vấn thử nghiệm:
+  ```http
+  POST collections/smart_farm_knowledge/points/scroll
+  {
+    "limit": 10,
+    "with_payload": true,
+    "with_vector": false
+  }
+  ```
+
+### Cách 2: Truy vấn nhanh qua REST API (`curl`)
+```bash
+# Liệt kê danh sách các collections
+curl http://localhost:6333/collections
+
+# Kiểm tra tổng số vector points & cấu hình của smart_farm_knowledge
+curl http://localhost:6333/collections/smart_farm_knowledge
+```
+
+---
+
 ## 6. Chạy Phát triển Cục bộ (Local Development Mode)
 
 Nếu bạn muốn chỉnh sửa mã nguồn và tận hưởng tính năng Hot-Reload cho từng dịch vụ:

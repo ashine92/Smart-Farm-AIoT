@@ -122,15 +122,25 @@ def _make_trace(
     elif norm_status == "ERROR":
         norm_status = "FAIL"
 
+    parsed_response: Any = None
+    if preview:
+        try:
+            parsed_response = json.loads(preview)
+        except Exception:
+            parsed_response = preview[:4000]
+
     return {
         "tool": tool_name,
         "tool_name": tool_name,
         "args": args,
+        "arguments": args,
         "duration": duration,
         "duration_ms": int(round(duration * 1000)),
         "status": norm_status,
         "data_source": data_source or _infer_data_source(tool_name),
-        "result_preview": preview[:250] if preview else "",
+        "result_preview": preview[:4000] if preview else "",
+        "response": parsed_response,
+        "output_data": parsed_response,
         "error": error,
     }
 

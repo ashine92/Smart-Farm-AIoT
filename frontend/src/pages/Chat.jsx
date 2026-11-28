@@ -3266,12 +3266,52 @@ export default function Chat() {
                                                   <span className="flex items-center gap-1">
                                                     <Database size={11} className="text-primary" /> Nguồn dữ liệu: <strong className="text-foreground">{step.data_source || 'Smart Farm Core'}</strong>
                                                   </span>
-                                                  {step.args && Object.keys(step.args).length > 0 && (
-                                                    <span className="font-mono text-[10px] text-muted-foreground truncate max-w-xs" title={JSON.stringify(step.args)}>
-                                                      Tham số: {JSON.stringify(step.args)}
-                                                    </span>
-                                                  )}
                                                 </div>
+
+                                                {/* JSON Input Arguments & JSON Output Response */}
+                                                {(() => {
+                                                  const inputArgs = step.args || step.arguments || step.input_data || {};
+                                                  let rawOut =
+                                                    step.response !== undefined && step.response !== null
+                                                      ? step.response
+                                                      : step.output_data !== undefined && step.output_data !== null
+                                                      ? step.output_data
+                                                      : step.result !== undefined && step.result !== null
+                                                      ? step.result
+                                                      : step.result_preview || null;
+                                                  if (typeof rawOut === 'string') {
+                                                    const tStr = rawOut.trim();
+                                                    if ((tStr.startsWith('{') && tStr.endsWith('}')) || (tStr.startsWith('[') && tStr.endsWith(']'))) {
+                                                      try {
+                                                        rawOut = JSON.parse(tStr);
+                                                      } catch {
+                                                        // keep raw string
+                                                      }
+                                                    }
+                                                  }
+                                                  return (
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                                                      <div className="space-y-1">
+                                                        <div className="text-[10px] font-semibold text-muted-foreground">
+                                                          JSON Tham số đầu vào (Input Arguments):
+                                                        </div>
+                                                        <pre className="p-2 rounded-md bg-slate-900 text-slate-100 font-mono text-[10px] overflow-x-auto max-h-40 custom-scrollbar">
+                                                          {JSON.stringify(inputArgs, null, 2)}
+                                                        </pre>
+                                                      </div>
+                                                      {rawOut !== null && rawOut !== undefined && rawOut !== '' && (
+                                                        <div className="space-y-1">
+                                                          <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                                            JSON Response đầu ra (Output Response):
+                                                          </div>
+                                                          <pre className="p-2 rounded-md bg-slate-900 text-emerald-400 font-mono text-[10px] overflow-x-auto max-h-40 custom-scrollbar">
+                                                            {typeof rawOut === 'object' ? JSON.stringify(rawOut, null, 2) : String(rawOut)}
+                                                          </pre>
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                  );
+                                                })()}
 
                                                 {step.error && (
                                                   <div className="space-y-1.5">

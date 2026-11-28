@@ -633,6 +633,18 @@ export default function Login() {
                       disabled={loading}
                       onClick={() => {
                         setShowDemoPopover(false);
+                        performLogin('expert', 'Password123!');
+                      }}
+                      className="w-full py-1.5 px-2 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 text-xs font-semibold border border-purple-500/20 transition-colors flex items-center justify-between text-left disabled:opacity-50"
+                    >
+                      <span>Expert</span>
+                      <span className="text-[10px] text-purple-400/70 font-normal">Chuyên gia</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setShowDemoPopover(false);
                         performLogin('farmer', 'Password123!');
                       }}
                       className="w-full py-1.5 px-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold border border-amber-500/20 transition-colors flex items-center justify-between text-left disabled:opacity-50"
@@ -830,22 +842,6 @@ export default function Login() {
                       </g>
                     </svg>
                     <span>Continue with Google</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                disabled={loading || googleLoading}
-                onClick={handleDemoLogin}
-                className="w-full h-10 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2 active:opacity-95 disabled:opacity-50"
-              >
-                {loading ? (
-                  <Loader2 size={15} className="motion-safe:animate-spin" />
-                ) : (
-                  <>
-                    <Sparkles size={14} className="text-emerald-400" />
-                    <span>Trải nghiệm Demo (Viewer)</span>
                   </>
                 )}
               </button>

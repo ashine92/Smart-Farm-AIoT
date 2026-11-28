@@ -91,6 +91,62 @@ async def lifespan(app: FastAPI):
             wlog.error(f"Warm-up failed: {e}")
             
     asyncio.create_task(warmup_embedding())
+
+    # Automatically resume any uploaded documents interrupted in PENDING / PROCESSING state on container restart
+    async def resume_interrupted_document_extractions():
+        rlog = logging.getLogger("app.doc_recovery")
+        try:
+            from sqlalchemy import select
+            from app.models.knowledge import KnowledgeDocument
+            from app.models.enums import EmbeddingStatus, ApprovalStatus
+            from app.services.knowledge_pipeline import KnowledgePipelineService
+            from app.api.v1.knowledge import get_rag_pipeline
+
+            async with get_session_context() as db:
+                stmt = select(KnowledgeDocument.id, KnowledgeDocument.title).where(
+                    KnowledgeDocument.is_active == True,
+                    KnowledgeDocument.approval_status == ApprovalStatus.DRAFT,
+                    KnowledgeDocument.embedding_status.in_([EmbeddingStatus.PENDING, EmbeddingStatus.PROCESSING]),
+                )
+                rows = (await db.execute(stmt)).all()
+
+            if rows:
+                rlog.info("Resuming %d interrupted document extraction(s): %s", len(rows), [r[1] for r in rows])
+                pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
+                for doc_id, doc_title in rows:
+                    try:
+                        async with get_session_context() as db:
+                            await pipeline_svc.process_uploaded_document(db, doc_id)
+                        rlog.info("Recovered document extraction for '%s' (%s)", doc_title, doc_id)
+                    except Exception as doc_err:
+                        rlog.error("Failed to recover document '%s' (%s): %s", doc_title, doc_id, doc_err)
+
+            # Only index APPROVED documents that have NOT yet been indexed into Qdrant (prevents 200%+ CPU BGE-M3 re-embedding on every startup)
+            from sqlalchemy import func
+            from app.models.knowledge_chunk import KnowledgeChunk
+            async with get_session_context() as db:
+                app_stmt = select(KnowledgeDocument.id, KnowledgeDocument.title).where(
+                    KnowledgeDocument.is_active == True,
+                    KnowledgeDocument.approval_status == ApprovalStatus.APPROVED,
+                    KnowledgeDocument.indexed_at.is_(None),
+                )
+                unindexed_approved = (await db.execute(app_stmt)).all()
+
+            if unindexed_approved:
+                pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
+                for doc_id, doc_title in unindexed_approved:
+                    try:
+                        async with get_session_context() as db:
+                            cnt = (await db.execute(select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.document_id == doc_id))).scalar() or 0
+                            if cnt == 0:
+                                await pipeline_svc.publish_approved_document(db, doc_id)
+                                rlog.info("Indexed newly approved document '%s' (%s) into Qdrant", doc_title, doc_id)
+                    except Exception as pub_err:
+                        rlog.warning("Could not sync approved document '%s' (%s): %s", doc_title, doc_id, pub_err)
+        except Exception as e:
+            rlog.warning("Interrupted document recovery check failed: %s", e)
+
+    asyncio.create_task(resume_interrupted_document_extractions())
     
     global sensor_worker_task, pump_worker_task
     sensor_worker_task = asyncio.create_task(

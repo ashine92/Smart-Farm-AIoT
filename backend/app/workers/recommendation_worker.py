@@ -103,7 +103,7 @@ class RecommendationWorker:
                         new_rec = Recommendation(
                             farm_id=farm.id,
                             title=recommendation["title"],
-                            description=recommendation["description"],
+                            content=recommendation["description"],
                             category=recommendation["category"],
                             priority=recommendation["priority"]
                         )

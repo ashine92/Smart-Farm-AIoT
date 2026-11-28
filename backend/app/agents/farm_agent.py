@@ -750,23 +750,28 @@ class FarmAgent:
                 else:
                     evidence_text = str(tool_res)
 
-                tool_trace.append({
-                    "tool": chosen_tool,
-                    "args": chosen_args,
-                    "duration": round(tool_duration_ms / 1000.0, 3),
-                    "status": "success" if not getattr(tool_res, "isError", False) else "error",
-                    "source": "qwen_model_guided",
-                    "selection_mode": selection_mode,
-                    "shortlist_metadata": shortlist_meta,
-                    "token_usage": token_meta,
-                })
-
-                # Handle HITL pending_confirmation interceptor response directly
                 parsed_res = None
                 try:
                     parsed_res = json.loads(evidence_text)
                 except Exception:
                     parsed_res = None
+
+                tool_output_payload = parsed_res if parsed_res is not None else evidence_text[:4000]
+                tool_trace.append({
+                    "tool": chosen_tool,
+                    "args": chosen_args,
+                    "arguments": chosen_args,
+                    "duration": round(tool_duration_ms / 1000.0, 3),
+                    "duration_ms": tool_duration_ms,
+                    "status": "success" if not getattr(tool_res, "isError", False) else "error",
+                    "source": "qwen_model_guided",
+                    "selection_mode": selection_mode,
+                    "shortlist_metadata": shortlist_meta,
+                    "token_usage": token_meta,
+                    "result_preview": evidence_text[:4000],
+                    "response": tool_output_payload,
+                    "output_data": tool_output_payload,
+                })
 
                 if isinstance(parsed_res, dict) and parsed_res.get("status") == "pending_confirmation":
                     action_id = parsed_res.get("action_id")

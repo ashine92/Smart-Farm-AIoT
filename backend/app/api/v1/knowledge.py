@@ -416,6 +416,56 @@ async def list_all_documents(
     return result.scalars().all()
 
 
+_BINARY_FILE_SUFFIXES = {".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".zip", ".rar", ".7z"}
+
+
+def _read_safe_markdown_content(doc: KnowledgeDocument) -> str:
+    """
+    Safely read normalized Markdown/text content for a KnowledgeDocument.
+    NEVER reads binary files (such as original.pdf) as raw UTF-8 strings.
+    """
+    kb_dir = get_knowledge_base_dir()
+    candidates: List[Path] = []
+
+    if doc.normalized_markdown_path:
+        candidates.append(Path(doc.normalized_markdown_path))
+    if doc.file_path:
+        fp = Path(doc.file_path)
+        candidates.append(fp.parent / "content.md")
+    candidates.extend([
+        Path("/app/storage/knowledge/review") / str(doc.id) / "content.md",
+        Path(settings.knowledge_review_dir) / str(doc.id) / "content.md",
+        kb_dir / "documents" / str(doc.id) / "content.md",
+    ])
+    if doc.file_path:
+        fp = Path(doc.file_path)
+        if fp.suffix.lower() not in _BINARY_FILE_SUFFIXES:
+            candidates.extend([fp, kb_dir / doc.file_path, kb_dir / fp.name])
+
+    seen = set()
+    for cand in candidates:
+        try:
+            cand_str = str(cand)
+            if cand_str in seen:
+                continue
+            seen.add(cand_str)
+            if not cand.exists() or not cand.is_file():
+                continue
+            if cand.suffix.lower() in _BINARY_FILE_SUFFIXES:
+                continue
+            with open(cand, "r", encoding="utf-8", errors="ignore") as f:
+                head = f.read(512)
+                if not head or head.lstrip().startswith("%PDF-") or "\x00" in head:
+                    continue
+                rest = f.read()
+                content = head + rest
+                if content.strip():
+                    return content
+        except Exception:
+            continue
+    return ""
+
+
 @router.get("/documents/{document_id}/chunks", response_model=List[KnowledgeChunkOut])
 async def list_document_chunks(
     document_id: uuid.UUID,
@@ -508,24 +558,10 @@ async def list_document_chunks(
     except Exception as e:
         logger.warning(f"Fallback Qdrant query for doc {document_id} chunks failed: {e}")
 
-    # 3. Tertiary source: Dynamic Chunking from Document Content
+    # 3. Tertiary source: Dynamic Chunking from Document Content (Markdown only, never binary PDF)
     doc = await db.get(KnowledgeDocument, document_id)
     if doc:
-        content = ""
-        kb_dir = get_knowledge_base_dir()
-        for cand in [
-            doc.normalized_markdown_path,
-            kb_dir / "documents" / str(doc.id) / "content.md",
-            doc.file_path,
-        ]:
-            if cand and Path(cand).exists():
-                try:
-                    with open(cand, "r", encoding="utf-8", errors="ignore") as f:
-                        content = f.read()
-                        if content:
-                            break
-                except Exception:
-                    pass
+        content = _read_safe_markdown_content(doc)
         if content:
             from app.rag.ingestion.chunking import StructureAwareChunker
             chunker = StructureAwareChunker(max_chunk_size=800, min_chunk_size=150)
@@ -550,6 +586,9 @@ async def list_document_chunks(
                     token_count=max(1, len(cr.text) // 4),
                     page=None,
                 ))
+            if doc.chunk_count != len(out):
+                doc.chunk_count = len(out)
+                await db.commit()
             return out
 
     return []
@@ -645,34 +684,7 @@ async def resolve_document(
             matched = best_candidate
 
     if matched:
-        content = ""
-        if matched.normalized_markdown_path and os.path.exists(matched.normalized_markdown_path):
-            try:
-                with open(matched.normalized_markdown_path, "r", encoding="utf-8", errors="ignore") as f:
-                    content = f.read()
-            except Exception:
-                pass
-
-        if not content:
-            kb_dir = get_knowledge_base_dir()
-            alt_path = kb_dir / "documents" / str(matched.id) / "content.md"
-            if alt_path.exists():
-                try:
-                    with open(alt_path, "r", encoding="utf-8", errors="ignore") as f:
-                        content = f.read()
-                except Exception:
-                    pass
-
-        if not content and matched.file_path:
-            kb_dir = get_knowledge_base_dir()
-            for candidate in [Path(matched.file_path), kb_dir / matched.file_path, kb_dir / Path(matched.file_path).name]:
-                if candidate.exists() and candidate.is_file():
-                    try:
-                        with open(candidate, "r", encoding="utf-8", errors="ignore") as f:
-                            content = f.read()
-                            break
-                    except Exception:
-                        pass
+        content = _read_safe_markdown_content(matched)
 
         # If file content empty, reconstruct from chunks in PostgreSQL
         if not content:
@@ -737,34 +749,7 @@ async def get_document_content(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    content = ""
-    if doc.normalized_markdown_path and os.path.exists(doc.normalized_markdown_path):
-        try:
-            with open(doc.normalized_markdown_path, "r", encoding="utf-8", errors="ignore") as f:
-                content = f.read()
-        except Exception:
-            pass
-
-    if not content:
-        kb_dir = get_knowledge_base_dir()
-        alt_path = kb_dir / "documents" / str(document_id) / "content.md"
-        if alt_path.exists():
-            try:
-                with open(alt_path, "r", encoding="utf-8", errors="ignore") as f:
-                    content = f.read()
-            except Exception:
-                pass
-
-    if not content and doc.file_path:
-        kb_dir = get_knowledge_base_dir()
-        for candidate in [Path(doc.file_path), kb_dir / doc.file_path, kb_dir / Path(doc.file_path).name]:
-            if candidate.exists() and candidate.is_file():
-                try:
-                    with open(candidate, "r", encoding="utf-8", errors="ignore") as f:
-                        content = f.read()
-                        break
-                except Exception:
-                    pass
+    content = _read_safe_markdown_content(doc)
 
     # If content still empty, reconstruct from chunks in PostgreSQL
     if not content:
@@ -823,6 +808,27 @@ async def get_project(
     project = result.scalars().first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+
+    # Auto-sync chunk_count for any document whose chunk_count is 0 so outer list always matches Chunk Detail view
+    dirty = False
+    chunker = None
+    for d in (project.documents or []):
+        if not d.chunk_count or d.chunk_count == 0:
+            md_text = _read_safe_markdown_content(d)
+            if md_text:
+                try:
+                    if chunker is None:
+                        from app.rag.ingestion.chunking import StructureAwareChunker
+                        chunker = StructureAwareChunker(max_chunk_size=800, min_chunk_size=150)
+                    c_list = chunker.chunk(md_text)
+                    if c_list:
+                        d.chunk_count = len(c_list)
+                        dirty = True
+                except Exception:
+                    pass
+    if dirty:
+        await db.commit()
+
     return project
 
 

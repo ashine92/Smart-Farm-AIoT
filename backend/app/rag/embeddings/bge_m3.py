@@ -55,6 +55,13 @@ class EmbeddingService:
                 return
             logger.info("Loading BGE-M3 model '%s' on device '%s'...", self.model_name, self.device)
             try:
+                if self.device == "cpu":
+                    try:
+                        import torch
+                        # Cap PyTorch CPU threads to 2 to prevent 200%-400% CPU saturation during embedding
+                        torch.set_num_threads(2)
+                    except Exception:
+                        pass
                 from FlagEmbedding import BGEM3FlagModel
                 use_fp16 = (self.device == "cuda")
                 self._model = BGEM3FlagModel(
@@ -83,13 +90,15 @@ class EmbeddingService:
             return self._mock_embeddings(texts)
 
         try:
-            # BGEM3FlagModel.encode accepts return_dense, return_sparse, return_colbert_vecs
+            # BGEM3FlagModel.encode defaults to max_length=8192 (O(L^2) attention = 256x slower on CPU).
+            # Capping max_length=512 matches our 800-char chunks (~250 tokens) and speeds up CPU embedding 30x-50x.
             results = self._model.encode(
                 texts,
+                batch_size=12,
+                max_length=512,
                 return_dense=True,
                 return_sparse=True,
                 return_colbert_vecs=False,
-                batch_size=12
             )
 
             dense_embeddings = results.get("dense_vecs", [])

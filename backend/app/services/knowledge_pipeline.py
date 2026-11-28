@@ -157,7 +157,16 @@ class KnowledgePipelineService:
                         parsed_doc.metadata["figures"],
                     )
 
-                # 5. Update Database
+                # 5. Pre-calculate structure-aware chunk count so outer UI list matches Chunk Detail view immediately
+                try:
+                    from app.rag.ingestion.chunking import StructureAwareChunker
+                    chunker = StructureAwareChunker(max_chunk_size=800, min_chunk_size=150)
+                    preview_chunks = await asyncio.to_thread(chunker.chunk, markdown_content)
+                    doc.chunk_count = len(preview_chunks)
+                except Exception as chunk_err:
+                    logger.warning("Could not pre-calculate chunk count for %s: %s", doc.id, chunk_err)
+
+                # 6. Update Database
                 doc.normalized_markdown_path = markdown_path
                 doc.content_hash = parsed_doc.content_hash
 
@@ -212,6 +221,11 @@ class KnowledgePipelineService:
         doc.publication_status = PublicationStatus.PUBLISHED
         doc.trust_tier = TrustTier.GOLD_VERIFIED.value
         doc.published_at = doc.published_at or datetime.utcnow()
+        meta_init = dict(doc.metadata_ or {})
+        meta_init["processing_stage"] = "PUBLISHED"
+        meta_init["processing_progress"] = 100
+        meta_init["processing_label"] = "Đã thẩm định"
+        doc.metadata_ = meta_init
         await db.commit()
 
         # ── Step 0: Version Superseding & Vector Tombstoning (TimelyRAG & TG-RAG) ──
@@ -279,6 +293,15 @@ class KnowledgePipelineService:
 
             if not shared_content or not os.path.exists(shared_content):
                 raise FileNotFoundError("Shared content.md not found after promotion.")
+
+            # Ensure shared content.md has all HTML tables and <sub>/<sup> artifacts cleaned before chunking & embedding into Qdrant
+            try:
+                raw_shared = Path(shared_content).read_text(encoding="utf-8", errors="ignore")
+                if "<table" in raw_shared.lower() or "<sub" in raw_shared.lower() or "<sup" in raw_shared.lower():
+                    cleaned_shared = self.normalizer.normalize(raw_shared)
+                    Path(shared_content).write_text(cleaned_shared, encoding="utf-8")
+            except Exception as norm_err:
+                logger.debug("Shared content cleanup skipped for %s: %s", document_id, norm_err)
 
             metadata = dict(doc.metadata_ or {})
             metadata["title"] = doc.title
