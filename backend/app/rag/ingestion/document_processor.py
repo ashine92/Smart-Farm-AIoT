@@ -90,24 +90,51 @@ class DocumentProcessor:
             metadata["document_intelligence"] = self._last_diagnostics
             self._last_diagnostics = None
 
-        # Merge frontmatter metadata
-        if frontmatter_metadata:
-            source_info = frontmatter_metadata.get("source", {})
-            app_info = frontmatter_metadata.get("applicability", {})
-            
-            metadata["evidence_level"] = frontmatter_metadata.get("evidence_level")
-            
-            metadata["source_title"] = source_info.get("title")
-            metadata["source_organization"] = source_info.get("organization")
-            metadata["source_type"] = source_info.get("source_type")
-            metadata["source_year"] = source_info.get("year")
-            metadata["source_url"] = source_info.get("url")
-            
+        # Merge frontmatter metadata (supports both flat frontmatter and nested `source:`/`applicability:` blocks)
+        if frontmatter_metadata and isinstance(frontmatter_metadata, dict):
+            source_info = frontmatter_metadata.get("source") if isinstance(frontmatter_metadata.get("source"), dict) else {}
+            app_info = frontmatter_metadata.get("applicability") if isinstance(frontmatter_metadata.get("applicability"), dict) else {}
+
+            if frontmatter_metadata.get("evidence_level") is not None:
+                metadata["evidence_level"] = frontmatter_metadata.get("evidence_level")
+
+            fm_title = source_info.get("title") or frontmatter_metadata.get("title")
+            fm_org = (
+                source_info.get("organization")
+                or frontmatter_metadata.get("author")
+                or frontmatter_metadata.get("organization")
+                or frontmatter_metadata.get("publisher")
+            )
+            fm_pub_date = frontmatter_metadata.get("publication_date") or source_info.get("publication_date")
+            fm_year = source_info.get("year") or frontmatter_metadata.get("year")
+            if not fm_year and fm_pub_date:
+                pub_str = str(fm_pub_date).strip()
+                if len(pub_str) >= 4 and pub_str[:4].isdigit():
+                    fm_year = int(pub_str[:4])
+
+            if fm_title:
+                metadata["source_title"] = str(fm_title).strip()
+                metadata.setdefault("title", str(fm_title).strip())
+            if fm_org:
+                metadata["source_organization"] = str(fm_org).strip()
+                metadata["author_or_organization"] = str(fm_org).strip()
+            if source_info.get("source_type") or frontmatter_metadata.get("document_type"):
+                metadata["source_type"] = source_info.get("source_type") or frontmatter_metadata.get("document_type")
+            if fm_year:
+                metadata["source_year"] = fm_year
+            if fm_pub_date:
+                metadata["publication_date"] = str(fm_pub_date).strip()
+            if source_info.get("url") or frontmatter_metadata.get("source_url"):
+                metadata["source_url"] = source_info.get("url") or frontmatter_metadata.get("source_url")
+            if frontmatter_metadata.get("document_number"):
+                metadata["document_number"] = str(frontmatter_metadata.get("document_number")).strip()
+
             metadata["crop"] = frontmatter_metadata.get("crop", metadata.get("crop"))
             metadata["cultivar"] = frontmatter_metadata.get("cultivar", metadata.get("cultivar"))
-            
+
             metadata["region"] = app_info.get("region", metadata.get("region"))
-            metadata["production_system"] = app_info.get("production_system")
+            if app_info.get("production_system"):
+                metadata["production_system"] = app_info.get("production_system")
 
         return ParsedDocument(
             filename=filename,
@@ -245,7 +272,9 @@ class DocumentProcessor:
                 pages_text = []
                 for page_num in range(len(doc)):
                     page = doc[page_num]
-                    pages_text.append(page.get_text())
+                    p_txt = page.get_text().strip()
+                    if p_txt:
+                        pages_text.append(f"<!-- page: {page_num + 1} -->\n{p_txt}")
                 doc.close()
                 return "\n\n".join(pages_text)
             except ImportError:

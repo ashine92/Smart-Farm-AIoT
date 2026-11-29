@@ -347,11 +347,24 @@ class ToolRegistry:
         except ValueError as ve:
             return MCPToolResult.error(str(ve))
 
-        # Inject context if the handler expects it
+        # Inject context if the handler expects it, and strip unexpected kwargs if handler lacks **kwargs
         import inspect
         sig = inspect.signature(handler)
         if "context" in sig.parameters and context is not None:
             sanitized_args["context"] = context
+
+        has_var_kw = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+        if not has_var_kw:
+            unexpected_keys = [k for k in sanitized_args if k not in sig.parameters]
+            if unexpected_keys:
+                logger.debug(
+                    "Stripping unexpected arguments %s before invoking '%s'",
+                    unexpected_keys,
+                    name,
+                )
+                sanitized_args = {k: v for k, v in sanitized_args.items() if k in sig.parameters}
 
         # Pre-Confirmation Agronomic Safety Interlock check for hardware actuation (device.control)
         # Ensures unsafe commands (e.g. soil_moisture >= 38%, forecast_rain >= 15mm, duration > 60m)

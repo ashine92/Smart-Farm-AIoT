@@ -372,17 +372,31 @@ def _extract_telemetry_entity(query: str) -> Dict[str, Any]:
 
     # 4. Extract natural language station mentions if not explicitly tagged
     if "selected_device_id" not in entities:
-        if any(k in ql for k in ("sensor_2", "sensor 2", "trạm 2", "trạm số 2", "c33db4c0")):
+        if any(k in ql for k in ("sensor_2", "sensor 2", "trạm 2", "trạm số 2", "tram 2", "c33db4c0")):
             entities["selected_device_id"] = "c33db4c0-cbbb-11f1-8030-1df5d66d741d"
             entities["selected_station_name"] = "SENSOR_2"
             entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
-        elif re.search(r'\btrạm\s*sensor\b|\btrạm\s*1\b|\btrạm\s*số\s*1\b|ac358130', ql):
+        elif re.search(r'\btrạm\s*data\b|\btram\s*data\b|\bstation\s*data\b', ql):
+            entities["selected_device_id"] = "DATA"
+            entities["selected_station_name"] = "DATA"
+            entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
+        elif re.search(r'\btrạm\s*sensor\b|\btram\s*sensor\b|\btrạm\s*1\b|\btrạm\s*số\s*1\b|ac358130', ql):
             entities["selected_device_id"] = "ac358130-c3c4-11f1-890c-f73439e59bea"
             entities["selected_station_name"] = "sensor"
             entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
-        elif any(k in ql for k in ("tất cả trạm", "tất cả các trạm", "mọi trạm", "all stations")):
+        elif any(k in ql for k in ("tất cả trạm", "tất cả các trạm", "mọi trạm", "tat ca tram", "all stations")):
             entities["selected_device_id"] = "ALL"
             entities["selected_station_name"] = "Tất cả trạm quan trắc"
+
+    # 5. Extract canonical requested sensor metrics via Centralized Sensor Registry
+    try:
+        from app.sensors.sensor_registry import extract_requested_metrics, is_analytical_sensor_query
+        req_metrics = extract_requested_metrics(q, allow_history_fallback=False)
+        if req_metrics:
+            entities["requested_metrics"] = req_metrics
+        entities["is_analytical_query"] = is_analytical_sensor_query(q)
+    except Exception:
+        pass
 
     return entities
 
@@ -660,22 +674,26 @@ class IntentRouter:
             re.IGNORECASE
         ), Intent.ENV_FORECAST, None),
 
-        # ── Telemetry: soil-specific keywords or explicit station selector ──
+        # ── Telemetry: soil-specific keywords, air/chemistry/nutrient sensors, or explicit station selector ──
         (re.compile(
-            r'(?:nhiệt\s*độ\s*đất|độ\s*ẩm\s*đất|soil|moisture|cảm\s*biến\s*đất'
-            r'|ph\s*đất|ec\s*đất|npk|sensor\s*data|dữ\s*liệu\s*cảm\s*biến|telemetry'
+            r'(?:nhiệt\s*độ\s*đất|nhiet\s*do\s*dat|độ\s*ẩm\s*đất|do\s*am\s*dat|soil|moisture|cảm\s*biến\s*đất|cam\s*bien\s*dat'
+            r'|nhiệt\s*độ\s*không\s*khí|nhiet\s*do\s*khong\s*khi|độ\s*ẩm\s*không\s*khí|do\s*am\s*khong\s*khi'
+            r'|ph\s*đất|độ\s*ph|do\s*ph|ec\s*đất|độ\s*dẫn\s*điện|do\s*dan\s*dien|độ\s*mặn|do\s*man|salinity'
+            r'|npk|hàm\s*lượng\s*(?:dinh\s*dưỡng|đạm|lân|kali|nitơ|photpho)|ham\s*luong\s*(?:dinh\s*duong|dam|lan|kali)'
+            r'|cường\s*độ\s*ánh\s*sáng|cuong\s*do\s*anh\s*sang|sensor\s*data|dữ\s*liệu\s*cảm\s*biến|du\s*lieu\s*cam\s*bien|telemetry'
             r'|\[farm_id=[0-9a-fA-F\-]{36}\]'
-            r'|(?:xem|lấy|tra\s*cứu)\s*(?:dữ\s*liệu\s*|thông\s*tin\s*)?(?:trạm\s*)?(?:sensor_2|sensor\s*2|trạm\s*sensor|c33db4c0|ac358130)'
-            r'|nhiệt\s*độ\s*(?:và|&)\s*độ\s*ẩm\s*(?:đất|hiện\s*tại|nông\s*trại)'
-            r'|độ\s*ẩm\s*(?:và|&)\s*nhiệt\s*độ\s*(?:đất|hiện\s*tại|nông\s*trại))',
+            r'|(?:xem|lấy|tra\s*cứu|kiem\s*tra)\s*(?:dữ\s*liệu\s*|thông\s*tin\s*)?(?:trạm\s*|tram\s*)?(?:sensor_2|sensor\s*2|trạm\s*sensor|trạm\s*data|tram\s*data|c33db4c0|ac358130)'
+            r'|nhiệt\s*độ\s*(?:và|&)\s*độ\s*ẩm\s*(?:đất|không\s*khí|hiện\s*tại|nông\s*trại)'
+            r'|độ\s*ẩm\s*(?:và|&)\s*nhiệt\s*độ\s*(?:đất|không\s*khí|hiện\s*tại|nông\s*trại))',
             re.IGNORECASE
         ), Intent.LATEST_TELEMETRY, _extract_telemetry_entity),
 
         # ── Telemetry: generic sensor / recent history (after weather/device patterns consumed) ──
         (re.compile(
-            r'(?:cảm\s*biến|sensor|trạm\s*quan\s*trắc|(?:nhiệt\s*độ|độ\s*ẩm)\s*(?:hiện\s*tại|nông\s*trại|trong\s*nhà|của\s*farm|của\s*trang\s*trại|farm))'
-            r'|(?:trong\s*\d+\s*(?:tiếng|giờ)|gần\s*nhất|gần\s*đây|vừa\s*qua).*?(?:nhiệt\s*độ|độ\s*ẩm|cảm\s*biến)'
-            r'|(?:nhiệt\s*độ|độ\s*ẩm|cảm\s*biến).*?(?:ổn\s*định|dao\s*động|thay\s*đổi|trong\s*\d+\s*(?:tiếng|giờ)|gần\s*nhất|gần\s*đây)',
+            r'(?:cảm\s*biến|cam\s*bien|sensor|trạm\s*quan\s*trắc|tram\s*quan\s*trac'
+            r'|(?:nhiệt\s*độ|nhiet\s*do|độ\s*ẩm|do\s*am)\s*(?:không\s*khí\s*|khong\s*khi\s*|đất\s*|dat\s*)?(?:hiện\s*tại|hien\s*tai|nông\s*trại|nong\s*trai|trong\s*nhà|của\s*farm|của\s*trang\s*trại|farm|đang\s*ở\s*mức|bao\s*nhiêu))'
+            r'|(?:trong\s*\d+\s*(?:tiếng|giờ|h)|gần\s*nhất|gần\s*đây|vừa\s*qua).*?(?:nhiệt\s*độ|nhiet\s*do|độ\s*ẩm|do\s*am|cảm\s*biến|cam\s*bien|ph|ec|salinity|npk)'
+            r'|(?:nhiệt\s*độ|nhiet\s*do|độ\s*ẩm|do\s*am|cảm\s*biến|cam\s*bien|ph|ec|salinity|npk).*?(?:ổn\s*định|dao\s*động|thay\s*đổi|trong\s*\d+\s*(?:tiếng|giờ|h)|gần\s*nhất|gần\s*đây|thì\s*sao|thi\s*sao|như\s*thế\s*nào)',
             re.IGNORECASE
         ), Intent.LATEST_TELEMETRY, _extract_telemetry_entity),
     ]

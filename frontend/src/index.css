@@ -9,7 +9,8 @@
 @layer base {
   :root {
     /* Fonts */
-    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --font-display: "Outfit", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
     /* Premium Off-white background */
     --background: 40 20% 98%; 
@@ -46,6 +47,89 @@
     --color-mission-scan: rgba(16, 185, 129, 0.8);
     --color-mission-corner: rgba(16, 185, 129, 0.5);
     --color-mission-corner-dark: rgba(255, 255, 255, 0.2);
+
+    /* Hallmark scale & OKLCH telemetry ledger tokens */
+    --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --space-3xs: 2px;
+    --space-2xs: 4px;
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 40px;
+    --dur-micro: 120ms;
+    --dur-short: 220ms;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+    --ledger-ink: oklch(20% 0.012 155);
+    --ledger-muted: oklch(46% 0.012 155);
+    --ledger-subtle: oklch(56% 0.01 155);
+    --ledger-rule: oklch(89% 0.008 155);
+    --ledger-well: oklch(96.5% 0.006 155);
+    --ledger-well-hover: oklch(94.5% 0.008 155);
+    --ledger-code-bg: oklch(95% 0.008 155);
+    --ledger-focus: oklch(54% 0.14 156);
+
+    --ledger-sage-well: oklch(95% 0.025 156);
+    --ledger-sage-ink: oklch(34% 0.085 156);
+    --ledger-sage-rule: oklch(62% 0.11 156);
+
+    --ledger-amber-well: oklch(96.5% 0.024 80);
+    --ledger-amber-ink: oklch(38% 0.085 68);
+    --ledger-amber-rule: oklch(70% 0.12 75);
+
+    --ledger-neutral-chip: oklch(94.5% 0.006 155);
+    --ledger-neutral-ink: oklch(40% 0.01 155);
+
+    --ledger-surface: oklch(100% 0 0);
+    --ledger-surface-recessed: oklch(97.6% 0.005 155);
+    --ledger-rule-strong: oklch(83% 0.012 155);
+    --ledger-shadow-card: 0 2px 10px -2px oklch(20% 0.02 155 / 0.05), 0 1px 2px oklch(20% 0.02 155 / 0.03);
+    --ledger-shadow-hover: 0 8px 22px -6px oklch(24% 0.04 156 / 0.09), 0 2px 6px oklch(20% 0.02 155 / 0.04);
+
+    --ledger-teal-well: oklch(95.5% 0.02 205);
+    --ledger-teal-ink: oklch(35% 0.065 208);
+    --ledger-teal-rule: oklch(64% 0.09 205);
+
+    --ledger-crimson-well: oklch(96% 0.022 24);
+    --ledger-crimson-ink: oklch(38% 0.12 24);
+    --ledger-crimson-rule: oklch(60% 0.15 24);
+
+    /* Dark-mode palette tokens declared at :root (Hallmark Gate 48) */
+    --ledger-ink-dark: oklch(93% 0.008 155);
+    --ledger-muted-dark: oklch(70% 0.01 155);
+    --ledger-subtle-dark: oklch(58% 0.01 155);
+    --ledger-rule-dark: oklch(26% 0.009 155);
+    --ledger-well-dark: oklch(16% 0.008 155);
+    --ledger-well-hover-dark: oklch(20% 0.01 155);
+    --ledger-code-bg-dark: oklch(20% 0.01 155);
+    --ledger-focus-dark: oklch(68% 0.14 156);
+    --ledger-sage-well-dark: oklch(21% 0.03 156);
+    --ledger-sage-ink-dark: oklch(82% 0.08 156);
+    --ledger-sage-rule-dark: oklch(58% 0.11 156);
+    --ledger-amber-well-dark: oklch(22% 0.032 75);
+    --ledger-amber-ink-dark: oklch(84% 0.08 78);
+    --ledger-amber-rule-dark: oklch(66% 0.12 75);
+    --ledger-neutral-chip-dark: oklch(22% 0.008 155);
+    --ledger-neutral-ink-dark: oklch(76% 0.01 155);
+
+    --ledger-surface-dark: oklch(18.5% 0.008 155);
+    --ledger-surface-recessed-dark: oklch(15.2% 0.007 155);
+    --ledger-rule-strong-dark: oklch(33% 0.012 155);
+    --ledger-shadow-card-dark: 0 4px 16px -4px oklch(0% 0 0 / 0.36);
+    --ledger-shadow-hover-dark: 0 10px 26px -6px oklch(0% 0 0 / 0.5);
+
+    --ledger-teal-well-dark: oklch(21% 0.028 208);
+    --ledger-teal-ink-dark: oklch(82% 0.065 205);
+    --ledger-teal-rule-dark: oklch(60% 0.09 205);
+
+    --ledger-crimson-well-dark: oklch(21% 0.035 24);
+    --ledger-crimson-ink-dark: oklch(83% 0.09 24);
+    --ledger-crimson-rule-dark: oklch(62% 0.14 24);
+
+    --katex-bg-light: oklch(20% 0.01 155 / 0.03);
+    --katex-bg-dark: oklch(18% 0.01 155 / 0.45);
+    --katex-border-dark: oklch(95% 0.005 155 / 0.06);
   }
  
   .dark {
@@ -72,6 +156,40 @@
     --border: 0 0% 15%;
     --input: 0 0% 15%;
     --ring: 156 50% 45%;
+
+    --ledger-ink: var(--ledger-ink-dark);
+    --ledger-muted: var(--ledger-muted-dark);
+    --ledger-subtle: var(--ledger-subtle-dark);
+    --ledger-rule: var(--ledger-rule-dark);
+    --ledger-well: var(--ledger-well-dark);
+    --ledger-well-hover: var(--ledger-well-hover-dark);
+    --ledger-code-bg: var(--ledger-code-bg-dark);
+    --ledger-focus: var(--ledger-focus-dark);
+
+    --ledger-sage-well: var(--ledger-sage-well-dark);
+    --ledger-sage-ink: var(--ledger-sage-ink-dark);
+    --ledger-sage-rule: var(--ledger-sage-rule-dark);
+
+    --ledger-amber-well: var(--ledger-amber-well-dark);
+    --ledger-amber-ink: var(--ledger-amber-ink-dark);
+    --ledger-amber-rule: var(--ledger-amber-rule-dark);
+
+    --ledger-neutral-chip: var(--ledger-neutral-chip-dark);
+    --ledger-neutral-ink: var(--ledger-neutral-ink-dark);
+
+    --ledger-surface: var(--ledger-surface-dark);
+    --ledger-surface-recessed: var(--ledger-surface-recessed-dark);
+    --ledger-rule-strong: var(--ledger-rule-strong-dark);
+    --ledger-shadow-card: var(--ledger-shadow-card-dark);
+    --ledger-shadow-hover: var(--ledger-shadow-hover-dark);
+
+    --ledger-teal-well: var(--ledger-teal-well-dark);
+    --ledger-teal-ink: var(--ledger-teal-ink-dark);
+    --ledger-teal-rule: var(--ledger-teal-rule-dark);
+
+    --ledger-crimson-well: var(--ledger-crimson-well-dark);
+    --ledger-crimson-ink: var(--ledger-crimson-ink-dark);
+    --ledger-crimson-rule: var(--ledger-crimson-rule-dark);
   }
 }
 
@@ -250,8 +368,8 @@
 .katex-display {
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.6rem 0.25rem;
-  margin: 0.85rem 0 !important;
+  padding: var(--space-xs) var(--space-2xs);
+  margin: var(--space-sm) 0 !important;
   max-width: 100%;
   scrollbar-width: thin;
 }
@@ -266,13 +384,29 @@
 }
 
 .chat-markdown .katex-display {
-  background: rgba(15, 23, 42, 0.03);
+  background: var(--katex-bg-light);
   border-radius: 0.5rem;
-  padding: 0.75rem 1rem;
+  padding: var(--space-sm) var(--space-md);
 }
 
 .dark .chat-markdown .katex-display {
-  background: rgba(15, 23, 42, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--katex-bg-dark);
+  border: 1px solid var(--katex-border-dark);
 }
+
+/* Remove @tailwindcss/typography literal backticks around inline code spans */
+.prose :where(code):not(:where([class~="not-prose"] *))::before,
+.prose :where(code):not(:where([class~="not-prose"] *))::after {
+  content: none !important;
+}
+
+.chat-markdown :not(pre) > code {
+  background-color: var(--ledger-code-bg);
+  color: var(--ledger-ink);
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: 6px;
+  font-size: 0.85em;
+  font-weight: 500;
+}
+
 

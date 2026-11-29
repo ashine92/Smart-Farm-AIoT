@@ -13,12 +13,14 @@ import {
 } from 'lucide-react';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import DocumentDetailModal from '../components/DocumentDetailModal';
+import SourcesPanel from '../components/citations/SourcesPanel';
 import VoiceConversationModal, { NANO_VOICES } from '../components/VoiceConversationModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import { cn } from '../lib/utils';
 import ChatToolInfoPopover from '../components/ChatToolInfoPopover';
 import LatencyWaterfallChart from '../components/LatencyWaterfallChart';
+import SensorTelemetryLedger from '../components/SensorTelemetryLedger';
 
 const WELCOME_MESSAGE = {
   role: 'assistant',
@@ -56,8 +58,10 @@ function cleanAssistantContent(raw) {
   // Ẩn các marker trạng thái suy luận (hiển thị qua reasoning timeline thay thế)
   text = text.replace(/<!-- heartbeat -->/g, '');
   text = text.replace(/⚙️\s*\*\*Đang gọi:.*?\*\*/g, '');
+  text = text.replace(/⚙️\s*\*\*Qwen đã chọn công cụ:.*?\*\*/g, '');
   text = text.replace(/⚙️\s*\*\*Đã truy xuất:.*?\*\*/g, '');
   text = text.replace(/✅\s*\*\*Đã có kết quả.*?\*\*/g, '');
+  text = text.replace(/✅\s*\*\*Đã (?:có dữ liệu|xác thực dữ liệu) từ.*?\*\*/g, '');
   text = text.replace(/⚠️\s*\*\*Công cụ.*?thử lại\.\.\.\*\*/g, '');
   text = text.replace(/⚠️\s*\*\*Phát hiện lặp.*?suy luận\.\*\*/g, '');
   text = text.replace(/⏹\s*\*\*Đã dừng suy luận.*?\*\*/g, '');
@@ -65,6 +69,8 @@ function cleanAssistantContent(raw) {
   text = text.replace(/\[ACTION_REQUIRED\][^\n]*/g, '');
   text = text.replace(/\[Xin phép người dùng sử dụng công cụ:.*?\]/g, '');
   text = text.replace(/\[AGENT_TRACE\][\s\S]*?\[\/AGENT_TRACE\]/g, '');
+  text = text.replace(/\[AGENT_CITATIONS\][\s\S]*?\[\/AGENT_CITATIONS\]/g, '');
+  text = text.replace(/\[AGENT_SANITIZED_CONTENT\][\s\S]*?\[\/AGENT_SANITIZED_CONTENT\]/g, '');
   text = text.replace(/\[TELEMETRY_SELECTOR\][\s\S]*?\[\/TELEMETRY_SELECTOR\]/g, '');
   text = text.replace(/\n{3,}/g, '\n\n');
   text = text.trim();
@@ -72,52 +78,104 @@ function cleanAssistantContent(raw) {
 }
 
 function extractTraceFromContent(raw) {
-  if (!raw) return { content: '', trace: null, telemetrySelector: null };
+  if (!raw) return { content: '', trace: null, citations: null, telemetrySelector: null };
   const traceMatch = raw.match(/\[AGENT_TRACE\]([\s\S]*?)\[\/AGENT_TRACE\]/);
   let trace = null;
   if (traceMatch) {
     try { trace = JSON.parse(traceMatch[1]); } catch { }
+  }
+  const citationsMatch = raw.match(/\[AGENT_CITATIONS\]([\s\S]*?)\[\/AGENT_CITATIONS\]/);
+  let citations = null;
+  if (citationsMatch) {
+    try {
+      const parsed = JSON.parse(citationsMatch[1].trim());
+      if (Array.isArray(parsed)) citations = parsed;
+    } catch { }
+  }
+  const sanitizedMatch = raw.match(/\[AGENT_SANITIZED_CONTENT\]([\s\S]*?)\[\/AGENT_SANITIZED_CONTENT\]/);
+  let sanitizedContent = null;
+  if (sanitizedMatch) {
+    try {
+      const parsedStr = JSON.parse(sanitizedMatch[1].trim());
+      if (typeof parsedStr === 'string') sanitizedContent = parsedStr;
+    } catch { }
   }
   const selectorMatch = raw.match(/\[TELEMETRY_SELECTOR\]([\s\S]*?)\[\/TELEMETRY_SELECTOR\]/);
   let telemetrySelector = null;
   if (selectorMatch) {
     try { telemetrySelector = JSON.parse(selectorMatch[1].trim()); } catch { }
   }
-  return { content: cleanAssistantContent(raw), trace, telemetrySelector };
+  return {
+    content: sanitizedContent !== null ? sanitizedContent : cleanAssistantContent(raw),
+    trace,
+    citations,
+    telemetrySelector,
+  };
 }
 
-function extractCitationsFromTrace(trace) {
+/**
+ * Strict legacy converter ONLY for historical DB messages saved before centralized citations.
+ * Never inspects t.args.doc_ids, never regex-scrapes result_preview, never emits defaults.
+ */
+function extractLegacyVerifiedCitations(trace) {
   if (!trace || !Array.isArray(trace)) return [];
-  const citations = new Set();
+  const results = [];
+  const seenKeys = new Set();
+
   for (const t of trace) {
-    if (t.citations && Array.isArray(t.citations)) {
-      t.citations.forEach(c => citations.add(c));
-    }
-    if (t.documents && Array.isArray(t.documents)) {
-      t.documents.forEach(d => {
-        if (d && d.source) {
-          const cleanName = d.source.toLowerCase().startsWith('fallback_') ? d.source.substring(9) : d.source;
-          citations.add(cleanName);
-        }
-      });
-    }
-    if (t.tool === 'knowledge.search' || t.tool === 'vision.detect_disease') {
-      if (t.args?.doc_ids && Array.isArray(t.args.doc_ids)) {
-        t.args.doc_ids.forEach(id => citations.add(id));
+    if (!t || t.is_error || t.status === 'error') continue;
+    const out = t.output_data;
+    if (!out || typeof out !== 'object') continue;
+
+    if (t.tool === 'knowledge.search' && out.status === 'success' && Array.isArray(out.documents)) {
+      for (const d of out.documents) {
+        if (!d || !(d.content || d.text || d.snippet)) continue;
+        const key = `${d.document_id || d.source || d.title}::${d.chunk_id || ''}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        results.push({
+          citation_index: results.length + 1,
+          evidence_id: `LEGACY_RAG_${results.length + 1}`,
+          source_type: 'rag_document',
+          group_key: 'rag',
+          group_label: 'Cơ sở tri thức RAG',
+          title: d.title || d.source || 'Tài liệu kỹ thuật',
+          subtitle: d.section || undefined,
+          document_id: d.document_id || undefined,
+          chunk_id: d.chunk_id || undefined,
+          author: d.author || undefined,
+          publication_year: d.publication_year || undefined,
+          physical_page: d.physical_page || d.page || undefined,
+          printed_page: d.printed_page || undefined,
+          section: d.section || undefined,
+          snippet: d.content || d.text || d.snippet || '',
+          score: typeof d.score === 'number' ? d.score : undefined,
+          has_original_pdf: Boolean(d.has_original_pdf || d.pdf_url),
+          pdf_url: d.pdf_url || undefined,
+        });
       }
-      if (t.result_preview) {
-        const matches = t.result_preview.match(/([a-zA-Z0-9_\-]+\.(?:pdf|docx|md|txt))/gi);
-        if (matches) {
-          matches.forEach(m => {
-            // Loại bỏ tiền tố fallback_ để tránh trùng lặp hiển thị
-            const cleanName = m.toLowerCase().startsWith('fallback_') ? m.substring(9) : m;
-            citations.add(cleanName);
-          });
-        }
+    } else if ((t.tool === 'web.search' || t.tool === 'web_search.search') && Array.isArray(out.results)) {
+      for (const r of out.results) {
+        if (!r || !r.url || !/^https?:\/\//i.test(r.url)) continue;
+        if (seenKeys.has(r.url)) continue;
+        seenKeys.add(r.url);
+        results.push({
+          citation_index: results.length + 1,
+          evidence_id: `LEGACY_WEB_${results.length + 1}`,
+          source_type: 'web_search',
+          group_key: 'web',
+          group_label: 'Nguồn thông tin trực tuyến',
+          title: r.title || r.url,
+          domain: r.domain || undefined,
+          url: r.url,
+          published_date: r.published_date || undefined,
+          retrieved_at: r.retrieved_at || undefined,
+          snippet: r.snippet || '',
+        });
       }
     }
   }
-  return Array.from(citations);
+  return results;
 }
 
 function HighlightMatch({ text, query }) {
@@ -167,7 +225,7 @@ const TOOL_DISPLAY_NAMES = {
 };
 
 function detectStatusMessage(chunk) {
-  if (/⚙️\s*\*\*Đang gọi/.test(chunk)) {
+  if (/⚙️\s*\*\*(?:Đang gọi|Qwen đã chọn công cụ)/.test(chunk)) {
     const match = chunk.match(/`([^`]+)`/);
     const toolName = match ? match[1] : '';
     if (toolName === 'knowledge.search') {
@@ -187,8 +245,8 @@ function detectStatusMessage(chunk) {
   if (/⚙️\s*\*\*Đã truy xuất/.test(chunk)) {
     return { statusText: 'Đang truy xuất dữ liệu từ các tài liệu được chọn...', phase: 2 };
   }
-  if (/✅\s*\*\*Đã có kết quả/.test(chunk)) {
-    return { statusText: 'Đang kiểm chứng dữ kiện (Self-Check) & tổng hợp phản hồi...', phase: 3 };
+  if (/✅\s*\*\*Đã (?:có kết quả|có dữ liệu|xác thực dữ liệu)/.test(chunk)) {
+    return { statusText: 'Đang kiểm chứng dữ kiện & tổng hợp phản hồi...', phase: 3 };
   }
   if (/⚠️\s*\*\*Công cụ/.test(chunk)) {
     return { statusText: 'Đang điều chỉnh kế hoạch truy vấn...', phase: 2 };
@@ -223,6 +281,16 @@ function stripUnclosedToolBlocks(text) {
   const traceClose = text.lastIndexOf('[/AGENT_TRACE]');
   if (traceOpen > traceClose) {
     text = text.substring(0, traceOpen);
+  }
+  const citeOpen = text.lastIndexOf('[AGENT_CITATIONS]');
+  const citeClose = text.lastIndexOf('[/AGENT_CITATIONS]');
+  if (citeOpen > citeClose) {
+    text = text.substring(0, citeOpen);
+  }
+  const sanOpen = text.lastIndexOf('[AGENT_SANITIZED_CONTENT]');
+  const sanClose = text.lastIndexOf('[/AGENT_SANITIZED_CONTENT]');
+  if (sanOpen > sanClose) {
+    text = text.substring(0, sanOpen);
   }
   const selOpen = text.lastIndexOf('[TELEMETRY_SELECTOR]');
   const selClose = text.lastIndexOf('[/TELEMETRY_SELECTOR]');
@@ -564,6 +632,148 @@ function TelemetryStationSelectorCard({ selectorData, onSelectStation, onSelectF
 // Main Consolidated Component
 // ---------------------------------------------------------------------------
 
+const METRIC_LABELS_VI = {
+  soil_temperature: { label: 'Nhiệt độ đất', unit: '°C' },
+  temperature: { label: 'Nhiệt độ không khí', unit: '°C' },
+  soil_moisture: { label: 'Độ ẩm đất', unit: '%' },
+  humidity: { label: 'Độ ẩm không khí', unit: '%' },
+  ph: { label: 'Độ pH đất', unit: '' },
+  ec: { label: 'Độ dẫn điện đất (EC)', unit: 'µS/cm' },
+  salinity: { label: 'Độ mặn đất (Salinity)', unit: 'mg/L' },
+  npk_n: { label: 'Hàm lượng Đạm (N)', unit: 'mg/kg' },
+  npk_p: { label: 'Hàm lượng Lân (P)', unit: 'mg/kg' },
+  npk_k: { label: 'Hàm lượng Kali (K)', unit: 'mg/kg' },
+  light: { label: 'Cường độ ánh sáng', unit: 'lux' },
+  pump: { label: 'Trạng thái máy bơm', unit: '' },
+};
+
+function extractSensorLedger(msg) {
+  if (!msg || !Array.isArray(msg.trace)) return null;
+  for (let idx = msg.trace.length - 1; idx >= 0; idx--) {
+    const t = msg.trace[idx];
+    if (!t) continue;
+    if (t.sensor_ledger) return t.sensor_ledger;
+
+    // Upgrade legacy saved messages in chat history that have projected_data + output_data
+    if (t.tool === 'database.query_sensors' && Array.isArray(t.output_data || t.response)) {
+      const rawRows = t.output_data || t.response;
+      const projMeta = t.projected_data || {};
+      const reqMetrics = Array.isArray(projMeta.requested_metrics) && projMeta.requested_metrics.length > 0
+        ? projMeta.requested_metrics
+        : (Array.isArray(t.requested_metrics) ? t.requested_metrics : []);
+      const temporalStatus = projMeta.overall_temporal_status || t.temporal_status || (
+        rawRows.length === 0
+          ? 'NO_DATA'
+          : (rawRows.some((r) => r && r.in_requested_window === false) ? 'NO_DATA_IN_WINDOW_HISTORICAL_FALLBACK' : 'IN_WINDOW_HISTORICAL')
+      );
+
+      const seenStations = new Set();
+      const stationRows = [];
+      for (const r of rawRows) {
+        if (!r || typeof r !== 'object') continue;
+        const stName = r.station_name || r.device_id || 'Station';
+        if (seenStations.has(stName)) continue;
+        seenStations.add(stName);
+
+        const keys = reqMetrics.length > 0
+          ? reqMetrics
+          : Object.keys(METRIC_LABELS_VI).filter((k) => r[k] !== null && r[k] !== undefined);
+        const readings = keys.map((k) => {
+          const meta = METRIC_LABELS_VI[k] || { label: k, unit: '' };
+          const val = r[k];
+          if (val === null || val === undefined) {
+            return { key: k, label: meta.label, value: null, unit: meta.unit, formatted: 'Thiếu dữ liệu', missing: true };
+          }
+          const sep = (meta.unit === '°C' || meta.unit === '%') ? '' : (meta.unit ? ' ' : '');
+          const formatted = k === 'pump'
+            ? (Number(val) > 0.5 ? 'Đang BẬT (ON)' : 'Đang TẮT (OFF)')
+            : `${val}${sep}${meta.unit}`.trim();
+          return { key: k, label: meta.label, value: val, unit: meta.unit, formatted, missing: false };
+        });
+
+        stationRows.push({
+          station_name: stName,
+          device_id: typeof r.device_id === 'string' && !r.device_id.includes(',') ? r.device_id : '',
+          is_online: Boolean(r.is_online),
+          recorded_at: r.recorded_at || 'N/A',
+          age_human_vi: '',
+          is_fresh: temporalStatus === 'CURRENT_FRESH',
+          is_out_of_window: temporalStatus === 'NO_DATA_IN_WINDOW_HISTORICAL_FALLBACK',
+          readings,
+        });
+      }
+
+      const titleLabels = reqMetrics.map((k) => METRIC_LABELS_VI[k]?.label).filter(Boolean);
+      return {
+        title: titleLabels.length > 0 && titleLabels.length <= 4 ? titleLabels.join(', ') : 'Số liệu quan trắc cảm biến',
+        hours_requested: Number(t.args?.hours || 24),
+        query_timestamp: projMeta.query_timestamp || 'N/A',
+        window_start_timestamp: '24 giờ trước',
+        overall_temporal_status: temporalStatus,
+        any_device_online: stationRows.some((s) => s.is_online),
+        source_label: 'ThingsBoard Cloud',
+        freshness_window_minutes: 10,
+        primary_rows: stationRows,
+        secondary_stale_rows: [],
+        historical_stats: [],
+        missing_metric_labels: [],
+        all_requested_missing: stationRows.length > 0 && stationRows.every((s) => s.readings.every((rd) => rd.missing)),
+        validation_warnings: [],
+      };
+    }
+  }
+  return null;
+}
+
+function isSensorQueryInProgress(msg) {
+  if (!msg || msg.role !== 'assistant' || !msg.isProcessing) return false;
+  if (Array.isArray(msg.reasoningSteps)) {
+    return msg.reasoningSteps.some(
+      (s) =>
+        s?.status === 'active' &&
+        (s?.tool === 'database.query_sensors' ||
+          /database\.query_sensors|Truy vấn cảm biến ThingsBoard/i.test(String(s?.text || '')))
+    );
+  }
+  return false;
+}
+
+function extractSensorQueryError(msg) {
+  if (!msg || msg.role !== 'assistant' || msg.isProcessing) return null;
+  if (extractSensorLedger(msg)) return null;
+
+  if (Array.isArray(msg.trace)) {
+    const failedSensorStep = msg.trace.find((s) => {
+      if (s?.tool !== 'database.query_sensors' && s?.tool_name !== 'database.query_sensors') {
+        return false;
+      }
+      const st = String(s?.status || '').toUpperCase();
+      return st === 'FAIL' || st === 'ERROR' || st === 'TIMEOUT' || Boolean(s?.error);
+    });
+    if (failedSensorStep) {
+      return {
+        message:
+          failedSensorStep.error ||
+          'Timeout hoặc gián đoạn kết nối khi truy xuất cảm biến từ ThingsBoard / PostgreSQL.',
+        queryTimestamp: failedSensorStep.timestamp || null,
+      };
+    }
+  }
+
+  const rawContent = String(msg.content || '').trim();
+  if (/^❌\s*\*\*Không thể truy xuất dữ liệu cảm biến/m.test(rawContent)) {
+    const detailMatch = rawContent.match(/\*\*Chi tiết lỗi:\*\*\s*`?([^`\n]+)`?/i);
+    return {
+      message: detailMatch
+        ? detailMatch[1].trim()
+        : 'Không thể kết nối tới dịch vụ truy vấn cảm biến IoT.',
+      queryTimestamp: null,
+    };
+  }
+
+  return null;
+}
+
 // Helper to extract Edge Impulse disease inference results
 function extractDiseaseData(msg) {
   if (!msg) return null;
@@ -844,6 +1054,9 @@ function extractTableArtifactsFromMarkdown(rawMarkdown, msgIdx = 0) {
 
 function detectMessageErrorInfo(msg) {
   if (!msg || msg.role !== 'assistant' || msg.isProcessing) {
+    return { hasError: false, failedTool: null, errorSummary: '' };
+  }
+  if (extractSensorLedger(msg)) {
     return { hasError: false, failedTool: null, errorSummary: '' };
   }
 
@@ -1474,12 +1687,17 @@ export default function Chat() {
   });
   const [isSavingSettings, setIsSavingSettings] = useState(false);
 
-  // RAG Citation Document Detail Modal State
+  // RAG Citation Document Detail Modal State & Inline Citation Target
   const [showCitationModal, setShowCitationModal] = useState(false);
   const [selectedCitationDoc, setSelectedCitationDoc] = useState(null);
   const [selectedCitationDocId, setSelectedCitationDocId] = useState(null);
   const [selectedCitationDocTitle, setSelectedCitationDocTitle] = useState('');
   const [selectedCitationSnippet, setSelectedCitationSnippet] = useState('');
+  const [selectedCitationPage, setSelectedCitationPage] = useState(null);
+  const [selectedCitationChunkId, setSelectedCitationChunkId] = useState(null);
+  const [selectedCitationMeta, setSelectedCitationMeta] = useState(null);
+  const [selectedCitationInitialTab, setSelectedCitationInitialTab] = useState('chunks');
+  const [activeCitationTarget, setActiveCitationTarget] = useState({});
 
   // Side-by-Side Artifact Panel State (for large sensor summary tables)
   const [activeArtifact, setActiveArtifact] = useState(null);
@@ -1539,47 +1757,36 @@ export default function Chat() {
     [findPrecedingUserPrompt]
   );
 
-  const handleOpenCitationDetail = (citeOrDoc, msg = null) => {
+  const handleOpenCitationDetail = (citeOrDoc, msg = null, tabMode = null) => {
     let docId = null;
     let docTitle = '';
     let docObj = null;
     let snippet = '';
+    let physicalPage = null;
+    let chunkId = null;
+    let citationMeta = null;
 
-    // 1. Extract snippet/evidence from message trace if available
-    if (msg) {
-      const citeStr = typeof citeOrDoc === 'string' ? citeOrDoc : (citeOrDoc?.title || '');
-      const cleanCite = citeStr.trim().toLowerCase();
-      if (msg.trace && Array.isArray(msg.trace)) {
-        for (const t of msg.trace) {
-          if (t.documents && Array.isArray(t.documents)) {
-            const found = t.documents.find(d =>
-              d && (
-                (d.source && d.source.toLowerCase().includes(cleanCite)) ||
-                (d.title && d.title.toLowerCase().includes(cleanCite))
-              )
-            );
-            if (found && (found.text || found.content || found.snippet)) {
-              snippet = found.text || found.content || found.snippet;
-              break;
-            }
-          }
-          if (t.result_preview && typeof t.result_preview === 'string' && t.result_preview.toLowerCase().includes(cleanCite)) {
-            snippet = t.result_preview;
-          }
+    // 1. Structured VerifiedCitation object from CentralizedCitationManager
+    if (citeOrDoc && typeof citeOrDoc === 'object' && (citeOrDoc.source_type || citeOrDoc.document_id)) {
+      docId = citeOrDoc.document_id || citeOrDoc.id || null;
+      docTitle = citeOrDoc.title || '';
+      snippet = citeOrDoc.snippet || '';
+      physicalPage = citeOrDoc.physical_page || null;
+      chunkId = citeOrDoc.chunk_id || null;
+      citationMeta = citeOrDoc;
+      if (docId) {
+        docObj = availableDocs.find(d => d.id && String(d.id) === String(docId)) || null;
+      }
+      if (!docId && docTitle) {
+        const cleanTitle = docTitle.trim().toLowerCase();
+        const matched = availableDocs.find(d => (d.title || '').trim().toLowerCase() === cleanTitle);
+        if (matched) {
+          docId = matched.id;
+          docObj = matched;
         }
       }
-      if (!snippet && msg.reasoningSteps && Array.isArray(msg.reasoningSteps)) {
-        const rStep = msg.reasoningSteps.find(s =>
-          s && s.description && s.description.toLowerCase().includes(cleanCite)
-        );
-        if (rStep) {
-          snippet = rStep.description;
-        }
-      }
-    }
-
-    // 2. Identify target document ID and title
-    if (citeOrDoc && typeof citeOrDoc === 'object') {
+    } else if (citeOrDoc && typeof citeOrDoc === 'object') {
+      // Knowledge Base Document Picker object
       docId = citeOrDoc.id;
       docTitle = citeOrDoc.title;
       docObj = citeOrDoc;
@@ -1587,38 +1794,37 @@ export default function Chat() {
       docTitle = citeOrDoc.trim();
       const cleanCite = docTitle.toLowerCase();
 
-      // Search availableDocs with strict priority
-      // Priority 1: Exact UUID match
-      let matched = availableDocs.find(d => d.id && String(d.id).toLowerCase() === cleanCite);
+      if (msg && Array.isArray(msg.trace)) {
+        for (const t of msg.trace) {
+          const docs = t.output_data?.documents || t.documents;
+          if (Array.isArray(docs)) {
+            const found = docs.find(d =>
+              d && (
+                (d.source && d.source.toLowerCase().includes(cleanCite)) ||
+                (d.title && d.title.toLowerCase().includes(cleanCite))
+              )
+            );
+            if (found) {
+              snippet = found.content || found.text || found.snippet || '';
+              docId = found.document_id || docId;
+              physicalPage = found.physical_page || found.page || null;
+              chunkId = found.chunk_id || null;
+              break;
+            }
+          }
+        }
+      }
 
-      // Priority 2: Exact Title match
+      let matched = availableDocs.find(d => d.id && String(d.id).toLowerCase() === cleanCite);
       if (!matched) {
         matched = availableDocs.find(d => (d.title || '').trim().toLowerCase() === cleanCite);
       }
-
-      // Priority 3: Exact Filename match
       if (!matched) {
         matched = availableDocs.find(d => {
           const f = (d.file_path || '').split('/').pop() || '';
           return f.toLowerCase() === cleanCite || f.toLowerCase() === cleanCite + '.pdf' || f.toLowerCase() === cleanCite + '.md';
         });
       }
-
-      // Priority 4: High-confidence token overlap match
-      if (!matched) {
-        let bestScore = 0;
-        const qTokens = cleanCite.split(/[\s_\-]+/).filter(t => t.length > 1);
-        for (const d of availableDocs) {
-          const dTokens = (d.title || '').toLowerCase().split(/[\s_\-]+/).filter(t => t.length > 1);
-          const common = qTokens.filter(t => dTokens.includes(t));
-          const score = common.length / Math.max(qTokens.length, dTokens.length || 1);
-          if (score > bestScore && score >= 0.35) {
-            bestScore = score;
-            matched = d;
-          }
-        }
-      }
-
       if (matched) {
         docId = matched.id;
         docTitle = matched.title;
@@ -1626,10 +1832,15 @@ export default function Chat() {
       }
     }
 
+    const resolvedTab = tabMode || (snippet ? 'snippet' : 'chunks');
     setSelectedCitationDoc(docObj);
     setSelectedCitationDocId(docId);
     setSelectedCitationDocTitle(docTitle);
     setSelectedCitationSnippet(snippet);
+    setSelectedCitationPage(physicalPage);
+    setSelectedCitationChunkId(chunkId);
+    setSelectedCitationMeta(citationMeta);
+    setSelectedCitationInitialTab(resolvedTab);
     setShowCitationModal(true);
   };
 
@@ -2139,16 +2350,25 @@ export default function Chat() {
             .filter(m => m.role === 'user' || m.role === 'assistant')
             .map(m => {
               if (m.role === 'assistant') {
-                const { content, trace, telemetrySelector } = extractTraceFromContent(m.content);
+                const { content, trace, citations: parsedCitations, telemetrySelector } = extractTraceFromContent(m.content);
                 const actualTrace = m.trace_data || trace;
-                const citations = extractCitationsFromTrace(actualTrace);
+                const hasCentralizedCitations =
+                  (m.metrics && Array.isArray(m.metrics.citations)) ||
+                  Array.isArray(parsedCitations) ||
+                  (Array.isArray(m.citations) && m.citations.length > 0);
+                const verifiedCitations = hasCentralizedCitations
+                  ? (Array.isArray(m.citations) && m.citations.length > 0
+                    ? m.citations
+                    : (m.metrics?.citations ?? parsedCitations ?? []))
+                  : extractLegacyVerifiedCitations(actualTrace);
                 return {
+                  id: m.id,
                   role: m.role,
                   content,
                   agent: 'farm_agent',
                   trace: actualTrace,
                   telemetrySelector,
-                  citations: citations.length > 0 ? citations : ['Cơ sở tri thức SATY Farm'],
+                  citations: verifiedCitations,
                   metrics: m.metrics,
                 };
               }
@@ -2601,6 +2821,8 @@ export default function Chat() {
       readerRef.current = reader;
       const decoder = new TextDecoder('utf-8');
       let rawAccumulator = '';
+      let sseVerifiedCitations = null;
+      let sseSanitizedContent = null;
       let assistantAdded = false;
       let sseBuffer = '';
 
@@ -2642,6 +2864,12 @@ export default function Chat() {
               setIsTyping(false);
               continue;
             }
+            if (Array.isArray(data.citations)) {
+              sseVerifiedCitations = data.citations;
+            }
+            if (typeof data.sanitized_content === 'string') {
+              sseSanitizedContent = data.sanitized_content;
+            }
             if (data.content) {
               if (data.content.includes('[ACTION_REQUIRED]')) {
                 const parts = data.content.split('[ACTION_REQUIRED]');
@@ -2676,7 +2904,7 @@ export default function Chat() {
                   role: 'assistant',
                   content: displayContent || '',
                   agent: 'farm_agent',
-                  citations: selectedDocIds.length > 0 ? selectedDocIds : [],
+                  citations: [],
                   reasoningSteps: [...reasoningSteps],
                   isProcessing: true
                 }]);
@@ -2707,18 +2935,29 @@ export default function Chat() {
       }
       readerRef.current = null;
 
-      // Extract final trace and citations
-      const { content: finalContent, trace: finalTrace, telemetrySelector: finalSelector } = extractTraceFromContent(rawAccumulator);
-      const citations = extractCitationsFromTrace(finalTrace);
+      // Extract final trace and centralized verified citations (preferring structured SSE fields)
+      const {
+        content: parsedContent,
+        trace: finalTrace,
+        citations: inlineStreamedCitations,
+        telemetrySelector: finalSelector
+      } = extractTraceFromContent(rawAccumulator);
+      const finalContent =
+        sseSanitizedContent !== null ? sseSanitizedContent : parsedContent;
+      const verifiedCitations = Array.isArray(sseVerifiedCitations)
+        ? sseVerifiedCitations
+        : Array.isArray(inlineStreamedCitations)
+          ? inlineStreamedCitations
+          : extractLegacyVerifiedCitations(finalTrace);
 
       const hasValidContent = Boolean(finalContent && finalContent.trim().length > 0);
 
       // Finalize: mark all steps done, add completion step
       reasoningSteps.forEach(s => { if (s.status === 'active') s.status = 'done'; });
       if (hasValidContent) {
-        reasoningSteps.push({ text: '✅ Hoàn thành phản hồi', phase: 4, ts: Date.now(), status: 'done' });
+        reasoningSteps.push({ text: 'Hoàn thành phản hồi', phase: 4, ts: Date.now(), status: 'done' });
       } else {
-        reasoningSteps.push({ text: '⚠️ Không có phản hồi cuối cùng từ mô hình', phase: 4, ts: Date.now(), status: 'error' });
+        reasoningSteps.push({ text: 'Không có phản hồi cuối cùng từ mô hình', phase: 4, ts: Date.now(), status: 'error' });
       }
 
       setMessages(prev => {
@@ -2735,7 +2974,7 @@ export default function Chat() {
             content: fallbackContent,
             trace: finalTrace || newMsgs[lastIdx].trace,
             telemetrySelector: finalSelector || newMsgs[lastIdx].telemetrySelector,
-            citations: citations.length > 0 ? citations : (selectedDocIds.length > 0 ? selectedDocIds : []),
+            citations: verifiedCitations,
             reasoningSteps: [...reasoningSteps],
             isProcessing: false
           };
@@ -3049,34 +3288,91 @@ export default function Chat() {
                             );
                           })()}
 
-                          {msg.content && msg.content.trim().length > 0 && (
-                            <div className="space-y-2">
-                              {!isUser && !msg.isProcessing ? (() => {
-                                const { segments } = extractTableArtifactsFromMarkdown(msg.content, i);
-                                return segments.map((seg, segIdx) => {
-                                  if (seg.type === 'artifact') {
-                                    return (
-                                      <ArtifactPreviewCard
-                                        key={seg.artifact.id || segIdx}
-                                        artifact={seg.artifact}
-                                        isActive={activeArtifact?.id === seg.artifact.id}
-                                        onOpen={(art) => setActiveArtifact(art)}
-                                      />
-                                    );
+                          {/* Modern AgriTech Sensor Telemetry Cards (Loading, Live, Stale, Empty & Error States) */}
+                          {!isUser && (() => {
+                            if (isSensorQueryInProgress(msg)) {
+                              return <SensorTelemetryLedger isLoading={true} />;
+                            }
+                            if (msg.isProcessing) return null;
+                            const sensorLedger = extractSensorLedger(msg);
+                            if (sensorLedger) {
+                              return <SensorTelemetryLedger ledger={sensorLedger} />;
+                            }
+                            const sensorQueryErr = extractSensorQueryError(msg);
+                            if (sensorQueryErr) {
+                              const baseQuery = findPrecedingUserPrompt(i);
+                              return (
+                                <SensorTelemetryLedger
+                                  error={sensorQueryErr}
+                                  onRetry={
+                                    !isStreaming && baseQuery
+                                      ? () => handleSend(baseQuery, null, true)
+                                      : null
                                   }
-                                  return (
-                                    <div
-                                      key={segIdx}
-                                      className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown"
+                                />
+                              );
+                            }
+                            return null;
+                          })()}
+
+                          {msg.content && msg.content.trim().length > 0 && (() => {
+                            const hasSensorLedger = !isUser && !msg.isProcessing && Boolean(extractSensorLedger(msg));
+                            const hasSensorErrorCard = !isUser && !msg.isProcessing && Boolean(extractSensorQueryError(msg));
+                            const isDeterministicSensorDump =
+                              (hasSensorLedger && /^###\s*(?:📊\s*)?Kết quả truy vấn:/m.test(msg.content.trim())) ||
+                              (hasSensorErrorCard && /^❌\s*\*\*Không thể truy xuất dữ liệu cảm biến/m.test(msg.content.trim()));
+                            return (
+                            <div className="space-y-2">
+                              {!isDeterministicSensorDump && (
+                                !isUser && !msg.isProcessing ? (() => {
+                                  const { segments } = extractTableArtifactsFromMarkdown(msg.content, i);
+                                  return segments.map((seg, segIdx) => {
+                                    if (seg.type === 'artifact') {
+                                      return (
+                                        <ArtifactPreviewCard
+                                          key={seg.artifact.id || segIdx}
+                                          artifact={seg.artifact}
+                                          isActive={activeArtifact?.id === seg.artifact.id}
+                                          onOpen={(art) => setActiveArtifact(art)}
+                                        />
+                                      );
+                                    }
+                                    return (
+                                      <div
+                                        key={segIdx}
+                                        className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown"
+                                      >
+                                        <MarkdownRenderer
+                                          citations={msg.citations}
+                                          onCitationClick={(citeObj) =>
+                                            setActiveCitationTarget({
+                                              msgKey: msg.id || i,
+                                              index: citeObj.citation_index,
+                                              ts: Date.now(),
+                                            })
+                                          }
+                                        >
+                                          {seg.content}
+                                        </MarkdownRenderer>
+                                      </div>
+                                    );
+                                  });
+                                })() : (
+                                  <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
+                                    <MarkdownRenderer
+                                      citations={!isUser ? msg.citations : null}
+                                      onCitationClick={(citeObj) =>
+                                        setActiveCitationTarget({
+                                          msgKey: msg.id || i,
+                                          index: citeObj.citation_index,
+                                          ts: Date.now(),
+                                        })
+                                      }
                                     >
-                                      <MarkdownRenderer>{seg.content}</MarkdownRenderer>
-                                    </div>
-                                  );
-                                });
-                              })() : (
-                                <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
-                                  <MarkdownRenderer>{msg.content}</MarkdownRenderer>
-                                </div>
+                                      {msg.content}
+                                    </MarkdownRenderer>
+                                  </div>
+                                )
                               )}
 
                               {/* Error Recovery UI Banner with Direct Action Buttons */}
@@ -3129,7 +3425,7 @@ export default function Chat() {
                                 <div className="flex items-center gap-2 pt-1 flex-wrap">
                                   <button
                                     onClick={() => handleReadAloud(msg.content, msg.id || i)}
-                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-border/50 text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-border/50 text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                     title={speakingMsgId === (msg.id || i) ? "Dừng phát âm thanh" : "Đọc to phản hồi (TTS vi-VN)"}
                                   >
                                     {speakingMsgId === (msg.id || i) ? (
@@ -3147,31 +3443,23 @@ export default function Chat() {
                                 </div>
                               )}
                             </div>
-                          )}
+                            );
+                          })()}
 
-                          {/* Citations (Nguồn trích dẫn) */}
-                          {msg.citations && msg.citations.length > 0 && (
-                            <div className="mt-4 pt-3 border-t border-border/50">
-                              <div className="flex items-center gap-1.5 mb-2 text-xs font-semibold text-muted-foreground">
-                                <FileText size={14} className="text-primary" />
-                                <span>Nguồn tri thức (Citations):</span>
-                              </div>
-                              <div className="flex flex-wrap gap-2">
-                                {msg.citations.map((cite, cIdx) => (
-                                  <button
-                                    key={cIdx}
-                                    type="button"
-                                    onClick={() => handleOpenCitationDetail(cite, msg)}
-                                    className="flex items-center gap-1.5 bg-emerald-50/70 hover:bg-emerald-100/90 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/50 border border-emerald-500/20 hover:border-emerald-500/50 px-2.5 py-1 rounded-lg text-[11px] text-emerald-950 dark:text-emerald-200 shadow-xs transition-all cursor-pointer group"
-                                    title={`Nhấp để xem chi tiết tài liệu gốc RAG: ${cite}`}
-                                  >
-                                    <BookOpen size={12} className="text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
-                                    <span className="max-w-[220px] truncate font-medium">{cite}</span>
-                                    <ExternalLink size={10} className="text-emerald-600/60 dark:text-emerald-400/60 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
+                          {/* Nguồn dữ liệu & Tài liệu tham chiếu (Verified Citations) */}
+                          {!isUser && !msg.isProcessing && Array.isArray(msg.citations) && msg.citations.length > 0 && (
+                            <SourcesPanel
+                              citations={msg.citations}
+                              messageId={String(msg.id || i)}
+                              activeCitationIndex={
+                                activeCitationTarget.msgKey === (msg.id || i)
+                                  ? activeCitationTarget
+                                  : null
+                              }
+                              onOpenDocument={(cite, tabMode) =>
+                                handleOpenCitationDetail(cite, msg, tabMode)
+                              }
+                            />
                           )}
 
 
@@ -4809,11 +5097,19 @@ export default function Chat() {
           setSelectedCitationDocId(null);
           setSelectedCitationDocTitle('');
           setSelectedCitationSnippet('');
+          setSelectedCitationPage(null);
+          setSelectedCitationChunkId(null);
+          setSelectedCitationMeta(null);
+          setSelectedCitationInitialTab('chunks');
         }}
         documentId={selectedCitationDocId || selectedCitationDoc?.id}
         documentTitle={selectedCitationDocTitle || selectedCitationDoc?.title}
         initialDoc={selectedCitationDoc}
         initialSnippet={selectedCitationSnippet}
+        initialTab={selectedCitationInitialTab}
+        initialPage={selectedCitationPage}
+        initialChunkId={selectedCitationChunkId}
+        citationMeta={selectedCitationMeta}
       />
 
       {/* ========================================================================= */}

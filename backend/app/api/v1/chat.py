@@ -89,6 +89,8 @@ async def send_message_stream(
         conversation_id=session_id_str,
     )
 
+    from app.citations.manager import unpack_stream_chunk
+
     async def event_generator():
         try:
             async for chunk in agent.chat(
@@ -105,9 +107,12 @@ async def send_message_stream(
                     # Handle graceful disconnect
                     agent.request_stop(str(request.session_id))
                     break
+                sse_payload = unpack_stream_chunk(chunk)
+                if not sse_payload:
+                    continue
                 yield {
                     "event": "message",
-                    "data": json.dumps({'content': chunk})
+                    "data": json.dumps(sse_payload, ensure_ascii=False)
                 }
             yield {
                 "event": "message",

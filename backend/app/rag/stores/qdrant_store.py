@@ -343,6 +343,16 @@ class QdrantVectorStore:
             for item in sorted_candidates:
                 hit = item["hit"]
                 payload = hit.payload or {}
+                raw_meta = dict(payload.get("metadata") or {})
+                raw_meta.setdefault("raw_similarity_score", round(float(item.get("raw_score") or 0.0), 6))
+                raw_meta.setdefault("rrf_score", round(float(item["rrf_score"]), 6))
+                raw_meta.setdefault("score_type", "hybrid_rrf")
+                resolved_page = (
+                    payload.get("page")
+                    or raw_meta.get("physical_page")
+                    or raw_meta.get("page")
+                    or raw_meta.get("page_number")
+                )
                 results.append(
                     RetrievalResult(
                         chunk_id=payload.get("chunk_id", str(hit.id)),
@@ -356,19 +366,20 @@ class QdrantVectorStore:
                         section=payload.get("heading"),
                         section_path=payload.get("section_path", []),
                         source_url=payload.get("source_url"),
+                        page=int(resolved_page) if isinstance(resolved_page, (int, float)) or (isinstance(resolved_page, str) and resolved_page.isdigit()) else None,
                         crop=payload.get("crop"),
                         cultivar=payload.get("cultivar"),
                         variety_specificity=payload.get("variety_specificity"),
                         evidence_level=payload.get("evidence_level"),
                         claim_type=payload.get("claim_type"),
-                        source_organization=payload.get("source_organization"),
-                        source_year=payload.get("source_year"),
-                        publication_date=payload.get("publication_date") or (payload.get("metadata") or {}).get("publication_date"),
-                        document_number=payload.get("document_number") or (payload.get("metadata") or {}).get("document_number"),
-                        version=payload.get("version") or (payload.get("metadata") or {}).get("version"),
-                        trust_tier=payload.get("trust_tier") or (payload.get("metadata") or {}).get("trust_tier") or "GOLD_VERIFIED",
+                        source_organization=payload.get("source_organization") or raw_meta.get("source_organization") or raw_meta.get("author_or_organization"),
+                        source_year=payload.get("source_year") or raw_meta.get("source_year"),
+                        publication_date=payload.get("publication_date") or raw_meta.get("publication_date"),
+                        document_number=payload.get("document_number") or raw_meta.get("document_number"),
+                        version=payload.get("version") or raw_meta.get("version"),
+                        trust_tier=payload.get("trust_tier") or raw_meta.get("trust_tier") or "GOLD_VERIFIED",
                         applicability=payload.get("applicability"),
-                        metadata=payload.get("metadata", {})
+                        metadata=raw_meta
                     )
                 )
 
@@ -424,6 +435,13 @@ class QdrantVectorStore:
             results = []
             for hit in hits:
                 payload = hit.payload or {}
+                raw_meta = dict(payload.get("metadata") or {})
+                resolved_page = (
+                    payload.get("page")
+                    or raw_meta.get("physical_page")
+                    or raw_meta.get("page")
+                    or raw_meta.get("page_number")
+                )
                 results.append(
                     RetrievalResult(
                         chunk_id=payload.get("chunk_id", str(hit.id)),
@@ -437,10 +455,20 @@ class QdrantVectorStore:
                         section=payload.get("heading"),
                         section_path=payload.get("section_path", []),
                         source_url=payload.get("source_url"),
+                        page=int(resolved_page) if isinstance(resolved_page, (int, float)) or (isinstance(resolved_page, str) and resolved_page.isdigit()) else None,
                         crop=payload.get("crop"),
                         cultivar=payload.get("cultivar"),
                         variety_specificity=payload.get("variety_specificity"),
-                        metadata=payload.get("metadata", {})
+                        evidence_level=payload.get("evidence_level"),
+                        claim_type=payload.get("claim_type"),
+                        source_organization=payload.get("source_organization") or raw_meta.get("source_organization") or raw_meta.get("author_or_organization"),
+                        source_year=payload.get("source_year") or raw_meta.get("source_year"),
+                        publication_date=payload.get("publication_date") or raw_meta.get("publication_date"),
+                        document_number=payload.get("document_number") or raw_meta.get("document_number"),
+                        version=payload.get("version") or raw_meta.get("version"),
+                        trust_tier=payload.get("trust_tier") or raw_meta.get("trust_tier") or "GOLD_VERIFIED",
+                        applicability=payload.get("applicability"),
+                        metadata=raw_meta
                     )
                 )
             return results

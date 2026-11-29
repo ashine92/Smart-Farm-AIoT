@@ -699,7 +699,7 @@ async def resolve_document(
             "title": matched.title,
             "content": content,
             "description": matched.description,
-            "author": matched.author_or_organization or "Ban Kỹ thuật Nông nghiệp SATY Farm",
+            "author": matched.author_or_organization or matched.publisher or None,
             "publication_date": str(matched.publication_date) if matched.publication_date else None,
             "document_type": matched.document_type.value if hasattr(matched.document_type, "value") else str(matched.document_type or "TECHNICAL_GUIDELINE"),
             "chunk_count": matched.chunk_count,
@@ -724,7 +724,7 @@ async def resolve_document(
                             "title": f,
                             "content": c,
                             "description": "Tài liệu kỹ thuật nông nghiệp trích xuất từ thư mục tri thức gốc.",
-                            "author": "SATY Farm Agronomy",
+                            "author": None,
                             "publication_date": None,
                             "document_type": "TECHNICAL_GUIDELINE",
                             "chunk_count": 1,
@@ -759,19 +759,61 @@ async def get_document_content(
         if c_list:
             content = "\n\n".join([(c.metadata_ or {}).get("text") or c.text_preview for c in c_list if ((c.metadata_ or {}).get("text") or c.text_preview)])
 
+    from app.citations.pdf_page_resolver import locate_document_pdf_path
+    pdf_file = locate_document_pdf_path(
+        doc_id=str(doc.id),
+        original_file_path=doc.original_file_path,
+        file_path=doc.file_path,
+    )
+
     return {
         "id": str(doc.id),
         "title": doc.title,
         "content": content,
         "description": doc.description,
-        "author": doc.author_or_organization or "Ban Kỹ thuật Nông nghiệp SATY Farm",
+        "author": doc.author_or_organization or doc.publisher or None,
         "publication_date": str(doc.publication_date) if doc.publication_date else None,
         "document_type": doc.document_type.value if hasattr(doc.document_type, "value") else str(doc.document_type or "TECHNICAL_GUIDELINE"),
         "chunk_count": doc.chunk_count,
         "source_type": doc.source_type.value if hasattr(doc.source_type, "value") else str(doc.source_type or "LOCAL_FILE"),
         "file_path": doc.file_path,
         "source_url": doc.source_url,
+        "has_original_pdf": pdf_file is not None,
+        "pdf_url": f"/api/v1/knowledge/documents/{doc.id}/pdf" if pdf_file is not None else None,
     }
+
+
+@router.get("/documents/{document_id}/pdf")
+async def view_document_pdf(
+    document_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("kb.view")),
+) -> Any:
+    """
+    Serve the original PDF inline (`Content-Disposition: inline`) for authorized users (`kb.view`)
+    so browser PDF viewers and modals can navigate directly to `#page=N`.
+    """
+    from fastapi.responses import FileResponse
+    from app.citations.pdf_page_resolver import locate_document_pdf_path
+
+    doc = await db.get(KnowledgeDocument, document_id)
+    if not doc or not doc.is_active:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    pdf_file = locate_document_pdf_path(
+        doc_id=str(doc.id),
+        original_file_path=doc.original_file_path,
+        file_path=doc.file_path,
+    )
+    if not pdf_file:
+        raise HTTPException(status_code=404, detail="Original PDF file is not available for this document.")
+
+    safe_filename = f"{doc.id}.pdf"
+    return FileResponse(
+        path=str(pdf_file),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{safe_filename}"'},
+    )
 
 
 @router.get("/documents/{document_id}", response_model=KnowledgeDocumentOut)

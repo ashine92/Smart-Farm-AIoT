@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.enums import ChatRole
 
@@ -36,7 +36,16 @@ class ChatMessageResponse(BaseModel):
     tool_calls: Optional[Dict[str, Any]] = None
     trace_data: Optional[Any] = None
     metrics: Optional[Dict[str, Any]] = None
+    citations: List[Dict[str, Any]] = Field(default_factory=list)
     created_at: datetime
+
+    @model_validator(mode="after")
+    def _populate_verified_citations(self) -> "ChatMessageResponse":
+        if not self.citations and isinstance(self.metrics, dict):
+            stored_citations = self.metrics.get("citations")
+            if isinstance(stored_citations, list):
+                self.citations = stored_citations
+        return self
 
 
 class ChatSessionCreate(BaseModel):

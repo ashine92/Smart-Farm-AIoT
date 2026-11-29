@@ -196,6 +196,8 @@ async def chat_ws(
             })
 
             try:
+                from app.citations.manager import unpack_stream_chunk
+
                 # Stream responses from FarmAgent with server-side verified tool_context
                 async for chunk in agent.chat(
                     user_message=user_message,
@@ -207,11 +209,16 @@ async def chat_ws(
                     image_data=image_data,
                     tool_context=tool_context,
                 ):
-                    await websocket.send_json({
+                    ws_payload = unpack_stream_chunk(chunk)
+                    if not ws_payload:
+                        continue
+                    msg_out = {
                         "type": "chunk",
                         "session_id": session_id,
-                        "content": chunk,
-                    })
+                        **ws_payload,
+                    }
+                    if "content" in msg_out or "citations" in msg_out or "sanitized_content" in msg_out:
+                        await websocket.send_json(msg_out)
 
                 # Stream complete
                 await websocket.send_json({

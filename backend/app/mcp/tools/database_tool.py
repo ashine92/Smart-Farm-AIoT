@@ -105,8 +105,20 @@ async def query_sensors(
         tb_latest = tb_res.get("latest") or {}
         tb_devices = tb_res.get("devices") or []
         tb_source = tb_res.get("source") or "thingsboard_live"
+        is_hist_window_fb = bool(tb_res.get("is_historical_window_fallback", False))
         station_names = ", ".join([d.get("name", "") for d in tb_devices if d.get("name")]) or (device_id or "ThingsBoard Station")
         station_tb_ids = ", ".join([d.get("tb_id", "") for d in tb_devices if d.get("tb_id")]) or (device_id or "")
+
+        dev_by_name = {
+            str(d.get("name", "")).strip().lower(): d
+            for d in tb_devices
+            if isinstance(d, dict) and d.get("name")
+        }
+        dev_by_tb = {
+            str(d.get("tb_id", "")).strip().lower(): d
+            for d in tb_devices
+            if isinstance(d, dict) and d.get("tb_id")
+        }
 
         for idx, pt in enumerate(tb_items):
             has_metric = any(
@@ -115,15 +127,41 @@ async def query_sensors(
             )
             if not has_metric:
                 continue
+
+            reported_list = pt.get("devices_reported") or []
+            single_station_name = (
+                pt.get("station_name")
+                or (reported_list[0] if len(reported_list) == 1 else ", ".join(reported_list))
+                or station_names
+            )
+            matched_dev = (
+                dev_by_tb.get(str(pt.get("tb_device_id") or "").strip().lower())
+                or dev_by_name.get(str(single_station_name).strip().lower())
+            )
+            single_device_id = (
+                pt.get("tb_device_id")
+                or (matched_dev.get("tb_id") if matched_dev else None)
+                or (matched_dev.get("id") if matched_dev else None)
+                or (device_id if (device_id and str(device_id).upper() != "ALL") else None)
+                or single_station_name
+            )
+            dev_is_online = bool(matched_dev.get("is_online", False)) if matched_dev else False
+            in_req_win = bool(pt.get("in_requested_window", not is_hist_window_fb))
+            data_freshness = "IN_REQUESTED_WINDOW" if in_req_win else "STALE_OUT_OF_WINDOW"
+
             clean_results.append({
-                "id": f"tb-{pt.get('timestamp', idx)}",
-                "device_id": station_tb_ids or station_names,
-                "station_name": ", ".join(pt.get("devices_reported") or []) or station_names,
+                "id": f"tb-{pt.get('timestamp', idx)}-{single_station_name}",
+                "device_id": single_device_id,
+                "tb_device_id": single_device_id,
+                "station_name": single_station_name,
                 "farm_id": target_farm_id,
+                "is_online": dev_is_online,
+                "in_requested_window": in_req_win,
+                "data_freshness": data_freshness,
                 "temperature": pt.get("temperature"),
                 "humidity": pt.get("humidity"),
                 "soil_moisture": pt.get("soil_moisture"),
-                "soil_temperature": pt.get("soil_temperature") or pt.get("soil_temp"),
+                "soil_temperature": pt.get("soil_temperature") if pt.get("soil_temperature") is not None else pt.get("soil_temp"),
                 "ph": pt.get("ph"),
                 "ec": pt.get("ec"),
                 "salinity": pt.get("salinity"),
@@ -137,9 +175,15 @@ async def query_sensors(
                     "source": tb_source if tb_source != "thingsboard" else "thingsboard_live",
                     "is_simulated": False,
                     "is_offline_fallback": bool(tb_res.get("is_offline_fallback", False)),
+                    "is_historical_window_fallback": not in_req_win,
+                    "in_requested_window": in_req_win,
+                    "data_freshness": data_freshness,
+                    "device_online": dev_is_online,
                     "query_timestamp": now_iso,
+                    "measurement_timestamp": pt.get("recorded_at") or pt.get("iso_timestamp"),
+                    "hours_requested": hours,
                     "environment": "LIVE_FALLBACK" if tb_res.get("is_offline_fallback") else "LIVE",
-                    "devices": tb_devices,
+                    "devices": tb_devices if idx == 0 else [],
                 },
             })
 
