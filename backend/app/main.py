@@ -61,19 +61,22 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log.error(f"Failed to sync MCP tools: {e}")
 
-    # Automatically scan, synchronize and index knowledge base documents on startup
-    try:
-        from app.rag.knowledge_base.registry import get_knowledge_base_registry
-        kb_registry = get_knowledge_base_registry()
-        sync_result = await kb_registry.sync_documents(auto_index=True)
-        log.info(
-            f"Knowledge base document auto-sync completed: "
-            f"discovered={sync_result.get('discovered_files')}, "
-            f"new_registered={sync_result.get('newly_registered')}, "
-            f"indexed={sync_result.get('indexed_count')}"
-        )
-    except Exception as e:
-        log.warning(f"Could not auto-sync knowledge base documents on startup: {e}")
+    # Run knowledge base document auto-sync in background so Uvicorn binds port 8000 immediately (<2s, preventing Nginx 502 on startup)
+    async def background_kb_auto_sync():
+        try:
+            from app.rag.knowledge_base.registry import get_knowledge_base_registry
+            kb_registry = get_knowledge_base_registry()
+            sync_result = await kb_registry.sync_documents(auto_index=True)
+            log.info(
+                f"Knowledge base document auto-sync completed: "
+                f"discovered={sync_result.get('discovered_files')}, "
+                f"new_registered={sync_result.get('newly_registered')}, "
+                f"indexed={sync_result.get('indexed_count')}"
+            )
+        except Exception as e:
+            log.warning(f"Could not auto-sync knowledge base documents on startup: {e}")
+
+    asyncio.create_task(background_kb_auto_sync())
 
     await recommendation_worker.start()
     

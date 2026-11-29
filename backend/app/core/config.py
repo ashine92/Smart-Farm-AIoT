@@ -191,6 +191,9 @@ class Settings(BaseSettings):
     thingsboard_device_id: str = "ac358130-c3c4-11f1-890c-f73439e59bea"
     thingsboard_request_timeout_seconds: float = 10.0
     thingsboard_snapshot_interval_seconds: int = 300
+    telemetry_reporting_interval_seconds: int = 300  # Field cycle: 5 minutes (300s)
+    telemetry_fresh_interval_multiplier: float = 2.0  # 2x cycle = 600s (10 min) max fresh age (tolerates 1 missed packet)
+    telemetry_online_timeout_seconds: int = 360  # 1.2x cycle = 360s (6 min) device online heartbeat timeout
     thingsboard_snapshot_hours: int = 24
     thingsboard_snapshot_limit: int = 1000
     telemetry_snapshot_dir: str = "knowledge_base/telemetry"

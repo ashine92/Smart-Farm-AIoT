@@ -153,8 +153,53 @@ function parseSegments(rawText) {
   return segments;
 }
 
-export default function MarkdownRenderer({ children, className = '', documentId = null }) {
+/**
+ * Convert verified inline citation markers `[1]`, `[2]` (outside code blocks & markdown links)
+ * into `` `cite:1` `` tokens so ReactMarkdown renders interactive citation buttons cleanly.
+ */
+export function normalizeInlineCitations(text, validIndicesSet) {
+  if (!text || typeof text !== 'string' || !validIndicesSet || validIndicesSet.size === 0) {
+    return text || '';
+  }
+
+  const parts = text.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+  return parts
+    .map((part, index) => {
+      if (index % 2 === 1) return part;
+      return part.replace(/\[(\d{1,2})\](?!\()/g, (match, numStr) => {
+        const idxNum = Number(numStr);
+        if (validIndicesSet.has(idxNum)) {
+          return `\`cite:${idxNum}\``;
+        }
+        return match;
+      });
+    })
+    .join('');
+}
+
+export default function MarkdownRenderer({
+  children,
+  className = '',
+  documentId = null,
+  citations = null,
+  onCitationClick = null,
+}) {
   const segments = useMemo(() => parseSegments(children || ''), [children]);
+
+  const citationMap = useMemo(() => {
+    const map = new Map();
+    if (Array.isArray(citations)) {
+      citations.forEach((c, idx) => {
+        if (c && typeof c === 'object') {
+          const cIdx = Number(c.citation_index || idx + 1);
+          map.set(cIdx, c);
+        }
+      });
+    }
+    return map;
+  }, [citations]);
+
+  const validIndicesSet = useMemo(() => new Set(citationMap.keys()), [citationMap]);
 
   // Custom components for ReactMarkdown to handle inline math and image assets
   const components = useMemo(() => ({
@@ -178,6 +223,26 @@ export default function MarkdownRenderer({ children, className = '', documentId 
     },
     code({ node, className: codeClassName, children: codeChildren, ...props }) {
       const text = Array.isArray(codeChildren) ? codeChildren.join('') : String(codeChildren || '');
+
+      if (text.startsWith('cite:')) {
+        const citeIdx = Number(text.slice(5));
+        const citeObj = citationMap.get(citeIdx);
+        if (citeObj) {
+          const tipParts = [`[${citeIdx}] ${citeObj.title || 'Nguồn tham chiếu'}`];
+          if (citeObj.subtitle) tipParts.push(citeObj.subtitle);
+          return (
+            <button
+              type="button"
+              onClick={() => onCitationClick && onCitationClick(citeObj)}
+              className="ag-inline-cite not-prose"
+              title={tipParts.join(' — ')}
+              aria-label={`Xem nguồn tham chiếu số ${citeIdx}: ${citeObj.title || ''}`}
+            >
+              {citeIdx}
+            </button>
+          );
+        }
+      }
 
       if (text.startsWith('math:')) {
         const formula = text.slice(5);
@@ -205,7 +270,7 @@ export default function MarkdownRenderer({ children, className = '', documentId 
         </code>
       );
     },
-  }), [documentId]);
+  }), [documentId, citationMap, onCitationClick]);
 
   return (
     <div className={`markdown-content space-y-2 ${className}`}>
@@ -231,7 +296,10 @@ export default function MarkdownRenderer({ children, className = '', documentId 
           );
         }
 
-        const normalizedMarkdown = normalizeInlineMath(segment.content);
+        const normalizedMarkdown = normalizeInlineCitations(
+          normalizeInlineMath(segment.content),
+          validIndicesSet
+        );
         return (
           <ReactMarkdown
             key={idx}

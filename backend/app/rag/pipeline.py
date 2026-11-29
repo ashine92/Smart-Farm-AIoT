@@ -266,9 +266,11 @@ class RAGPipeline:
                     )
                     continue
 
+                ev_meta = dict(ev.metadata or {})
                 formatted_results.append({
                     "content": ev.text,
                     "metadata": {
+                        **ev_meta,
                         "doc_id": ev.doc_id,
                         "chunk_id": ev.chunk_id,
                         "parent_id": ev.parent_id,
@@ -278,14 +280,22 @@ class RAGPipeline:
                         "section_path": ev.section_path,
                         "variety_specificity": ev.variety_specificity,
                         "source_url": ev.source_url,
-                        "page": ev.page,
+                        "page": ev.page if ev.page is not None else ev_meta.get("physical_page") or ev_meta.get("page"),
+                        "physical_page": ev_meta.get("physical_page") if ev_meta.get("physical_page") is not None else ev.page,
+                        "printed_page": ev_meta.get("printed_page"),
+                        "source_organization": ev.source_organization or ev_meta.get("source_organization") or ev_meta.get("author_or_organization"),
+                        "source_year": ev.source_year or ev_meta.get("source_year"),
+                        "publication_date": ev.publication_date or ev_meta.get("publication_date"),
+                        "document_number": ev.document_number or ev_meta.get("document_number"),
+                        "version": ev.version or ev_meta.get("version"),
+                        "trust_tier": ev.trust_tier or ev_meta.get("trust_tier"),
                         "retrieval_method": ev.retrieval_method,
                         "confidence_tier": confidence_tier,
-                        **(ev.metadata or {})
                     },
                     "distance": round(1.0 - max(0.0, min(1.0, ev.score)), 4),
                     "score": round(ev.score, 6),
-                    "source_title": ev.title or f"Tài liệu: {ev.filename}"
+                    "score_type": ev_meta.get("score_type") or rag_context.retrieval_metadata.get("score_type", "hybrid_rrf"),
+                    "source_title": ev.title or ev.filename or ""
                 })
 
             if filtered_count > 0:
@@ -317,7 +327,7 @@ class RAGPipeline:
                         "content": r["content"],
                         "source": r["source_title"],
                         "score": r["score"],
-                        "score_type": rag_context.retrieval_metadata.get("score_type", "hybrid_rrf"),
+                        "score_type": r.get("score_type") or rag_context.retrieval_metadata.get("score_type", "hybrid_rrf"),
                         "metadata": r["metadata"]
                     }
                     for r in formatted_results

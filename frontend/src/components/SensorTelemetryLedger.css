@@ -1,0 +1,1411 @@
+/* Stitch Design Taste · Modern AgriTech Telemetry System · v3.0.0 */
+/* Enforces DESIGN.md: Botanical Emerald palette, Outfit + Plus Jakarta Sans + JetBrains Mono,
+   2-column asymmetric responsive Sensor Cards, 8 explicit states, WCAG AA+ light/dark, 44px mobile touch targets */
+
+.ag-ledger {
+  container-type: inline-size;
+  container-name: ag-ledger;
+  color: var(--ledger-ink);
+  font-family: var(--font-body);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-xs) 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ==========================================================================
+   1. HEADER, EYEBROW & SEMANTIC STATUS CLUSTER
+   ========================================================================== */
+
+.ag-ledger__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--ledger-rule);
+}
+
+.ag-ledger__header-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.ag-ledger__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ledger-sage-ink);
+  line-height: 1.3;
+}
+
+.ag-ledger__title {
+  margin: 0;
+  font-family: var(--font-display, "Outfit", var(--font-body));
+  font-size: clamp(1.0625rem, 1.8vw, 1.25rem);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ledger-ink);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.ag-ledger__status-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.ag-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.ag-status-badge--fresh {
+  background-color: var(--ledger-sage-well);
+  color: var(--ledger-sage-ink);
+  border-color: color-mix(in oklch, var(--ledger-sage-rule) 35%, transparent);
+}
+
+.ag-status-badge--in-window {
+  background-color: var(--ledger-teal-well);
+  color: var(--ledger-teal-ink);
+  border-color: color-mix(in oklch, var(--ledger-teal-rule) 35%, transparent);
+}
+
+.ag-status-badge--stale {
+  background-color: var(--ledger-amber-well);
+  color: var(--ledger-amber-ink);
+  border-color: color-mix(in oklch, var(--ledger-amber-rule) 42%, transparent);
+}
+
+.ag-status-badge--empty {
+  background-color: var(--ledger-neutral-chip);
+  color: var(--ledger-neutral-ink);
+  border-color: var(--ledger-rule);
+}
+
+.ag-status-badge--conn-online {
+  background-color: var(--ledger-surface);
+  color: var(--ledger-sage-ink);
+  border-color: var(--ledger-rule-strong);
+}
+
+.ag-status-badge--conn-offline {
+  background-color: var(--ledger-neutral-chip);
+  color: var(--ledger-neutral-ink);
+  border-color: var(--ledger-rule);
+}
+
+/* Perpetual GPU-composited live telemetry pulse */
+.ag-live-dot {
+  position: relative;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--ledger-focus);
+  flex-shrink: 0;
+}
+
+.ag-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  background-color: var(--ledger-focus);
+  opacity: 0.45;
+  animation: ag-pulse-ring 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes ag-pulse-ring {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   2. ACCESSIBLE STATION FILTER BAR (WAI-ARIA TABLIST)
+   ========================================================================== */
+
+.ag-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  background-color: var(--ledger-well);
+  border: 1px solid var(--ledger-rule);
+  border-radius: 12px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.ag-filter-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ledger-muted);
+  font-family: var(--font-body);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+
+.ag-filter-tab:hover {
+  color: var(--ledger-ink);
+  background-color: var(--ledger-well-hover);
+}
+
+.ag-filter-tab.is-active {
+  background-color: var(--ledger-surface);
+  color: var(--ledger-ink);
+  border-color: var(--ledger-rule-strong);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.ag-filter-tab:focus-visible {
+  outline: 2px solid var(--ledger-focus);
+  outline-offset: 2px;
+}
+
+.ag-filter-tab__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.ag-filter-tab__dot.is-online {
+  background-color: var(--ledger-focus);
+}
+
+.ag-filter-tab__dot.is-offline {
+  background-color: var(--ledger-subtle);
+}
+
+/* ==========================================================================
+   3. WARNING, OFFLINE & INFO BANNERS
+   ========================================================================== */
+
+.ag-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: 12px;
+  border: 1px solid var(--ledger-rule);
+  border-left-width: 3px;
+  font-size: 0.84375rem;
+  line-height: 1.55;
+}
+
+.ag-banner--stale {
+  background-color: var(--ledger-amber-well);
+  color: var(--ledger-amber-ink);
+  border-color: color-mix(in oklch, var(--ledger-amber-rule) 32%, transparent);
+  border-left-color: var(--ledger-amber-rule);
+}
+
+.ag-banner--offline {
+  background-color: var(--ledger-well);
+  color: var(--ledger-ink);
+  border-color: var(--ledger-rule);
+  border-left-color: var(--ledger-muted);
+}
+
+.ag-banner--info {
+  background-color: var(--ledger-teal-well);
+  color: var(--ledger-teal-ink);
+  border-color: color-mix(in oklch, var(--ledger-teal-rule) 30%, transparent);
+  border-left-color: var(--ledger-teal-rule);
+}
+
+.ag-banner__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ag-banner__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  max-width: 68ch;
+}
+
+.ag-banner__title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.84375rem;
+  line-height: 1.35;
+}
+
+.ag-banner__text {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.ag-banner__list {
+  margin: 4px 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   4. SECTION HEADINGS & RESPONSIVE STATION CARDS
+   ========================================================================== */
+
+.ag-stations-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.ag-stations-section--secondary {
+  padding-top: var(--space-xs);
+  border-top: 1px dashed var(--ledger-rule-strong);
+}
+
+.ag-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-sm);
+}
+
+.ag-section-heading__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ledger-muted);
+}
+
+.ag-section-heading__title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ledger-muted);
+  letter-spacing: -0.005em;
+}
+
+.ag-section-heading__sub {
+  font-size: 0.75rem;
+  color: var(--ledger-subtle);
+}
+
+/* Responsive 1-col / 2-col CSS Grid (never 3 equal columns) */
+.ag-station-grid {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.ag-station-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ag-station-grid--multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ag-station-card {
+  container-type: inline-size;
+  container-name: ag-station;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background-color: var(--ledger-surface);
+  border: 1px solid var(--ledger-rule);
+  border-radius: 16px;
+  box-shadow: var(--ledger-shadow-card);
+  min-width: 0;
+  transition:
+    border-color var(--dur-short) var(--ease-out),
+    box-shadow var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out);
+}
+
+.ag-station-card:hover {
+  border-color: var(--ledger-rule-strong);
+  box-shadow: var(--ledger-shadow-hover);
+}
+
+.ag-station-card--stale {
+  background-color: var(--ledger-surface-recessed);
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--ledger-amber-rule) 55%, var(--ledger-rule));
+}
+
+.ag-station-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.ag-station-card__identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ag-station-card__node-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background-color: var(--ledger-sage-well);
+  color: var(--ledger-sage-ink);
+  flex-shrink: 0;
+}
+
+.ag-station-card--stale .ag-station-card__node-icon {
+  background-color: var(--ledger-amber-well);
+  color: var(--ledger-amber-ink);
+}
+
+.ag-station-card--offline:not(.ag-station-card--stale) .ag-station-card__node-icon {
+  background-color: var(--ledger-neutral-chip);
+  color: var(--ledger-neutral-ink);
+}
+
+.ag-station-card__title-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ag-station-card__name {
+  margin: 0;
+  font-family: var(--font-display, "Outfit", var(--font-body));
+  font-size: 0.96875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ledger-ink);
+  overflow-wrap: break-word;
+}
+
+.ag-station-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.ag-pill--freshness-fresh {
+  background-color: var(--ledger-sage-well);
+  color: var(--ledger-sage-ink);
+}
+
+.ag-pill--freshness-in-window {
+  background-color: var(--ledger-teal-well);
+  color: var(--ledger-teal-ink);
+}
+
+.ag-pill--freshness-stale {
+  background-color: var(--ledger-amber-well);
+  color: var(--ledger-amber-ink);
+}
+
+.ag-pill--conn-online {
+  background-color: var(--ledger-sage-well);
+  color: var(--ledger-sage-ink);
+  border-color: color-mix(in oklch, var(--ledger-sage-rule) 30%, transparent);
+}
+
+.ag-pill--conn-offline {
+  background-color: var(--ledger-neutral-chip);
+  color: var(--ledger-neutral-ink);
+  border-color: var(--ledger-rule);
+}
+
+/* Copyable Device ID Chip */
+.ag-id-chip-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ag-id-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ledger-rule);
+  background-color: var(--ledger-well);
+  color: var(--ledger-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+
+.ag-id-chip:hover {
+  background-color: var(--ledger-well-hover);
+  color: var(--ledger-ink);
+  border-color: var(--ledger-rule-strong);
+}
+
+.ag-id-chip:focus-visible {
+  outline: 2px solid var(--ledger-focus);
+  outline-offset: 2px;
+}
+
+.ag-id-chip:active {
+  transform: translateY(1px);
+}
+
+.ag-id-chip.is-success {
+  background-color: var(--ledger-sage-well);
+  color: var(--ledger-sage-ink);
+  border-color: color-mix(in oklch, var(--ledger-sage-rule) 40%, transparent);
+}
+
+.ag-id-chip.is-error {
+  background-color: var(--ledger-amber-well);
+  color: var(--ledger-amber-ink);
+}
+
+/* ==========================================================================
+   5. SENSOR METRIC CARDS GRID (SPOTLIGHT, TILE & WIDE BENTO)
+   ========================================================================== */
+
+.ag-metric-grid {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ag-metric-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ag-metric-grid--multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ag-metric-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: var(--ledger-surface-recessed);
+  border: 1px solid var(--ledger-rule);
+  min-width: 0;
+}
+
+.ag-metric-card--spotlight {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  gap: 12px 16px;
+}
+
+.ag-metric-card--wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.ag-metric-card.is-missing {
+  border-style: dashed;
+  opacity: 0.88;
+}
+
+.ag-metric-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ag-metric-card__top-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ag-metric-card__icon-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background-color: var(--ledger-sage-well);
+  color: var(--ledger-sage-ink);
+  flex-shrink: 0;
+}
+
+.ag-metric-card--spotlight .ag-metric-card__icon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.ag-metric-card--tone-teal .ag-metric-card__icon-box {
+  background-color: var(--ledger-teal-well);
+  color: var(--ledger-teal-ink);
+}
+
+.ag-metric-card--tone-amber .ag-metric-card__icon-box,
+.ag-metric-card.is-stale .ag-metric-card__icon-box {
+  background-color: var(--ledger-amber-well);
+  color: var(--ledger-amber-ink);
+}
+
+.ag-metric-card--tone-neutral .ag-metric-card__icon-box,
+.ag-metric-card.is-missing .ag-metric-card__icon-box {
+  background-color: var(--ledger-neutral-chip);
+  color: var(--ledger-neutral-ink);
+}
+
+.ag-metric-card__chem-symbol {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ag-metric-card__domain {
+  font-family: var(--font-mono);
+  font-size: 0.65625rem;
+  font-weight: 600;
+  color: var(--ledger-muted);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ag-metric-card__label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ledger-ink);
+  line-height: 1.35;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.ag-metric-card--spotlight .ag-metric-card__label {
+  font-size: 0.90625rem;
+}
+
+.ag-metric-card__value-wrap {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.ag-metric-card__figure-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ag-metric-card__figure {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--ledger-ink);
+}
+
+.ag-metric-card--spotlight .ag-metric-card__figure {
+  font-size: clamp(1.5rem, 2.4vw, 1.8125rem);
+}
+
+.ag-metric-card__unit {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ledger-muted);
+}
+
+.ag-metric-card__missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78125rem;
+  font-weight: 500;
+  color: var(--ledger-muted);
+}
+
+.ag-metric-card__actuator-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.ag-metric-card__actuator-pill.is-on {
+  background-color: var(--ledger-sage-well);
+  color: var(--ledger-sage-ink);
+}
+
+.ag-metric-card__actuator-pill.is-off {
+  background-color: var(--ledger-neutral-chip);
+  color: var(--ledger-neutral-ink);
+}
+
+.ag-metric-card__actuator-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: currentColor;
+}
+
+.ag-metric-card__actuator-code {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  opacity: 0.8;
+}
+
+/* ==========================================================================
+   6. STATION MEASUREMENT TIMESTAMP FOOTER
+   ========================================================================== */
+
+.ag-station-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ledger-rule);
+  font-size: 0.75rem;
+}
+
+.ag-station-card__time-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ag-station-card__time-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ledger-muted);
+  font-weight: 500;
+}
+
+.ag-station-card__time-val-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ag-station-card__timestamp {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ledger-ink);
+  font-size: 0.75rem;
+}
+
+.ag-tz-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: var(--ledger-well);
+  border: 1px solid var(--ledger-rule);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--ledger-muted);
+  line-height: 1.3;
+}
+
+.ag-station-card__age-pill {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--ledger-muted);
+  background-color: var(--ledger-well);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+/* ==========================================================================
+   7. HISTORICAL STATISTICAL ENVELOPE
+   ========================================================================== */
+
+.ag-history-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background-color: var(--ledger-well);
+  border: 1px solid var(--ledger-rule);
+  border-radius: 14px;
+}
+
+.ag-history-grid {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ag-history-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ag-history-grid--multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ag-history-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background-color: var(--ledger-surface);
+  border: 1px solid var(--ledger-rule);
+  min-width: 0;
+}
+
+.ag-history-card--span-full {
+  grid-column: 1 / -1;
+}
+
+.ag-history-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ag-history-card__label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ledger-sage-ink);
+  min-width: 0;
+}
+
+.ag-history-card__label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ledger-ink);
+  overflow-wrap: break-word;
+}
+
+.ag-history-card__samples {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--ledger-muted);
+  background-color: var(--ledger-well);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.ag-history-track {
+  padding: 2px 0;
+}
+
+.ag-history-track__rail {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--ledger-well);
+  overflow: visible;
+}
+
+.ag-history-track__fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: color-mix(in oklch, var(--ledger-sage-rule) 55%, transparent);
+}
+
+.ag-history-track__marker {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background-color: var(--ledger-focus);
+  border: 2px solid var(--ledger-surface);
+  transform: translate(-50%, -50%);
+}
+
+.ag-history-card__metrics {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ag-history-card__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ag-history-card__stat--avg {
+  align-items: center;
+  text-align: center;
+}
+
+.ag-history-card__stat--end {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.ag-history-card__stat dt {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--ledger-muted);
+}
+
+.ag-history-card__stat dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.84375rem;
+  font-weight: 700;
+  color: var(--ledger-ink);
+}
+
+.ag-history-card__stat--avg dd {
+  color: var(--ledger-sage-ink);
+}
+
+/* ==========================================================================
+   8. EMPTY, ERROR & SKELETAL LOADING STATES
+   ========================================================================== */
+
+.ag-empty-state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-radius: 14px;
+  background-color: var(--ledger-surface-recessed);
+  border: 1px dashed var(--ledger-rule-strong);
+}
+
+.ag-empty-state--missing-metric {
+  background-color: var(--ledger-amber-well);
+  border-color: color-mix(in oklch, var(--ledger-amber-rule) 50%, transparent);
+}
+
+.ag-empty-state__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background-color: var(--ledger-well);
+  color: var(--ledger-muted);
+  flex-shrink: 0;
+}
+
+.ag-empty-state--missing-metric .ag-empty-state__icon {
+  background-color: var(--ledger-surface);
+  color: var(--ledger-amber-ink);
+}
+
+.ag-empty-state__content {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 65ch;
+  min-width: 0;
+}
+
+.ag-empty-state__title {
+  margin: 0;
+  font-family: var(--font-display, "Outfit", var(--font-body));
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--ledger-ink);
+}
+
+.ag-empty-state--missing-metric .ag-empty-state__title {
+  color: var(--ledger-amber-ink);
+}
+
+.ag-empty-state__desc {
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.55;
+  color: var(--ledger-ink);
+}
+
+.ag-empty-state--missing-metric .ag-empty-state__desc {
+  color: var(--ledger-amber-ink);
+}
+
+.ag-empty-state__hint {
+  margin: 2px 0 0;
+  font-size: 0.78125rem;
+  line-height: 1.5;
+  color: var(--ledger-muted);
+}
+
+/* Error State */
+.ag-error-state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-radius: 14px;
+  background-color: var(--ledger-crimson-well);
+  color: var(--ledger-crimson-ink);
+  border: 1px solid color-mix(in oklch, var(--ledger-crimson-rule) 35%, transparent);
+  border-left: 3px solid var(--ledger-crimson-rule);
+}
+
+.ag-error-state__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background-color: var(--ledger-surface);
+  color: var(--ledger-crimson-ink);
+  flex-shrink: 0;
+}
+
+.ag-error-state__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ag-error-state__eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.ag-error-state__title {
+  margin: 2px 0 0;
+  font-family: var(--font-display, "Outfit", var(--font-body));
+  font-size: 0.96875rem;
+  font-weight: 700;
+  color: var(--ledger-crimson-ink);
+}
+
+.ag-error-state__desc {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  line-height: 1.5;
+  background-color: color-mix(in oklch, var(--ledger-surface) 55%, transparent);
+  padding: 6px 10px;
+  border-radius: 8px;
+  max-width: 65ch;
+  overflow-wrap: break-word;
+}
+
+.ag-error-state__guard {
+  margin: 0;
+  font-size: 0.78125rem;
+  line-height: 1.5;
+  max-width: 65ch;
+}
+
+.ag-error-state__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 4px;
+}
+
+.ag-error-state__time {
+  font-family: var(--font-mono);
+  font-size: 0.71875rem;
+}
+
+.ag-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in oklch, var(--ledger-crimson-rule) 45%, transparent);
+  background-color: var(--ledger-surface);
+  color: var(--ledger-crimson-ink);
+  font-family: var(--font-body);
+  font-size: 0.78125rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform var(--dur-micro) var(--ease-out),
+    background-color var(--dur-micro) var(--ease-out);
+}
+
+.ag-retry-btn:hover {
+  background-color: var(--ledger-well);
+}
+
+.ag-retry-btn:focus-visible {
+  outline: 2px solid var(--ledger-focus);
+  outline-offset: 2px;
+}
+
+.ag-retry-btn:active {
+  transform: translateY(1px);
+}
+
+/* Skeletal Shimmer Loader */
+.ag-skel {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--ledger-well);
+  border-radius: 6px;
+}
+
+.ag-skel::after,
+.ag-skel-card__metric::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklch, var(--ledger-surface) 65%, transparent) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: ag-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes ag-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.ag-skel--eyebrow {
+  width: 180px;
+  height: 12px;
+}
+
+.ag-skel--title {
+  width: 240px;
+  max-width: 80%;
+  height: 22px;
+  margin-top: 4px;
+}
+
+.ag-skel--pill {
+  width: 132px;
+  height: 26px;
+  border-radius: 999px;
+}
+
+.ag-skel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--space-md);
+  border-radius: 16px;
+  border: 1px solid var(--ledger-rule);
+  background-color: var(--ledger-surface);
+}
+
+.ag-skel-card__top,
+.ag-skel-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ag-skel--station-name {
+  width: 110px;
+  height: 18px;
+}
+
+.ag-skel--badge {
+  width: 84px;
+  height: 20px;
+  border-radius: 999px;
+}
+
+.ag-skel-card__metric {
+  position: relative;
+  overflow: hidden;
+  height: 64px;
+  border-radius: 12px;
+  background-color: var(--ledger-well);
+}
+
+.ag-skel--timestamp {
+  width: 148px;
+  height: 13px;
+}
+
+.ag-skel--age {
+  width: 90px;
+  height: 13px;
+}
+
+.ag-skel-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-top: 6px;
+}
+
+.ag-skel--meta {
+  width: 160px;
+  height: 14px;
+}
+
+/* ==========================================================================
+   9. PROVENANCE & QUERY AUDIT FOOTER
+   ========================================================================== */
+
+.ag-provenance {
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--ledger-rule);
+}
+
+.ag-provenance__grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-xs) var(--space-md);
+}
+
+.ag-provenance__item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ag-provenance__item dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--ledger-muted);
+}
+
+.ag-provenance__item dd {
+  margin: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ledger-ink);
+}
+
+.ag-provenance__fallback-chip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: var(--ledger-amber-well);
+  color: var(--ledger-amber-ink);
+  font-size: 0.625rem;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   10. CONTAINER QUERIES & RESPONSIVE SINGLE-COLUMN COLLAPSE (< 768px)
+   ========================================================================== */
+
+/* Multi-metric stations (>2 readings per station) stack stations into 1 spacious column
+   whenever the chat bubble container is narrower than 860px, giving internal 2-column
+   sensor cards plenty of horizontal room without cramped wrapping. */
+@container ag-ledger (max-width: 860px) {
+  .ag-station-grid--rich {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Narrow chat bubble containers (e.g. tablet with sidebars open) collapse all grids cleanly */
+@container ag-ledger (max-width: 560px) {
+  .ag-station-grid--multi,
+  .ag-history-grid--multi,
+  .ag-provenance__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container ag-station (max-width: 420px) {
+  .ag-metric-grid--multi {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ag-metric-card--wide {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .ag-station-grid--multi,
+  .ag-metric-grid--multi,
+  .ag-history-grid--multi,
+  .ag-provenance__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ag-metric-card--wide {
+    grid-column: auto;
+  }
+
+  .ag-station-card {
+    padding: 14px;
+  }
+
+  .ag-empty-state,
+  .ag-error-state {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ag-filter-bar {
+    width: 100%;
+  }
+
+  /* Guarantee >= 44px touch targets on mobile viewports */
+  .ag-filter-tab,
+  .ag-id-chip,
+  .ag-retry-btn {
+    min-height: 44px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+
+@media (pointer: coarse) {
+  .ag-filter-tab,
+  .ag-id-chip,
+  .ag-retry-btn {
+    min-height: 44px;
+  }
+}
+
+/* ==========================================================================
+   11. REDUCED MOTION ACCESSIBILITY
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-live-dot::after,
+  .ag-skel::after,
+  .ag-skel-card__metric::after {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .ag-station-card,
+  .ag-filter-tab,
+  .ag-id-chip,
+  .ag-retry-btn {
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+}

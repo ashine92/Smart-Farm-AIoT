@@ -186,6 +186,9 @@ class KnowledgeRetriever:
             for cand in candidates:
                 if cand.parent_id and cand.parent_id in parent_map:
                     parent_doc = parent_map[cand.parent_id]
+                    merged_meta = dict(parent_doc.metadata or {})
+                    merged_meta.update(cand.metadata or {})
+                    merged_meta["matched_child_chunk_id"] = cand.chunk_id
                     expanded.append(
                         RetrievalResult(
                             chunk_id=parent_doc.chunk_id,
@@ -193,16 +196,26 @@ class KnowledgeRetriever:
                             text=parent_doc.text,
                             score=cand.score,  # Retain high-precision child retrieval score
                             retrieval_method="parent_expanded",
-                            doc_id=cand.doc_id,
-                            title=cand.title,
-                            filename=cand.filename,
-                            section=cand.section,
-                            section_path=cand.section_path,
-                            source_url=cand.source_url,
-                            crop=cand.crop,
-                            cultivar=cand.cultivar,
-                            variety_specificity=cand.variety_specificity,
-                            metadata=cand.metadata
+                            doc_id=cand.doc_id or parent_doc.doc_id,
+                            title=cand.title or parent_doc.title,
+                            filename=cand.filename or parent_doc.filename,
+                            section=cand.section or parent_doc.section,
+                            section_path=cand.section_path or parent_doc.section_path,
+                            source_url=cand.source_url or parent_doc.source_url,
+                            page=cand.page if cand.page is not None else parent_doc.page,
+                            crop=cand.crop or parent_doc.crop,
+                            cultivar=cand.cultivar or parent_doc.cultivar,
+                            variety_specificity=cand.variety_specificity or parent_doc.variety_specificity,
+                            evidence_level=cand.evidence_level or parent_doc.evidence_level,
+                            claim_type=cand.claim_type or parent_doc.claim_type,
+                            source_organization=cand.source_organization or parent_doc.source_organization,
+                            source_year=cand.source_year or parent_doc.source_year,
+                            publication_date=cand.publication_date or parent_doc.publication_date,
+                            document_number=cand.document_number or parent_doc.document_number,
+                            version=cand.version or parent_doc.version,
+                            trust_tier=cand.trust_tier or parent_doc.trust_tier,
+                            applicability=cand.applicability or parent_doc.applicability,
+                            metadata=merged_meta,
                         )
                     )
                 else:

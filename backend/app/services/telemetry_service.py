@@ -165,11 +165,14 @@ async def resolve_active_thingsboard_device(db=None, farm_id: UUID | None = None
 
 
 SENSOR_ALIASES = {
-    "temperature": ("sht_temp", "air_temp", "temp", "temperature", "Temperature"),
+    # Firmware contract (firmware/stm32/BANCHINH/Core/Src/main.c, MQTT JSON payload):
+    #   "temperature" = RS485 soil probe temperature (soil_temp), "sht_temp"/"sht_hum" = SHT30 air sensor.
+    # Each ThingsBoard key therefore maps to exactly ONE canonical field (no air/soil overlap).
+    "temperature": ("sht_temp", "air_temp", "air_temperature", "ambient_temp"),
     "humidity": ("sht_hum", "air_hum", "hum", "humidity", "Humidity"),
     "soil_moisture": ("moisture", "soil_moisture", "soilMoisture", "soil_hum"),
-    "soil_temperature": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature", "temperature_soil", "soil_temperature_c", "temperature", "sht_temp"),
-    "soil_temp": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature", "temperature_soil", "temperature", "sht_temp"),
+    "soil_temperature": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature", "temperature_soil", "soil_temperature_c", "temperature", "Temperature"),
+    "soil_temp": ("soil_temp", "soil_temperature", "soilTemp", "soilTemperature", "temperature_soil", "soil_temperature_c", "temperature", "Temperature"),
     "ph": ("pH", "ph", "soil_ph"),
     "ec": ("conductivity", "ec", "EC", "soil_ec", "soil_ec_value"),
     "salinity": ("salinity", "soil_salinity"),
@@ -489,12 +492,16 @@ async def _fallback_postgres_history(
         rows = res.scalars().all()
 
         # If no records in [start, end] window (e.g. prolonged outage), load latest available history from PostgreSQL
+        is_historical_window_fallback = False
         if not rows:
+            is_historical_window_fallback = True
             latest_stmt = stmt.order_by(Telemetry.recorded_at.desc()).limit(limit * max(len(dev_map), 1))
             res = await db.execute(latest_stmt)
             rows = res.scalars().all()
 
-        points_by_ts: dict[int, dict] = {}
+        start_ms = int(start.timestamp() * 1000)
+        end_ms = int(end.timestamp() * 1000)
+        points_by_key: dict[tuple[int, str], dict] = {}
         device_latest_ts: dict[str, int | None] = {}
 
         for r in rows:
@@ -508,12 +515,16 @@ async def _fallback_postgres_history(
             if device_latest_ts.get(tb_id_key) is None or ts_ms > device_latest_ts[tb_id_key]:
                 device_latest_ts[tb_id_key] = ts_ms
 
-            pt = points_by_ts.setdefault(
-                ts_ms,
+            pt = points_by_key.setdefault(
+                (ts_ms, tb_id_key),
                 {
                     "timestamp": ts_ms,
                     "recorded_at": vn_dt.strftime("%d-%m-%Y %H:%M:%S"),
                     "iso_timestamp": vn_dt.isoformat(),
+                    "station_name": dev_name,
+                    "tb_device_id": tb_id_key,
+                    "device_uuid": str(r.device_id) if r.device_id else None,
+                    "in_requested_window": bool(start_ms <= ts_ms <= end_ms + 60_000),
                     "devices_reported": set(),
                 },
             )
@@ -525,20 +536,23 @@ async def _fallback_postgres_history(
             if pt.get("soil_temperature") is not None and pt.get("soil_temp") is None:
                 pt["soil_temp"] = pt["soil_temperature"]
 
-        # Apply Forward-Fill (LOCF) chronologically
-        sorted_ts = sorted(points_by_ts.keys())
-        last_known: dict[str, float] = {}
-        for ts in sorted_ts:
-            pt = points_by_ts[ts]
-            for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
-                if pt.get(field) is not None:
-                    last_known[field] = pt[field]
-                elif field in last_known:
-                    pt[field] = last_known[field]
+        # Apply Forward-Fill (LOCF) chronologically PER STATION ONLY (never cross-contaminating stations)
+        keys_by_station: dict[str, list[tuple[int, str]]] = {}
+        for k in points_by_key.keys():
+            keys_by_station.setdefault(k[1], []).append(k)
+        for st_tb_id, st_keys in keys_by_station.items():
+            last_known: dict[str, float] = {}
+            for k in sorted(st_keys, key=lambda x: x[0]):
+                pt = points_by_key[k]
+                for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
+                    if pt.get(field) is not None:
+                        last_known[field] = pt[field]
+                    elif field in last_known:
+                        pt[field] = last_known[field]
 
         items = []
-        for ts in sorted(points_by_ts.keys(), reverse=True)[:limit]:
-            pt = points_by_ts[ts]
+        for k in sorted(points_by_key.keys(), key=lambda x: x[0], reverse=True)[:limit]:
+            pt = points_by_key[k]
             pt["devices_reported"] = list(pt["devices_reported"])
             for std_field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
                 if std_field not in pt:
@@ -694,8 +708,8 @@ async def get_hardware_history(
     start_ts = int(start.timestamp() * 1000)
     end_ts = int(end.timestamp() * 1000)
 
-    # Dictionary: timestamp -> { field: value, devices_reported: set() }
-    points_by_ts: dict[int, dict] = {}
+    # Dictionary: (timestamp, tb_id_key) -> { field: value, station_name, tb_device_id, devices_reported: set() }
+    points_by_key: dict[tuple[int, str], dict] = {}
     per_device_points: dict[UUID, dict[int, dict]] = {}
     device_stats: dict[str, dict] = {
         tb_id: {"has_pump": False, "latest_ts": None} for _, tb_id in active_tb_devices
@@ -714,29 +728,34 @@ async def get_hardware_history(
                     ts = int(pt["ts"])
                     if stats["latest_ts"] is None or ts > stats["latest_ts"]:
                         stats["latest_ts"] = ts
-                    if ts not in points_by_ts:
+                    pt_key = (ts, tb_id_key)
+                    if pt_key not in points_by_key:
                         dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
-                        points_by_ts[ts] = {
+                        points_by_key[pt_key] = {
                             "timestamp": ts,
                             "recorded_at": dt.strftime("%d-%m-%Y %H:%M:%S"),
                             "iso_timestamp": dt.isoformat(),
+                            "station_name": getattr(dev_obj, "name", "Station"),
+                            "tb_device_id": tb_id_key,
+                            "device_uuid": str(dev_uuid) if dev_uuid else None,
+                            "in_requested_window": bool(start_ts <= ts <= end_ts + 60_000),
                             "devices_reported": set(),
                         }
                     if field == "pump":
                         stats["has_pump"] = True
-                        points_by_ts[ts][field] = _parse_pump_value(raw_val)
+                        points_by_key[pt_key][field] = _parse_pump_value(raw_val)
                     else:
                         try:
                             val_float = float(raw_val)
-                            if field not in points_by_ts[ts] or (points_by_ts[ts][field] == 0.0 and val_float != 0.0):
-                                points_by_ts[ts][field] = val_float
+                            if field not in points_by_key[pt_key] or (points_by_key[pt_key][field] == 0.0 and val_float != 0.0):
+                                points_by_key[pt_key][field] = val_float
                             if dev_ts_map is not None:
                                 dev_pt = dev_ts_map.setdefault(ts, {})
                                 if field not in dev_pt or (dev_pt[field] == 0.0 and val_float != 0.0):
                                     dev_pt[field] = val_float
                         except (TypeError, ValueError):
                             pass
-                    points_by_ts[ts]["devices_reported"].add(dev_obj.name)
+                    points_by_key[pt_key]["devices_reported"].add(dev_obj.name)
 
     async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
         for dev, tb_id in active_tb_devices:
@@ -759,7 +778,9 @@ async def get_hardware_history(
                 logger.error("Error querying telemetry for device %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
 
     # Fallback to latest available history if time window returned empty (e.g. offline since past days)
-    if not points_by_ts:
+    is_historical_window_fallback = False
+    if not points_by_key:
+        is_historical_window_fallback = True
         async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
             for dev, tb_id in active_tb_devices:
                 url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
@@ -779,7 +800,7 @@ async def get_hardware_history(
                     logger.error("Error in fallback historical query for %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
 
     # If ThingsBoard Cloud returned no points (outage / network failure), fall back to PostgreSQL public.telemetry
-    if not points_by_ts:
+    if not points_by_key:
         logger.warning("ThingsBoard Cloud returned no points; falling back to PostgreSQL public.telemetry.")
         return await _fallback_postgres_history(
             db, start, end, limit, farm_id, active_tb_devices, tb_device_id=tb_device_id
@@ -799,21 +820,24 @@ async def get_hardware_history(
     # Persist replica into PostgreSQL public.telemetry
     await _sync_telemetry_to_postgres(db, per_device_points, devices_by_id)
 
-    # Apply Forward-Fill (LOCF - Last Observation Carried Forward) chronologically
-    sorted_ts = sorted(points_by_ts.keys())
-    last_known: dict[str, float] = {}
-    for ts in sorted_ts:
-        pt = points_by_ts[ts]
-        for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
-            if pt.get(field) is not None:
-                last_known[field] = pt[field]
-            elif field in last_known:
-                pt[field] = last_known[field]
+    # Apply Forward-Fill (LOCF) chronologically PER STATION ONLY (never cross-contaminating stations)
+    keys_by_station: dict[str, list[tuple[int, str]]] = {}
+    for k in points_by_key.keys():
+        keys_by_station.setdefault(k[1], []).append(k)
+    for st_tb_id, st_keys in keys_by_station.items():
+        last_known: dict[str, float] = {}
+        for k in sorted(st_keys, key=lambda x: x[0]):
+            pt = points_by_key[k]
+            for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
+                if pt.get(field) is not None:
+                    last_known[field] = pt[field]
+                elif field in last_known:
+                    pt[field] = last_known[field]
 
     # Convert to sorted list (descending by timestamp)
     items = []
-    for ts in sorted(points_by_ts.keys(), reverse=True)[:limit]:
-        pt = points_by_ts[ts]
+    for k in sorted(points_by_key.keys(), key=lambda x: x[0], reverse=True)[:limit]:
+        pt = points_by_key[k]
         pt["devices_reported"] = list(pt["devices_reported"])
         for std_field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "salinity", "npk_n", "npk_p", "npk_k", "light", "pump"):
             if std_field not in pt:
@@ -896,6 +920,7 @@ async def get_hardware_history(
         items, start, end, latest_pump_value=latest_merged.get("pump")
     )
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    online_timeout_ms = int(getattr(settings, "telemetry_online_timeout_seconds", 360) or 360) * 1000
     devices_payload = []
     for d, tb_id in active_tb_devices:
         stats = device_stats.get(tb_id, {})
@@ -908,10 +933,15 @@ async def get_hardware_history(
             "device_type": dev_type,
             "has_pump": bool(stats.get("has_pump", False)),
             "latest_ts": latest_ts,
-            "is_online": bool(latest_ts and (now_ms - latest_ts) <= 6 * 60 * 1000),
+            "is_online": bool(latest_ts and (now_ms - latest_ts) <= online_timeout_ms),
         })
     return {
         "source": "thingsboard",
+        "is_offline_fallback": False,
+        "is_historical_window_fallback": is_historical_window_fallback,
+        "in_window_count": sum(1 for item in items if item.get("in_requested_window", True)),
+        "requested_start_ts": start_ts,
+        "requested_end_ts": end_ts,
         "farm_id": str(farm_id) if farm_id else None,
         "items": items,
         "latest": latest_merged,

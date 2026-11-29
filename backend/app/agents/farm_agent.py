@@ -547,6 +547,49 @@ class FarmAgent:
         route = skill_decision.route_result
         route_duration = round(time.time() - route_start, 4)
 
+        # Propagate requested_metrics and follow-up farm/station context from conversation history
+        from app.sensors.sensor_registry import (
+            build_sensor_ledger_payload,
+            extract_requested_metrics,
+            format_deterministic_sensor_response,
+            format_projected_evidence_for_llm,
+            is_analytical_sensor_query,
+            project_sensor_results,
+            validate_sensor_llm_response,
+        )
+        from app.agents.intent_router import Intent, _extract_telemetry_entity
+
+        if route.entities is None:
+            route.entities = {}
+        extracted_metrics = route.entities.get("requested_metrics") or extract_requested_metrics(
+            user_message, conversation_history=db_history, allow_history_fallback=True
+        )
+        if extracted_metrics:
+            route.entities["requested_metrics"] = extracted_metrics
+            # If a follow-up query specifies a sensor metric (e.g. "Còn độ ẩm đất thì sao?")
+            # and fell into GENERAL_CHAT, upgrade it to LATEST_TELEMETRY
+            if route.intent == Intent.GENERAL_CHAT:
+                route.intent = Intent.LATEST_TELEMETRY
+                route.lane = Lane.SIMPLE
+                route.confidence = "high"
+
+        # If farm_id was not explicitly mentioned in a follow-up telemetry query, inherit from recent history
+        if (
+            route.intent in (Intent.LATEST_TELEMETRY, Intent.TELEMETRY_HISTORY)
+            and not route.entities.get("selected_farm_id")
+            and db_history
+        ):
+            for prev_msg in reversed(db_history):
+                prev_content = getattr(prev_msg, "content", None) or (
+                    prev_msg.get("content") if isinstance(prev_msg, dict) else ""
+                )
+                if not prev_content:
+                    continue
+                prev_ent = _extract_telemetry_entity(str(prev_content))
+                if prev_ent.get("selected_farm_id"):
+                    route.entities["selected_farm_id"] = prev_ent["selected_farm_id"]
+                    break
+
         logger.info(
             f"[Ollama Dynamic BM25] Skill: '{skill_decision.selected_skill}' | Query: '{user_message[:50]}' "
             f"(entities={route.entities}, {route_duration}s)"
@@ -554,6 +597,9 @@ class FarmAgent:
 
         tool_trace: List[dict] = []
         final_response = ""
+        verified_citations: List[Dict[str, Any]] = []
+        sanitized_final_override: Optional[str] = None
+        from app.citations.manager import CentralizedCitationManager
 
         timing = {
             "routing_ms": int(route_duration * 1000),
@@ -786,35 +832,245 @@ class FarmAgent:
                         f"\n\n[ACTION_REQUIRED] {json.dumps(parsed_res, ensure_ascii=False)} [/ACTION_REQUIRED]"
                     )
                     yield final_response
+                elif chosen_tool == "database.query_sensors":
+                    # ── SEMANTIC, TEMPORAL & MULTI-STATION GROUNDING PIPELINE FOR SENSOR QUERIES ──
+                    is_tool_err = bool(getattr(tool_res, "isError", False)) or (
+                        isinstance(parsed_res, dict) and parsed_res.get("isError")
+                    )
+                    if is_tool_err or parsed_res is None:
+                        final_response = (
+                            f"❌ **Không thể truy xuất dữ liệu cảm biến (`{chosen_tool}`):**\n\n"
+                            f"- **Chi tiết lỗi:** `{evidence_text[:300] or 'Timeout hoặc lỗi kết nối ThingsBoard / Cơ sở dữ liệu'}`\n"
+                            f"- Hệ thống từ chối suy đoán hoặc thay thế bằng thông số khác khi công cụ truy vấn gặp sự cố."
+                        )
+                        yield final_response
+                    else:
+                        req_metrics = (route.entities or {}).get("requested_metrics") or extract_requested_metrics(
+                            user_message, conversation_history=db_history, allow_history_fallback=True
+                        )
+                        target_station = (
+                            (route.entities or {}).get("selected_station_name")
+                            or chosen_args.get("station_name")
+                            or chosen_args.get("device_id")
+                        )
+                        projection = project_sensor_results(
+                            raw_tool_output=parsed_res,
+                            requested_metrics=req_metrics,
+                            hours_requested=int(chosen_args.get("hours") or 24),
+                            query_timestamp=chosen_args.get("query_timestamp"),
+                            target_station=target_station,
+                            farm_id=str(chosen_args.get("farm_id") or farm_id or ""),
+                        )
+                        # Attach projected ground truth & Hallmark structured ledger to tool_trace
+                        if tool_trace:
+                            tool_trace[-1]["requested_metrics"] = projection.get("requested_metrics")
+                            tool_trace[-1]["temporal_status"] = projection.get("overall_temporal_status")
+                            tool_trace[-1]["projected_data"] = {
+                                "requested_metrics": projection.get("requested_metrics"),
+                                "overall_temporal_status": projection.get("overall_temporal_status"),
+                                "query_timestamp": projection.get("query_timestamp"),
+                                "provenance": projection.get("provenance"),
+                                "stations": projection.get("stations"),
+                            }
+                            tool_trace[-1]["sensor_ledger"] = build_sensor_ledger_payload(projection)
+
+                        needs_llm_analysis = is_analytical_sensor_query(user_message)
+                        if not needs_llm_analysis:
+                            # Deterministic Response Formatter: zero hallucination, 0 extra LLM inference passes
+                            raw_det_resp = format_deterministic_sensor_response(
+                                projection, user_query=user_message
+                            )
+                            ev_cands = CentralizedCitationManager.collect_evidence_from_trace(
+                                tool_trace, default_query_timestamp=projection.get("query_timestamp")
+                            )
+                            c_val = CentralizedCitationManager.validate_and_map_citations(
+                                raw_det_resp, ev_cands, is_deterministic_response=True
+                            )
+                            final_response = c_val.sanitized_response
+                            sanitized_final_override = final_response
+                            verified_citations = c_val.to_public_citations()
+                            yield final_response
+                        else:
+                            # Multi-tool enrichment: when user asks an analytical / agronomic question on sensor data,
+                            # also retrieve verified RAG guidelines (`knowledge.search`) so both IoT & RAG sources ground the answer.
+                            if tool_registry.has_tool("knowledge.search") and not stop_event.is_set():
+                                try:
+                                    rag_args: Dict[str, Any] = {"query": user_message, "limit": 3}
+                                    if selected_doc_ids:
+                                        rag_args["doc_ids"] = selected_doc_ids
+                                    t_rag_start = time.time()
+                                    rag_res = await tool_registry.execute("knowledge.search", rag_args)
+                                    rag_dur_ms = int((time.time() - t_rag_start) * 1000)
+                                    timing["rag_retrieval_ms"] = rag_dur_ms
+                                    rag_ev_txt = (
+                                        "\n".join([it.get("text", "") for it in rag_res.content if isinstance(it, dict) and "text" in it])
+                                        if hasattr(rag_res, "content") and isinstance(rag_res.content, list)
+                                        else str(rag_res)
+                                    )
+                                    try:
+                                        rag_parsed = json.loads(rag_ev_txt)
+                                    except Exception:
+                                        rag_parsed = None
+                                    tool_trace.append({
+                                        "tool": "knowledge.search",
+                                        "args": rag_args,
+                                        "arguments": rag_args,
+                                        "duration": round(rag_dur_ms / 1000.0, 3),
+                                        "duration_ms": rag_dur_ms,
+                                        "status": "success" if not getattr(rag_res, "isError", False) else "error",
+                                        "source": "multi_tool_iot_rag_enrichment",
+                                        "result_preview": rag_ev_txt[:4000],
+                                        "response": rag_parsed if rag_parsed is not None else rag_ev_txt[:4000],
+                                        "output_data": rag_parsed if rag_parsed is not None else rag_ev_txt[:4000],
+                                    })
+                                except Exception as rag_enrich_err:
+                                    logger.debug(f"Auxiliary RAG retrieval for analytical sensor query skipped: {rag_enrich_err}")
+
+                            ev_cands = CentralizedCitationManager.collect_evidence_from_trace(
+                                tool_trace, default_query_timestamp=projection.get("query_timestamp")
+                            )
+                            yield f"✅ **Đã xác thực dữ liệu từ `{chosen_tool}`, Qwen đang phân tích...**\n\n"
+                            sensor_ev_block = format_projected_evidence_for_llm(projection)
+                            numbered_ev_block = CentralizedCitationManager.format_evidence_for_llm(ev_cands)
+                            compact_evidence = (
+                                f"{sensor_ev_block}\n\nBẰNG CHỨNG ĐỐI CHỨNG ĐÁNH SỐ:\n{numbered_ev_block}".strip()
+                                if numbered_ev_block
+                                else sensor_ev_block
+                            )
+                            t_llm_start = time.time()
+                            first_token = True
+                            llm_draft = ""
+                            async for chunk in self._qwen_summarize(
+                                evidence=compact_evidence,
+                                user_message=user_message,
+                                chat_service=chat_service,
+                                stop_event=stop_event,
+                                start_time=start_time,
+                                skills_prompt=skills_prompt_text,
+                                tools=[tool_def] if tool_def else None,
+                                memory_facts="",  # Isolate from unrelated historical sensor facts
+                            ):
+                                if first_token:
+                                    timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
+                                    first_token = False
+                                llm_draft += chunk
+                            timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+
+                            guard_check = validate_sensor_llm_response(llm_draft, projection)
+                            if guard_check.get("passed"):
+                                clean_draft = self._clean_response_for_storage(llm_draft)
+                                c_val = CentralizedCitationManager.validate_and_map_citations(
+                                    clean_draft, ev_cands, is_deterministic_response=False
+                                )
+                                final_response = c_val.sanitized_response
+                                sanitized_final_override = final_response
+                                verified_citations = c_val.to_public_citations()
+                                yield final_response
+                            else:
+                                logger.warning(
+                                    "[SensorGuardrail] Qwen response failed semantic/temporal validation (%s); "
+                                    "falling back to deterministic formatter.",
+                                    guard_check.get("reasons"),
+                                )
+                                if tool_trace:
+                                    tool_trace[-1]["guardrail_fallback_reasons"] = guard_check.get("reasons")
+                                raw_det_resp = format_deterministic_sensor_response(
+                                    projection, user_query=user_message
+                                )
+                                c_val = CentralizedCitationManager.validate_and_map_citations(
+                                    raw_det_resp, ev_cands, is_deterministic_response=True
+                                )
+                                final_response = c_val.sanitized_response
+                                sanitized_final_override = final_response
+                                verified_citations = c_val.to_public_citations()
+                                yield final_response
                 else:
-                    yield f"✅ **Đã có dữ liệu từ `{chosen_tool}`, Qwen đang phân tích...**\n\n"
-                    compact_evidence = self._format_tool_evidence_for_qwen(chosen_tool, evidence_text, parsed_res)
-                    t_llm_start = time.time()
-                    first_token = True
-                    async for chunk in self._qwen_summarize(
-                        evidence=compact_evidence,
-                        user_message=user_message,
-                        chat_service=chat_service,
-                        stop_event=stop_event,
-                        start_time=start_time,
-                        skills_prompt=skills_prompt_text,
-                        tools=[tool_def] if tool_def else None,
-                        memory_facts=memory_context,
-                    ):
-                        if first_token:
-                            timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
-                            first_token = False
-                        final_response += chunk
-                        yield chunk
-                    timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+                    is_empty_rag = (
+                        chosen_tool in ("knowledge.search", "kb.search")
+                        and (
+                            getattr(tool_res, "isError", False)
+                            or (
+                                isinstance(parsed_res, dict)
+                                and (
+                                    parsed_res.get("has_sufficient_evidence") is False
+                                    or not (parsed_res.get("documents") or parsed_res.get("evidence"))
+                                )
+                            )
+                        )
+                    )
+                    is_empty_or_blocked_web = (
+                        chosen_tool in ("web.search", "web_search.search")
+                        and (
+                            getattr(tool_res, "isError", False)
+                            or (
+                                isinstance(parsed_res, dict)
+                                and (parsed_res.get("status") != "success" or not parsed_res.get("results"))
+                            )
+                        )
+                    )
 
-                    # Append QR image if qr.generate returned base64_image
-                    if isinstance(parsed_res, dict) and parsed_res.get("base64_image"):
-                        qr_md = f"\n\n![QR Code]({parsed_res['base64_image']})"
-                        final_response += qr_md
-                        yield qr_md
+                    if is_empty_rag:
+                        final_response = (
+                            "Dữ liệu hiện có chưa đề cập đến vấn đề này: Không tìm thấy đoạn tài liệu nào đạt ngưỡng tin cậy "
+                            "trong Cơ sở tri thức đã thẩm định cho câu hỏi trên. Hệ thống không tự suy diễn ngoài tài liệu gốc."
+                        )
+                        sanitized_final_override = final_response
+                        verified_citations = []
+                        yield final_response
+                    elif is_empty_or_blocked_web:
+                        msg_web = (
+                            parsed_res.get("message")
+                            if isinstance(parsed_res, dict) and parsed_res.get("message")
+                            else "Không tìm thấy kết quả phù hợp trên Internet cho truy vấn này."
+                        )
+                        final_response = str(msg_web)
+                        sanitized_final_override = final_response
+                        verified_citations = []
+                        yield final_response
+                    else:
+                        ev_cands = CentralizedCitationManager.collect_evidence_from_trace(tool_trace)
+                        yield f"✅ **Đã có dữ liệu từ `{chosen_tool}`, Qwen đang phân tích...**\n\n"
+                        compact_evidence = (
+                            CentralizedCitationManager.format_evidence_for_llm(ev_cands)
+                            if ev_cands
+                            else self._format_tool_evidence_for_qwen(chosen_tool, evidence_text, parsed_res)
+                        )
+                        t_llm_start = time.time()
+                        first_token = True
+                        async for chunk in self._qwen_summarize(
+                            evidence=compact_evidence,
+                            user_message=user_message,
+                            chat_service=chat_service,
+                            stop_event=stop_event,
+                            start_time=start_time,
+                            skills_prompt=skills_prompt_text,
+                            tools=[tool_def] if tool_def else None,
+                            memory_facts=memory_context,
+                        ):
+                            if first_token:
+                                timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
+                                first_token = False
+                            final_response += chunk
+                            yield chunk
+                        timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
 
-                # Yield trace before saving & returning
+                        # Append QR image if qr.generate returned base64_image
+                        if isinstance(parsed_res, dict) and parsed_res.get("base64_image"):
+                            qr_md = f"\n\n![QR Code]({parsed_res['base64_image']})"
+                            final_response += qr_md
+                            yield qr_md
+
+                        cleaned_streamed = self._clean_response_for_storage(final_response)
+                        c_val = CentralizedCitationManager.validate_and_map_citations(
+                            cleaned_streamed, ev_cands, is_deterministic_response=False
+                        )
+                        sanitized_final_override = c_val.sanitized_response
+                        verified_citations = c_val.to_public_citations()
+
+                # Emit sanitized content & verified citations (strictly separated from debug tool_trace)
+                if sanitized_final_override is not None:
+                    yield f"\n\n[AGENT_SANITIZED_CONTENT]{json.dumps(sanitized_final_override, ensure_ascii=False)}[/AGENT_SANITIZED_CONTENT]\n"
+                yield f"\n\n[AGENT_CITATIONS]{json.dumps(verified_citations, ensure_ascii=False)}[/AGENT_CITATIONS]\n"
                 if tool_trace:
                     trace_json = json.dumps(tool_trace, ensure_ascii=False)
                     yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
@@ -823,7 +1079,7 @@ class FarmAgent:
                 try:
                     async with get_session_context() as db_session:
                         repo = ChatHistoryRepository(db_session)
-                        clean_response = self._clean_response_for_storage(final_response)
+                        clean_response = sanitized_final_override or self._clean_response_for_storage(final_response)
                         total_duration = round(time.time() - start_time, 2)
                         real_total_tokens = token_meta.get("total_tokens")
                         await repo.add_message(
@@ -842,6 +1098,7 @@ class FarmAgent:
                                 "token_usage": token_meta,
                                 "provider": "ollama",
                                 "tool_count": len(tool_trace),
+                                "citations": verified_citations,
                             },
                             token_count=real_total_tokens if isinstance(real_total_tokens, int) else None,
                         )
@@ -893,7 +1150,14 @@ class FarmAgent:
         if timing["llm_total_ms"] > 0 or timing["tool_execution_ms"] > 0 or timing["rag_retrieval_ms"] > 0:
             logger.info(f"Session {session_id} Profiling: {timing}")
 
-        # 3. Emit trace
+        # 3. Validate direct-chat response (guarantees zero hallucinated citations on conversational turns)
+        raw_chat_clean = self._clean_response_for_storage(final_response)
+        chat_c_val = CentralizedCitationManager.validate_and_map_citations(raw_chat_clean, [])
+        clean_chat_final = chat_c_val.sanitized_response or raw_chat_clean
+
+        if clean_chat_final != raw_chat_clean:
+            yield f"\n\n[AGENT_SANITIZED_CONTENT]{json.dumps(clean_chat_final, ensure_ascii=False)}[/AGENT_SANITIZED_CONTENT]\n"
+        yield "\n\n[AGENT_CITATIONS][][/AGENT_CITATIONS]\n"
         if tool_trace:
             trace_json = json.dumps(tool_trace, ensure_ascii=False)
             yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
@@ -902,7 +1166,7 @@ class FarmAgent:
         try:
             async with get_session_context() as db_session:
                 repo = ChatHistoryRepository(db_session)
-                clean_response = self._clean_response_for_storage(final_response)
+                clean_response = clean_chat_final
                 if not clean_response.strip():
                     clean_response = final_response.strip() or "Phản hồi đã xử lý thành công."
                 total_duration = round(time.time() - start_time, 2)
@@ -919,6 +1183,7 @@ class FarmAgent:
                         "lane": route.lane.value,
                         "provider": "ollama",
                         "tool_count": len(tool_trace),
+                        "citations": [],
                         "token_usage": {
                             "prompt_tokens": "UNKNOWN",
                             "completion_tokens": "UNKNOWN",
@@ -999,32 +1264,28 @@ class FarmAgent:
         }
 
     @staticmethod
-    def _format_tool_evidence_for_qwen(tool_name: str, raw_evidence: str, parsed_res: Any) -> str:
+    def _format_tool_evidence_for_qwen(
+        tool_name: str,
+        raw_evidence: str,
+        parsed_res: Any,
+        requested_metrics: Optional[List[str]] = None,
+    ) -> str:
         """
         Compacts verbose JSON tool results (such as 100 telemetry rows from `database.query_sensors`)
-        into a concise, high-signal Vietnamese summary (~120 tokens) so Qwen2.5-1.5B on CPU synthesizes
-        accurate answers in ~2s without choking on 1,400+ tokens of raw JSON metadata.
+        into a concise, station-attributed, temporally grounded Vietnamese summary containing only
+        the requested metrics so Qwen2.5-1.5B on CPU never hallucinates or substitutes metrics.
         """
-        if tool_name == "database.query_sensors" and isinstance(parsed_res, list) and len(parsed_res) > 0:
-            latest = parsed_res[0] if isinstance(parsed_res[0], dict) else {}
-            station = latest.get("station_name") or latest.get("device_id") or "Trạm quan trắc chính"
-            rec_time = latest.get("recorded_at") or "Mới nhất"
-            pump_val = latest.get("pump")
-            pump_str = "Đang BẬT (ON)" if (pump_val is not None and float(pump_val or 0) > 0.5) else "Đang TẮT (OFF)"
-            lines = [
-                f"KẾT QUẢ ĐO CẢM BIẾN VI KHÍ HẬU MỚI NHẤT (Trạm: {station} | Thời gian đo: {rec_time}):",
-                f"- Độ ẩm đất (Soil Moisture): {latest.get('soil_moisture')}% (Ngưỡng tối ưu dứa MD2: 25% - 35%, khóa an toàn bơm >= 38%)",
-                f"- Nhiệt độ đất vùng rễ (Soil Temperature): {latest.get('soil_temperature')} °C",
-                f"- Nhiệt độ không khí (Air Temperature): {latest.get('temperature')} °C",
-                f"- Độ ẩm không khí (Air Humidity): {latest.get('humidity')} %RH",
-                f"- Độ pH đất: {latest.get('ph')} (Tối ưu dứa MD2: 4.5 - 5.5)",
-                f"- Độ dẫn điện đất (EC): {latest.get('ec')} µS/cm",
-                f"- Độ mặn đất (Salinity): {latest.get('salinity')} mg/L",
-                f"- Hàm lượng dinh dưỡng N-P-K: Đạm (N) = {latest.get('npk_n')} mg/kg, Lân (P) = {latest.get('npk_p')} mg/kg, Kali (K) = {latest.get('npk_k')} mg/kg",
-                f"- Trạng thái máy bơm: {pump_str}",
-                f"- Tổng số bản ghi lịch sử truy xuất được: {len(parsed_res)} bản ghi.",
-            ]
-            return "\n".join(lines)
+        if tool_name == "database.query_sensors" and isinstance(parsed_res, (list, dict)) and parsed_res:
+            from app.sensors.sensor_registry import (
+                format_projected_evidence_for_llm,
+                project_sensor_results,
+            )
+            projection = project_sensor_results(
+                raw_tool_output=parsed_res,
+                requested_metrics=requested_metrics,
+                hours_requested=24,
+            )
+            return format_projected_evidence_for_llm(projection)
 
         if len(raw_evidence) > 1600:
             return raw_evidence[:1600]
@@ -1094,10 +1355,10 @@ class FarmAgent:
             tool_name = "classify_pineapple_disease"
         elif intent == Intent.KNOWLEDGE_SEARCH:
             tool_name = "knowledge.search"
-            args["query"] = user_message
+            args = {"query": user_message}
         elif intent == Intent.WEB_SEARCH:
             tool_name = "web.search"
-            args["query"] = user_message
+            args = {"query": user_message}
         elif intent in (Intent.VIEW_VIETGAP_C1, Intent.VIEW_VIETGAP_C2, Intent.VIEW_VIETGAP_C3, Intent.VIEW_VIETGAP_C4):
             tool_name = "vietgap.query_records"
             if ent.get("form_type"):
@@ -1587,7 +1848,36 @@ class FarmAgent:
         finally:
             current_native_tool_traces.reset(trace_token)
 
-        # 6. Emit agent trace for frontend & benchmark verification
+        # 6. Validate citations & emit verified citations + agent trace (strictly separated)
+        from app.citations.manager import CentralizedCitationManager
+        from app.sensors.sensor_registry import build_sensor_ledger_payload, project_sensor_results
+
+        for t_step in tool_trace:
+            if isinstance(t_step, dict) and t_step.get("tool") == "database.query_sensors" and "sensor_ledger" not in t_step:
+                raw_out = t_step.get("output_data") if t_step.get("output_data") is not None else t_step.get("response")
+                if raw_out and str(t_step.get("status", "")).upper() not in ("ERROR", "FAIL"):
+                    try:
+                        t_args = t_step.get("args") or t_step.get("arguments") or {}
+                        proj = project_sensor_results(
+                            raw_tool_output=raw_out,
+                            hours_requested=int(t_args.get("hours") or 24),
+                            farm_id=str(t_args.get("farm_id") or farm_id or ""),
+                        )
+                        t_step["sensor_ledger"] = build_sensor_ledger_payload(proj)
+                    except Exception:
+                        pass
+
+        azure_raw_clean = self._clean_response_for_storage(full_response)
+        azure_ev_cands = CentralizedCitationManager.collect_evidence_from_trace(tool_trace)
+        azure_c_val = CentralizedCitationManager.validate_and_map_citations(
+            azure_raw_clean, azure_ev_cands, is_deterministic_response=False
+        )
+        azure_clean_final = azure_c_val.sanitized_response or azure_raw_clean
+        azure_verified_citations = azure_c_val.to_public_citations()
+
+        if azure_clean_final != azure_raw_clean:
+            yield f"\n\n[AGENT_SANITIZED_CONTENT]{json.dumps(azure_clean_final, ensure_ascii=False)}[/AGENT_SANITIZED_CONTENT]\n"
+        yield f"\n\n[AGENT_CITATIONS]{json.dumps(azure_verified_citations, ensure_ascii=False)}[/AGENT_CITATIONS]\n"
         if tool_trace:
             trace_json = json.dumps(tool_trace, ensure_ascii=False)
             yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
@@ -1598,7 +1888,7 @@ class FarmAgent:
         try:
             async with get_session_context() as db_session:
                 repo = ChatHistoryRepository(db_session)
-                clean_response = self._clean_response_for_storage(full_response)
+                clean_response = azure_clean_final
                 real_total = azure_token_usage.get("total_tokens")
                 await repo.add_message(
                     session_id=session_id,
@@ -1614,6 +1904,7 @@ class FarmAgent:
                         "tool_count": len(tool_trace),
                         "llm_invoked": True,
                         "token_usage": azure_token_usage,
+                        "citations": azure_verified_citations,
                     },
                     token_count=real_total if isinstance(real_total, int) else None,
                 )
@@ -1698,19 +1989,14 @@ class FarmAgent:
                 evidence_snippets.append(f"[{t.get('tool')}]: {preview[:200]}")
 
         citations_list = sorted(list(citations))
-        default_citation = "- Tìm kiếm Internet qua Web Search" if has_web and not has_rag else "- Cơ sở tri thức SATY Farm"
-        citations_md = "\n".join([f"- 📚 {c}" for c in citations_list]) if citations_list else default_citation
-
         header_title = "### 📋 Tổng hợp thông tin từ Cơ sở Tri thức & Web Search\n\n" if has_web else "### 📋 Tổng hợp chẩn đoán & thông tin từ Cơ sở Tri thức\n\n"
 
         if evidence_snippets:
             body = "\n\n".join(evidence_snippets[:3])
-            return (
-                f"{header_title}"
-                f"{body}\n\n"
-                f"### 📚 Nguồn trích dẫn:\n"
-                f"{citations_md}"
-            )
+            if citations_list:
+                citations_md = "\n".join([f"- {c}" for c in citations_list])
+                return f"{header_title}{body}\n\n### Nguồn dữ liệu đối chứng:\n{citations_md}"
+            return f"{header_title}{body}"
         else:
             return (
                 "⚠️ Hệ thống đã hoàn tất quy trình tra cứu nhưng không tìm thấy đủ dữ kiện tin cậy "
@@ -1744,14 +2030,18 @@ class FarmAgent:
 
         # Remove internal status lines
         text = re.sub(r'⚙️\s*\*\*Đang gọi:.*?\*\*', '', text)
+        text = re.sub(r'⚙️\s*\*\*Qwen đã chọn công cụ:.*?\*\*', '', text)
         text = re.sub(r'⚙️\s*\*\*Đã truy xuất:.*?\*\*', '', text)
         text = re.sub(r'✅\s*\*\*Đã có kết quả.*?\*\*', '', text)
+        text = re.sub(r'✅\s*\*\*Đã (?:có dữ liệu|xác thực dữ liệu).*?\*\*', '', text)
         text = re.sub(r'⚠️\s*\*\*Công cụ.*?thử lại\.\.\.\*\*', '', text)
         text = re.sub(r'⚠️\s*\*\*Phát hiện lặp.*?suy luận\.\*\*', '', text)
         text = re.sub(r'⏹\s*\*\*Đã dừng suy luận.*?\*\*', '', text)
         text = re.sub(r'\[Agent requested tool creation for:.*?\]', '', text)
         text = re.sub(r'\[ACTION_REQUIRED\]:[^\n]*', '', text)
         text = re.sub(r'\[AGENT_TRACE\][\s\S]*?\[/AGENT_TRACE\]', '', text)
+        text = re.sub(r'\[AGENT_CITATIONS\][\s\S]*?\[/AGENT_CITATIONS\]', '', text)
+        text = re.sub(r'\[AGENT_SANITIZED_CONTENT\][\s\S]*?\[/AGENT_SANITIZED_CONTENT\]', '', text)
 
         # Collapse excessive blank lines
         text = re.sub(r'\n{3,}', '\n\n', text)

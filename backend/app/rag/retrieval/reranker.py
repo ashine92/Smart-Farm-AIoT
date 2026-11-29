@@ -84,9 +84,14 @@ class BGEReranker(BaseReranker):
             if isinstance(scores, (float, int)):
                 scores = [float(scores)]
 
-            # Attach updated cross-encoder score to candidates
+            # Attach updated cross-encoder score to candidates while preserving hybrid score metadata
             for idx, cand in enumerate(candidates):
                 if idx < len(scores):
+                    meta = dict(cand.metadata or {})
+                    meta["pre_rerank_score"] = round(float(cand.score), 6)
+                    meta["rerank_score"] = round(float(scores[idx]), 6)
+                    meta["score_type"] = "cross_encoder_rerank"
+                    cand.metadata = meta
                     cand.score = float(scores[idx])
 
             # Sort descending by rerank score

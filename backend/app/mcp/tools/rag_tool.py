@@ -1,14 +1,16 @@
 """
 RAG Tool - Vector database search through MCP.
+Enriches retrieved chunks with authoritative PostgreSQL KnowledgeDocument metadata
+and exact PDF physical/printed page provenance without fabricating missing fields.
 """
 
 import logging
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from app.mcp.core.tool_registry import tool_registry
 from app.mcp.core.types import MCPToolResult, ToolInputSchema
 from app.rag.pipeline import RAGPipeline
-from app.core.config import settings
+from app.citations.pdf_page_resolver import locate_document_pdf_path, resolve_chunk_pdf_pages
 
 logger = logging.getLogger(__name__)
 
@@ -28,16 +30,23 @@ async def search_knowledge(
     limit: int = 3,
     doc_ids: Optional[list] = None,
     project_ids: Optional[list] = None,
+    farm_id: Optional[str] = None,
+    top_k: Optional[int] = None,
+    **_extra_kwargs: Any,
 ) -> MCPToolResult:
     """Search the knowledge base for farming techniques and manuals with selective documents filter."""
+    if top_k is not None and isinstance(top_k, int) and top_k > 0:
+        limit = top_k
     try:
         from app.core.database import get_session_context
         from sqlalchemy import select
         from app.models.knowledge import KnowledgeDocument
         from app.models.enums import EmbeddingStatus, ApprovalStatus, PublicationStatus
-        
+
+        doc_catalog: Dict[str, Dict[str, Any]] = {}
+
         async with get_session_context() as db:
-            stmt = select(KnowledgeDocument.id).filter(
+            stmt = select(KnowledgeDocument).filter(
                 KnowledgeDocument.is_active == True,
                 KnowledgeDocument.embedding_status == EmbeddingStatus.COMPLETED,
                 KnowledgeDocument.approval_status == ApprovalStatus.APPROVED,
@@ -45,15 +54,14 @@ async def search_knowledge(
             )
             if project_ids:
                 stmt = stmt.filter(KnowledgeDocument.project_id.in_(project_ids))
-            
-            # If doc_ids were provided in arguments, intersect with eligible docs
+
             if doc_ids:
                 stmt = stmt.filter(KnowledgeDocument.id.in_(doc_ids))
-                
+
             res = await db.execute(stmt)
-            fetched_doc_ids = [str(d) for d in res.scalars().all()]
-            
-            if not fetched_doc_ids:
+            eligible_docs = res.scalars().all()
+
+            if not eligible_docs:
                 logger.info("No published knowledge_documents in DB")
                 return MCPToolResult.json_result({
                     "status": "no_results",
@@ -63,31 +71,124 @@ async def search_knowledge(
                     "documents": [],
                     "evidence": [],
                 })
-                
-            doc_ids = fetched_doc_ids
 
-        # Truncate excessively long queries from LLM to prevent BGE-M3 CPU timeout while preserving key terms.
-        # 250 chars easily covers full Vietnamese questions with scientific names (PMWaV, Dysmicoccus).
+            for d in eligible_docs:
+                d_id_str = str(d.id)
+                d_meta = dict(d.metadata_ or {})
+                pub_date_str = d.publication_date.isoformat() if d.publication_date else d_meta.get("publication_date")
+                pub_year = None
+                if pub_date_str and len(str(pub_date_str)) >= 4 and str(pub_date_str)[:4].isdigit():
+                    pub_year = int(str(pub_date_str)[:4])
+                elif d_meta.get("source_year"):
+                    try:
+                        pub_year = int(d_meta["source_year"])
+                    except (TypeError, ValueError):
+                        pub_year = None
+
+                pdf_path = locate_document_pdf_path(
+                    doc_id=d_id_str,
+                    original_file_path=d.original_file_path,
+                    file_path=d.file_path,
+                )
+
+                doc_catalog[d_id_str] = {
+                    "id": d_id_str,
+                    "document_code": d_meta.get("document_id"),
+                    "title": d.title,
+                    "author": d.author_or_organization or None,
+                    "publisher": d.publisher or None,
+                    "publication_date": pub_date_str or None,
+                    "publication_year": pub_year,
+                    "document_number": d.document_number or None,
+                    "version": d.version or None,
+                    "source_url": d.source_url or None,
+                    "trust_tier": d.trust_tier or None,
+                    "pdf_path": pdf_path,
+                    "has_original_pdf": pdf_path is not None,
+                }
+
+            doc_ids = list(doc_catalog.keys())
+
         MAX_QUERY_LEN = 250
         original_query = query
         if len(query) > MAX_QUERY_LEN:
-            cut_pos = query[:MAX_QUERY_LEN].rfind(' ')
+            cut_pos = query[:MAX_QUERY_LEN].rfind(" ")
             if cut_pos > 30:
                 query = query[:cut_pos]
             else:
                 query = query[:MAX_QUERY_LEN]
             logger.info(f"RAG query truncated: '{original_query[:100]}...' -> '{query}'")
 
-        # Cap limit to avoid excessive processing on CPU
         limit = min(limit, 5)
 
         pipeline = get_rag_pipeline()
         results = await pipeline.search(query=query, limit=limit, doc_ids=doc_ids)
-        
+
         status = results.get("status", "no_results") if isinstance(results, dict) else "retrieval_error"
         evidence_list = results.get("evidence", []) if isinstance(results, dict) else []
 
         if status == "success" and evidence_list:
+            # Enrich both `documents` and `evidence` with authoritative DB metadata & PDF page numbers
+            for doc_entry in results.get("documents", []):
+                if not isinstance(doc_entry, dict):
+                    continue
+                d_id = str(doc_entry.get("id") or (doc_entry.get("metadata") or {}).get("doc_id") or "")
+                cat = doc_catalog.get(d_id, {})
+                meta = dict(doc_entry.get("metadata") or {})
+
+                if cat.get("title"):
+                    doc_entry["source"] = cat["title"]
+                    meta["title"] = cat["title"]
+                if cat.get("document_code"):
+                    meta["document_code"] = cat["document_code"]
+
+                # Never invent author/year if absent in both DB and chunk metadata
+                author_val = cat.get("author") or cat.get("publisher") or meta.get("source_organization") or None
+                meta["author"] = author_val
+                meta["organization"] = cat.get("publisher") or cat.get("author") or meta.get("source_organization") or None
+                meta["publication_date"] = cat.get("publication_date") or meta.get("publication_date") or None
+                meta["publication_year"] = cat.get("publication_year") or meta.get("source_year") or None
+                meta["document_number"] = cat.get("document_number") or meta.get("document_number") or None
+                meta["source_url"] = cat.get("source_url") or meta.get("source_url") or None
+
+                page_info = resolve_chunk_pdf_pages(
+                    chunk_text=doc_entry.get("content") or "",
+                    pdf_path=cat.get("pdf_path"),
+                    existing_physical_page=meta.get("physical_page") if meta.get("physical_page") is not None else meta.get("page"),
+                    existing_printed_page=meta.get("printed_page"),
+                )
+                phys_page = page_info["physical_page"]
+                prt_page = page_info["printed_page"]
+                meta["page"] = phys_page
+                meta["physical_page"] = phys_page
+                meta["printed_page"] = prt_page
+                meta["has_original_pdf"] = bool(cat.get("has_original_pdf", False))
+
+                if cat.get("has_original_pdf") and d_id:
+                    base_pdf_url = f"/api/v1/knowledge/documents/{d_id}/pdf"
+                    meta["pdf_url"] = base_pdf_url
+                    meta["view_url"] = f"{base_pdf_url}#page={phys_page}" if phys_page else base_pdf_url
+                elif meta.get("source_url"):
+                    meta["view_url"] = meta["source_url"]
+                else:
+                    meta["view_url"] = None
+
+                doc_entry["metadata"] = meta
+
+            # Mirror enriched metadata onto `evidence` list for consumers reading `evidence`
+            docs_by_chunk = {
+                str(d.get("chunk_id")): d.get("metadata", {})
+                for d in results.get("documents", [])
+                if isinstance(d, dict) and d.get("chunk_id")
+            }
+            for ev_entry in evidence_list:
+                if isinstance(ev_entry, dict):
+                    c_id = str((ev_entry.get("metadata") or {}).get("chunk_id") or "")
+                    if c_id in docs_by_chunk:
+                        ev_entry["metadata"] = dict(docs_by_chunk[c_id])
+                        if docs_by_chunk[c_id].get("title"):
+                            ev_entry["source_title"] = docs_by_chunk[c_id]["title"]
+
             results["has_sufficient_evidence"] = True
             results["message"] = f"Tìm thấy {len(evidence_list)} đoạn trích phù hợp có độ tin cậy cao từ cơ sở tri thức."
             return MCPToolResult.json_result(results)
@@ -99,7 +200,7 @@ async def search_knowledge(
                 "has_sufficient_evidence": False,
                 "documents": [],
                 "evidence": [],
-                "retrieval_metadata": results.get("retrieval_metadata", {})
+                "retrieval_metadata": results.get("retrieval_metadata", {}),
             })
         elif status == "retrieval_error":
             return MCPToolResult.json_result({
@@ -109,7 +210,7 @@ async def search_knowledge(
                 "has_sufficient_evidence": False,
                 "documents": [],
                 "evidence": [],
-                "retrieval_metadata": results.get("retrieval_metadata", {})
+                "retrieval_metadata": results.get("retrieval_metadata", {}),
             })
         else:
             return MCPToolResult.json_result({
@@ -119,7 +220,7 @@ async def search_knowledge(
                 "has_sufficient_evidence": False,
                 "documents": [],
                 "evidence": [],
-                "retrieval_metadata": results.get("retrieval_metadata", {}) if isinstance(results, dict) else {}
+                "retrieval_metadata": results.get("retrieval_metadata", {}) if isinstance(results, dict) else {},
             })
     except Exception as e:
         logger.error(f"RAG search error: {e}", exc_info=True)
@@ -149,4 +250,3 @@ def register_rag_tools() -> None:
         tags=["knowledge", "rag", "disease", "documents"],
         pin=True,
     )
-

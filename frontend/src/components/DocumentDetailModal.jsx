@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  X, BookOpen, FileText, Layers, ShieldCheck, Sparkles, Search, 
-  Filter, Copy, Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, 
-  ChevronDown, ChevronUp, Loader2, ExternalLink, Hash, FileCode
+import { motion } from 'framer-motion';
+import {
+  X, BookOpen, FileText, Layers, ShieldCheck, Sparkles, Search,
+  Filter, Copy, Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
+  ChevronDown, ChevronUp, Loader2, ExternalLink
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import MarkdownRenderer from './MarkdownRenderer';
@@ -55,14 +55,24 @@ export default function DocumentDetailModal({
   initialDoc = null,
   initialSnippet = '',
   initialTab = 'chunks',
+  initialPage = null,
+  initialChunkId = null,
+  citationMeta = null,
   onChunkCountSynced = null,
 }) {
-  const [activeTab, setActiveTab] = useState(initialSnippet ? 'snippet' : initialTab); // 'content' | 'chunks' | 'snippet' | 'metadata'
+  const [activeTab, setActiveTab] = useState(
+    initialTab === 'pdf' ? 'pdf' : (initialSnippet ? 'snippet' : initialTab)
+  ); // 'content' | 'chunks' | 'snippet' | 'pdf' | 'metadata'
   const [docData, setDocData] = useState(initialDoc);
   const [chunks, setChunks] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [expandedChunks, setExpandedChunks] = useState(new Set());
   const [copiedId, setCopiedId] = useState(null);
+
+  // Authenticated PDF Blob Viewer state
+  const [pdfBlobUrl, setPdfBlobUrl] = useState(null);
+  const [isLoadingPdf, setIsLoadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState(null);
 
   // Search & Pagination state for Full Content
   const [docSearchTerm, setDocSearchTerm] = useState('');
@@ -86,17 +96,18 @@ export default function DocumentDetailModal({
       setFilterOnlyMatching(false);
       setChunkPage(1);
       setContentPage(1);
-      setExpandedChunks(new Set());
-      setActiveTab(initialSnippet ? 'snippet' : initialTab);
+      setPdfError(null);
+      setExpandedChunks(initialChunkId ? new Set([initialChunkId]) : new Set());
+      setActiveTab(initialTab === 'pdf' ? 'pdf' : (initialSnippet ? 'snippet' : initialTab));
 
-      const token = localStorage.getItem('accessToken');
+      const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
       try {
         let currentDoc = initialDoc;
-        let resolvedId = documentId || (initialDoc && initialDoc.id);
+        let resolvedId = documentId || (initialDoc && initialDoc.id) || citationMeta?.document_id;
 
-        // 1. If we have a document title or query without an ID, or ID needs resolution
+        // 1. If we have a document title without an ID, resolve it from DB
         if (!resolvedId && documentTitle) {
           const res = await fetch(`/api/v1/knowledge/documents/resolve?name=${encodeURIComponent(documentTitle)}`, { headers });
           if (res.ok) {
@@ -123,6 +134,14 @@ export default function DocumentDetailModal({
             if (isMounted) {
               const validChunks = Array.isArray(chunkList) ? chunkList : [];
               setChunks(validChunks);
+              if (initialChunkId) {
+                const targetIdx = validChunks.findIndex(
+                  (c) => String(c.id || c.qdrant_point_id || '') === String(initialChunkId)
+                );
+                if (targetIdx >= 0) {
+                  setChunkPage(Math.floor(targetIdx / chunksPerPage) + 1);
+                }
+              }
               if (onChunkCountSynced && resolvedId) {
                 onChunkCountSynced(resolvedId, validChunks.length);
               }
@@ -147,7 +166,78 @@ export default function DocumentDetailModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, documentId, documentTitle, initialDoc, initialSnippet, initialTab]);
+  }, [isOpen, documentId, documentTitle, initialDoc, initialSnippet, initialTab, initialChunkId, citationMeta]);
+
+  const resolvedDocId = docData?.id || documentId || citationMeta?.document_id || null;
+  const hasOriginalPdf = Boolean(
+    docData?.has_original_pdf ||
+    docData?.pdf_url ||
+    citationMeta?.has_original_pdf ||
+    citationMeta?.pdf_url
+  );
+  const effectivePhysicalPage = initialPage || citationMeta?.physical_page || null;
+  const effectivePrintedPage = citationMeta?.printed_page || null;
+
+  // Lazy-fetch authenticated PDF blob when user views the PDF tab
+  useEffect(() => {
+    if (!isOpen) {
+      if (pdfBlobUrl) {
+        URL.revokeObjectURL(pdfBlobUrl);
+        setPdfBlobUrl(null);
+      }
+      return;
+    }
+    if (activeTab !== 'pdf' || !resolvedDocId || pdfBlobUrl) return;
+
+    let cancelled = false;
+    let createdUrl = null;
+    const loadPdf = async () => {
+      setIsLoadingPdf(true);
+      setPdfError(null);
+      try {
+        const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
+        const pdfEndpoint =
+          docData?.pdf_url ||
+          citationMeta?.pdf_url ||
+          `/api/v1/knowledge/documents/${resolvedDocId}/pdf`;
+        const res = await fetch(pdfEndpoint, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const rawBlob = await res.blob();
+        createdUrl = URL.createObjectURL(new Blob([rawBlob], { type: 'application/pdf' }));
+        if (!cancelled) {
+          setPdfBlobUrl(createdUrl);
+        } else {
+          URL.revokeObjectURL(createdUrl);
+        }
+      } catch {
+        if (!cancelled) {
+          setPdfError('Không tìm thấy tệp PDF gốc vật lý cho tài liệu này. Vui lòng xem tab Toàn văn hoặc Đoạn trích dẫn.');
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingPdf(false);
+        }
+      }
+    };
+
+    loadPdf();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeTab, resolvedDocId, docData?.pdf_url, citationMeta?.pdf_url, pdfBlobUrl]);
+
+  // Revoke PDF blob URL when document changes or component unmounts
+  useEffect(() => {
+    return () => {
+      if (pdfBlobUrl) {
+        URL.revokeObjectURL(pdfBlobUrl);
+      }
+    };
+  }, [pdfBlobUrl]);
 
   // Paginated Full Content pages (prevents rendering 200KB+ Markdown in a single frame)
   const { pages: contentPages } = useMemo(
@@ -206,6 +296,21 @@ export default function DocumentDetailModal({
   if (!isOpen) return null;
 
   const totalChunksCount = chunks.length || docData?.chunk_count || 0;
+  const resolvedAuthor =
+    docData?.author ||
+    docData?.source_organization ||
+    docData?.author_or_organization ||
+    citationMeta?.author ||
+    null;
+  const resolvedPubDate =
+    docData?.publication_date ||
+    docData?.source_year ||
+    citationMeta?.publication_date ||
+    citationMeta?.publication_year ||
+    null;
+  const pdfTargetSrc = pdfBlobUrl
+    ? (effectivePhysicalPage ? `${pdfBlobUrl}#page=${effectivePhysicalPage}` : pdfBlobUrl)
+    : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
@@ -241,6 +346,13 @@ export default function DocumentDetailModal({
                     {docData.document_type}
                   </span>
                 )}
+                {effectivePhysicalPage && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-semibold">
+                    {effectivePrintedPage && String(effectivePrintedPage) !== String(effectivePhysicalPage)
+                      ? `Trang in ${effectivePrintedPage} · PDF tr. ${effectivePhysicalPage}`
+                      : `Trang ${effectivePhysicalPage} (PDF)`}
+                  </span>
+                )}
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-medium">
                   {totalChunksCount} chunks
                 </span>
@@ -263,11 +375,45 @@ export default function DocumentDetailModal({
         {/* Tab Navigation */}
         <div className="px-6 pt-3 pb-2 border-b border-border bg-muted/20 flex items-center justify-between gap-3 overflow-x-auto">
           <div className="flex items-center gap-1.5">
+            {initialSnippet && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('snippet')}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap",
+                  activeTab === 'snippet'
+                    ? "bg-emerald-600 text-white font-semibold shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                )}
+              >
+                <Sparkles size={13} />
+                <span>Đoạn AI đã trích dẫn</span>
+              </button>
+            )}
+
+            {hasOriginalPdf && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('pdf')}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap",
+                  activeTab === 'pdf'
+                    ? "bg-primary text-white font-semibold shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                )}
+              >
+                <BookOpen size={13} />
+                <span>
+                  {effectivePhysicalPage ? `Tệp PDF gốc (Tr. ${effectivePhysicalPage})` : 'Tệp PDF gốc'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setActiveTab('content')}
               className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap",
                 activeTab === 'content'
                   ? "bg-primary text-white font-semibold shadow-xs"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -281,7 +427,7 @@ export default function DocumentDetailModal({
               type="button"
               onClick={() => setActiveTab('chunks')}
               className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap",
                 activeTab === 'chunks'
                   ? "bg-primary text-white font-semibold shadow-xs"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -291,27 +437,11 @@ export default function DocumentDetailModal({
               <span>Danh sách Chunks ({totalChunksCount})</span>
             </button>
 
-            {initialSnippet && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('snippet')}
-                className={cn(
-                  "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
-                  activeTab === 'snippet'
-                    ? "bg-emerald-600 text-white font-semibold shadow-xs"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                )}
-              >
-                <Sparkles size={13} />
-                <span>Đoạn AI đã trích dẫn</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => setActiveTab('metadata')}
               className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
+                "px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap",
                 activeTab === 'metadata'
                   ? "bg-primary text-white font-semibold shadow-xs"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -323,9 +453,9 @@ export default function DocumentDetailModal({
           </div>
 
           <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0 font-mono">
-            {docData?.id && (
+            {resolvedDocId && (
               <span className="hidden sm:inline bg-muted px-2 py-0.5 rounded text-[10px]">
-                ID: {String(docData.id).slice(0, 8)}...
+                ID: {String(resolvedDocId).slice(0, 8)}...
               </span>
             )}
           </div>
@@ -341,6 +471,54 @@ export default function DocumentDetailModal({
             </div>
           ) : (
             <>
+              {/* TAB PDF GỐC TẠI TRANG ĐƯỢC TRÍCH DẪN */}
+              {activeTab === 'pdf' && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-muted/30 border border-border text-xs">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-foreground">
+                        Trình xem tệp PDF gốc
+                      </span>
+                      {effectivePhysicalPage && (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-semibold">
+                          {effectivePrintedPage && String(effectivePrintedPage) !== String(effectivePhysicalPage)
+                            ? `Trang vật lý PDF: ${effectivePhysicalPage} (Trang in trên tài liệu: ${effectivePrintedPage})`
+                            : `Đang mở tại trang ${effectivePhysicalPage}`}
+                        </span>
+                      )}
+                    </div>
+                    {pdfTargetSrc && (
+                      <button
+                        type="button"
+                        onClick={() => window.open(pdfTargetSrc, '_blank', 'noopener,noreferrer')}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-white font-medium hover:opacity-90 transition cursor-pointer"
+                      >
+                        <ExternalLink size={12} />
+                        <span>Mở trong tab trình duyệt mới</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {isLoadingPdf ? (
+                    <div className="flex flex-col items-center justify-center py-20 space-y-2 border border-border rounded-xl">
+                      <Loader2 size={30} className="text-primary animate-spin" />
+                      <p className="text-xs text-muted-foreground">Đang tải tệp PDF gốc...</p>
+                    </div>
+                  ) : pdfError ? (
+                    <div className="p-8 text-center text-muted-foreground border border-dashed border-border rounded-xl">
+                      <FileText size={32} className="mx-auto mb-2 opacity-40" />
+                      <p className="text-xs font-medium">{pdfError}</p>
+                    </div>
+                  ) : pdfTargetSrc ? (
+                    <iframe
+                      title={docData?.title || documentTitle || 'Tài liệu PDF gốc'}
+                      src={pdfTargetSrc}
+                      className="w-full h-[62vh] rounded-xl border border-border bg-slate-900/5"
+                    />
+                  ) : null}
+                </div>
+              )}
+
               {/* TAB 1: TOÀN VĂN TÀI LIỆU */}
               {activeTab === 'content' && (
                 <div className="space-y-4">
@@ -467,7 +645,7 @@ export default function DocumentDetailModal({
                             </div>
                           )}
                           <div className="prose prose-sm dark:prose-invert max-w-none break-words leading-relaxed chat-markdown">
-                            <MarkdownRenderer documentId={docData?.id || documentId}>{currentPageMarkdown}</MarkdownRenderer>
+                            <MarkdownRenderer documentId={resolvedDocId}>{currentPageMarkdown}</MarkdownRenderer>
                           </div>
                         </>
                       ) : (
@@ -524,7 +702,8 @@ export default function DocumentDetailModal({
                       {paginatedChunks.map((chunk, idx) => {
                         const chunkIdx = chunk.chunk_index !== undefined ? chunk.chunk_index : idx;
                         const cId = chunk.id || chunk.qdrant_point_id || `chunk_${chunkIdx}`;
-                        const isExpanded = expandedChunks.has(cId);
+                        const isCitedChunk = Boolean(initialChunkId && String(cId) === String(initialChunkId));
+                        const isExpanded = expandedChunks.has(cId) || isCitedChunk;
                         const fullText = chunk.text || chunk.text_preview || '';
                         const charCount = chunk.char_count || fullText.length;
                         const tokenCount = chunk.token_count || Math.max(1, Math.round(charCount / 4));
@@ -535,13 +714,23 @@ export default function DocumentDetailModal({
                         return (
                           <div
                             key={cId}
-                            className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-border/80 shadow-xs hover:border-primary/40 transition-all space-y-3"
+                            className={cn(
+                              "p-4 rounded-xl bg-white dark:bg-slate-900 border shadow-xs transition-all space-y-3",
+                              isCitedChunk
+                                ? "border-emerald-500 ring-1 ring-emerald-500/30"
+                                : "border-border/80 hover:border-primary/40"
+                            )}
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2.5">
                               <div className="flex items-center gap-2 min-w-0">
                                 <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary font-bold text-xs font-mono shrink-0">
                                   Chunk #{chunkIdx + 1}
                                 </span>
+                                {isCitedChunk && (
+                                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] shrink-0">
+                                    Chunk được trích dẫn
+                                  </span>
+                                )}
                                 <span className="font-semibold text-foreground text-xs truncate max-w-md" title={chunk.heading || sectionPathStr || `Phân đoạn ${chunkIdx + 1}`}>
                                   <HighlightMatch text={chunk.heading || sectionPathStr || `Phân đoạn ${chunkIdx + 1}`} query={chunkSearchTerm} />
                                 </span>
@@ -678,15 +867,53 @@ export default function DocumentDetailModal({
               {/* TAB 3: ĐOẠN AI TRÍCH DẪN */}
               {activeTab === 'snippet' && initialSnippet && (
                 <div className="space-y-3">
-                  <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2.5">
-                    <Sparkles size={16} className="text-emerald-500 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-semibold text-xs">Đoạn thông tin được bộ máy RAG tìm kiếm và cung cấp cho AI:</p>
-                      <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 mt-0.5">
-                        Đây là ngữ cảnh (Evidence/Chunk) mà Farm AI Agent đã dùng để tổng hợp câu trả lời vừa rồi.
-                      </p>
+                  <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-900 dark:text-emerald-200 flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-start gap-2.5">
+                      <Sparkles size={16} className="text-emerald-500 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-semibold text-xs">Đoạn văn bản gốc (Retrieved Chunk) đã dùng để sinh câu trả lời:</p>
+                        <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 mt-0.5">
+                          Trích xuất nguyên văn từ chỉ mục cơ sở tri thức — không tự suy diễn metadata bị khuyết.
+                        </p>
+                      </div>
                     </div>
+                    {hasOriginalPdf && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('pdf')}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold text-xs hover:bg-emerald-700 transition cursor-pointer shrink-0"
+                      >
+                        {effectivePhysicalPage ? `Mở PDF tại trang ${effectivePhysicalPage}` : 'Xem tệp PDF gốc'}
+                      </button>
+                    )}
                   </div>
+
+                  {citationMeta && (
+                    <div className="flex flex-wrap gap-2 text-[11px]">
+                      {(citationMeta.physical_page || citationMeta.printed_page) && (
+                        <span className="px-2.5 py-1 rounded-lg bg-muted border border-border font-mono">
+                          {citationMeta.printed_page && citationMeta.physical_page && String(citationMeta.printed_page) !== String(citationMeta.physical_page)
+                            ? `Trang in ${citationMeta.printed_page} · PDF trang ${citationMeta.physical_page}`
+                            : `Trang ${citationMeta.physical_page || citationMeta.printed_page}`}
+                        </span>
+                      )}
+                      {citationMeta.section && (
+                        <span className="px-2.5 py-1 rounded-lg bg-muted border border-border">
+                          Mục: <strong>{citationMeta.section}</strong>
+                        </span>
+                      )}
+                      {citationMeta.chunk_id && (
+                        <span className="px-2.5 py-1 rounded-lg bg-muted border border-border font-mono">
+                          Chunk ID: {citationMeta.chunk_id}
+                        </span>
+                      )}
+                      {typeof citationMeta.score === 'number' && (
+                        <span className="px-2.5 py-1 rounded-lg bg-muted border border-border font-mono">
+                          {citationMeta.score_type === 'cross_encoder_rerank' ? 'Rerank' : 'Hybrid RRF'}: {citationMeta.score.toFixed(4)}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/20 shadow-xs font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground">
                     <HighlightMatch text={initialSnippet} query={docSearchTerm} />
@@ -702,36 +929,50 @@ export default function DocumentDetailModal({
                       <tbody className="divide-y divide-border/60">
                         <tr className="hover:bg-muted/30">
                           <td className="py-2.5 px-4 font-semibold text-muted-foreground w-1/3">Tiêu đề tài liệu</td>
-                          <td className="py-2.5 px-4 font-medium text-foreground">{docData?.title}</td>
+                          <td className="py-2.5 px-4 font-medium text-foreground">{docData?.title || documentTitle || 'Chưa ghi nhận'}</td>
                         </tr>
                         <tr className="hover:bg-muted/30">
                           <td className="py-2.5 px-4 font-semibold text-muted-foreground">Mã định danh (UUID)</td>
-                          <td className="py-2.5 px-4 font-mono text-xs text-foreground select-all">{docData?.id || documentId || 'N/A'}</td>
+                          <td className="py-2.5 px-4 font-mono text-xs text-foreground select-all">{resolvedDocId || 'Chưa ghi nhận'}</td>
                         </tr>
                         <tr className="hover:bg-muted/30">
-                          <td className="py-2.5 px-4 font-semibold text-muted-foreground">Tác giả / Tổ chức</td>
-                          <td className="py-2.5 px-4 text-foreground">{docData?.author || docData?.author_or_organization || 'Viện Cây ăn quả & SATY Farm'}</td>
+                          <td className="py-2.5 px-4 font-semibold text-muted-foreground">Tác giả / Tổ chức phát hành</td>
+                          <td className="py-2.5 px-4 text-foreground">
+                            {resolvedAuthor || <span className="italic text-muted-foreground">Chưa cung cấp trong metadata gốc</span>}
+                          </td>
                         </tr>
                         <tr className="hover:bg-muted/30">
-                          <td className="py-2.5 px-4 font-semibold text-muted-foreground">Loại tài liệu</td>
-                          <td className="py-2.5 px-4 text-foreground">{docData?.document_type || 'TECHNICAL_GUIDELINE'}</td>
+                          <td className="py-2.5 px-4 font-semibold text-muted-foreground">Năm / Ngày xuất bản</td>
+                          <td className="py-2.5 px-4 text-foreground">
+                            {resolvedPubDate || <span className="italic text-muted-foreground">Chưa cung cấp trong metadata gốc</span>}
+                          </td>
                         </tr>
+                        {docData?.document_type && (
+                          <tr className="hover:bg-muted/30">
+                            <td className="py-2.5 px-4 font-semibold text-muted-foreground">Phân loại tài liệu</td>
+                            <td className="py-2.5 px-4 text-foreground">{docData.document_type}</td>
+                          </tr>
+                        )}
                         <tr className="hover:bg-muted/30">
                           <td className="py-2.5 px-4 font-semibold text-muted-foreground">Tổng số Chunks</td>
                           <td className="py-2.5 px-4 font-medium text-foreground">{totalChunksCount}</td>
                         </tr>
-                        <tr className="hover:bg-muted/30">
-                          <td className="py-2.5 px-4 font-semibold text-muted-foreground">Đường dẫn tệp gốc</td>
-                          <td className="py-2.5 px-4 font-mono text-xs text-foreground break-all">{docData?.file_path || 'knowledge_base/' + (docData?.title || '')}</td>
-                        </tr>
-                        <tr className="hover:bg-muted/30">
-                          <td className="py-2.5 px-4 font-semibold text-muted-foreground">Trạng thái phê duyệt</td>
-                          <td className="py-2.5 px-4 text-foreground">
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold border border-emerald-500/20 text-[10px]">
-                              {docData?.approval_status || 'APPROVED'}
-                            </span>
-                          </td>
-                        </tr>
+                        {docData?.file_path && (
+                          <tr className="hover:bg-muted/30">
+                            <td className="py-2.5 px-4 font-semibold text-muted-foreground">Đường dẫn lưu trữ</td>
+                            <td className="py-2.5 px-4 font-mono text-xs text-foreground break-all">{docData.file_path}</td>
+                          </tr>
+                        )}
+                        {docData?.approval_status && (
+                          <tr className="hover:bg-muted/30">
+                            <td className="py-2.5 px-4 font-semibold text-muted-foreground">Trạng thái phê duyệt</td>
+                            <td className="py-2.5 px-4 text-foreground">
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold border border-emerald-500/20 text-[10px]">
+                                {docData.approval_status}
+                              </span>
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -759,4 +1000,3 @@ export default function DocumentDetailModal({
     </div>
   );
 }
-

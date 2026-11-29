@@ -88,6 +88,8 @@ class StructureAwareChunker(BaseChunker):
 
     HEADING_REGEX = re.compile(r'^(#{1,6})\s+(.+)$', re.MULTILINE)
     TABLE_ROW_REGEX = re.compile(r'^\s*\|.*\|\s*$', re.MULTILINE)
+    PAGE_MARKER_REGEX = re.compile(r'<!--\s*page:\s*(\d+)(?:\s*\|\s*printed_page:\s*([^\s>-]+))?\s*-->', re.IGNORECASE)
+    PRINTED_PAGE_LINE_REGEX = re.compile(r'^(?:trang|page)\s+(\d{1,4}|[ivxlcdm]{1,6})\s*$|^\-\s*(\d{1,4})\s*\-$', re.IGNORECASE)
 
     def __init__(self, max_chunk_size: int = 800, min_chunk_size: int = 150):
         self.max_chunk_size = max_chunk_size
@@ -109,7 +111,7 @@ class StructureAwareChunker(BaseChunker):
         return chunks
 
     def _parse_markdown_hierarchy(self, text: str) -> List[Dict[str, Any]]:
-        """Splits markdown into blocks labeled with heading level, heading title, and path."""
+        """Splits markdown into blocks labeled with heading level, heading title, path, and page provenance."""
         lines = text.split("\n")
         sections: List[Dict[str, Any]] = []
         
@@ -118,8 +120,29 @@ class StructureAwareChunker(BaseChunker):
         current_lines: List[str] = []
         current_heading = "Giới thiệu chung"
         current_level = 1
+        current_physical_page: Optional[int] = None
+        section_start_page: Optional[int] = None
+        section_printed_page: Optional[str] = None
 
         for line in lines:
+            page_match = self.PAGE_MARKER_REGEX.search(line)
+            if page_match:
+                current_physical_page = int(page_match.group(1))
+                if section_start_page is None:
+                    section_start_page = current_physical_page
+                if page_match.group(2) and not section_printed_page:
+                    section_printed_page = page_match.group(2).strip()
+                cleaned_line = self.PAGE_MARKER_REGEX.sub("", line).strip()
+                if not cleaned_line:
+                    continue
+                line = cleaned_line
+
+            printed_match = self.PRINTED_PAGE_LINE_REGEX.match(line.strip())
+            if printed_match and not section_printed_page:
+                cand_printed = (printed_match.group(1) or printed_match.group(2) or "").strip()
+                if cand_printed:
+                    section_printed_page = cand_printed
+
             match = re.match(r'^(#{1,6})\s+(.+)$', line.strip())
             if match:
                 # Flush previous section
@@ -130,7 +153,9 @@ class StructureAwareChunker(BaseChunker):
                             "heading": current_heading,
                             "level": current_level,
                             "section_path": list(current_heading_stack),
-                            "content": content
+                            "content": content,
+                            "physical_page": section_start_page if section_start_page is not None else current_physical_page,
+                            "printed_page": section_printed_page,
                         })
                     current_lines = []
 
@@ -147,7 +172,11 @@ class StructureAwareChunker(BaseChunker):
                 current_heading_stack.append(title)
                 current_heading = title
                 current_level = level
+                section_start_page = current_physical_page
+                section_printed_page = None
             else:
+                if line.strip() and section_start_page is None and current_physical_page is not None:
+                    section_start_page = current_physical_page
                 current_lines.append(line)
 
         # Flush final section
@@ -158,19 +187,28 @@ class StructureAwareChunker(BaseChunker):
                     "heading": current_heading,
                     "level": current_level,
                     "section_path": list(current_heading_stack),
-                    "content": content
+                    "content": content,
+                    "physical_page": section_start_page if section_start_page is not None else current_physical_page,
+                    "printed_page": section_printed_page,
                 })
 
         return sections
 
     def _process_section(self, section: Dict[str, Any], doc_metadata: Optional[Dict[str, Any]]) -> List[ChunkResult]:
-        """Converts a section into one or more chunks, preserving tables and rules."""
+        """Converts a section into one or more chunks, preserving tables, rules, and page provenance."""
         heading = section["heading"]
         level = section["level"]
         path = section["section_path"]
         content = section["content"]
 
         meta = dict(doc_metadata or {})
+        phys_page = section.get("physical_page")
+        prt_page = section.get("printed_page")
+        if phys_page is not None:
+            meta["page"] = phys_page
+            meta["physical_page"] = phys_page
+        if prt_page and (phys_page is None or str(prt_page) != str(phys_page)):
+            meta["printed_page"] = str(prt_page)
 
         # Check if this section belongs to Table of Contents
         is_toc = any(
