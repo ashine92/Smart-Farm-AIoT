@@ -233,7 +233,8 @@ class Settings(BaseSettings):
     # JWT
     jwt_secret_key: Optional[str] = None
     jwt_algorithm: str = "HS256"
-    jwt_access_token_expire_minutes: int = 1440  # 24 giờ
+    jwt_access_token_expire_minutes: int = 180
+    jwt_session_expire_minutes: int = 180  # Absolute login lifetime; refresh cannot extend it
     jwt_refresh_token_expire_days: int = 30  # 30 ngày
 
     @property
@@ -266,6 +267,25 @@ class Settings(BaseSettings):
     dynamic_tool_search_enabled: bool = True
     tool_search_mode: str = "pre_routed"  # 'pre_routed', 'model_initiated', 'full_catalog'
     tool_search_top_k: int = 5
+    qwen_tool_search_mode: str = "pre_routed"  # backend hybrid shortlist; model_initiated retained for comparison
+    tool_search_embedding_enabled: bool = True
+    tool_search_embedding_timeout: float = 3.0
+    tool_search_semantic_min_score: float = 0.3
+    tool_search_embedding_cache: str = "storage/mcp/tool_embeddings.json"
+    qwen_tool_selection_num_ctx: int = 4096
+    qwen_tool_selection_timeout: float = 150.0
+    qwen_decision_streaming: bool = True  # Measure real first generated token; never expose partial decision JSON.
+    qwen_shortlist_top_k: int = 3
+    qwen_max_tool_calls: int = 5
+    qwen_max_decisions: int = 9
+    qwen_max_discoveries: int = 1
+    qwen_max_invalid_decisions: int = 2
+    qwen_decision_max_tokens: int = 512
+    qwen_retrieval_timeout: float = 10.0
+    qwen_tool_timeout: float = 30.0
+    qwen_turn_timeout: float = 300.0
+    llm_tool_selection_max_tokens: int = 128
+    llm_synthesis_max_tokens: int = 768
 
     ai_speech_enabled: bool = True
     ai_speech_provider: str = "browser"  # 'browser', 'local', 'azure'

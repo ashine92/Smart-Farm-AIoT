@@ -58,16 +58,17 @@ class QueryProcessor:
 
         # Growth stage
         growth_stage = None
-        if "ra hoa" in q_lower or "xử lý hoa" in q_lower:
+        if "ra hoa" in q_lower or "xử lý hoa" in q_lower or "flowering" in q_lower:
             growth_stage = "flowering"
-        elif "chồi" in q_lower or "lên líp" in q_lower or "trồng" in q_lower:
+        elif ("chồi" in q_lower or "lên líp" in q_lower or "trồng" in q_lower
+              or re.search(r'\b(?:shoots?|suckers?|slips?|crowns?|seedlings?|planting)\b', q_lower)):
             growth_stage = "planting"
-        elif "thu hoạch" in q_lower or "chín" in q_lower or "brix" in q_lower:
+        elif "thu hoạch" in q_lower or "chín" in q_lower or "brix" in q_lower or "harvest" in q_lower:
             growth_stage = "harvest"
 
         # Topic
         topic = None
-        if "ph" in q_lower or "đất" in q_lower:
+        if re.search(r'\bph\b|\bsoil\b', q_lower) or "đất" in q_lower:
             topic = "soil"
         elif "nhiệt độ" in q_lower or "độ ẩm" in q_lower or "thời tiết" in q_lower:
             topic = "environment"
@@ -153,7 +154,12 @@ class QueryProcessor:
         """Calls LLM to decompose complex query into distinct atomic sub-queries."""
         # Simple heuristic split if LLM client is not passed
         # Or parse clauses using conjunction patterns
-        parts = re.split(r'[,;]|\s+và\s+|\s+đồng thời\s+', query)
+        if re.search(r'\b(?:how|what|which|why|when|pineapples?|shoots?|suckers?|planting)\b', query, re.I):
+            # Comma lists share a subject: "shoots be classified, weighed, and selected".
+            # Keep them intact; split only independent English questions/clauses.
+            parts = re.split(r';|\?\s+(?=(?:how|what|which|why|when)\b)', query, flags=re.I)
+        else:
+            parts = re.split(r'[,;]|\s+và\s+|\s+đồng thời\s+', query)
         parts = [p.strip() for p in parts if len(p.strip()) > 5]
 
         if not parts:

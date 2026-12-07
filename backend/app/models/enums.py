@@ -15,7 +15,6 @@ class UserRole(str, enum.Enum):
     FARM_MANAGER = "FARM_MANAGER"
     FARMER = "FARMER"
     AGRICULTURAL_EXPERT = "AGRICULTURAL_EXPERT"
-    VIEWER = "VIEWER"
 
 
 class DeviceType(str, enum.Enum):

@@ -1,0 +1,746 @@
+/* Hallmark · component: execution-context-ledger · genre: modern-minimal · theme: botanical-ledger (project) · states: 8 · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, shares botanical OKLCH tokens with LatencyWaterfallChart so the unified trace drawer speaks one visual language; differentiated via numbered 7-layer ledger rows */
+
+:root {
+  --ec-font-display: "Outfit", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --ec-font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --ec-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+
+  --ec-dur-micro: 120ms;
+  --ec-dur-short: 200ms;
+  --ec-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Light-mode Botanical Emerald technical ledger tokens (OKLCH, tinted >= 0.005) */
+  --ec-paper-light: oklch(99% 0.005 155);
+  --ec-well-light: oklch(96.4% 0.006 155);
+  --ec-well-hover-light: oklch(94.2% 0.008 155);
+  --ec-chip-bg-light: oklch(95% 0.007 155);
+
+  --ec-ink-light: oklch(20% 0.012 155);
+  --ec-ink-2-light: oklch(31% 0.012 155);
+  --ec-muted-light: oklch(43% 0.012 155);
+  --ec-subtle-light: oklch(52% 0.011 155);
+
+  --ec-rule-light: oklch(88.5% 0.008 155);
+  --ec-control-edge-light: oklch(53% 0.013 155);
+  --ec-focus-light: oklch(50% 0.15 156);
+
+  --ec-accent-well-light: oklch(94.6% 0.026 156);
+  --ec-accent-ink-light: oklch(31% 0.085 156);
+  --ec-accent-edge-light: oklch(54% 0.12 156);
+
+  --ec-warn-well-light: oklch(96% 0.024 76);
+  --ec-warn-ink-light: oklch(37% 0.085 70);
+  --ec-warn-edge-light: oklch(62% 0.12 74);
+
+  --ec-error-well-light: oklch(95.8% 0.022 24);
+  --ec-error-ink-light: oklch(37% 0.125 24);
+  --ec-error-edge-light: oklch(55% 0.15 24);
+
+  /* Dark-mode counterparts declared at :root (Gate 48) */
+  --ec-paper-dark: oklch(17.5% 0.008 155);
+  --ec-well-dark: oklch(14.8% 0.008 155);
+  --ec-well-hover-dark: oklch(20.5% 0.01 155);
+  --ec-chip-bg-dark: oklch(21.5% 0.009 155);
+
+  --ec-ink-dark: oklch(93% 0.008 155);
+  --ec-ink-2-dark: oklch(83% 0.009 155);
+  --ec-muted-dark: oklch(71% 0.01 155);
+  --ec-subtle-dark: oklch(61% 0.01 155);
+
+  --ec-rule-dark: oklch(26.5% 0.009 155);
+  --ec-control-edge-dark: oklch(58% 0.012 155);
+  --ec-focus-dark: oklch(70% 0.14 156);
+
+  --ec-accent-well-dark: oklch(22% 0.032 156);
+  --ec-accent-ink-dark: oklch(83% 0.08 156);
+  --ec-accent-edge-dark: oklch(62% 0.115 156);
+
+  --ec-warn-well-dark: oklch(22% 0.032 76);
+  --ec-warn-ink-dark: oklch(84% 0.08 78);
+  --ec-warn-edge-dark: oklch(66% 0.115 76);
+
+  --ec-error-well-dark: oklch(21.5% 0.035 24);
+  --ec-error-ink-dark: oklch(84% 0.09 24);
+  --ec-error-edge-dark: oklch(63% 0.14 24);
+
+  /* Active bindings */
+  --ec-paper: var(--ec-paper-light);
+  --ec-well: var(--ec-well-light);
+  --ec-well-hover: var(--ec-well-hover-light);
+  --ec-chip-bg: var(--ec-chip-bg-light);
+
+  --ec-ink: var(--ec-ink-light);
+  --ec-ink-2: var(--ec-ink-2-light);
+  --ec-muted: var(--ec-muted-light);
+  --ec-subtle: var(--ec-subtle-light);
+
+  --ec-rule: var(--ec-rule-light);
+  --ec-control-edge: var(--ec-control-edge-light);
+  --ec-focus: var(--ec-focus-light);
+
+  --ec-accent-well: var(--ec-accent-well-light);
+  --ec-accent-ink: var(--ec-accent-ink-light);
+  --ec-accent-edge: var(--ec-accent-edge-light);
+
+  --ec-warn-well: var(--ec-warn-well-light);
+  --ec-warn-ink: var(--ec-warn-ink-light);
+  --ec-warn-edge: var(--ec-warn-edge-light);
+
+  --ec-error-well: var(--ec-error-well-light);
+  --ec-error-ink: var(--ec-error-ink-light);
+  --ec-error-edge: var(--ec-error-edge-light);
+}
+
+.dark {
+  --ec-paper: var(--ec-paper-dark);
+  --ec-well: var(--ec-well-dark);
+  --ec-well-hover: var(--ec-well-hover-dark);
+  --ec-chip-bg: var(--ec-chip-bg-dark);
+
+  --ec-ink: var(--ec-ink-dark);
+  --ec-ink-2: var(--ec-ink-2-dark);
+  --ec-muted: var(--ec-muted-dark);
+  --ec-subtle: var(--ec-subtle-dark);
+
+  --ec-rule: var(--ec-rule-dark);
+  --ec-control-edge: var(--ec-control-edge-dark);
+  --ec-focus: var(--ec-focus-dark);
+
+  --ec-accent-well: var(--ec-accent-well-dark);
+  --ec-accent-ink: var(--ec-accent-ink-dark);
+  --ec-accent-edge: var(--ec-accent-edge-dark);
+
+  --ec-warn-well: var(--ec-warn-well-dark);
+  --ec-warn-ink: var(--ec-warn-ink-dark);
+  --ec-warn-edge: var(--ec-warn-edge-dark);
+
+  --ec-error-well: var(--ec-error-well-dark);
+  --ec-error-ink: var(--ec-error-ink-dark);
+  --ec-error-edge: var(--ec-error-edge-dark);
+}
+
+/* ==========================================================================
+   1. ACTIVE PRE-SEND CONTEXT STRIP (ABOVE CHAT COMPOSER)
+   ========================================================================== */
+
+.ec-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--ec-rule);
+  border-radius: 8px;
+  background-color: var(--ec-paper);
+  color: var(--ec-ink);
+  font-family: var(--ec-font-body);
+}
+
+.ec-strip__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  min-width: 0;
+}
+
+.ec-strip__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-3xs) var(--space-sm);
+  border-left: 1px solid var(--ec-rule);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.ec-strip__item:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.ec-strip__key {
+  color: var(--ec-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ec-strip__val {
+  margin: 0;
+  color: var(--ec-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ec-strip__num {
+  font-family: var(--ec-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ec-strip__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* Interactive Control Button (all 8 states + 44px touch target) */
+.ec-ctrl {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--ec-control-edge);
+  border-radius: 6px;
+  background-color: var(--ec-paper);
+  color: var(--ec-ink);
+  font-family: var(--ec-font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ec-dur-micro) var(--ec-ease-out),
+    border-color var(--ec-dur-micro) var(--ec-ease-out),
+    color var(--ec-dur-micro) var(--ec-ease-out),
+    transform var(--ec-dur-micro) var(--ec-ease-out);
+}
+
+.ec-ctrl::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+@media (hover: hover) {
+  .ec-ctrl:hover:not(:disabled):not([aria-disabled="true"]),
+  .ec-ctrl.is-hover {
+    background-color: var(--ec-well-hover);
+  }
+}
+
+.ec-ctrl:focus-visible,
+.ec-ctrl.is-focus {
+  outline: 2px solid var(--ec-focus);
+  outline-offset: 2px;
+}
+
+.ec-ctrl:active:not(:disabled):not([aria-disabled="true"]),
+.ec-ctrl.is-active {
+  transform: translateY(1px);
+}
+
+.ec-ctrl:disabled,
+.ec-ctrl[aria-disabled="true"],
+.ec-ctrl.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.ec-ctrl[aria-busy="true"],
+.ec-ctrl.is-loading {
+  cursor: progress;
+}
+
+.ec-ctrl.is-pinned,
+.ec-ctrl.is-success {
+  background-color: var(--ec-accent-well);
+  color: var(--ec-accent-ink);
+  border-color: var(--ec-accent-edge);
+}
+
+.ec-ctrl.is-error {
+  background-color: var(--ec-error-well);
+  color: var(--ec-error-ink);
+  border-color: var(--ec-error-edge);
+}
+
+/* ==========================================================================
+   2. DRAWER SUB-NAVIGATION TABS (CONTEXT 7-LAYER VS MCP WATERFALL)
+   ========================================================================== */
+
+.ec-drawer-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-xs) var(--space-md);
+  background-color: var(--ec-well);
+  border-bottom: 1px solid var(--ec-rule);
+}
+
+.ec-tablist {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3xs);
+  padding: var(--space-3xs);
+  border: 1px solid var(--ec-rule);
+  border-radius: 6px;
+  background-color: var(--ec-paper);
+}
+
+.ec-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--ec-muted);
+  font-family: var(--ec-font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ec-dur-micro) var(--ec-ease-out),
+    color var(--ec-dur-micro) var(--ec-ease-out),
+    border-color var(--ec-dur-micro) var(--ec-ease-out),
+    transform var(--ec-dur-micro) var(--ec-ease-out);
+}
+
+.ec-tab::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+@media (hover: hover) {
+  .ec-tab:hover:not(:disabled),
+  .ec-tab.is-hover {
+    color: var(--ec-ink);
+    background-color: var(--ec-well);
+  }
+}
+
+.ec-tab[aria-selected="true"] {
+  background-color: var(--ec-accent-well);
+  color: var(--ec-accent-ink);
+  border-color: var(--ec-accent-edge);
+  font-weight: 600;
+}
+
+.ec-tab:focus-visible {
+  outline: 2px solid var(--ec-focus);
+  outline-offset: 2px;
+}
+
+.ec-tab:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.ec-drawer-meta {
+  font-family: var(--ec-font-body);
+  font-size: 0.75rem;
+  color: var(--ec-muted);
+}
+
+.ec-drawer-meta code {
+  font-family: var(--ec-font-mono);
+  font-size: 0.6875rem;
+  color: var(--ec-ink-2);
+}
+
+/* ==========================================================================
+   3. 7-LAYER EXECUTION CONTEXT LEDGER (NO NESTED CARDS)
+   ========================================================================== */
+
+.ec-ledger {
+  container-type: inline-size;
+  container-name: ec-ledger;
+  background-color: var(--ec-paper);
+  color: var(--ec-ink);
+  font-family: var(--ec-font-body);
+}
+
+.ec-ledger__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--ec-rule);
+}
+
+.ec-ledger__title {
+  margin: 0;
+  font-family: var(--ec-font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--ec-ink);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.ec-ledger__sub {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ec-muted);
+}
+
+.ec-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.ec-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 28%) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--ec-rule);
+}
+
+.ec-row:last-child {
+  border-bottom: 0;
+}
+
+@container ec-ledger (max-width: 36rem) {
+  .ec-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ec-row__group {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.ec-row__idx {
+  font-family: var(--ec-font-mono);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ec-subtle);
+  flex-shrink: 0;
+}
+
+.ec-row__name {
+  font-family: var(--ec-font-body);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ec-ink);
+}
+
+.ec-row__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+/* Hairline fact pairs inside each context layer */
+.ec-dl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-md);
+  margin: 0;
+}
+
+.ec-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.ec-pair dt {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ec-muted);
+  white-space: nowrap;
+}
+
+.ec-pair dd {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ec-ink);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.ec-mono {
+  font-family: var(--ec-font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quiet tag list for stations, documents, permissions, tools */
+.ec-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.ec-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: 4px;
+  background-color: var(--ec-chip-bg);
+  color: var(--ec-ink-2);
+  font-family: var(--ec-font-body);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.ec-tag--code {
+  font-family: var(--ec-font-mono);
+  font-size: 0.6875rem;
+}
+
+.ec-tag--accent {
+  background-color: var(--ec-accent-well);
+  color: var(--ec-accent-ink);
+}
+
+.ec-tag--warn {
+  background-color: var(--ec-warn-well);
+  color: var(--ec-warn-ink);
+}
+
+.ec-tag--err {
+  background-color: var(--ec-error-well);
+  color: var(--ec-error-ink);
+}
+
+.ec-muted-note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ec-muted);
+  line-height: 1.45;
+}
+
+/* ==========================================================================
+   4. ROLE-SCOPED MCP TOOLS INSPECTOR DRAWER (ABOVE CHAT COMPOSER)
+   ========================================================================== */
+
+.ec-tools-panel {
+  border: 1px solid var(--ec-rule);
+  border-radius: 10px;
+  background-color: var(--ec-paper);
+  color: var(--ec-ink);
+  font-family: var(--ec-font-body);
+  overflow-x: clip;
+}
+
+.ec-tools-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--ec-rule);
+  background-color: var(--ec-well);
+}
+
+.ec-tools-panel__titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+}
+
+.ec-tools-panel__title {
+  margin: 0;
+  font-family: var(--ec-font-display);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ec-ink);
+}
+
+.ec-tools-panel__note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ec-muted);
+}
+
+.ec-tools-panel__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--ec-rule);
+}
+
+.ec-search-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ec-muted);
+  white-space: nowrap;
+}
+
+.ec-search-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--ec-control-edge);
+  border-radius: 6px;
+  background-color: var(--ec-paper);
+  color: var(--ec-ink);
+  font-family: var(--ec-font-body);
+  font-size: 0.8125rem;
+  outline: 2px solid transparent;
+  outline-offset: -3px;
+}
+
+.ec-search-input::placeholder {
+  color: var(--ec-muted);
+}
+
+.ec-search-input:focus-visible {
+  outline-color: var(--ec-focus);
+}
+
+.ec-tools-list {
+  max-height: 15rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.ec-tool-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  border: 0;
+  border-bottom: 1px solid var(--ec-rule);
+  background-color: transparent;
+  color: var(--ec-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ec-dur-micro) var(--ec-ease-out);
+}
+
+.ec-tool-row:last-child {
+  border-bottom: 0;
+}
+
+@media (hover: hover) {
+  .ec-tool-row:hover {
+    background-color: var(--ec-well);
+  }
+}
+
+.ec-tool-row:focus-visible {
+  outline: 2px solid var(--ec-focus);
+  outline-offset: -2px;
+}
+
+.ec-tool-row.is-selected {
+  background-color: var(--ec-accent-well);
+}
+
+.ec-tool-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+  flex: 1;
+}
+
+.ec-tool-row__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs);
+}
+
+.ec-tool-row__name {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ec-ink);
+}
+
+.ec-tool-row__code {
+  font-family: var(--ec-font-mono);
+  font-size: 0.6875rem;
+  color: var(--ec-muted);
+}
+
+.ec-tool-row__desc {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ec-muted);
+  max-width: 72ch;
+}
+
+.ec-tool-row__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+}
+
+.ec-check-box {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--ec-control-edge);
+  background-color: var(--ec-paper);
+  color: var(--ec-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ec-tool-row.is-selected .ec-check-box {
+  background-color: var(--ec-ink);
+  border-color: var(--ec-ink);
+  color: var(--ec-paper);
+}
+
+@media (max-width: 38rem) {
+  .ec-strip__item {
+    padding: var(--space-3xs) var(--space-xs);
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ec-ctrl,
+  .ec-tab,
+  .ec-tool-row {
+    transition: none;
+  }
+}

@@ -52,9 +52,9 @@ async def _get_farm_profile(farm_id_str: Optional[str]) -> Dict[str, Any]:
     settings = get_settings()
     profile = {
         "farm_id": farm_id_str,
-        "name": "Nông trại dứa MD2",
-        "latitude": settings.weather_latitude,
-        "longitude": settings.weather_longitude,
+        "name": None,
+        "latitude": None,
+        "longitude": None,
         "area_m2": None,  # Do not invent 1000m2
         "crop_type": "pineapple",
         "elevation_m": settings.irrigation_elevation_m,
@@ -70,6 +70,7 @@ async def _get_farm_profile(farm_id_str: Optional[str]) -> Dict[str, Any]:
             result = await db.execute(select(Farm).where(Farm.id == farm_uuid))
             farm = result.scalars().first()
             if farm:
+                profile["found"] = True
                 profile["name"] = farm.name
                 if farm.latitude is not None and farm.longitude is not None:
                     profile["latitude"] = farm.latitude
@@ -80,7 +81,7 @@ async def _get_farm_profile(farm_id_str: Optional[str]) -> Dict[str, Any]:
                 if farm.crop_type:
                     profile["crop_type"] = farm.crop_type
     except Exception as e:
-        logger.warning(f"Could not load farm profile for {farm_id_str}: {e}; using system settings.")
+        logger.warning(f"Could not load farm profile for {farm_id_str}: {e}; no substitute location will be used.")
 
     return profile
 
@@ -137,6 +138,9 @@ async def _fetch_weather_dataset(
             forecast_days=3,
         )
         data_source_mode = ws_result.source.upper()
+        if any(flag in data_source_mode for flag in ('FALLBACK', 'OFFLINE', 'MOCK', 'DEMO', 'SIMULAT')):
+            raise ValueError('Nguồn thời tiết không phải dữ liệu thực đã xác minh.')
+
     except Exception as e:
         logger.error(f"Failed to fetch weather dataset from providers: {e}")
         ws_result = None
@@ -168,17 +172,7 @@ async def _fetch_weather_dataset(
                     source_notes=f"{fr.source} daily observation",
                 )
             else:
-                # Missing day fallback
-                rec = DailyWeatherRecord(
-                    date=cur_date,
-                    tmax_c=31.0,
-                    tmin_c=24.0,
-                    rhmean_pct=75.0,
-                    wind_speed_m_s=2.0,
-                    rain_mm=0.0,
-                    srad_source=DataSourceType.ESTIMATED,
-                    source_notes="Interpolated / minimal fallback",
-                )
+                raise ValueError('Thiếu dữ liệu thời tiết cho ngày ' + str(cur_date))
             records.append(rec)
 
         # Build forecast rain input for next 2 days
@@ -197,30 +191,9 @@ async def _fetch_weather_dataset(
             rain_probability_pct=avg_pop,
             forecast_source=ws_result.source,
             is_simulated=False,
-        )
+        ) if len(f_pops) == 2 else None
     else:
-        # Emergency minimal dataset when network completely down
-        for i in range(days):
-            cur_date = start_date + timedelta(days=i)
-            records.append(
-                DailyWeatherRecord(
-                    date=cur_date,
-                    tmax_c=32.0,
-                    tmin_c=24.0,
-                    rhmean_pct=75.0,
-                    wind_speed_m_s=2.0,
-                    rain_mm=0.0,
-                    srad_source=DataSourceType.ESTIMATED,
-                    source_notes="OFFLINE_FALLBACK",
-                )
-            )
-        forecast_input = ForecastRainfallInput(
-            forecast_days=2,
-            total_rain_forecast_mm=0.0,
-            rain_probability_pct=0.0,
-            forecast_source="OFFLINE",
-            is_simulated=True,
-        )
+        raise ValueError('Chưa có dữ liệu thời tiết thực đủ để phân tích tưới.')
 
     dataset = WeatherInputDataset(
         latitude=latitude,
@@ -269,12 +242,14 @@ async def analyze_irrigation_need(
     from app.mcp.core.context import current_tool_context
     from app.models.enums import UserRole
     ctx = current_tool_context.get()
+    if not ctx:
+        return MCPToolResult.error('Bạn cần đăng nhập và chọn trang trại để phân tích tưới.')
     if not farm_id and ctx and ctx.active_farm_id:
         farm_id = str(ctx.active_farm_id)
-    if farm_id and ctx and ctx.user_role not in ("ADMIN", UserRole.ADMIN):
+    if farm_id:
         try:
             f_uuid = UUID(str(farm_id))
-            if ctx.allowed_farm_ids and f_uuid not in ctx.allowed_farm_ids:
+            if f_uuid not in (ctx.allowed_farm_ids or set()):
                 return MCPToolResult.error(
                     f"FORBIDDEN_FARM_SCOPE: Bạn không có quyền phân tích tưới tiêu cho nông trại {farm_id}."
                 )
@@ -292,6 +267,11 @@ async def analyze_irrigation_need(
 
     # 2. Retrieve Farm profile & configuration
     farm_profile = await _get_farm_profile(farm_id)
+    from app.mcp.core.operational_policy import public_error
+    if not farm_profile.get('found'):
+        return public_error('FARM_PROFILE_UNAVAILABLE', 'Chưa thể lấy hồ sơ trang trại để phân tích tưới. Vui lòng thử lại sau.')
+    if not farm_profile.get('has_coordinates'):
+        return public_error('IRRIGATION_LOCATION_MISSING', 'Chưa thể phân tích tưới vì trang trại chưa có đủ tọa độ GPS để lấy thời tiết đúng vị trí. Vui lòng cập nhật GPS trước.')
     lat = farm_profile["latitude"]
     lon = farm_profile["longitude"]
     elevation = farm_profile["elevation_m"]
@@ -300,13 +280,16 @@ async def analyze_irrigation_need(
 
     # 3. Retrieve weather dataset
     lookback = max(3, min(30, simulated_days))
-    weather_dataset, forecast_input, weather_mode = await _fetch_weather_dataset(
-        latitude=lat,
-        longitude=lon,
-        elevation_m=elevation,
-        days=lookback,
-        target_dt=target_dt,
-    )
+    try:
+        weather_dataset, forecast_input, weather_mode = await _fetch_weather_dataset(
+            latitude=lat,
+            longitude=lon,
+            elevation_m=elevation,
+            days=lookback,
+            target_dt=target_dt,
+        )
+    except Exception:
+        return public_error('IRRIGATION_WEATHER_UNAVAILABLE', 'Chưa có đủ dữ liệu thời tiết thực cho giai đoạn cần phân tích. Chưa thể đưa ra khuyến nghị tưới có căn cứ.')
 
     if not include_forecast:
         forecast_input = None
@@ -377,8 +360,9 @@ def register_irrigation_tools() -> None:
     tool_registry.register(
         name="irrigation.analyze_need",
         description=(
-            "Phân tích nhu cầu tưới nước cho vườn dứa MD2 theo chuẩn khoa học FAO-56 Penman-Monteith, "
-            "tính toán cân bằng nước vùng rễ (Dr, RAW, TAW, Ks), dự báo mưa và đưa ra khuyến nghị tưới lượng nước tối ưu."
+            "Tính toán cân bằng nước vùng rễ thời gian thực trong ngày (FAO-56 Penman-Monteith: Dr, RAW, TAW, Ks) "
+            "cho lô dứa MD2 cụ thể của nông trại hiện tại để kiểm tra cây hôm nay có bị thiếu nước hay cần tưới bao nhiêu mm. "
+            "KHÔNG dùng cho câu hỏi kiến thức chung về chu kỳ bao nhiêu ngày tưới 1 lần, tưới bao lâu hay kỹ thuật tưới mùa khô (hãy dùng knowledge.search)."
         ),
         handler=analyze_irrigation_need,
         input_schema=ToolInputSchema(
@@ -417,8 +401,8 @@ def register_irrigation_tools() -> None:
             },
         ),
         required_permission="irrigation.view",
-        aliases=["fao56_tool.calculate_crop_water_balance", "fao56.calculate"],
-        additional_search_text="nhu cầu nước tưới cân bằng nước fao56 etc et0 kc độ ẩm đất raw taw tưới bao nhiêu mm thời gian tưới",
+        aliases=["irrigation.calculate_balance", "fao56_tool.calculate_crop_water_balance", "fao56.calculate"],
+        additional_search_text="kiểm tra thiếu nước hôm nay cân bằng nước vùng rễ fao56 etc et0 kc raw taw dr ks tưới bao nhiêu mm lô dứa hiện tại",
         tags=["irrigation", "fao56", "water_balance", "agronomy"],
         category="irrigation",
     )

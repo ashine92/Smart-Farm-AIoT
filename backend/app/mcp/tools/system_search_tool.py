@@ -17,12 +17,16 @@ async def search_tools_handler(
 ) -> MCPToolResult:
     """Discovers available tools in the Farm AIoT platform relevant to query."""
     ctx = current_tool_context.get()
-    all_tools = tool_registry.list_tools()
+    # Discovery returns usable Internal + External business tools, never recursive discovery or unready tools.
+    from app.mcp.core.catalog import unified_tool_catalog
+    snapshot = await unified_tool_catalog.build_snapshot(context=ctx, registry=tool_registry)
+    all_tools = snapshot.get_usable_tools(include_system_search=False)
+    top_k = max(1, min(top_k, 5))
 
     if category:
         all_tools = [t for t in all_tools if t.category.lower() == category.lower()]
 
-    matched_tools, meta = tool_search_service.search_tools(
+    matched_tools, meta = await tool_search_service.search_tools_hybrid(
         query=query,
         all_tools=all_tools,
         context=ctx,

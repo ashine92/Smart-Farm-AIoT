@@ -267,14 +267,13 @@ class TestMCPVisionTool:
         assert "Vui lòng cung cấp" in raw_text
 
     @pytest.mark.asyncio
-    async def test_tool_registry_contains_both_primary_and_legacy_names(self):
+    async def test_tool_registry_keeps_primary_and_removes_legacy_name(self):
         primary_tool = tool_registry.get_tool("classify_pineapple_disease")
         assert primary_tool is not None
         assert "Edge Impulse" in primary_tool.description
 
         legacy_tool = tool_registry.get_tool("vision.detect_disease")
-        assert legacy_tool is not None
-        assert "Edge Impulse" in legacy_tool.description
+        assert legacy_tool is None
 
 
 # ============================================================================
@@ -354,11 +353,11 @@ class TestAgentImageAnalysis:
                 assert "Healthy" in result.response
                 assert "Leaf Blight" in result.response
                 # 4. RAG citations present
-                assert "md2_pest_and_disease_manual.md" in result.response
+                assert result.data["citations"] and "Sổ tay Sâu bệnh Dứa MD2" in str(result.data["citations"])
                 # 5. Next inspection steps present
-                assert "Các bước kiểm tra thực địa tiếp theo" in result.response
+                assert "Hướng kiểm tra/xử lý từ tài liệu phù hợp" in result.response
                 # 6. Clinical disclaimer present
-                assert "Khuyến cáo trách nhiệm" in result.response or "Clinical Disclaimer" in result.response
+                assert "Không thay thế kiểm tra xác nhận tại thực địa" in result.response
 
 
 # ============================================================================

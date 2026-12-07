@@ -355,8 +355,11 @@ class DeviceCommandService:
         device_id: str,
         enabled: bool,
         db_device: Optional[Device] = None,
+        duration_minutes: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Dispatch RPC to ThingsBoard and update attributes/telemetry."""
+        if enabled and duration_minutes is not None and not (db_device and (db_device.metadata_ or {}).get('supports_timed_control')):
+            raise ValueError('Thiết bị chưa hỗ trợ tự tắt theo thời lượng; không gửi lệnh bật không giới hạn.')
         settings = self.settings
         if not settings.thingsboard_device_id and not device_id:
             raise HTTPException(
@@ -390,18 +393,20 @@ class DeviceCommandService:
             "setPump": enabled,
         }
 
+        if enabled and duration_minutes is not None:
+            attr_payload = {'requested_duration_seconds':int(duration_minutes * 60)}
         telemetry_ok = False
         attr_ok = False
         last_tb_error: Optional[str] = None
 
         async with httpx.AsyncClient(timeout=5.0) as client:
             try:
-                ts_resp = await client.post(telemetry_url, json={"pump": pump_num}, headers=tb_headers)
+                ts_resp = await client.post(telemetry_url, json={"pump_command_requested": pump_num}, headers=tb_headers)
                 if ts_resp.status_code == 401:
                     refreshed = await get_tb_token(force_refresh=True)
                     if refreshed:
                         tb_headers = {"X-Authorization": f"Bearer {refreshed}"}
-                        ts_resp = await client.post(telemetry_url, json={"pump": pump_num}, headers=tb_headers)
+                        ts_resp = await client.post(telemetry_url, json={"pump_command_requested": pump_num}, headers=tb_headers)
                 telemetry_ok = ts_resp.status_code in (200, 201, 202, 204)
                 if not telemetry_ok:
                     last_tb_error = f"timeseries HTTP {ts_resp.status_code}"
@@ -426,6 +431,11 @@ class DeviceCommandService:
             {"method": "setPump", "params": enabled},
         ]
 
+        if enabled and duration_minutes is not None:
+            # Only configured timed-capable devices may receive this contract.
+            # Never fall back to an untimed RPC for a timed request.
+            rpc_methods = [{'method':'set_coil', 'params':{'coil_name':'pump', 'value':True, 'duration_seconds':int(duration_minutes * 60)}}]
+
         rpc_result = None
         async with httpx.AsyncClient(timeout=3.0) as client:
             for p in rpc_methods:
@@ -438,7 +448,7 @@ class DeviceCommandService:
                 except Exception as e:
                     last_tb_error = str(e)
 
-        if not attr_ok and rpc_result is None:
+        if rpc_result is None and (not attr_ok or enabled and duration_minutes is not None):
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=f"Không thể gửi lệnh điều khiển tới thiết bị ThingsBoard ({target_id}): {last_tb_error or 'Lỗi kết nối'}",
@@ -448,8 +458,9 @@ class DeviceCommandService:
         try:
             from app.websocket.manager import ws_manager
             await ws_manager.broadcast_all({
-                "type": "NEW_SENSOR_DATA",
-                "pump": pump_num,
+                "type": "DEVICE_COMMAND_STATUS",
+                "requested_pump": pump_num,
+                "observed": False,
                 "execution_state": "acknowledged",
                 "device_id": str(db_device.id) if db_device else None,
                 "thingsboard_device_id": target_id,

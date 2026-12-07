@@ -1,6 +1,6 @@
 # 07. Hướng dẫn Cài đặt, Triển khai Docker, CIT Voice Studio & Ngrok HTTPS
 
-Tài liệu này hướng dẫn từng bước cách cài đặt, cấu hình biến môi trường, khởi chạy cụm **8 Docker Microservices**, nạp dữ liệu mẫu với **5 tài khoản phân quyền RBAC**, kích hoạt máy chủ giọng nói thần kinh **CIT Voice Studio (`VieNeu-TTS-v3-Nano`)**, nạp firmware **STM32F103C8T6**, và mở đường hầm **Ngrok HTTPS** để demo trực tiếp trên điện thoại di động.
+Tài liệu này hướng dẫn từng bước cách cài đặt, cấu hình biến môi trường, khởi chạy cụm **8 Docker Microservices**, nạp dữ liệu mẫu với **4 tài khoản phân quyền RBAC**, kích hoạt máy chủ giọng nói thần kinh **CIT Voice Studio (`VieNeu-TTS-v3-Nano`)**, nạp firmware **STM32F103C8T6**, và mở đường hầm **Ngrok HTTPS** để demo trực tiếp trên điện thoại di động.
 
 ---
 
@@ -102,22 +102,21 @@ docker compose ps
 | **`smart-farm-edge-impulse`**| `1337:1337` | Máy chủ suy luận TinyML chẩn đoán 4 lớp bệnh lá dứa |
 | **`smart-farm-cloudflared`** | Nội bộ | Dịch vụ đường hầm Cloudflared (tuỳ chọn) |
 
-### Bước 2: Chạy Migration Alembic & Khởi tạo 5 Tài khoản Phân quyền (Seeding)
-Hệ thống tự động thực thi `alembic upgrade head` khi container `backend` khởi động. Để nạp dữ liệu mẫu (bao gồm 5 tài khoản phân quyền RBAC, hồ sơ cây dứa MD2, nhật ký VietGAP mẫu và dữ liệu vi khí hậu ban đầu):
+### Bước 2: Chạy Migration Alembic & Khởi tạo 4 Tài khoản Phân quyền (Seeding)
+Hệ thống tự động thực thi `alembic upgrade head` khi container `backend` khởi động. Để nạp dữ liệu mẫu (bao gồm 4 tài khoản phân quyền RBAC, hồ sơ cây dứa MD2, nhật ký VietGAP mẫu và dữ liệu vi khí hậu ban đầu):
 
 ```bash
 docker compose exec backend python -m app.db.seed
 ```
 
-Sau khi seed thành công, bạn có thể đăng nhập tại **[http://localhost/login](http://localhost/login)** với **5 tài khoản phân quyền chuẩn**:
+Sau khi seed thành công, bạn có thể đăng nhập tại **[http://localhost/login](http://localhost/login)** với **4 tài khoản phân quyền chuẩn**:
 
 | Vai trò (Role) | Tên đăng nhập (`username`) | Email | Mật khẩu mặc định |
 | :--- | :--- | :--- | :--- |
 | **`ADMIN`** | `admin` | `admin@smartfarm.vn` | `admin123` |
-| **`MANAGER`** | `manager` | `manager@smartfarm.vn` | `manager123` |
-| **`EXPERT`** | `expert` | `expert@smartfarm.vn` | `expert123` |
+| **`FARM_MANAGER`** | `manager` | `manager@smartfarm.vn` | `manager123` |
+| **`AGRICULTURAL_EXPERT`** | `expert` | `expert@smartfarm.vn` | `expert123` |
 | **`FARMER`** | `farmer` | `farmer@smartfarm.vn` | `farmer123` |
-| **`VIEWER`** | `viewer` | `viewer@smartfarm.vn` | `viewer123` |
 
 ---
 
@@ -160,7 +159,7 @@ Container **`smartfarm-qdrant`** mở cổng REST API & Web Dashboard tại `633
 | Tiêu chí | **`smart_farm_knowledge`** (Kho Tri thức Nông học RAG) | **`farm_memories`** (Bộ nhớ Ngữ nghĩa Dài hạn AI Agent) |
 | :--- | :--- | :--- |
 | **Vai trò** | Lưu trữ các phân đoạn (`chunks`) từ tài liệu kỹ thuật canh tác dứa MD2, tiêu chuẩn VietGAP, danh mục thuốc BVTV dùng chung toàn hệ thống. | Lưu trữ ký ức cá nhân hóa của từng nông dân & từng nông trại (đặc điểm lô đất, lịch sử bón phân/sâu bệnh, thói quen canh tác, bài học phản tư `reflection`). |
-| **Thời điểm ghi vào Qdrant** | Chỉ khi Chuyên gia Nông học (`EXPERT`) nhấn **Phê duyệt (`APPROVED`)** tài liệu tại trang `/app/review-queue`. | Tự động trích xuất sau mỗi lượt hội thoại `/app/chat` (Kiến trúc Bộ nhớ 3 tầng) hoặc khi người dùng thêm/sửa trong mục **Bộ nhớ AI**. |
+| **Thời điểm ghi vào Qdrant** | Chỉ khi Chuyên gia Nông học (`AGRICULTURAL_EXPERT`) nhấn **Phê duyệt (`APPROVED`)** tài liệu tại trang `/app/review-queue`. | Tự động trích xuất sau mỗi lượt hội thoại `/app/chat` (Kiến trúc Bộ nhớ 3 tầng) hoặc khi người dùng thêm/sửa trong mục **Bộ nhớ AI**. |
 | **Phạm vi cô lập** | **Dùng chung toàn hệ thống (Global)** cho mọi truy vấn kiến thức nông học. | **Cô lập theo từng tài khoản & nông trại** (lọc bắt buộc theo `user_id` và `farm_id`). |
 | **Cấu trúc Vector** | Hybrid: `dense` (`1024` chiều `BAAI/bge-m3`, `Cosine`) + `sparse` (BM25). | Hybrid: `dense` (`1024` chiều `BAAI/bge-m3`, `Cosine`) + `sparse` (BM25). |
 | **Các trường Payload được đánh chỉ mục** | `doc_id`, `chunk_type`, `crop`, `cultivar`, `growth_stage`, `topic`, `claim_type`, `evidence_level`, `variety_specificity`, `source_type`, `source_organization`, `parent_id`, `language`. | `memory_id`, `user_id`, `farm_id`, `memory_type`, `subject`, `status`. |

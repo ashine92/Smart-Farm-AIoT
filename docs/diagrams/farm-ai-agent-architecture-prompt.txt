@@ -1,0 +1,25 @@
+Create a polished Vietnamese academic software architecture diagram, landscape 3:2 at high resolution, white background, clean vector-like engineering infographic. Large readable Vietnamese text, restrained pastel blue, lavender, teal, fine outlines, orthogonal arrow routing, generous spacing. No decorative photos, no watermark. Title exactly "KIẾN TRÚC TỔNG THỂ FARM AI AGENT". This is a technical thesis figure, accurate software architecture, not a marketing poster. About 16 clearly labeled boxes in layered groups, no dense paragraphs.
+
+Top centered small box "Người dùng / Dashboard Chat" with subtitle "Câu hỏi • Ảnh • Xác nhận thao tác", arrow down to "Chat API — FastAPI" subtitle "Xác thực • Phiên hội thoại • Streaming SSE".
+
+Main large pale-blue group titled "FARM AI AGENT — ĐIỀU PHỐI BACKEND". At its top a full-width box "Ngữ cảnh thực thi" subtitle "Người dùng • Nông trại • Thiết bị • Lịch sử • Memory theo nhánh". Below it centered wide box "Shared Pre-LLM Router" subtitle "Phân tích ý định • Kiểm tra phạm vi • Phân giải tham số".
+Router splits into THREE side by side boxes:
+LEFT teal "Xử lý theo quy tắc" subtitle "Trả lời / Hỏi lại / Từ chối" then second line "Gọi công cụ trực tiếp / Workflow".
+CENTER lavender "GPT — Azure OpenAI" subtitle "Native function calling" next line "Semantic Kernel • KernelFunction" next line "Có thể gọi công cụ nhiều bước".
+RIGHT lavender "Qwen — Ollama" subtitle "Chọn công cụ bằng JSON có ràng buộc" next line "Backend điều phối bước bổ sung".
+Above and between the two model boxes place one shared small box "Công cụ ứng viên" subtitle "Unified Tool Catalog • RBAC" next line "BM25 + Embedding + RRF". Router arrow to this box marked "Cần LLM"; this candidate box branches to GPT and Qwen. The rules box is reached directly by router marked "Ý định rõ". Make connections unambiguous, no arrows crossing text.
+
+Below these three branches one shared wide box "MCP Tool Registry / Executor" subtitle "Kiểm tra quyền • Tham số • Thực thi • Ghi nhận kết quả". All three tool-producing branches connect downward to this common executor. Between executor and GPT show bidirectional connection labelled "Tool call / Kết quả"; for Qwen connection labelled "Backend gọi / Nhận kết quả". Rules connects executor as well. Model never connects directly to database or physical hardware.
+
+Below executor OUTSIDE main group, four aligned service boxes in one row:
+1 "Dữ liệu IoT & Thời tiết" subtitle "ThingsBoard • PostgreSQL • Weather API"
+2 "Knowledge Base & RAG" subtitle "knowledge.search" next line "BGE-M3 • Qdrant • Trích dẫn" next line "Tài liệu đã duyệt và xuất bản"
+3 "Phân tích & Công cụ ngoài" subtitle "Tưới tiêu • Chẩn đoán ảnh" next line "MCP External: theo quyền và kết nối"
+4 "Điều khiển thiết bị" subtitle "Xác nhận • Kiểm tra an toàn" next line "ThingsBoard RPC → Thiết bị"
+Executor has bidirectional thin blue arrows to services1,2,3. Executor has orange arrow to control4 showing safety before RPC.
+
+Along bottom full-width light-gray strip "Xử lý đầu ra" subtitle "Định dạng theo quy tắc hoặc tổng hợp bằng LLM • Gắn nguồn • Lưu hội thoại • Logs / Traces". Connect executor/results down into output strip with a clear labeled arrow "Kết quả thực thi"; indicate a thin purple return route along left margin from output strip up to Chat API labeled "Phản hồi SSE". Output summarization can use chosen model; no implication all outputs require LLM. Safety approval comes via dashboard user, do not add a direct hardware control bypass.
+
+Bottom caption exactly "Hình 3.x. Kiến trúc tổng thể Farm AI Agent."
+Small legend: "Xanh: dữ liệu / công cụ     Tím: điều phối / phản hồi     Cam: điều khiển".
+Do NOT include Local Fallback Search. Do not claim GPT and Qwen use different retrieval algorithms: shared router now supplies hybrid candidates to both. Do not include invented frameworks or a separate autonomous agent for each service. Keep text sharp and diagram balanced, readable in a thesis.

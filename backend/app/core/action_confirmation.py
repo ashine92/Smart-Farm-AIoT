@@ -7,6 +7,8 @@ Supports 4 risk levels: LOW, MEDIUM, HIGH, CRITICAL with detailed explanations.
 
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+import contextvars
+import copy
 import hashlib
 import json
 import logging
@@ -151,7 +153,7 @@ class PendingAction:
     ):
         self.action_id = action_id
         self.tool_name = tool_name
-        self.arguments = arguments
+        self.arguments = copy.deepcopy(arguments)
         self.user_id = str(user_id) if user_id else ""
         self.farm_id = str(farm_id) if farm_id else None
         self.session_id = str(session_id) if session_id else None
@@ -216,6 +218,12 @@ _lock = threading.Lock()
 _pending_actions: Dict[str, PendingAction] = {}
 
 
+def list_user_interactions(user_id, session_id):
+    with _lock:
+        ids = [key for key, item in _pending_actions.items() if item.user_id == str(user_id) and item.session_id == str(session_id) and getattr(item, 'interaction', None)]
+    return [{**get_pending_action(key).interaction, 'status':get_pending_action(key).status} for key in ids]
+
+
 def create_pending_action(
     tool_name: str,
     arguments: dict,
@@ -231,8 +239,16 @@ def create_pending_action(
     workflow_id: Optional[str] = None,
 ) -> str:
     """Create a pending action token bound to user, farm, device, payload, and risk level."""
+    from app.mcp.core.context import current_tool_context
+    ctx = current_tool_context.get()
+    request_key = getattr(ctx, 'request_id', None)
+    digest = hashlib.sha256(json.dumps(arguments, sort_keys=True, default=str).encode()).hexdigest()
     action_id = str(uuid.uuid4())
     with _lock:
+        if request_key:
+            for prior in _pending_actions.values():
+                if getattr(prior, 'request_key', None) == request_key and prior.user_id == str(user_id) and prior.tool_name == tool_name and prior.param_hash == digest and prior.expires_at > datetime.now(timezone.utc):
+                    return prior.action_id
         _pending_actions[action_id] = PendingAction(
             action_id=action_id,
             tool_name=tool_name,
@@ -248,8 +264,10 @@ def create_pending_action(
             explanation=explanation,
             workflow_id=workflow_id,
         )
+        _pending_actions[action_id].request_key = request_key
+        _pending_actions[action_id].origin_farm_id = str(ctx.active_farm_id) if ctx and ctx.active_farm_id else None
     logger.info(
-        f"[ActionConfirmation] Created pending action {action_id} for tool={tool_name}, "
+        f"[ActionConfirmation] Created pending action for tool={tool_name}, "
         f"risk={_pending_actions[action_id].risk_level}, target={_pending_actions[action_id].target}"
     )
     return action_id
@@ -297,6 +315,8 @@ def decline_pending_action(
         if action.status != ActionStatus.PENDING.value:
             return False, f"Không thể từ chối hành động ở trạng thái '{action.status}'."
 
+        if action.user_id != str(user_id):
+            return False, 'Yêu cầu không thuộc người dùng này.'
         # Atomic transition to DECLINED
         action.status = ActionStatus.DECLINED.value
         action.declined_at = now
@@ -304,8 +324,8 @@ def decline_pending_action(
         action.decline_reason = reason or "Người dùng từ chối thao tác."
 
         logger.info(
-            f"[ActionConfirmation] Action {action_id} DECLINED by user {user_id}. "
-            f"Reason: {action.decline_reason}"
+            f"[ActionConfirmation] Action DECLINED by initiating user. "
+            "No command was executed."
         )
         return True, "Đã từ chối hành động thành công. Lệnh bị vô hiệu hóa an toàn và không thể thực thi."
 
@@ -427,3 +447,18 @@ def validate_and_consume_action(
         pending.consumed_at = now
         pending.consumed_by = str(user_id)
         return True, None, pending
+
+
+# Private execution capability: a frontend is_confirmed flag cannot mint this grant.
+approved_execution = contextvars.ContextVar("approved_execution", default=None)
+
+
+def has_execution_grant(tool_name, arguments):
+    pending = approved_execution.get()
+    if not pending or pending.tool_name != tool_name or pending.status != 'EXECUTING':
+        return False
+    ctx_user = __import__('app.mcp.core.context', fromlist=['current_tool_context']).current_tool_context.get()
+    if not ctx_user or str(ctx_user.user_id) != pending.user_id:
+        return False
+    digest = hashlib.sha256(json.dumps(pending.arguments, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+    return digest == pending.param_hash and all(arguments.get(k) == v for k, v in pending.arguments.items())

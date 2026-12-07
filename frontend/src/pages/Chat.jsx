@@ -1,4 +1,8 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import ChatInteractionCard from '../components/ChatInteractionCard';
+import { mergeInteraction, publicDebug, interactionRequest } from '../lib/chatInteraction';
+import React, { useState, useRef, useEffect, useCallback, useMemo, useLayoutEffect } from 'react';
+import { clearAuthSession, getAuthSession, updateSessionTokens } from '../lib/authSession.js';
+import { MCP_TOOLS_CHANGED } from '../lib/mcpSync';
 import {
   Send, Bot, User, Sparkles, Plus, Trash2, Square, MessageSquare,
   Clock, X, Menu, Paperclip, Mic, MicOff, Image as ImageIcon,
@@ -9,17 +13,23 @@ import {
   PanelLeftClose, PanelLeftOpen, Volume2, VolumeX, Copy, Search, Info, ShieldAlert, AlertCircle,
   Radio,
   Pencil,
-  Play
+  Play, Maximize2, Minimize2
 } from 'lucide-react';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import DocumentDetailModal from '../components/DocumentDetailModal';
 import SourcesPanel from '../components/citations/SourcesPanel';
 import VoiceConversationModal, { NANO_VOICES } from '../components/VoiceConversationModal';
 import { motion, AnimatePresence } from 'framer-motion';
+import './ChatFocus.css';
 import { toast } from 'react-hot-toast';
 import { cn } from '../lib/utils';
 import ChatToolInfoPopover from '../components/ChatToolInfoPopover';
 import LatencyWaterfallChart from '../components/LatencyWaterfallChart';
+import {
+  ActiveExecutionContextBar,
+  MessageExecutionDrawer,
+  RoleToolsInspector,
+} from '../components/ExecutionContextPanel';
 import SensorTelemetryLedger from '../components/SensorTelemetryLedger';
 
 const WELCOME_MESSAGE = {
@@ -71,6 +81,7 @@ function cleanAssistantContent(raw) {
   text = text.replace(/\[AGENT_TRACE\][\s\S]*?\[\/AGENT_TRACE\]/g, '');
   text = text.replace(/\[AGENT_CITATIONS\][\s\S]*?\[\/AGENT_CITATIONS\]/g, '');
   text = text.replace(/\[AGENT_SANITIZED_CONTENT\][\s\S]*?\[\/AGENT_SANITIZED_CONTENT\]/g, '');
+  text = text.replace(/\[AGENT_EXEC_CONTEXT\][\s\S]*?\[\/AGENT_EXEC_CONTEXT\]/g, '');
   text = text.replace(/\[TELEMETRY_SELECTOR\][\s\S]*?\[\/TELEMETRY_SELECTOR\]/g, '');
   text = text.replace(/\n{3,}/g, '\n\n');
   text = text.trim();
@@ -78,7 +89,7 @@ function cleanAssistantContent(raw) {
 }
 
 function extractTraceFromContent(raw) {
-  if (!raw) return { content: '', trace: null, citations: null, telemetrySelector: null };
+  if (!raw) return { content: '', trace: null, citations: null, telemetrySelector: null, executionContext: null };
   const traceMatch = raw.match(/\[AGENT_TRACE\]([\s\S]*?)\[\/AGENT_TRACE\]/);
   let trace = null;
   if (traceMatch) {
@@ -100,6 +111,14 @@ function extractTraceFromContent(raw) {
       if (typeof parsedStr === 'string') sanitizedContent = parsedStr;
     } catch { }
   }
+  const execCtxMatch = raw.match(/\[AGENT_EXEC_CONTEXT\]([\s\S]*?)\[\/AGENT_EXEC_CONTEXT\]/);
+  let executionContext = null;
+  if (execCtxMatch) {
+    try {
+      const parsedCtx = JSON.parse(execCtxMatch[1].trim());
+      if (parsedCtx && typeof parsedCtx === 'object') executionContext = parsedCtx;
+    } catch { }
+  }
   const selectorMatch = raw.match(/\[TELEMETRY_SELECTOR\]([\s\S]*?)\[\/TELEMETRY_SELECTOR\]/);
   let telemetrySelector = null;
   if (selectorMatch) {
@@ -110,6 +129,7 @@ function extractTraceFromContent(raw) {
     trace,
     citations,
     telemetrySelector,
+    executionContext,
   };
 }
 
@@ -211,7 +231,7 @@ const TOOL_DISPLAY_NAMES = {
   'device.control': 'Điều khiển thiết bị tưới',
   'knowledge.search': 'Tìm kiếm kiến thức nông học (RAG)',
   'weather.get_current': 'Thời tiết hiện tại',
-  'weather.get_forecast': 'Dự báo thời tiết 3-7 ngày',
+  'weather.get_forecast': 'Dự báo thời tiết theo ngày hoặc giờ',
   'notification.send': 'Gửi thông báo nông trường',
   'filesystem.write_report': 'Xuất báo cáo canh tác',
   'filesystem.read_file': 'Đọc tệp dữ liệu',
@@ -219,8 +239,6 @@ const TOOL_DISPLAY_NAMES = {
   'web.search': 'Tìm kiếm thông tin Web',
   'web_search.search': 'Tìm kiếm thông tin Web',
   'forecast.predict_yield': 'Dự báo sản lượng dứa (XGBoost)',
-  'forecast.predict_environment': 'Dự báo vi khí hậu nhà màng (LSTM)',
-  'qr.generate': 'Tạo mã QR truy xuất',
   'system.request_tool_creation': 'Yêu cầu mở rộng công cụ',
 };
 
@@ -1318,7 +1336,10 @@ function ArtifactPreviewCard({ artifact, isActive, onOpen }) {
 function ArtifactSidePanel({
   artifact,
   allArtifacts = [],
+  viewedArtifactIds = new Set(),
   onSelectArtifact,
+  onDismissArtifact,
+  onDismissViewed,
   onClose,
   isExpanded,
   onToggleExpand,
@@ -1350,14 +1371,14 @@ function ArtifactSidePanel({
 
   return (
     <motion.aside
-      initial={{ width: 0, opacity: 0 }}
-      animate={{
-        width: isExpanded ? '56%' : 500,
-        opacity: 1,
-      }}
-      exit={{ width: 0, opacity: 0 }}
+      initial={{ x: 30, opacity: 0 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: 30, opacity: 0 }}
       transition={{ type: 'spring', bounce: 0, duration: 0.28 }}
-      className="h-full border-l border-border/70 bg-white dark:bg-slate-900 flex flex-col shrink-0 z-30 shadow-xl max-w-full"
+      className={cn(
+        "absolute inset-y-0 right-0 2xl:relative 2xl:inset-auto h-full min-h-0 min-w-0 w-full sm:w-[500px] border-l border-border/70 bg-white dark:bg-slate-900 flex flex-col shrink-0 z-30 shadow-xl max-w-full",
+        isExpanded ? "2xl:w-[56%]" : "2xl:w-[min(42%,500px)]"
+      )}
       aria-label="Artifact Panel bảng số liệu cảm biến"
     >
       {/* Top Header */}
@@ -1401,6 +1422,17 @@ function ArtifactSidePanel({
           >
             Xuất CSV
           </button>
+          {onDismissArtifact && (
+            <button
+              type="button"
+              onClick={() => onDismissArtifact(artifact.id)}
+              className="px-2 py-1 rounded-lg hover:bg-rose-500/15 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 border border-border/60 text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1"
+              title="Xóa / đóng bảng này khỏi danh sách Artifacts"
+            >
+              <Trash2 size={12} />
+              <span className="hidden sm:inline">Bỏ bảng</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleExpand}
@@ -1423,22 +1455,61 @@ function ArtifactSidePanel({
       {/* Multi-Artifact Switcher & Search Filter Toolbar */}
       <div className="p-3 border-b border-border/50 bg-background/60 space-y-2">
         {allArtifacts.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
-            {allArtifacts.map((art, idx) => (
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1 flex-1 min-w-0">
+              {allArtifacts.map((art, idx) => {
+                const isCurrent = art.id === artifact.id;
+                const isViewed = viewedArtifactIds.has(art.id);
+                return (
+                  <div
+                    key={art.id}
+                    className={cn(
+                      'inline-flex items-center rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors border shrink-0',
+                      isCurrent
+                        ? 'bg-primary text-white border-primary shadow-2xs'
+                        : 'bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground border-border/50'
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectArtifact(art)}
+                      className="px-2.5 py-1 cursor-pointer flex items-center gap-1"
+                    >
+                      <span>Bảng #{idx + 1}: {art.title.slice(0, 20)} ({art.rowCount})</span>
+                      {!isCurrent && isViewed && (
+                        <span className="text-[9px] opacity-75 font-normal">(đã xem)</span>
+                      )}
+                    </button>
+                    {onDismissArtifact && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDismissArtifact(art.id);
+                        }}
+                        title="Đóng bảng này khỏi danh sách"
+                        className={cn(
+                          'pr-2 pl-1 py-1 cursor-pointer transition-opacity opacity-70 hover:opacity-100',
+                          isCurrent ? 'text-white' : 'hover:text-rose-500'
+                        )}
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {onDismissViewed && allArtifacts.filter((a) => viewedArtifactIds.has(a.id)).length > 0 && (
               <button
-                key={art.id}
                 type="button"
-                onClick={() => onSelectArtifact(art)}
-                className={cn(
-                  'px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer border',
-                  art.id === artifact.id
-                    ? 'bg-primary text-white border-primary shadow-2xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-muted-foreground hover:text-foreground border-border/50'
-                )}
+                onClick={onDismissViewed}
+                title="Đóng bớt các bảng đã xem khỏi danh sách"
+                className="px-2 py-1 rounded-lg border border-border/60 bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 text-[10px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
-                Bảng #{idx + 1}: {art.title.slice(0, 24)} ({art.rowCount})
+                Đóng bảng đã xem
               </button>
-            ))}
+            )}
           </div>
         )}
 
@@ -1567,6 +1638,11 @@ function ArtifactSidePanel({
 }
 
 export default function Chat() {
+  const [conversationFocus, setConversationFocus] = useState(() => {
+    try { return localStorage.getItem('chat_conversation_focus') === 'true'; } catch { return false; }
+  });
+  const [voiceMinimized, setVoiceMinimized] = useState(false);
+  const [voiceConnectionStatus, setVoiceConnectionStatus] = useState('disconnected');
   const [activeMainTab, setActiveMainTab] = useState('chat'); // 'chat' | 'knowledge'
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [sessions, setSessions] = useState([]);
@@ -1605,6 +1681,7 @@ export default function Chat() {
 
   // Selected Tools
   const [availableTools, setAvailableTools] = useState([]);
+  const previousAvailableToolsRef = useRef(null);
   const [selectedTools, setSelectedTools] = useState([]); // empty = auto
   const [showToolSelector, setShowToolSelector] = useState(false);
 
@@ -1616,13 +1693,82 @@ export default function Chat() {
   // Knowledge Base Sync State
   const [isSyncingKnowledge, setIsSyncingKnowledge] = useState(false);
 
-  const messagesEndRef = useRef(null);
+  const messagesScrollRef = useRef(null);
+  const followConversationRef = useRef(true);
+  const focusScrollSnapshot = useRef(null);
+  const focusActive = conversationFocus && activeMainTab === 'chat';
+  const toggleConversationFocus = () => {
+    const container = messagesScrollRef.current;
+    if (container) focusScrollSnapshot.current = {
+      top: container.scrollTop,
+      follow: container.scrollHeight - container.clientHeight - container.scrollTop < 32,
+    };
+    setConversationFocus(previous => {
+      const next = !previous;
+      try { localStorage.setItem('chat_conversation_focus', String(next)); } catch { }
+      return next;
+    });
+  };
+  useLayoutEffect(() => {
+    const snapshot = focusScrollSnapshot.current;
+    const container = messagesScrollRef.current;
+    if (!snapshot || !container) return;
+    followConversationRef.current = snapshot.follow;
+    container.scrollTo({ top:snapshot.follow ? container.scrollHeight : snapshot.top, behavior:'instant' });
+    focusScrollSnapshot.current = null;
+  }, [focusActive]);
   const readerRef = useRef(null);
   const recognitionRef = useRef(null);
   const [scrollTick, setScrollTick] = useState(0);
 
   const [llmStatus, setLlmStatus] = useState({ provider: 'ollama', model: 'qwen2.5:1.5b', available_providers: [] });
   const [actionRequired, setActionRequired] = useState(null);
+  const [chatInteractions, setChatInteractions] = useState([]);
+  const [interactionBusy, setInteractionBusy] = useState({});
+  const interactionLocks = useRef(new Set());
+  const sendInFlight = useRef(false);
+  const [currentChatDevice, setCurrentChatDevice] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    setChatInteractions([]);
+    setCurrentChatDevice(null);
+    if (!activeSessionId) return;
+    fetch(`/api/v1/chat/actions?session_id=${encodeURIComponent(activeSessionId)}`, { headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
+      .then(response => response.ok ? response.json() : { interactions: [] })
+      .then(data => { if (!cancelled) setChatInteractions(previous => (data.interactions || []).reduce(mergeInteraction, previous)); })
+      .catch(() => { if (!cancelled) setChatInteractions([]); });
+    return () => { cancelled = true; };
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    const receive = event => setChatInteractions(previous => mergeInteraction(previous, event.detail));
+    window.addEventListener('chat_interaction', receive);
+    return () => window.removeEventListener('chat_interaction', receive);
+  }, []);
+
+  const submitChatInteraction = async (item, action, choice) => {
+    if (interactionLocks.current.has(item.action_id)) return;
+    interactionLocks.current.add(item.action_id);
+    setInteractionBusy(previous => ({ ...previous, [item.action_id]: true }));
+    try {
+      const request = interactionRequest(item, action, choice, activeSessionId, localStorage.getItem('farmId'));
+      const response = await fetch(request.url, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${localStorage.getItem('accessToken')}` }, body:JSON.stringify(request.body) });
+      const data = await response.json();
+      const message = typeof data.detail === 'string' ? data.detail : data.message || 'Chưa thể thực hiện yêu cầu. Vui lòng thử lại sau.';
+      if (data.debug) console.debug('[Chat operation]', publicDebug(data.debug));
+      const status = response.ok ? (data.status === 'declined' ? 'DECLINED' : data.status || 'EXECUTED') : response.status === 404 || response.status === 409 ? 'EXPIRED' : 'FAILED';
+      setChatInteractions(previous => mergeInteraction(previous, { ...item, status, message }));
+      if (response.ok && action !== 'reject' && item.kind === 'selection' && item.field === 'device_id' && item.farm_id) setCurrentChatDevice({ id:choice, farm_id:item.farm_id });
+      if (data.interaction) setChatInteractions(previous => mergeInteraction(previous, data.interaction));
+      if (data.message) setMessages(previous => [...previous, { role:'assistant', content:data.message, citations:data.citations || [], agent:'farm_agent' }]);
+    } catch {
+      setChatInteractions(previous => mergeInteraction(previous, { ...item, status:'FAILED', message:'Mất kết nối khi xử lý. Hãy tải lại để kiểm tra trạng thái; không gửi lại lệnh.' }));
+    } finally {
+      interactionLocks.current.delete(item.action_id);
+      setInteractionBusy(previous => ({ ...previous, [item.action_id]:false }));
+    }
+  };
+
   const [showApprovalInfoModal, setShowApprovalInfoModal] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
   const [showDeclineBox, setShowDeclineBox] = useState(false);
@@ -1702,13 +1848,17 @@ export default function Chat() {
   // Side-by-Side Artifact Panel State (for large sensor summary tables)
   const [activeArtifact, setActiveArtifact] = useState(null);
   const [isArtifactExpanded, setIsArtifactExpanded] = useState(false);
+  const [viewedArtifactIds, setViewedArtifactIds] = useState(() => new Set());
+  const [dismissedArtifactIds, setDismissedArtifactIds] = useState(() => new Set());
+  const [showArtifactMenu, setShowArtifactMenu] = useState(false);
+  const artifactMenuRef = useRef(null);
   const lastAutoOpenedArtifactIdRef = useRef(null);
 
   // Collect all table artifacts across messages in the current conversation
   const allConversationArtifacts = useMemo(() => {
     const list = [];
     messages.forEach((m, idx) => {
-      if (m.role === 'assistant' && m.content && !m.isProcessing) {
+      if (m.role === 'assistant' && m.content && !m.isProcessing && !extractSensorLedger(m)) {
         const { artifacts } = extractTableArtifactsFromMarkdown(m.content, idx);
         if (artifacts.length > 0) {
           list.push(...artifacts);
@@ -1717,6 +1867,102 @@ export default function Chat() {
     });
     return list;
   }, [messages]);
+
+  const visibleArtifacts = useMemo(
+    () => allConversationArtifacts.filter((a) => !dismissedArtifactIds.has(a.id)),
+    [allConversationArtifacts, dismissedArtifactIds]
+  );
+
+  const viewedVisibleArtifacts = useMemo(
+    () => visibleArtifacts.filter((a) => viewedArtifactIds.has(a.id)),
+    [visibleArtifacts, viewedArtifactIds]
+  );
+
+  // Mark active artifact as viewed automatically whenever opened
+  useEffect(() => {
+    if (!activeArtifact?.id) return;
+    setViewedArtifactIds((prev) => {
+      if (prev.has(activeArtifact.id)) return prev;
+      const next = new Set(prev);
+      next.add(activeArtifact.id);
+      return next;
+    });
+  }, [activeArtifact?.id]);
+
+  // Close artifact dropdown menu on outside click
+  useEffect(() => {
+    if (!showArtifactMenu) return undefined;
+    const handleOutside = (e) => {
+      if (artifactMenuRef.current && !artifactMenuRef.current.contains(e.target)) {
+        setShowArtifactMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showArtifactMenu]);
+
+  const handleOpenArtifact = useCallback((art) => {
+    if (!art) return;
+    setDismissedArtifactIds((prev) => {
+      if (!prev.has(art.id)) return prev;
+      const next = new Set(prev);
+      next.delete(art.id);
+      return next;
+    });
+    setActiveArtifact(art);
+    setShowArtifactMenu(false);
+  }, []);
+
+  const handleDismissArtifact = useCallback(
+    (artId) => {
+      if (!artId) return;
+      setDismissedArtifactIds((prev) => {
+        const next = new Set(prev);
+        next.add(artId);
+        return next;
+      });
+      if (activeArtifact?.id === artId) {
+        const remaining = visibleArtifacts.filter((a) => a.id !== artId);
+        setActiveArtifact(remaining.length > 0 ? remaining[remaining.length - 1] : null);
+      }
+    },
+    [activeArtifact?.id, visibleArtifacts]
+  );
+
+  const handleDismissViewedArtifacts = useCallback(() => {
+    const idsToDismiss = visibleArtifacts
+      .filter((a) => viewedArtifactIds.has(a.id))
+      .map((a) => a.id);
+    if (idsToDismiss.length === 0) return;
+
+    setDismissedArtifactIds((prev) => {
+      const next = new Set(prev);
+      idsToDismiss.forEach((id) => next.add(id));
+      return next;
+    });
+
+    if (activeArtifact && idsToDismiss.includes(activeArtifact.id)) {
+      const unviewedRemaining = visibleArtifacts.filter((a) => !idsToDismiss.includes(a.id));
+      setActiveArtifact(
+        unviewedRemaining.length > 0 ? unviewedRemaining[unviewedRemaining.length - 1] : null
+      );
+    }
+    setShowArtifactMenu(false);
+  }, [visibleArtifacts, viewedArtifactIds, activeArtifact]);
+
+  const handleDismissAllArtifacts = useCallback(() => {
+    setDismissedArtifactIds(new Set(allConversationArtifacts.map((a) => a.id)));
+    setActiveArtifact(null);
+    setShowArtifactMenu(false);
+  }, [allConversationArtifacts]);
+
+  const handleRestoreArtifacts = useCallback(() => {
+    setDismissedArtifactIds(new Set());
+    if (allConversationArtifacts.length > 0) {
+      setActiveArtifact(allConversationArtifacts[allConversationArtifacts.length - 1]);
+    }
+    setShowArtifactMenu(false);
+  }, [allConversationArtifacts]);
 
   // Auto-open Side-by-Side Artifact Panel when a newly completed message contains a large/sensor table
   useEffect(() => {
@@ -2051,11 +2297,23 @@ export default function Chat() {
   const authHeaders = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' };
 
   const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Scroll only the message list; scrollIntoView also moves ancestor containers.
+    const container = messagesScrollRef.current;
+    if (followConversationRef.current) container?.scrollTo({ top: container.scrollHeight, behavior: 'instant' });
   }, []);
 
   useEffect(() => { scrollToBottom(); }, [messages.length, scrollToBottom]);
   useEffect(() => { scrollToBottom(); }, [scrollTick, scrollToBottom]);
+
+  // Sensor cards and restored tables can change height after the message renders.
+  useEffect(() => {
+    const content = messagesScrollRef.current?.firstElementChild;
+    if (!content) return;
+    const observer = new ResizeObserver(scrollToBottom);
+    observer.observe(content);
+    observer.observe(messagesScrollRef.current);
+    return () => observer.disconnect();
+  }, [activeMainTab, scrollToBottom]);
 
   // Sidebar persistence
   useEffect(() => {
@@ -2096,17 +2354,78 @@ export default function Chat() {
     } catch (e) { }
   }, []);
 
+  const [previewExecContext, setPreviewExecContext] = useState(null);
+  const [lastVoiceTranscript, setLastVoiceTranscript] = useState('');
+
+  const fetchContextPreview = useCallback(async (overrideSessionId = null) => {
+    try {
+      const currentFarmId = localStorage.getItem('farmId') || '';
+      const sid = overrideSessionId ?? activeSessionId ?? '';
+      const qs = new URLSearchParams();
+      if (currentFarmId) qs.set('farm_id', currentFarmId);
+      if (sid) qs.set('session_id', sid);
+      const url = `/api/v1/chat/context-preview${qs.toString() ? `?${qs.toString()}` : ''}`;
+      const res = await fetch(url, { headers: authHeaders });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.data) {
+          setPreviewExecContext(json.data);
+        }
+      }
+    } catch {
+      // Non-blocking UI preview
+    }
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    fetchContextPreview();
+  }, [fetchContextPreview]);
+
   const fetchAvailableTools = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/chat/tools', { headers: authHeaders });
+      const session = getAuthSession();
+      if (!session) return;
+      const res = await fetch('/api/v1/chat/tools', { headers: { Authorization: `Bearer ${session.accessToken}` } });
       if (res.ok) {
         const data = await res.json();
-        if (data.data) {
-          setAvailableTools(data.data);
+        if (Array.isArray(data.data)) {
+          const tools = data.data;
+          const names = new Set(tools.map(tool => tool.name));
+          const previous = previousAvailableToolsRef.current;
+          if (previous) {
+            const removed = [...previous].filter(name => !names.has(name));
+            const added = [...names].filter(name => !previous.has(name));
+            if (removed.length) toast(`Công cụ không còn khả dụng và đã ẩn khỏi Trợ lý AI: ${removed.join(', ')}`, { duration: 6000 });
+            if (added.length) toast.success(`Công cụ đã khả dụng trong Trợ lý AI: ${added.join(', ')}`, { duration: 6000 });
+          }
+          previousAvailableToolsRef.current = names;
+          setAvailableTools(tools);
+          setPreviewExecContext(previous => previous ? {
+            ...previous,
+            tool_context: { ...previous.tool_context, user_usable_count: tools.length, usable_tool_names: [...names] },
+          } : previous);
+          setSelectedTools(selected => selected.filter(name => names.has(name)));
         }
       }
     } catch (e) { console.error('Failed to fetch tools', e); }
   }, []);
+
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) fetchAvailableTools(); };
+    const onStorage = event => { if (event.key === MCP_TOOLS_CHANGED) refresh(); };
+    const timer = window.setInterval(refresh, 5000);
+    window.addEventListener(MCP_TOOLS_CHANGED, refresh);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(MCP_TOOLS_CHANGED, refresh);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [fetchAvailableTools]);
 
   const fetchMemorySettings = useCallback(async () => {
     try {
@@ -2339,6 +2658,12 @@ export default function Chat() {
   }, []);
 
   const loadSession = useCallback(async (sessionId) => {
+    followConversationRef.current = true;
+    setActiveArtifact(null);
+    setViewedArtifactIds(new Set());
+    setDismissedArtifactIds(new Set());
+    setShowArtifactMenu(false);
+    lastAutoOpenedArtifactIdRef.current = null;
     setActiveSessionId(sessionId);
     try {
       const res = await fetch(`/api/v1/chat/sessions/${sessionId}`, { headers: authHeaders });
@@ -2350,7 +2675,13 @@ export default function Chat() {
             .filter(m => m.role === 'user' || m.role === 'assistant')
             .map(m => {
               if (m.role === 'assistant') {
-                const { content, trace, citations: parsedCitations, telemetrySelector } = extractTraceFromContent(m.content);
+                const {
+                  content,
+                  trace,
+                  citations: parsedCitations,
+                  telemetrySelector,
+                  executionContext: parsedExecCtx,
+                } = extractTraceFromContent(m.content);
                 const actualTrace = m.trace_data || trace;
                 const hasCentralizedCitations =
                   (m.metrics && Array.isArray(m.metrics.citations)) ||
@@ -2370,6 +2701,7 @@ export default function Chat() {
                   telemetrySelector,
                   citations: verifiedCitations,
                   metrics: m.metrics,
+                  executionContext: m.metrics?.execution_context || parsedExecCtx || null,
                 };
               }
               return { role: m.role, content: m.content || '' };
@@ -2393,6 +2725,11 @@ export default function Chat() {
       if (res.ok) {
         const data = await res.json();
         setActiveSessionId(data.data.id);
+        setActiveArtifact(null);
+        setViewedArtifactIds(new Set());
+        setDismissedArtifactIds(new Set());
+        setShowArtifactMenu(false);
+        lastAutoOpenedArtifactIdRef.current = null;
         setMessages([WELCOME_MESSAGE]);
         await fetchSessions();
         toast.success("Đã mở cuộc trò chuyện mới!");
@@ -2453,6 +2790,16 @@ export default function Chat() {
   const selectAllDocs = () => {
     setSelectedDocIds([]);
   };
+
+  const toggleToolSelection = useCallback((toolName) => {
+    setSelectedTools((prev) =>
+      prev.includes(toolName) ? prev.filter((t) => t !== toolName) : [...prev, toolName]
+    );
+  }, []);
+
+  const clearPinnedTools = useCallback(() => {
+    setSelectedTools([]);
+  }, []);
 
   // Speech-to-Text Workflow Handlers (WS-04)
   useEffect(() => {
@@ -2554,7 +2901,9 @@ export default function Chat() {
 
   const confirmSpeechTranscript = useCallback(() => {
     if (speechTranscript.trim()) {
-      setInput(prev => (prev ? `${prev} ${speechTranscript.trim()}` : speechTranscript.trim()));
+      const cleanSpeech = speechTranscript.trim();
+      setInput(prev => (prev ? `${prev} ${cleanSpeech}` : cleanSpeech));
+      setLastVoiceTranscript(cleanSpeech);
       toast.success("Đã nạp văn bản nhận diện giọng nói!");
     }
     setSpeechState('idle');
@@ -2719,7 +3068,9 @@ export default function Chat() {
   const handleSend = async (overrideInput = null, overrideTools = null, addUserBubble = false) => {
     const textToSend = typeof overrideInput === 'string' ? overrideInput : input;
     if (!textToSend.trim() && !imageBase64 && !isStreaming) return;
-    if (isStreaming) return;
+    if (isStreaming || sendInFlight.current) return;
+    sendInFlight.current = true;
+    followConversationRef.current = true;
 
     // In PROMPT-04: Dynamic autonomous tool discovery by Farm AI Agent
     const toolsToSend = overrideTools !== null ? overrideTools : selectedTools;
@@ -2741,7 +3092,9 @@ export default function Chat() {
       setMessages(prev => [...prev, userMsg]);
     }
 
+    const capturedVoice = typeof overrideInput === 'string' ? '' : lastVoiceTranscript;
     setInput('');
+    setLastVoiceTranscript('');
     setImageFile(null);
     setImageBase64(null);
     setIsTyping(true);
@@ -2773,14 +3126,22 @@ export default function Chat() {
       if (!token) { window.location.href = '/login'; return; }
 
       const activeFarmId = localStorage.getItem('farmId');
+      const resolvedModality = capturedVoice
+        ? (imageBase64 ? 'multimodal' : 'voice')
+        : (imageBase64 ? 'image' : 'text');
       const payload = {
         message: userMsg.content,
         content: userMsg.content,
         session_id: sessionId,
+        request_id: crypto.randomUUID(),
         farm_id: activeFarmId || undefined,
+        selected_device_id: currentChatDevice?.farm_id === activeFarmId ? currentChatDevice.id : undefined,
         selected_doc_ids: Array.isArray(selectedDocIds) && selectedDocIds.length > 0 ? selectedDocIds : undefined,
         selected_tools: Array.isArray(toolsToSend) && toolsToSend.length > 0 ? toolsToSend : undefined,
-        image_data: imageBase64
+        image_data: imageBase64,
+        input_modality: resolvedModality,
+        voice_transcript: capturedVoice || undefined,
+        stt_provider: capturedVoice ? 'web_speech_api' : undefined,
       };
 
       const response = await fetch('/api/v1/chat/stream', {
@@ -2791,7 +3152,7 @@ export default function Chat() {
 
       if (response.status === 401) {
         // Thử tự động làm mới token trước khi đăng xuất
-        const refreshToken = localStorage.getItem('refreshToken');
+        const refreshToken = getAuthSession()?.refreshToken;
         if (refreshToken) {
           try {
             const refreshRes = await fetch('/api/v1/auth/refresh', {
@@ -2801,17 +3162,14 @@ export default function Chat() {
             });
             if (refreshRes.ok) {
               const refreshData = await refreshRes.json();
-              localStorage.setItem('accessToken', refreshData.data.access_token);
-              if (refreshData.data.refresh_token) {
-                localStorage.setItem('refreshToken', refreshData.data.refresh_token);
-              }
+              if (!updateSessionTokens(refreshData.data, refreshToken)) throw new Error('Login session expired');
               // Gửi lại request ban đầu với token mới
-              return handleSend(overrideInput, overrideTools);
+              sendInFlight.current = false;
+              return await handleSend(overrideInput, overrideTools);
             }
           } catch { }
         }
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
+        clearAuthSession();
         window.location.href = '/login';
         return;
       }
@@ -2823,6 +3181,7 @@ export default function Chat() {
       let rawAccumulator = '';
       let sseVerifiedCitations = null;
       let sseSanitizedContent = null;
+      let sseExecutionContext = null;
       let assistantAdded = false;
       let sseBuffer = '';
 
@@ -2855,12 +3214,17 @@ export default function Chat() {
           try {
             const data = JSON.parse(dataStr);
             if (data.error) {
-              setMessages(prev => [...prev, {
-                role: 'assistant',
-                content: `❌ Lỗi: ${data.error}`,
-                agent: 'farm_agent',
-                isProcessing: false
-              }]);
+              toast.error(data.error, { duration: 8000 });
+              // Keep an already streamed reply intact; finalization updates that same bubble.
+              if (!assistantAdded) {
+                assistantAdded = true;
+                setMessages(prev => [...prev, {
+                  role: 'assistant',
+                  content: `❌ Lỗi: ${data.error}`,
+                  agent: 'farm_agent',
+                  isProcessing: false
+                }]);
+              }
               setIsTyping(false);
               continue;
             }
@@ -2870,21 +3234,31 @@ export default function Chat() {
             if (typeof data.sanitized_content === 'string') {
               sseSanitizedContent = data.sanitized_content;
             }
-            if (data.content) {
-              if (data.content.includes('[ACTION_REQUIRED]')) {
-                const parts = data.content.split('[ACTION_REQUIRED]');
-                if (parts.length > 1) {
-                  try {
-                    const reqObj = JSON.parse(parts[1].trim());
-                    setActionRequired(reqObj);
-                  } catch (e) {
-                    // Fallback to old string format
-                    if (parts[1].startsWith(':')) {
-                      setActionRequired({ type: 'tool_creation', task: parts[1].substring(1).trim() });
-                    }
+            if (data.execution_context && typeof data.execution_context === 'object') {
+              sseExecutionContext = data.execution_context;
+              setPreviewExecContext(data.execution_context);
+              if (assistantAdded) {
+                setMessages(prev => {
+                  const newMsgs = [...prev];
+                  const lastIdx = newMsgs.length - 1;
+                  if (newMsgs[lastIdx]?.role === 'assistant') {
+                    newMsgs[lastIdx] = {
+                      ...newMsgs[lastIdx],
+                      executionContext: data.execution_context,
+                    };
                   }
-                }
+                  return newMsgs;
+                });
               }
+            }
+            if (data.interaction) setChatInteractions(previous => mergeInteraction(previous, data.interaction));
+            if (data.progress && typeof data.progress.label === 'string') {
+              setToolStatus(data.progress.label);
+              if (typeof data.progress.phase === 'string') setCurrentPhase(data.progress.phase);
+            }
+            if (data.debug) console.debug('[Chat operation]', publicDebug(data.debug));
+            if (data.content) {
+              // Cards come exclusively from structured backend control events.
               const status = detectStatusMessage(data.content);
               if (status) {
                 setToolStatus(status.statusText);
@@ -2905,6 +3279,7 @@ export default function Chat() {
                   content: displayContent || '',
                   agent: 'farm_agent',
                   citations: [],
+                  executionContext: sseExecutionContext,
                   reasoningSteps: [...reasoningSteps],
                   isProcessing: true
                 }]);
@@ -2915,6 +3290,7 @@ export default function Chat() {
                   newMsgs[newMsgs.length - 1] = {
                     ...last,
                     content: displayContent || last.content,
+                    executionContext: sseExecutionContext || last.executionContext,
                     reasoningSteps: [...reasoningSteps],
                     isProcessing: true
                   };
@@ -2929,7 +3305,7 @@ export default function Chat() {
               setScrollTick(t => t + 1);
             }
           } catch (e) {
-            console.warn('[SSE Parse Error]', e, 'raw:', dataStr);
+            console.warn('[SSE Parse Error]', { name: e.name });
           }
         }
       }
@@ -2940,7 +3316,8 @@ export default function Chat() {
         content: parsedContent,
         trace: finalTrace,
         citations: inlineStreamedCitations,
-        telemetrySelector: finalSelector
+        telemetrySelector: finalSelector,
+        executionContext: inlineExecCtx,
       } = extractTraceFromContent(rawAccumulator);
       const finalContent =
         sseSanitizedContent !== null ? sseSanitizedContent : parsedContent;
@@ -2974,6 +3351,7 @@ export default function Chat() {
             content: fallbackContent,
             trace: finalTrace || newMsgs[lastIdx].trace,
             telemetrySelector: finalSelector || newMsgs[lastIdx].telemetrySelector,
+            executionContext: sseExecutionContext || inlineExecCtx || newMsgs[lastIdx].executionContext || null,
             citations: verifiedCitations,
             reasoningSteps: [...reasoningSteps],
             isProcessing: false
@@ -2982,9 +3360,11 @@ export default function Chat() {
         return newMsgs;
       });
       fetchSessions();
+      fetchContextPreview(sessionId);
     } catch (error) {
       setMessages(prev => [...prev, { role: 'assistant', content: '❌ Xin lỗi, kết nối tới Farm Agent thất bại.', agent: 'system' }]);
     } finally {
+      sendInFlight.current = false;
       setIsStreaming(false);
       setIsTyping(false);
       setToolStatus('');
@@ -2995,7 +3375,7 @@ export default function Chat() {
   const providerLabel = llmStatus.provider === 'azure' ? `Azure (${llmStatus.model})` : `Ollama (${llmStatus.model})`;
 
   return (
-    <div className="flex h-[calc(100vh-72px)] overflow-hidden w-full max-w-[1600px] mx-auto bg-background">
+    <div className="flex flex-1 min-h-0 overflow-hidden w-full max-w-[1600px] mx-auto bg-background">
 
       {/* Mobile Drawer Backdrop */}
       {isMobile && sidebarOpen && (
@@ -3090,10 +3470,10 @@ export default function Chat() {
       </AnimatePresence>
 
       {/* ---------------- Main Area: Tabs Container ---------------- */}
-      <div className="flex-1 flex flex-col min-w-0 relative bg-background">
+      <div data-conversation-focus={focusActive} className={cn("chat-focus-shell flex-1 flex flex-col min-w-0 min-h-0 relative bg-background", focusActive && "is-conversation-focused")}>
 
         {/* Navigation Tab Header */}
-        <div className="h-14 shrink-0 border-b border-border/50 flex items-center px-4 bg-background/90 backdrop-blur-md sticky top-0 z-20 relative">
+        <div className="chat-page-toolbar h-14 shrink-0 border-b border-border/50 flex items-center pl-4 pr-14 bg-background/90 backdrop-blur-md sticky top-0 z-20 relative" aria-label="Thanh tiêu đề trang chat">
           <div className="flex items-center gap-2 z-10">
             {!sidebarOpen && (
               <button
@@ -3109,8 +3489,21 @@ export default function Chat() {
             )}
           </div>
 
+          <span className="chat-focus-title text-sm font-semibold text-foreground">Hội thoại</span>
+          {isVoiceModalOpen && voiceMinimized && focusActive && <div className="chat-live-compact flex items-center gap-1 ml-auto mr-2 text-xs text-emerald-600">
+            <button type="button" onClick={() => setVoiceMinimized(false)} aria-label="Mở Live Voice đang hoạt động" className="inline-flex items-center gap-1 min-h-10 rounded-lg px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+              <Radio size={14} /><span role="status">Live Voice{voiceConnectionStatus === 'connected' ? ' đang hoạt động' : voiceConnectionStatus === 'connecting' ? ' đang kết nối' : ' đang mở'}</span>
+            </button>
+            <button type="button" aria-label="Dừng Live Voice" title="Dừng Live Voice" onClick={() => setIsVoiceModalOpen(false)} className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-lg border border-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><Square size={14} /></button>
+          </div>}
+          {activeMainTab === 'chat' && <button type="button" onClick={toggleConversationFocus}
+            aria-label={focusActive ? 'Hiện thanh công cụ' : 'Tập trung hội thoại'} aria-pressed={focusActive}
+            title={focusActive ? 'Hiện thanh công cụ' : 'Tập trung hội thoại'}
+            className="chat-focus-toggle absolute right-2 top-1/2 -translate-y-1/2 min-h-10 min-w-10 inline-flex items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground hover:text-primary hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            {focusActive ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+          </button>}
           {/* Navigation Tabs Centered */}
-          <div className="flex-1 flex justify-center items-center w-full">
+          <div data-focus-region="navigation" className="chat-focus-navigation flex-1 flex justify-center items-center w-full">
             <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-border/50 text-xs font-medium overflow-x-auto hide-scrollbar max-w-full">
               <button
                 onClick={() => setActiveMainTab('chat')}
@@ -3133,35 +3526,158 @@ export default function Chat() {
             </div>
           </div>
 
-          {/* Real-Time Live Voice Mode & Artifact Panel Toggle Action */}
-          <div className="flex items-center gap-2 z-10">
+          {/* Real-Time Live Voice Mode & Artifact Panel Toggle + Dismiss Menu */}
+          <div className="chat-focus-actions flex items-center gap-2 z-20">
             {allConversationArtifacts.length > 0 && activeMainTab === 'chat' && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeArtifact) {
-                    setActiveArtifact(null);
-                  } else {
-                    setActiveArtifact(allConversationArtifacts[allConversationArtifacts.length - 1]);
-                  }
-                }}
-                title="Đóng / Mở bảng dữ liệu cảm biến ở Panel bên phải (Side-by-Side Artifact)"
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer",
-                  activeArtifact
-                    ? "bg-primary/15 border-primary/40 text-primary shadow-2xs"
-                    : "bg-slate-100 dark:bg-slate-800 border-border/60 text-muted-foreground hover:text-foreground"
+              <div ref={artifactMenuRef} className="relative flex items-center">
+                {visibleArtifacts.length > 0 ? (
+                  <div
+                    className={cn(
+                      "inline-flex items-center rounded-xl border text-xs font-semibold transition-colors",
+                      activeArtifact
+                        ? "bg-primary/15 border-primary/40 text-primary shadow-2xs"
+                        : "bg-slate-100 dark:bg-slate-800 border-border/60 text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeArtifact) {
+                          setActiveArtifact(null);
+                        } else {
+                          handleOpenArtifact(visibleArtifacts[visibleArtifacts.length - 1]);
+                        }
+                      }}
+                      title="Đóng / Mở bảng dữ liệu ở Panel bên phải"
+                      className="flex items-center gap-1.5 pl-3 pr-2 py-1.5 cursor-pointer"
+                    >
+                      <Layers size={14} className="text-primary" />
+                      <span className="hidden md:inline">Artifacts</span>
+                      <span className="px-1.5 py-0.2 rounded-full bg-primary text-white text-[10px] font-bold">
+                        {visibleArtifacts.length}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-expanded={showArtifactMenu}
+                      onClick={() => setShowArtifactMenu((prev) => !prev)}
+                      title="Quản lý và đóng bớt các bảng đã xem"
+                      className="px-2 py-1.5 border-l border-border/50 hover:bg-black/5 dark:hover:bg-white/5 rounded-r-xl cursor-pointer flex items-center"
+                    >
+                      <ChevronDown size={13} />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowArtifactMenu((prev) => !prev)}
+                    title="Các bảng dữ liệu đã được đóng bớt — bấm để xem lại hoặc khôi phục"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border/60 bg-slate-100/70 dark:bg-slate-800/70 text-muted-foreground hover:text-foreground text-xs font-medium cursor-pointer"
+                  >
+                    <Layers size={13} />
+                    <span className="hidden md:inline">Đã ẩn {dismissedArtifactIds.size} bảng</span>
+                    <ChevronDown size={12} />
+                  </button>
                 )}
-              >
-                <Layers size={14} className="text-primary" />
-                <span className="hidden md:inline">Artifact Panel</span>
-                <span className="px-1.5 py-0.2 rounded-full bg-primary text-white text-[10px] font-bold">
-                  {allConversationArtifacts.length}
-                </span>
-              </button>
+
+                {showArtifactMenu && (
+                  <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-border bg-white dark:bg-slate-900 shadow-xl p-2.5 z-50 space-y-2 text-xs">
+                    <div className="flex items-center justify-between pb-1.5 border-b border-border/50">
+                      <span className="font-semibold text-foreground">
+                        Bảng dữ liệu trong phiên ({visibleArtifacts.length}/{allConversationArtifacts.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowArtifactMenu(false)}
+                        className="text-muted-foreground hover:text-foreground p-0.5 cursor-pointer"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+
+                    {visibleArtifacts.length > 0 ? (
+                      <div className="max-h-52 overflow-y-auto space-y-1 custom-scrollbar">
+                        {visibleArtifacts.map((art, idx) => {
+                          const isViewed = viewedArtifactIds.has(art.id);
+                          const isCurrent = activeArtifact?.id === art.id;
+                          return (
+                            <div
+                              key={art.id}
+                              className={cn(
+                                "flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border transition-colors",
+                                isCurrent
+                                  ? "bg-primary/10 border-primary/30 text-foreground"
+                                  : "border-transparent hover:bg-slate-100 dark:hover:bg-slate-800"
+                              )}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleOpenArtifact(art)}
+                                className="flex-1 min-w-0 text-left cursor-pointer"
+                              >
+                                <div className="font-medium text-foreground truncate">
+                                  #{idx + 1}. {art.title}
+                                </div>
+                                <div className="text-[10px] text-muted-foreground flex items-center gap-2">
+                                  <span>{art.rowCount} dòng</span>
+                                  <span>{isViewed ? 'Đã xem' : 'Chưa xem'}</span>
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDismissArtifact(art.id)}
+                                title="Đóng / bỏ bảng này khỏi danh sách"
+                                className="p-1 rounded hover:bg-rose-500/15 text-muted-foreground hover:text-rose-500 cursor-pointer shrink-0"
+                              >
+                                <X size={13} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="py-2 text-center text-muted-foreground text-[11px]">
+                        Tất cả bảng dữ liệu trong phiên đã được đóng gọn.
+                      </div>
+                    )}
+
+                    <div className="pt-1.5 border-t border-border/50 flex flex-wrap items-center justify-between gap-1.5">
+                      {viewedVisibleArtifacts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleDismissViewedArtifacts}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-semibold text-[11px] cursor-pointer transition-colors"
+                        >
+                          Đóng bảng đã xem ({viewedVisibleArtifacts.length})
+                        </button>
+                      )}
+
+                      {visibleArtifacts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleDismissAllArtifacts}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400 border border-border/60 font-medium text-[11px] cursor-pointer transition-colors"
+                        >
+                          Đóng tất cả ({visibleArtifacts.length})
+                        </button>
+                      )}
+
+                      {dismissedArtifactIds.size > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleRestoreArtifacts}
+                          className="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 font-medium text-[11px] cursor-pointer transition-colors"
+                        >
+                          Khôi phục ({dismissedArtifactIds.size})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
             <button
-              onClick={() => setIsVoiceModalOpen(true)}
+              onClick={() => { setVoiceMinimized(false); setIsVoiceModalOpen(true); }}
               title="Mở Chế độ Hội thoại Giọng nói Trực tiếp (ChatGPT Voice / Gemini Live Style)"
               className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-md shadow-emerald-500/20 text-xs font-semibold transition-all hover:scale-105 active:scale-95 group"
             >
@@ -3181,7 +3697,10 @@ export default function Chat() {
             <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
 
             {/* Messages Scroll Area */}
-            <div className="flex-1 overflow-y-auto w-full scroll-smooth custom-scrollbar p-4">
+            <div ref={messagesScrollRef} data-chat-messages onScroll={event => {
+              const container = event.currentTarget;
+              followConversationRef.current = container.scrollHeight - container.clientHeight - container.scrollTop < 32;
+            }} className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full scroll-smooth custom-scrollbar p-4">
               <div className="max-w-4xl mx-auto w-full flex flex-col gap-6 pt-2">
                 <AnimatePresence>
                   {messages.map((msg, i) => {
@@ -3333,7 +3852,7 @@ export default function Chat() {
                                           key={seg.artifact.id || segIdx}
                                           artifact={seg.artifact}
                                           isActive={activeArtifact?.id === seg.artifact.id}
-                                          onOpen={(art) => setActiveArtifact(art)}
+                                          onOpen={(art) => handleOpenArtifact(art)}
                                         />
                                       );
                                     }
@@ -3484,171 +4003,27 @@ export default function Chat() {
                                 </div>
                               )}
 
-                              {/* Trace Details Accordion */}
-                              <details className="group border border-border/60 bg-slate-50/70 dark:bg-slate-900/60 rounded-xl shadow-xs relative z-10 transition-colors">
-                                <summary className="cursor-pointer text-xs font-semibold text-muted-foreground p-2.5 hover:bg-slate-100 dark:hover:bg-slate-800/60 flex items-center justify-between outline-none rounded-xl">
-                                  <div className="flex items-center gap-2">
-                                    <ChevronRight size={14} className="group-open:rotate-90 transition-transform text-muted-foreground" />
-                                    <Sparkles size={13} className="text-primary" />
-                                    <span>Workflow Trace</span>
-                                    {msg.trace && msg.trace.length > 0 && (
-                                      <span className="px-1.5 py-0.2 rounded-full bg-primary/10 text-primary text-[10px] font-bold">
-                                        {msg.trace.length} bước gọi công cụ
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span className="text-[10px] text-muted-foreground font-normal">Xem quy trình phân rã & truy xuất</span>
-                                </summary>
-
-                                <div className="p-3 pt-1 border-t border-border/40 flex flex-col gap-2.5 bg-white/40 dark:bg-slate-900/40 rounded-b-xl">
-                                  {(!msg.trace || msg.trace.length === 0) ? (
-                                    <div className="text-xs text-muted-foreground italic py-1">Đại lý suy luận trực tiếp dựa trên tri thức nội tại chuyên sâu.</div>
-                                  ) : (
-                                    <>
-                                      <LatencyWaterfallChart
-                                        traceData={msg.trace}
-                                        totalDurationMs={msg.metrics?.total_duration_seconds ? msg.metrics.total_duration_seconds * 1000 : undefined}
-                                        title="Biểu đồ Waterfall / Gantt Thực thi MCP"
-                                        subtitle="Trực quan hóa độ trễ và tiến trình từng bước gọi công cụ MCP"
-                                      />
-
-                                      {/* Detailed Step Execution List (PROMPT-04 Spec) */}
-                                      <div className="mt-2 space-y-2 border-t border-border/40 pt-2.5">
-                                        <div className="text-[11px] font-bold text-foreground flex items-center justify-between">
-                                          <span>Tiến trình từng bước thực thi ({msg.trace.length} bước)</span>
-                                          <span className="text-[10px] text-muted-foreground font-normal">Xác thực nguồn & kết quả</span>
-                                        </div>
-                                        <div className="space-y-1.5">
-                                          {msg.trace.map((step, sIdx) => {
-                                            const statusUpper = (step.status || 'PASS').toUpperCase();
-                                            let badgeClass = 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30';
-                                            if (statusUpper === 'FAIL' || statusUpper === 'ERROR') badgeClass = 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30';
-                                            else if (statusUpper === 'BLOCKED') badgeClass = 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30';
-                                            else if (statusUpper === 'DECLINED') badgeClass = 'bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-500/30';
-                                            else if (statusUpper === 'RUNNING') badgeClass = 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30 animate-pulse';
-                                            else if (statusUpper === 'SKIPPED' || statusUpper === 'CANCELLED') badgeClass = 'bg-slate-500/15 text-slate-700 dark:text-slate-400 border-slate-500/30';
-
-                                            return (
-                                              <div key={sIdx} className="p-2.5 rounded-lg border border-border/60 bg-white/70 dark:bg-slate-800/40 text-xs flex flex-col gap-1.5 shadow-2xs">
-                                                <div className="flex items-center justify-between flex-wrap gap-1">
-                                                  <div className="flex items-center gap-2">
-                                                    <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-foreground">
-                                                      Bước {sIdx + 1}
-                                                    </span>
-                                                    <span className="font-semibold text-foreground font-mono">
-                                                      {step.tool || step.tool_name}
-                                                    </span>
-                                                  </div>
-                                                  <div className="flex items-center gap-2">
-                                                    <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full border", badgeClass)}>
-                                                      {statusUpper}
-                                                    </span>
-                                                    <span className="text-[10px] text-muted-foreground font-mono flex items-center gap-1">
-                                                      <Clock size={10} />
-                                                      {step.duration_ms ? `${step.duration_ms}ms` : step.duration ? `${Math.round(step.duration * 1000)}ms` : '0ms'}
-                                                    </span>
-                                                  </div>
-                                                </div>
-
-                                                <div className="flex items-center justify-between text-[11px] text-muted-foreground flex-wrap gap-1">
-                                                  <span className="flex items-center gap-1">
-                                                    <Database size={11} className="text-primary" /> Nguồn dữ liệu: <strong className="text-foreground">{step.data_source || 'Smart Farm Core'}</strong>
-                                                  </span>
-                                                </div>
-
-                                                {/* JSON Input Arguments & JSON Output Response */}
-                                                {(() => {
-                                                  const inputArgs = step.args || step.arguments || step.input_data || {};
-                                                  let rawOut =
-                                                    step.response !== undefined && step.response !== null
-                                                      ? step.response
-                                                      : step.output_data !== undefined && step.output_data !== null
-                                                      ? step.output_data
-                                                      : step.result !== undefined && step.result !== null
-                                                      ? step.result
-                                                      : step.result_preview || null;
-                                                  if (typeof rawOut === 'string') {
-                                                    const tStr = rawOut.trim();
-                                                    if ((tStr.startsWith('{') && tStr.endsWith('}')) || (tStr.startsWith('[') && tStr.endsWith(']'))) {
-                                                      try {
-                                                        rawOut = JSON.parse(tStr);
-                                                      } catch {
-                                                        // keep raw string
-                                                      }
-                                                    }
-                                                  }
-                                                  return (
-                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
-                                                      <div className="space-y-1">
-                                                        <div className="text-[10px] font-semibold text-muted-foreground">
-                                                          JSON Tham số đầu vào (Input Arguments):
-                                                        </div>
-                                                        <pre className="p-2 rounded-md bg-slate-900 text-slate-100 font-mono text-[10px] overflow-x-auto max-h-40 custom-scrollbar">
-                                                          {JSON.stringify(inputArgs, null, 2)}
-                                                        </pre>
-                                                      </div>
-                                                      {rawOut !== null && rawOut !== undefined && rawOut !== '' && (
-                                                        <div className="space-y-1">
-                                                          <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                                            JSON Response đầu ra (Output Response):
-                                                          </div>
-                                                          <pre className="p-2 rounded-md bg-slate-900 text-emerald-400 font-mono text-[10px] overflow-x-auto max-h-40 custom-scrollbar">
-                                                            {typeof rawOut === 'object' ? JSON.stringify(rawOut, null, 2) : String(rawOut)}
-                                                          </pre>
-                                                        </div>
-                                                      )}
-                                                    </div>
-                                                  );
-                                                })()}
-
-                                                {step.error && (
-                                                  <div className="space-y-1.5">
-                                                    <div className="text-[11px] text-red-600 dark:text-red-400 font-mono bg-red-500/10 p-1.5 rounded">
-                                                      Lỗi: {step.error}
-                                                    </div>
-                                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                                      <button
-                                                        type="button"
-                                                        disabled={isStreaming}
-                                                        onClick={() => {
-                                                          const altList = buildAlternativeSuggestions(i);
-                                                          toast.success('Đang thử lại với gợi ý khác...');
-                                                          handleSend(altList[0], null, true);
-                                                        }}
-                                                        className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary text-primary hover:text-white text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                                      >
-                                                        <RefreshCw size={11} />
-                                                        <span>Thử lại với gợi ý khác</span>
-                                                      </button>
-                                                      <button
-                                                        type="button"
-                                                        disabled={isStreaming}
-                                                        onClick={() => {
-                                                          const baseQuery = findPrecedingUserPrompt(i);
-                                                          toast.success('Đang bỏ qua bước gọi Tool lỗi...');
-                                                          handleSend(
-                                                            `${baseQuery} (Lưu ý: Bỏ qua bước gọi công cụ ${step.tool || ''} vừa lỗi, hãy trả lời trực tiếp dựa trên tri thức nông học)`,
-                                                            [],
-                                                            true
-                                                          );
-                                                        }}
-                                                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-foreground border border-border/70 text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                                      >
-                                                        <Zap size={11} className="text-amber-500" />
-                                                        <span>Bỏ qua bước gọi Tool</span>
-                                                      </button>
-                                                    </div>
-                                                  </div>
-                                                )}
-                                              </div>
-                                            );
-                                          })}
-                                        </div>
-                                      </div>
-                                    </>
-                                  )}
-                                </div>
-                              </details>
+                              {/* Unified 7-Layer Execution Context & MCP Trace Drawer */}
+                              {msg !== WELCOME_MESSAGE && (
+                                <MessageExecutionDrawer
+                                  trace={msg.trace}
+                                  executionContext={msg.executionContext || msg.metrics?.execution_context || null}
+                                  totalDurationMs={msg.metrics?.total_duration_seconds ? msg.metrics.total_duration_seconds * 1000 : undefined}
+                                  isActionDisabled={isStreaming}
+                                  onRetryStep={() => {
+                                    const altList = buildAlternativeSuggestions(i);
+                                    handleSend(altList[0], null, true);
+                                  }}
+                                  onSkipStep={(failedStep) => {
+                                    const baseQuery = findPrecedingUserPrompt(i);
+                                    handleSend(
+                                      `${baseQuery} (Lưu ý: Bỏ qua bước gọi công cụ ${failedStep.tool || failedStep.tool_name || ''} vừa lỗi, hãy trả lời trực tiếp dựa trên tri thức nông học)`,
+                                      [],
+                                      true
+                                    );
+                                  }}
+                                />
+                              )}
                             </div>
                           )}
                         </div>
@@ -3679,6 +4054,8 @@ export default function Chat() {
                 </AnimatePresence>
 
                 {/* Action Required Prompts */}
+                {chatInteractions.map(item => <ChatInteractionCard key={item.action_id} interaction={item} busy={Boolean(interactionBusy[item.action_id])} onSubmit={submitChatInteraction} />)}
+                {messages.some(message => message.metrics?.interaction_pending) && chatInteractions.length === 0 && <p role="status" className="text-sm text-muted-foreground">Các lựa chọn hoặc xác nhận cũ không còn hiệu lực. Vui lòng tạo yêu cầu mới.</p>}
                 {actionRequired && (() => {
                   const riskInfo = getRiskBadge(actionRequired.risk_level || 'HIGH');
                   const RiskIcon = riskInfo.icon;
@@ -3847,7 +4224,7 @@ export default function Chat() {
                   </div>
                 )}
 
-                <div ref={messagesEndRef} className="h-4 shrink-0" />
+                <div className="h-4 shrink-0" />
               </div>
             </div>
 
@@ -3855,54 +4232,42 @@ export default function Chat() {
             <div className="shrink-0 w-full bg-background border-t border-border/50 p-4 pb-6 sm:pb-4">
               <div className="max-w-4xl mx-auto w-full space-y-2">
 
-                {/* SELECTIVE RAG DOCUMENT PICKER */}
-                <div className="flex items-center justify-between text-xs px-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground font-medium flex items-center gap-1">
-                      <Filter size={13} className="text-primary" /> Tài liệu RAG tham khảo:
-                    </span>
-                    <button
-                      onClick={() => setShowDocSelector(!showDocSelector)}
-                      className={cn(
-                        "px-2.5 py-1 rounded-full border transition-colors flex items-center gap-1.5 font-medium",
-                        selectedDocIds.length === 0
-                          ? "bg-primary/10 text-primary border-primary/30"
-                          : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                      )}
-                    >
-                      <span>
-                        {selectedDocIds.length === 0 ? "🌐 Tất cả tài liệu trong kho" : `📑 Đã chọn ${selectedDocIds.length} tài liệu`}
-                      </span>
-                      <ChevronDown size={12} />
-                    </button>
+                <div data-focus-region="context" hidden={focusActive} className="chat-focus-context">
+                {/* ACTIVE 7-LAYER EXECUTION CONTEXT STRIP (HALLMARK TECHNICAL) */}
+                <ActiveExecutionContextBar
+                  previewContext={previewExecContext}
+                  selectedDocIds={selectedDocIds}
+                  availableDocsCount={availableDocs.length}
+                  availableToolsCount={availableTools.length}
+                  selectedTools={selectedTools}
+                  hasVoiceInput={Boolean(lastVoiceTranscript)}
+                  hasImageInput={Boolean(imageBase64)}
+                  showDocSelector={showDocSelector}
+                  onToggleDocSelector={() => {
+                    setShowToolSelector(false);
+                    setShowDocSelector(!showDocSelector);
+                  }}
+                  onSelectAllDocs={selectAllDocs}
+                  showToolInspector={showToolSelector}
+                  onToggleToolInspector={() => {
+                    setShowDocSelector(false);
+                    setShowToolSelector(!showToolSelector);
+                  }}
+                  onClearPinnedTools={clearPinnedTools}
+                  onToggleAssistantSettings={() => setShowAssistantSettings(!showAssistantSettings)}
+                />
 
-                    {/* TOOL SELECTOR BUTTON */}
-                    <button
-                      onClick={() => setShowAssistantSettings(!showAssistantSettings)}
-                      className="px-2.5 py-1 rounded-full border border-border/60 hover:bg-muted text-muted-foreground hover:text-foreground text-xs flex items-center gap-1.5 transition ml-2 cursor-pointer"
-                      title="Cài đặt Bộ nhớ (Memory) & Chốt an toàn (Guardrails)"
-                    >
-                      <Sliders size={12} className="text-emerald-500" />
-                      <span>Cài đặt Trợ lý</span>
-                    </button>
-
-                    <span className="text-muted-foreground text-[11px] flex items-center gap-1.5 ml-2 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-full border border-border/50" title="Farm AI Agent tự động phát hiện, xếp hạng và điều phối công cụ MCP dựa trên thẩm quyền người dùng">
-                      <Sparkles size={12} className="text-primary" />
-                      <span className="font-medium text-foreground">MCP Tools: Tự động điều phối</span>
-                    </span>
-                  </div>
-
-                  <div className="flex gap-3">
-                    {selectedDocIds.length > 0 && (
-                      <button
-                        onClick={selectAllDocs}
-                        className="text-[11px] text-muted-foreground hover:text-primary underline cursor-pointer"
-                      >
-                        Tất cả tài liệu
-                      </button>
-                    )}
-                  </div>
-                </div>
+                {/* Role-Scoped MCP Tools Inspector */}
+                {showToolSelector && (
+                  <RoleToolsInspector
+                    availableTools={availableTools}
+                    selectedTools={selectedTools}
+                    previewContext={previewExecContext}
+                    onToggleTool={toggleToolSelection}
+                    onClearPinnedTools={clearPinnedTools}
+                    onClose={() => setShowToolSelector(false)}
+                  />
+                )}
 
                 {/* Selective RAG Dropdown Picker */}
                 <AnimatePresence>
@@ -3951,6 +4316,8 @@ export default function Chat() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+
+                </div>
 
                 {/* Image Preview */}
                 {imageBase64 && (
@@ -4131,7 +4498,7 @@ export default function Chat() {
 
                     <button
                       type="button"
-                      onClick={() => setIsVoiceModalOpen(true)}
+                      onClick={() => { setVoiceMinimized(false); setIsVoiceModalOpen(true); }}
                       title="Mở Chế độ Hội thoại Giọng nói Trực tiếp (ChatGPT Voice / Gemini Live Style)"
                       className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-full transition-all relative group"
                     >
@@ -4186,8 +4553,11 @@ export default function Chat() {
                 <ArtifactSidePanel
                   key="side-by-side-artifact-panel"
                   artifact={activeArtifact}
-                  allArtifacts={allConversationArtifacts}
-                  onSelectArtifact={(art) => setActiveArtifact(art)}
+                  allArtifacts={visibleArtifacts}
+                  viewedArtifactIds={viewedArtifactIds}
+                  onSelectArtifact={(art) => handleOpenArtifact(art)}
+                  onDismissArtifact={handleDismissArtifact}
+                  onDismissViewed={handleDismissViewedArtifacts}
                   onClose={() => setActiveArtifact(null)}
                   isExpanded={isArtifactExpanded}
                   onToggleExpand={() => setIsArtifactExpanded((prev) => !prev)}
@@ -5231,6 +5601,9 @@ export default function Chat() {
       {isVoiceModalOpen && (
         <VoiceConversationModal
           isOpen={isVoiceModalOpen}
+          minimized={voiceMinimized}
+          onMinimize={() => setVoiceMinimized(true)}
+          onStatusChange={setVoiceConnectionStatus}
           onClose={() => setIsVoiceModalOpen(false)}
           initialVoice={voiceSettings?.voice || 'Minh Quân'}
           onVoiceChange={(v) => setVoiceSettings(prev => ({ ...prev, voice: v }))}

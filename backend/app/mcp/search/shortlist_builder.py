@@ -83,3 +83,9 @@ class ToolShortlistBuilder:
 
         return tools, {"mode": "fallback", "candidates_count": len(tools)}
 
+    async def get_hybrid_shortlist(self, query, context=None, top_k=3, all_tools=None):
+        tools = tool_registry.list_tools() if all_tools is None else all_tools
+        ranked, meta = await self.search_service.search_tools_hybrid(query, tools, context, top_k)
+        meta["mode"] = ToolSearchMode.PRE_ROUTED.value
+        return ranked, meta
+

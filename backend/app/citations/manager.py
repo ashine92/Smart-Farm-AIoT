@@ -32,6 +32,7 @@ from app.citations.models import (
     SOURCE_GROUP_LABELS,
     VerifiedCitation,
 )
+from app.citations.web_sources import valid_source_url
 from app.sensors.sensor_registry import (
     SENSOR_REGISTRY,
     VIETNAM_TZ,
@@ -686,11 +687,11 @@ class CentralizedCitationManager:
             if not isinstance(item, dict):
                 continue
             url = str(item.get("url") or item.get("href") or "").strip()
-            if not url.startswith(("http://", "https://")):
+            if not valid_source_url(url):
                 continue
             title = str(item.get("title") or "").strip()
             snippet = str(item.get("snippet") or item.get("body") or "").strip()
-            if not title and not snippet:
+            if not snippet:
                 continue
 
             domain = str(item.get("domain") or _extract_domain(url)).strip()
@@ -767,7 +768,7 @@ class CentralizedCitationManager:
                 f"weather:current:{loc}:{obs_str}",
             )
         elif tool_name == "weather.get_forecast":
-            forecasts = payload.get("forecasts") or payload.get("daily") or []
+            forecasts = payload.get("forecast") or payload.get("forecasts") or payload.get("daily") or []
             if not isinstance(forecasts, list) or not forecasts:
                 return
             snippet = f"Dự báo thời tiết {len(forecasts)} mốc tại {loc} từ {src_label} (truy xuất lúc {default_query_ts})."
@@ -916,7 +917,7 @@ class CentralizedCitationManager:
                 )
                 body = cand.snippet
             elif cand.source_type == CitationSourceType.WEB_SEARCH:
-                header = f"[{idx}] (Web - {cand.title} | Nguồn: {cand.domain or cand.url})"
+                header = f"[{idx}] (Web - {cand.title} | URL: {cand.url})"
                 body = cand.snippet[:500].strip()
             else:
                 header = f"[{idx}] ({cand.group_label} - {cand.title})"
@@ -1279,6 +1280,16 @@ class CentralizedCitationManager:
         final_text = re.sub(r"[ \t]+([.,;:!?])", r"\1", final_text)
         final_text = re.sub(r"\n{3,}", "\n\n", final_text).strip()
 
+        # Links originate only from evidence supporting the response, never LLM bibliographies.
+        web_links = []
+        for citation in final_citations:
+            if citation.source_type == CitationSourceType.WEB_SEARCH and valid_source_url(citation.url):
+                if citation.url not in final_text:
+                    label = re.sub(r'[\[\]\\\r\n]', ' ', citation.title or citation.domain or "Nguồn web").strip()
+                    web_links.append(f"- [{label}](<{citation.url}>)")
+        if web_links:
+            final_text += "\n\nNguồn web kiểm chứng:\n\n" + "\n".join(web_links)
+
         return CitationValidationResult(
             sanitized_response=final_text,
             citations=final_citations,
@@ -1291,19 +1302,49 @@ class CentralizedCitationManager:
 
 _STREAM_CITATIONS_RE = re.compile(r"\[AGENT_CITATIONS\]([\s\S]*?)\[/AGENT_CITATIONS\]")
 _STREAM_SANITIZED_RE = re.compile(r"\[AGENT_SANITIZED_CONTENT\]([\s\S]*?)\[/AGENT_SANITIZED_CONTENT\]")
+_STREAM_EXEC_CTX_RE = re.compile(r"\[AGENT_EXEC_CONTEXT\]([\s\S]*?)\[/AGENT_EXEC_CONTEXT\]")
 
 
 def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
     """
-    Intercept internal citation & sanitized-content control envelopes on the backend
-    before SSE / WebSocket serialization so raw `[AGENT_CITATIONS]...` tags NEVER leak
+    Intercept internal citation, execution-context & sanitized-content control envelopes on the backend
+    before SSE / WebSocket serialization so raw `[AGENT_...]` tags NEVER leak
     into `data.content` (even on unrefreshed browser tabs, WebSockets, or TTS consumers).
     """
     if not chunk:
         return {}
 
+    controls = {}
+    remainder = chunk
+    for marker, field in (('CHAT_INTERACTION','interaction'), ('ACTION_REQUIRED','interaction'), ('CHAT_DEBUG','debug'), ('AGENT_PROGRESS','progress')):
+        opening, closing = '[' + marker + ']', '[/' + marker + ']'
+        if opening in remainder and closing in remainder:
+            before, body = remainder.split(opening, 1)
+            encoded, after = body.split(closing, 1)
+            remainder = before + after
+            try:
+                value = json.loads(encoded.strip())
+                if field == 'interaction':
+                    from app.core.action_confirmation import get_pending_action
+                    from app.mcp.core.context import current_tool_context
+                    pending = get_pending_action(value.get('action_id')) if isinstance(value, dict) else None
+                    ctx = current_tool_context.get()
+                    if pending and ctx and pending.user_id == str(ctx.user_id):
+                        controls[field] = getattr(pending, 'interaction', None) or {'kind':'approval','action_id':pending.action_id,'title':'Xác nhận thao tác','status':pending.status,'expires_at':pending.expires_at.isoformat()}
+                elif field == 'progress' and isinstance(value, dict):
+                    controls[field] = {key:value.get(key) for key in ('phase','step','label')}
+                elif isinstance(value, dict):
+                    controls[field] = {key:value.get(key) for key in ('tool','error_code','request_id')}
+            except (ValueError, TypeError, AttributeError):
+                pass
+    if controls or remainder != chunk:
+        payload = unpack_stream_chunk(remainder) if remainder.strip() else {}
+        payload.update(controls)
+        return payload
+
     extracted_citations: Optional[List[Dict[str, Any]]] = None
     extracted_sanitized: Optional[str] = None
+    extracted_exec_ctx: Optional[Dict[str, Any]] = None
     clean_text = chunk
 
     if "[AGENT_CITATIONS]" in clean_text:
@@ -1326,8 +1367,18 @@ def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
                 pass
         clean_text = _STREAM_SANITIZED_RE.sub("", clean_text)
 
+    if "[AGENT_EXEC_CONTEXT]" in clean_text:
+        for m in _STREAM_EXEC_CTX_RE.finditer(clean_text):
+            try:
+                parsed_ctx = json.loads(m.group(1).strip())
+                if isinstance(parsed_ctx, dict):
+                    extracted_exec_ctx = parsed_ctx
+            except Exception:
+                pass
+        clean_text = _STREAM_EXEC_CTX_RE.sub("", clean_text)
+
     payload: Dict[str, Any] = {}
-    if extracted_citations is not None or extracted_sanitized is not None:
+    if extracted_citations is not None or extracted_sanitized is not None or extracted_exec_ctx is not None:
         # Control envelope chunk: only include `content` if non-whitespace prose remains
         if clean_text.strip():
             payload["content"] = clean_text
@@ -1335,6 +1386,8 @@ def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
             payload["citations"] = extracted_citations
         if extracted_sanitized is not None:
             payload["sanitized_content"] = extracted_sanitized
+        if extracted_exec_ctx is not None:
+            payload["execution_context"] = extracted_exec_ctx
         return payload
 
     payload["content"] = chunk

@@ -1,6 +1,6 @@
 """
-Forecast Tool - Micro-climate hourly predictions and crop yield estimation.
-Uses Open-Meteo Hourly Forecast for real-world micro-climate projections and
+Internal forecast helpers used by weather.get_forecast; no separate MCP registration.
+Uses Open-Meteo Hourly Forecast for outdoor weather projections and
 PostgreSQL harvest logs / ML models for yield forecasting without fake hardcoded constants.
 """
 
@@ -15,8 +15,7 @@ from sqlalchemy import select, text
 
 from app.core.config import get_settings
 from app.core.database import get_session_context
-from app.mcp.core.tool_registry import tool_registry
-from app.mcp.core.types import MCPToolResult, ToolInputSchema
+from app.mcp.core.types import MCPToolResult
 from app.models.farm import Farm
 
 logger = logging.getLogger(__name__)
@@ -37,7 +36,7 @@ def _validate_forecast_farm_scope(farm_id: str) -> uuid.UUID:
         raise ValueError(f"Định dạng farm_id không hợp lệ: {target_str}")
 
     if ctx and ctx.user_role not in ("ADMIN", UserRole.ADMIN):
-        if ctx.allowed_farm_ids and f_uuid not in ctx.allowed_farm_ids:
+        if f_uuid not in (ctx.allowed_farm_ids or set()):
             raise ValueError(f"FORBIDDEN_FARM_SCOPE: Bạn không có quyền truy cập dữ liệu của nông trại {target_str}.")
     return f_uuid
 
@@ -247,25 +246,3 @@ async def predict_yield(
             "is_realtime": True,
         },
     })
-
-
-def register_forecast_tools() -> None:
-    """
-    Register forecast tools with the MCP tool registry.
-    NOTE: forecast.predict_yield is suspended from active tools until real harvest data
-    or trained XGBoost models are deployed in production, preventing empty hallucinated responses.
-    """
-    tool_registry.register(
-        name="forecast.predict_environment",
-        description="Dự báo biến động môi trường vi khí hậu theo giờ (nhiệt độ, độ ẩm) cho nông trại từ Open-Meteo API.",
-        handler=predict_environment,
-        input_schema=ToolInputSchema(
-            properties={
-                "farm_id": {"type": "string", "description": "Farm UUID"},
-                "hours_ahead": {"type": "integer", "description": "Số giờ dự báo (tối đa 72 giờ)", "default": 24},
-            },
-            required=["farm_id"],
-        ),
-        category="weather",
-        tags=["forecast", "environment", "open_meteo", "temperature", "humidity"],
-    )

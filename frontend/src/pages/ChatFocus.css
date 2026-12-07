@@ -1,0 +1,25 @@
+.chat-page-toolbar {
+  transition: height 160ms ease;
+}
+
+.chat-focus-title { display: none; }
+.is-conversation-focused .chat-page-toolbar { height: 44px; }
+.is-conversation-focused .chat-focus-title { display: inline; margin-left: 8px; }
+.is-conversation-focused .chat-page-toolbar:has(.chat-live-compact) .chat-focus-title { display: none; }
+.is-conversation-focused .chat-focus-navigation,
+.is-conversation-focused .chat-focus-actions,
+.is-conversation-focused .chat-focus-context { display: none; }
+
+.chat-focus-context { margin-bottom: 8px; }
+.chat-focus-shell [data-chat-messages] { overflow-anchor: none; }
+
+@media (max-width: 640px) {
+  .chat-page-toolbar { padding-left: 8px; }
+  .chat-focus-navigation { justify-content: flex-start; min-width: 0; overflow: hidden; }
+  .chat-live-compact span { max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-page-toolbar { transition: none; }
+  .chat-focus-shell [data-chat-messages] { scroll-behavior: auto; }
+}

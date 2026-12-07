@@ -1,5 +1,6 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { hasActiveSession, watchAuthSession } from './lib/authSession.js';
 import Layout from './components/Layout.jsx';
 import Chat from './pages/Chat.jsx';
 import Login from './pages/Login.jsx';
@@ -28,22 +29,34 @@ import { ThemeProvider } from './context/ThemeContext.jsx';
 
 // Check Auth wrapper
 const PrivateRoute = ({ children }) => {
-  const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
-  if (!token) {
+  if (!hasActiveSession()) {
     return <Navigate to="/login" replace />;
   }
   return children;
 };
 
+const LoginRoute = () => hasActiveSession() ? <Navigate to="/app/dashboard" replace /> : <Login />;
+
+function SessionLifecycle() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  useEffect(() => watchAuthSession((session, hadAuth) => {
+    if (!session && (hadAuth || pathname.startsWith('/app'))) navigate('/login', { replace: true });
+    else if (session && pathname === '/login') navigate('/app/dashboard', { replace: true });
+  }), [navigate, pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <SessionLifecycle />
         <Routes>
           {/* Public: Landing page is home */}
           <Route path="/" element={<Landing />} />
           <Route path="/landing" element={<Navigate to="/" replace />} />
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<LoginRoute />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           
           {/* Protected: App routes under /app */}

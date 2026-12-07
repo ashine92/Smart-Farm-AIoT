@@ -42,6 +42,10 @@ class MCPTool(BaseModel):
     tags: List[str] = Field(default_factory=list)
     pin: bool = False
     version: str = "1.0.0"
+    source_type: str = "INTERNAL"
+    server_id: Optional[str] = None
+    remote_tool_name: Optional[str] = None
+    availability_status: str = "READY"
 
 
 class MCPToolResult(BaseModel):

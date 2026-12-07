@@ -5,6 +5,7 @@ Implements process-level singleton, thread offloading for async safety, and CPU/
 """
 
 import asyncio
+from collections import OrderedDict
 import logging
 import random
 import threading
@@ -29,6 +30,10 @@ class EmbeddingService:
         self.device = (device or settings.embedding_device).lower()
         self._model = None
         self._initialized = False
+        self._encode_lock = threading.Lock()
+        self._cache_lock = threading.Lock()
+        self._query_cache: "OrderedDict[str, HybridEmbedding]" = OrderedDict()
+        self._max_query_cache_size = 128
 
     @classmethod
     def get_instance(cls, model_name: Optional[str] = None, device: Optional[str] = None) -> "EmbeddingService":
@@ -83,6 +88,14 @@ class EmbeddingService:
         if not texts:
             return []
 
+        single_key = texts[0] if len(texts) == 1 and isinstance(texts[0], str) and len(texts[0]) <= 1024 else None
+        if single_key is not None:
+            with self._cache_lock:
+                cached = self._query_cache.get(single_key)
+                if cached is not None:
+                    self._query_cache.move_to_end(single_key)
+                    return [cached]
+
         self._load_model()
 
         # Fallback simulation if FlagEmbedding is unavailable
@@ -90,16 +103,26 @@ class EmbeddingService:
             return self._mock_embeddings(texts)
 
         try:
-            # BGEM3FlagModel.encode defaults to max_length=8192 (O(L^2) attention = 256x slower on CPU).
-            # Capping max_length=512 matches our 800-char chunks (~250 tokens) and speeds up CPU embedding 30x-50x.
-            results = self._model.encode(
-                texts,
-                batch_size=12,
-                max_length=512,
-                return_dense=True,
-                return_sparse=True,
-                return_colbert_vecs=False,
-            )
+            # Serialize CPU/GPU model.encode calls to prevent concurrent PyTorch/Tokenizer thread contention
+            # when memory retrieval, tool search, and RAG search encode queries around the same time.
+            with self._encode_lock:
+                if single_key is not None:
+                    with self._cache_lock:
+                        cached = self._query_cache.get(single_key)
+                        if cached is not None:
+                            self._query_cache.move_to_end(single_key)
+                            return [cached]
+
+                # BGEM3FlagModel.encode defaults to max_length=8192 (O(L^2) attention = 256x slower on CPU).
+                # Capping max_length=512 matches our 800-char chunks (~250 tokens) and speeds up CPU embedding 30x-50x.
+                results = self._model.encode(
+                    texts,
+                    batch_size=12,
+                    max_length=512,
+                    return_dense=True,
+                    return_sparse=True,
+                    return_colbert_vecs=False,
+                )
 
             dense_embeddings = results.get("dense_vecs", [])
             lexical_weights = results.get("lexical_weights", [])
@@ -135,6 +158,13 @@ class EmbeddingService:
 
                 sparse_vec = SparseVector(indices=indices, values=values)
                 hybrid_list.append(HybridEmbedding(dense=dense_list, sparse=sparse_vec))
+
+            if single_key is not None and hybrid_list:
+                with self._cache_lock:
+                    self._query_cache[single_key] = hybrid_list[0]
+                    self._query_cache.move_to_end(single_key)
+                    while len(self._query_cache) > self._max_query_cache_size:
+                        self._query_cache.popitem(last=False)
 
             return hybrid_list
         except Exception as e:

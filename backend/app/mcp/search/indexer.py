@@ -9,6 +9,7 @@ import unicodedata
 from typing import Dict, List, Set, Any, Optional
 
 from app.mcp.core.types import MCPTool
+from app.mcp.search.semantic_index import tool_search_text
 
 
 def normalize_search_text(text: str) -> str:
@@ -71,15 +72,7 @@ class ToolCatalogIndexer:
 
         for tool in tools:
             # Aggregate search fields
-            search_corpus = [
-                tool.name,
-                tool.description,
-                tool.category,
-                " ".join(tool.aliases),
-                " ".join(tool.tags),
-                tool.additional_search_text or "",
-            ]
-            full_text = " ".join(filter(None, search_corpus))
+            full_text = tool_search_text(tool)
             tokens = tokenize(full_text)
             self.doc_tokens[tool.name] = tokens
             doc_len = len(tokens)

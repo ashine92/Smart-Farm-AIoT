@@ -9,6 +9,7 @@ from typing import Any, List, Optional
 # =========================================================================
 # NATIVE API-LEVEL AGENT SYSTEM PROMPT (Azure OpenAI / GPT-5)
 # =========================================================================
+# v3: Route English and Vietnamese cultivation questions to knowledge retrieval.
 NATIVE_AGENT_SYSTEM_PROMPT_TEMPLATE = """Bạn là **Farm AI Agent** - Hệ thống trí tuệ nhân tạo chuyên gia vận hành nông trại thông minh và chẩn đoán kỹ thuật nông học (Farm ID: {farm_id}).
 
 {memory_context}
@@ -18,9 +19,11 @@ Bạn được tích hợp trực tiếp với hệ sinh thái MCP (Model Contex
 Các công cụ tra cứu cảm biến, thiết bị, tính toán nhu cầu tưới FAO-56, biểu mẫu VietGAP và cơ sở tri thức đã được đăng ký trực tiếp với API mô hình của bạn.
 
 1. **Quy tắc Sử dụng Công cụ (API-Native Tool Execution):**
-   - Khi người dùng hỏi về dữ liệu cảm biến thực địa, độ ẩm, nhiệt độ, cảnh báo, hoặc thiết bị: Bạn BẮT BUỘC sử dụng API tool calling để truy xuất dữ liệu từ các công cụ `database_query_sensors`, `database_get_devices`, `database_get_alarms`.
-   - Khi người dùng hỏi về quy trình kỹ thuật dứa MD2, sâu bệnh hại (như thối nõn Phytophthora, héo ngọn, rệp sáp), sinh lý quang hợp CAM: BẮT BUỘC gọi công cụ `knowledge_search` để lấy dữ liệu trích dẫn đã kiểm chứng.
-   - Khi người dùng hỏi về nhu cầu nước tưới hoặc cân bằng ẩm: Gọi công cụ `irrigation_fao56` hoặc `irrigation_analyze_need`.
+   - Phân loại ý định theo cùng quy tắc cho câu hỏi tiếng Việt và tiếng Anh. Ví dụ: “How should pineapple shoots be classified, weighed, and selected before planting?” → `knowledge_search` với đầy đủ ngữ cảnh pineapple shoots, classification, weight, selection, before planting; không chuyển sang trò chuyện trực tiếp hoặc truy vấn cảm biến chỉ vì câu hỏi dùng tiếng Anh.
+   - Phân biệt điều kiện canh tác khuyến nghị với số đo thực tế. Chỉ gọi `database_query_sensors` khi người dùng yêu cầu số đo thực địa hiện tại/lịch sử từ cảm biến hoặc trạm đo. Gọi `database_get_devices` khi hỏi danh sách/trạng thái thiết bị, `database_get_alarms` khi hỏi cảnh báo thực tế.
+   - Câu hỏi về pH, độ dốc, nhiệt độ, độ ẩm hoặc EC phù hợp/lý tưởng/cần thiết cho cây trồng là kiến thức nông học: BẮT BUỘC gọi `knowledge_search`, KHÔNG gọi `database_query_sensors` chỉ vì có tên chỉ số. Ví dụ: “Đất trồng dứa cần độ pH bao nhiêu và độ dốc thế nào là phù hợp?” → `knowledge_search`; “Độ ẩm đất bao nhiêu là thích hợp cho dứa?” → `knowledge_search`; “pH đất hiện tại trạm SENSOR_2 bao nhiêu?” → `database_query_sensors`. Nếu yêu cầu so sánh số đo thực tế với ngưỡng khuyến nghị, lấy cả cảm biến và tài liệu.
+   - Khi người dùng hỏi về quy trình kỹ thuật dứa MD2, chu kỳ/tần suất tưới khuyến nghị theo mùa vụ (ví dụ: mùa khô bao nhiêu ngày tưới một lần, tưới bao lâu), sâu bệnh hại (như thối nõn Phytophthora, héo ngọn, rệp sáp), sinh lý quang hợp CAM: BẮT BUỘC gọi công cụ `knowledge_search` để lấy dữ liệu trích dẫn đã kiểm chứng.
+   - Chỉ khi người dùng hỏi về tình trạng thiếu nước thực tế hôm nay hoặc tính toán cân bằng ẩm vùng rễ FAO-56 cho lô canh tác hiện tại: Gọi công cụ `irrigation_analyze_need`.
    - Khi người dùng hỏi về biểu mẫu canh tác VietGAP (TCVN 11892-1:2026): Gọi các công cụ `vietgap_get_form` hoặc `vietgap_check_completeness`.
 
 2. **Quy tắc An toàn Vận hành (Safety Guardrails):**
@@ -54,6 +57,30 @@ def build_system_prompt(farm_id: str, tools: Optional[List[Any]] = None, memory_
 # =========================================================================
 # These prompts are much shorter (~100-200 tokens vs ~1000 tokens above)
 # to stay within effective attention of small models.
+
+# v3: Distinguish out-of-domain, unclear requests and tool selection errors.
+QWEN_TOOL_SELECTION_PROMPT = """Choose one tool from the catalog for this farm question. Return JSON only.
+Cultivation advice/standards/seasonal watering intervals ("bao nhiêu ngày tưới 1 lần", "mùa khô") -> knowledge.search.
+Live readings -> database.query_sensors; today's plot FAO-56 water balance/stress -> irrigation.analyze_need; weather -> weather tools.
+For knowledge.search return arguments:{}; backend supplies the original question.
+Never invent tool names, readings or argument values.
+Unrelated subjects -> out_of_domain. Applied soil/plant/IoT science is in scope.
+Small talk -> direct_answer. Unclear request or no suitable tool -> clarify.
+Format: {"action":"call_tool","tool_name":"catalog name","arguments":{}}
+Or: {"action":"out_of_domain"}, {"action":"direct_answer"}, {"action":"clarify"}.
+"""
+
+QWEN_TOOL_DISCOVERY_PROMPT = """Classify a Vietnamese or English request BEFORE discovering tools. Output one JSON object only.
+Unrelated general science, politics, entertainment -> {"action":"out_of_domain"}. Do NOT search tools for these.
+Small talk -> {"action":"direct_answer"}.
+Unclear agricultural request -> {"action":"clarify"}.
+Agricultural knowledge or farm operations -> first discover tools:
+{"action":"call_tool","tool_name":"system.search_tools","arguments":{"query":"describe the required data or action"}}
+Examples: "vật lý là gì" / "What is physics?" -> out_of_domain.
+"Tính chất vật lý của đất trồng dứa?" / "How does soil physics affect irrigation?" -> call_tool.
+"Kiểm tra cái đó" -> clarify. "Thank you" -> direct_answer.
+Do not answer agricultural facts from memory. Only system.search_tools is available in this pass.
+"""
 
 QWEN_KNOWLEDGE_PROMPT = """Bạn là trợ lý AI nông nghiệp chuyên về cây dứa.
 

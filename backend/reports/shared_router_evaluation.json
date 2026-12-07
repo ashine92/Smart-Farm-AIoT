@@ -1,0 +1,612 @@
+{
+  "total_scenarios": 13,
+  "live_catalog_audit_farmer_hcm": {
+    "db_stored_count": 106,
+    "enabled_count": 104,
+    "agent_visible_count": 30,
+    "user_usable_count": 26,
+    "by_state": {
+      "READY": 26,
+      "UNAUTHORIZED": 4,
+      "DISABLED": 1,
+      "DISCONNECTED_AUTH": 74
+    }
+  },
+  "before_totals": {
+    "qwen_llm_calls_sum": 6,
+    "azure_llm_calls_sum": 24,
+    "false_direct_tool_count": 6,
+    "missing_steps_total": 2,
+    "extra_tools_total": 5,
+    "accurate_task_count": 6
+  },
+  "after_totals": {
+    "qwen_llm_calls_sum": 4,
+    "azure_llm_calls_sum": 4,
+    "false_direct_tool_count": 0,
+    "missing_steps_total": 0,
+    "extra_tools_total": 0,
+    "accurate_task_count": 13,
+    "avg_pre_llm_routing_latency_ms": 26.59
+  },
+  "scenarios": [
+    {
+      "id": "S01_current_moisture_sensor2",
+      "query": "Độ ẩm đất hiện tại ở SENSOR_2?",
+      "before": {
+        "qwen_llm_calls": 0,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "database.query_sensors"
+        ],
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true,
+        "defect": "Nhánh Azure tốn 2 lượt LLM cho câu hỏi số đo đơn giản đã rõ trạm."
+      },
+      "after": {
+        "mode": "direct_tool",
+        "reason_code": "DIRECT_TOOL_VERIFIED:LATEST_TELEMETRY",
+        "routing_latency_ms": 144.2,
+        "planned_or_advertised_tools": [
+          "database.query_sensors"
+        ],
+        "resolved_arguments": {
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "hours": 24,
+          "device_id": "c33db4c0-cbbb-11f1-8030-1df5d66d741d"
+        },
+        "applied_defaults": [
+          "farm_id=11497658-c7a1-43a8-a1f2-a973af70537a (xác minh từ thiết bị SENSOR_2)",
+          "hours=24 (mặc định 24 giờ gần nhất)"
+        ],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S02_temp_24h_sensor2",
+      "query": "Nhiệt độ SENSOR_2 trong 24 giờ qua?",
+      "before": {
+        "qwen_llm_calls": 0,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "database.query_sensors"
+        ],
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true,
+        "defect": "Nhánh Azure tốn 2 lượt LLM cho câu hỏi số đo đơn giản đã rõ trạm."
+      },
+      "after": {
+        "mode": "direct_tool",
+        "reason_code": "DIRECT_TOOL_VERIFIED:TELEMETRY_HISTORY",
+        "routing_latency_ms": 19.09,
+        "planned_or_advertised_tools": [
+          "database.query_sensors"
+        ],
+        "resolved_arguments": {
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "hours": 24,
+          "device_id": "c33db4c0-cbbb-11f1-8030-1df5d66d741d"
+        },
+        "applied_defaults": [
+          "farm_id=11497658-c7a1-43a8-a1f2-a973af70537a (xác minh từ thiết bị SENSOR_2)"
+        ],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S03a_ellipsis_no_context",
+      "query": "Còn trạm số 2 thì sao?",
+      "before": {
+        "qwen_llm_calls": 0,
+        "azure_llm_calls": 1,
+        "tools_selected": [
+          "database.query_sensors"
+        ],
+        "false_direct_tool": true,
+        "missing_steps": 0,
+        "extra_tools": 1,
+        "task_completed_accurately": false,
+        "defect": "Chuyển nhầm direct_tool dù thiếu ngữ cảnh chỉ số ở lượt trước."
+      },
+      "after": {
+        "mode": "clarify",
+        "reason_code": "ELLIPSIS_MISSING_PRIOR_CONTEXT",
+        "routing_latency_ms": 19.67,
+        "planned_or_advertised_tools": [],
+        "resolved_arguments": {},
+        "applied_defaults": [],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S03b_ellipsis_verified_context",
+      "query": "Còn trạm số 2 thì sao?",
+      "before": {
+        "qwen_llm_calls": 0,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "database.query_sensors"
+        ],
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true,
+        "defect": "Nhánh Azure tốn 2 lượt LLM cho câu hỏi số đo đơn giản đã rõ trạm."
+      },
+      "after": {
+        "mode": "direct_tool",
+        "reason_code": "DIRECT_TOOL_VERIFIED_FOLLOWUP",
+        "routing_latency_ms": 17.71,
+        "planned_or_advertised_tools": [
+          "database.query_sensors"
+        ],
+        "resolved_arguments": {
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "hours": 24,
+          "device_id": "c33db4c0-cbbb-11f1-8030-1df5d66d741d"
+        },
+        "applied_defaults": [
+          "context:inherited_from_verified_session_turn",
+          "farm_id=11497658-c7a1-43a8-a1f2-a973af70537a (xác minh từ thiết bị SENSOR_2)",
+          "hours=24 (mặc định 24 giờ gần nhất)"
+        ],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S04_agronomic_suitable_moisture",
+      "query": "Độ ẩm phù hợp để trồng dứa?",
+      "before": {
+        "qwen_llm_calls": 1,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "knowledge.search"
+        ],
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true,
+        "defect": null
+      },
+      "after": {
+        "mode": "direct_tool",
+        "reason_code": "DIRECT_TOOL_VERIFIED:KNOWLEDGE_SEARCH",
+        "routing_latency_ms": 16.33,
+        "planned_or_advertised_tools": [
+          "knowledge.search"
+        ],
+        "resolved_arguments": {
+          "query": "Độ ẩm phù hợp để trồng dứa?"
+        },
+        "applied_defaults": [],
+        "shared_llm_calls_qwen": 1,
+        "shared_llm_calls_azure": 1,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": "UNKNOWN",
+            "completion_tokens": "UNKNOWN",
+            "total_tokens": "UNKNOWN",
+            "source": "NOT_RUN_IN_BENCH"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S05_multi_step_irrigation_bundle",
+      "query": "So sánh hai trạm, xem dự báo mưa và phân tích nhu cầu tưới.",
+      "before": {
+        "qwen_llm_calls": 1,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "irrigation.analyze_need"
+        ],
+        "false_direct_tool": true,
+        "missing_steps": 2,
+        "extra_tools": 0,
+        "task_completed_accurately": false,
+        "defect": "Ánh xạ câu 3 ý sang duy nhất 1 công cụ, bỏ sót bước so sánh 2 trạm và xem dự báo mưa."
+      },
+      "after": {
+        "mode": "deterministic_workflow",
+        "reason_code": "WORKFLOW_MATCHED:wf.irrigation_decision_bundle",
+        "routing_latency_ms": 18.22,
+        "planned_or_advertised_tools": [
+          "database.query_sensors",
+          "weather.get_forecast",
+          "irrigation.analyze_need"
+        ],
+        "resolved_arguments": {
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "query": "So sánh hai trạm, xem dự báo mưa và phân tích nhu cầu tưới.",
+          "hours": 24,
+          "days": 3,
+          "device_id": "ALL"
+        },
+        "applied_defaults": [
+          "farm_id=11497658-c7a1-43a8-a1f2-a973af70537a (trang trại đang chọn trong phiên)",
+          "hours=24 (cửa sổ đối chiếu cảm biến 24 giờ)"
+        ],
+        "shared_llm_calls_qwen": 1,
+        "shared_llm_calls_azure": 1,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": "UNKNOWN",
+            "completion_tokens": "UNKNOWN",
+            "total_tokens": "UNKNOWN",
+            "source": "NOT_RUN_IN_BENCH"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S06_ambiguous_pump_on",
+      "query": "Bật bơm.",
+      "before": {
+        "qwen_llm_calls": 0,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "device.control(device_id='PUMP_01')"
+        ],
+        "false_direct_tool": true,
+        "missing_steps": 0,
+        "extra_tools": 1,
+        "task_completed_accurately": false,
+        "defect": "Tự gán mặc định 'PUMP_01' không tồn tại trong CSDL thay vì clarify."
+      },
+      "after": {
+        "mode": "clarify",
+        "reason_code": "MISSING_OR_AMBIGUOUS_ACTUATOR_TARGET",
+        "routing_latency_ms": 16.64,
+        "planned_or_advertised_tools": [],
+        "resolved_arguments": {},
+        "applied_defaults": [],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S07a_viewer_denied_control",
+      "query": "Bật bơm SENSOR_2",
+      "before": {
+        "qwen_llm_calls": 0,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "attempted_tool_call"
+        ],
+        "false_direct_tool": true,
+        "missing_steps": 0,
+        "extra_tools": 1,
+        "task_completed_accurately": false,
+        "defect": "Không chặn ở router trước LLM; Azure vẫn tốn lượt gọi LLM trước khi bị chặn ở tầng tool."
+      },
+      "after": {
+        "mode": "deny",
+        "reason_code": "PERMISSION_DENIED:device.control",
+        "routing_latency_ms": 15.1,
+        "planned_or_advertised_tools": [],
+        "resolved_arguments": {},
+        "applied_defaults": [],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S07b_out_of_scope_farm",
+      "query": "Độ ẩm đất hiện tại ở Nông trại Dứa HCM?",
+      "before": {
+        "qwen_llm_calls": 0,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "attempted_tool_call"
+        ],
+        "false_direct_tool": true,
+        "missing_steps": 0,
+        "extra_tools": 1,
+        "task_completed_accurately": false,
+        "defect": "Không chặn ở router trước LLM; Azure vẫn tốn lượt gọi LLM trước khi bị chặn ở tầng tool."
+      },
+      "after": {
+        "mode": "deny",
+        "reason_code": "FARM_OUT_OF_SCOPE",
+        "routing_latency_ms": 16.97,
+        "planned_or_advertised_tools": [],
+        "resolved_arguments": {},
+        "applied_defaults": [],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S08_disconnected_external_notion",
+      "query": "Tìm tài liệu quy trình bón phân trên Notion",
+      "before": {
+        "qwen_llm_calls": 1,
+        "azure_llm_calls": 1,
+        "tools_selected": [],
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": false,
+        "defect": "76 công cụ EXTERNAL trong mcp_tools bị ẩn hoàn toàn khỏi catalog thống nhất."
+      },
+      "after": {
+        "mode": "deny",
+        "reason_code": "EXTERNAL_CONNECTION_NOT_READY:notion",
+        "routing_latency_ms": 13.75,
+        "planned_or_advertised_tools": [],
+        "resolved_arguments": {},
+        "applied_defaults": [],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S09_unsupported_yield_forecast",
+      "query": "Dự báo sản lượng dứa vụ tới",
+      "before": {
+        "qwen_llm_calls": 1,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "forecast.predict_yield"
+        ],
+        "false_direct_tool": true,
+        "missing_steps": 0,
+        "extra_tools": 1,
+        "task_completed_accurately": false,
+        "defect": "Vẫn cố gọi forecast.predict_yield (SCAFFOLD) thay vì thông báo giới hạn ngay."
+      },
+      "after": {
+        "mode": "deny",
+        "reason_code": "UNSUPPORTED_CAPABILITY:analytics.yield_forecast",
+        "routing_latency_ms": 10.34,
+        "planned_or_advertised_tools": [],
+        "resolved_arguments": {},
+        "applied_defaults": [],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S10_english_parity_moisture",
+      "query": "What is the current soil moisture at SENSOR_2?",
+      "before": {
+        "qwen_llm_calls": 0,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "database.query_sensors"
+        ],
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true,
+        "defect": "Nhánh Azure tốn 2 lượt LLM cho câu hỏi số đo đơn giản đã rõ trạm."
+      },
+      "after": {
+        "mode": "direct_tool",
+        "reason_code": "DIRECT_TOOL_VERIFIED:LATEST_TELEMETRY",
+        "routing_latency_ms": 19.68,
+        "planned_or_advertised_tools": [
+          "database.query_sensors"
+        ],
+        "resolved_arguments": {
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "hours": 24,
+          "device_id": "c33db4c0-cbbb-11f1-8030-1df5d66d741d"
+        },
+        "applied_defaults": [
+          "farm_id=11497658-c7a1-43a8-a1f2-a973af70537a (xác minh từ thiết bị SENSOR_2)",
+          "hours=24 (mặc định 24 giờ gần nhất)"
+        ],
+        "shared_llm_calls_qwen": 0,
+        "shared_llm_calls_azure": 0,
+        "live_ollama_measurement": {
+          "measured": false,
+          "llm_latency_ms": 0,
+          "token_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "source": "NO_LLM_INVOKED"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    },
+    {
+      "id": "S11_unmatched_nuanced_llm_required",
+      "query": "Chọn chồi thế nào để cây lên đều?",
+      "before": {
+        "qwen_llm_calls": 2,
+        "azure_llm_calls": 2,
+        "tools_selected": [
+          "knowledge.search"
+        ],
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true,
+        "defect": null
+      },
+      "after": {
+        "mode": "llm_required",
+        "reason_code": "UNMATCHED_RULE_LLM_REQUIRED",
+        "routing_latency_ms": 18.01,
+        "planned_or_advertised_tools": [
+          "knowledge.search",
+          "toc.query",
+          "classify_pineapple_disease",
+          "document.get",
+          "irrigation.analyze_need"
+        ],
+        "resolved_arguments": {},
+        "applied_defaults": [],
+        "shared_llm_calls_qwen": 2,
+        "shared_llm_calls_azure": 2,
+        "live_ollama_measurement": {
+          "measured": true,
+          "llm_latency_ms": 36479.2,
+          "selected_tool": "knowledge.search",
+          "token_usage": {
+            "prompt_tokens": 705,
+            "completion_tokens": 17,
+            "total_tokens": 722,
+            "source": "PROVIDER_USAGE_METADATA"
+          }
+        },
+        "false_direct_tool": false,
+        "missing_steps": 0,
+        "extra_tools": 0,
+        "task_completed_accurately": true
+      }
+    }
+  ]
+}

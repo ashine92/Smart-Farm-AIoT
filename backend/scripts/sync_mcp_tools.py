@@ -31,6 +31,8 @@ OBSOLETE_INTERNAL_TOOLS = [
     "farm_location_get",
     "document.get_chunks",
     "qr.generate",
+    "vision.detect_disease",
+    "forecast.predict_environment",
     "forecast.predict_yield",
     "plot.list",
 ]
@@ -78,7 +80,6 @@ async def sync_all():
             if record:
                 record.description = t.description
                 record.input_schema = schema
-                record.enabled = True
             else:
                 db.add(
                     McpTool(

@@ -211,7 +211,6 @@ def register_vision_tools() -> None:
             required=[],
         ),
         category="vision",
-        aliases=["vision.detect_disease"],
         additional_search_text="phân loại chẩn đoán sâu bệnh cây dứa md2 thối nõn héo đỏ cháy lá edge impulse",
         tags=["vision", "disease", "edge-impulse", "pineapple"],
     )

@@ -764,6 +764,12 @@ export function useRealtimeVoice({ farmId, voiceId = 'Minh Quân', onActionExecu
             setAgentState('LISTENING');
             break;
 
+          case 'chat_interaction':
+            window.dispatchEvent(new CustomEvent('chat_interaction', { detail: data.interaction }));
+            break;
+          case 'chat_debug':
+            console.debug('[Voice operation]', { error_code:data.debug?.error_code, request_id:data.debug?.request_id });
+            break;
           case 'action_required':
             setPendingAction({
               action_id: data.action_id,

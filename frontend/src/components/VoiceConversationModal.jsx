@@ -15,6 +15,7 @@ import {
   Zap,
   Play,
   RefreshCw,
+  Minimize2,
 } from 'lucide-react';
 import { useRealtimeVoice } from '../hooks/useRealtimeVoice';
 
@@ -39,6 +40,9 @@ export default function VoiceConversationModal({
   initialVoice = 'Minh Quân',
   onActionExecuted,
   onVoiceChange,
+  minimized = false,
+  onMinimize,
+  onStatusChange,
 }) {
   const [selectedVoice, setSelectedVoice] = useState(initialVoice);
   const [showVoiceDropdown, setShowVoiceDropdown] = useState(false);
@@ -167,6 +171,8 @@ export default function VoiceConversationModal({
     onActionExecuted,
   });
 
+  useEffect(() => { onStatusChange?.(connectionStatus); }, [connectionStatus, onStatusChange]);
+
   // Connect on modal open, disconnect on close
   useEffect(() => {
     if (isOpen) {
@@ -206,7 +212,7 @@ export default function VoiceConversationModal({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/85 backdrop-blur-2xl text-white select-none overflow-hidden">
+      <div style={minimized ? { display:'none' } : undefined} aria-hidden={minimized || undefined} className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/85 backdrop-blur-2xl text-white select-none overflow-hidden">
         {/* Ambient Radial Background Glow */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div
@@ -324,6 +330,7 @@ export default function VoiceConversationModal({
                 )}
               </div>
 
+              {onMinimize && <button type="button" onClick={onMinimize} aria-label="Thu nhỏ Live Voice" title="Thu nhỏ Live Voice, tiếp tục hội thoại" className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-full bg-slate-800/70 border border-slate-700/60 text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"><Minimize2 size={17} /></button>}
               {/* Close Button */}
               <button
                 onClick={onClose}

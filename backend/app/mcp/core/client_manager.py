@@ -188,7 +188,7 @@ class McpClientManager:
                 )
                 return result
             except asyncio.TimeoutError:
-                raise ValueError(f"Timeout executing remote tool {tool_name}")
+                raise TimeoutError(f"Timeout executing remote tool {tool_name}")
             except Exception as e:
                 # If connection dropped, we might want to evict it
                 logger.error(f"Error calling remote tool {tool_name}: {e}")

@@ -48,12 +48,12 @@ async def send_message_stream(
     if active_farm_id:
         await require_farm_access(active_farm_id, current_user, db)
 
-    # Build ToolExecutionContext
-    from app.mcp.core.context import ToolExecutionContext
+    # Build complete 7-layer Execution Context BEFORE dispatching to Farm AI Agent
+    from app.agents.execution_context import ExecutionContextBuilder
     from app.core.permissions import ROLE_PERMISSIONS
     from app.models.enums import UserRole
     import uuid as uuid_mod
-    
+
     allowed_farms = set()
     from app.models.farm import Farm
     from sqlalchemy import select
@@ -64,44 +64,62 @@ async def send_message_stream(
         from app.repositories.farm_assignment_repository import FarmAssignmentRepository
         repo = FarmAssignmentRepository(db)
         allowed_farms = set(await repo.get_assigned_farm_ids(current_user.id))
-    elif current_user.role == UserRole.FARMER and current_user.farm_id:
+        if current_user.farm_id:
+            allowed_farms.add(current_user.farm_id)
+    elif current_user.farm_id:
         allowed_farms.add(current_user.farm_id)
 
-    if not allowed_farms:
-        result = await db.execute(select(Farm.id))
-        allowed_farms = set(result.scalars().all())
-
-    if not active_farm_id or active_farm_id == "00000000-0000-0000-0000-000000000000":
-        preferred_farm = uuid_mod.UUID("11497658-c7a1-43a8-a1f2-a973af70537a")
-        if preferred_farm in allowed_farms:
-            active_farm_id = str(preferred_farm)
-        elif allowed_farms:
-            active_farm_id = str(next(iter(allowed_farms)))
-        
     session_id_str = str(request.session_id) if request.session_id else str(uuid_mod.uuid4())
-        
-    tool_context = ToolExecutionContext(
+    raw_user_text = request.content or request.message or ""
+
+    execution_context = await ExecutionContextBuilder.build(
         user_id=current_user.id,
-        user_role=current_user.role,
+        user_role=current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role),
+        session_id=session_id_str,
+        request_id=str(request.request_id) if request.request_id else None,
+        user_message=raw_user_text,
+        requested_farm_id=active_farm_id,
+        allowed_farm_ids=allowed_farms,
         permissions=ROLE_PERMISSIONS.get(current_user.role, set()),
-        active_farm_id=uuid_mod.UUID(active_farm_id) if active_farm_id and active_farm_id != "00000000-0000-0000-0000-000000000000" else None,
-        allowed_farm_ids=allowed_farms if allowed_farms else None,
-        conversation_id=session_id_str,
+        username=getattr(current_user, "username", None) or getattr(current_user, "email", None),
+        full_name=getattr(current_user, "full_name", None),
+        selected_doc_ids=request.selected_doc_ids,
+        selected_tools=request.selected_tools,
+        image_data=request.image_data,
+        input_modality=request.input_modality,
+        voice_transcript=request.voice_transcript,
+        stt_provider=request.stt_provider,
+    )
+    tool_context = execution_context.to_tool_context()
+    tool_context.selected_device_id = request.selected_device_id
+    resolved_farm_str = (
+        str(execution_context.farm_context.active_farm_id)
+        if execution_context.farm_context.active_farm_id
+        else "00000000-0000-0000-0000-000000000000"
     )
 
     from app.citations.manager import unpack_stream_chunk
 
     async def event_generator():
         try:
+            # Emit pre-agent verified 7-layer Execution Context immediately on stream open
+            yield {
+                "event": "message",
+                "data": json.dumps(
+                    {"execution_context": execution_context.to_public_ui_summary()},
+                    ensure_ascii=False,
+                ),
+            }
             async for chunk in agent.chat(
-                user_message=request.content or request.message or "",
+                user_message=raw_user_text,
                 session_id=session_id_str,
                 user_id=str(current_user.id),
-                farm_id=active_farm_id or "00000000-0000-0000-0000-000000000000",
+                farm_id=resolved_farm_str,
                 tool_context=tool_context,
                 selected_doc_ids=request.selected_doc_ids,
                 selected_tools=request.selected_tools,
                 image_data=request.image_data,
+                execution_context=execution_context,
             ):
                 if await req.is_disconnected():
                     # Handle graceful disconnect
@@ -251,10 +269,108 @@ async def delete_session(
     await db.commit()
 
 
+@router.get("/actions")
+async def get_chat_interactions(session_id: str, current_user: User = Depends(require_permission("ai.assistant.use"))):
+    from app.core.action_confirmation import list_user_interactions
+    return {"interactions":list_user_interactions(current_user.id, session_id)}
+
+
+class SelectionRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    action_id: str
+    choice_id: str
+    session_id: str
+    selected_farm_id: Optional[str] = None
+
+
+@router.post("/actions/select")
+async def select_chat_target(request: SelectionRequest, current_user: User = Depends(require_permission("ai.assistant.use")), db: AsyncSession = Depends(get_db)):
+    from app.core.action_confirmation import get_pending_action, update_action_status
+    from app.agents.operational_requests import resolve_target
+    from app.agents.unified_router import EntityVerifier
+    from app.agents.operational_results import render_operation
+    from app.agents.knowledge_fallback import parse_tool_result
+    from app.mcp.core.context import ToolExecutionContext, current_tool_context
+    from app.mcp.core.tool_registry import tool_registry
+    from app.core.permissions import ROLE_PERMISSIONS
+    from app.models.enums import UserRole
+    from app.models.farm import Farm
+    from sqlalchemy import select
+    pending = get_pending_action(request.action_id)
+    if not pending or pending.user_id != str(current_user.id) or pending.session_id != request.session_id:
+        raise HTTPException(403, 'Lựa chọn không thuộc cuộc trò chuyện hoặc người dùng này.')
+    interaction = getattr(pending, 'interaction', {})
+    if interaction.get('kind') != 'selection' or pending.status != 'PENDING':
+        raise HTTPException(409, 'Lựa chọn đã hết hạn hoặc đã được xử lý. Vui lòng tạo yêu cầu mới.')
+    choice = next((item for item in interaction.get('choices', []) if item['id'] == request.choice_id), None)
+    if not choice:
+        raise HTTPException(400, 'Lựa chọn không hợp lệ.')
+    if request.selected_farm_id and request.selected_farm_id != getattr(pending, 'origin_farm_id', pending.farm_id):
+        raise HTTPException(409, 'Trang trại đang chọn đã thay đổi. Vui lòng tạo yêu cầu mới.')
+    if current_user.role == UserRole.ADMIN:
+        allowed = set((await db.execute(select(Farm.id))).scalars().all())
+    elif current_user.role == UserRole.FARM_MANAGER:
+        from app.repositories.farm_assignment_repository import FarmAssignmentRepository
+        allowed = set(await FarmAssignmentRepository(db).get_assigned_farm_ids(current_user.id))
+        if current_user.farm_id:
+            allowed.add(current_user.farm_id)
+    else:
+        allowed = {current_user.farm_id} if current_user.farm_id else set()
+    origin_farm = getattr(pending, 'origin_farm_id', None)
+    if origin_farm and UUID(origin_farm) not in allowed:
+        raise HTTPException(403, 'Bạn không còn quyền truy cập ngữ cảnh trang trại ban đầu.')
+    ctx = ToolExecutionContext(user_id=current_user.id, user_role=current_user.role, permissions=ROLE_PERMISSIONS.get(current_user.role,set()), allowed_farm_ids=allowed, active_farm_id=UUID(origin_farm) if origin_farm else None, conversation_id=pending.session_id, request_id=str(uuid_mod.uuid4()))
+    args = dict(pending.arguments)
+    args[interaction['field']] = choice['id']
+    inventory = await EntityVerifier.load_inventory()
+    selection_context = current_tool_context.set(ctx)
+    try:
+        args, next_selection, error = resolve_target(pending.tool_name, args, ctx, inventory,
+                                                    require_selection=bool(getattr(pending,'qwen_turn',None)))
+    finally:
+        current_tool_context.reset(selection_context)
+    if error:
+        raise HTTPException(403, error)
+    import hashlib
+    if hashlib.sha256(json.dumps(pending.arguments,sort_keys=True,default=str).encode()).hexdigest() != pending.param_hash:
+        raise HTTPException(409, 'Tham số đã thay đổi. Vui lòng tạo yêu cầu mới.')
+    if not update_action_status(pending.action_id, 'EXECUTING'):
+        raise HTTPException(409, 'Lựa chọn đã được xử lý.')
+    if next_selection:
+        update_action_status(pending.action_id, 'EXECUTED')
+        from app.agents.qwen_loop import continue_pending
+        continuation = await continue_pending(pending, args=args, next_interaction=next_selection)
+        if continuation:
+            return {'status': 'EXECUTED', **continuation}
+        return {'status':'EXECUTED','message':'Vui lòng chọn bơm để tiếp tục yêu cầu ban đầu.','interaction':next_selection}
+    token = current_tool_context.set(ctx)
+    try:
+        from app.agents.qwen_loop import validate_pending_selection
+        try:
+            await validate_pending_selection(pending, args)
+        except ValueError as error:
+            update_action_status(pending.action_id, 'FAILED')
+            raise HTTPException(409, str(error))
+        from app.agents.qwen_loop import execute_pending_call
+        result = await execute_pending_call(pending, tool_registry.execute(pending.tool_name, args))
+        _, payload = parse_tool_result(result)
+        update_action_status(pending.action_id, 'FAILED' if result.isError else 'EXECUTED')
+        from app.agents.qwen_loop import continue_pending
+        continuation = await continue_pending(pending, result=result, args=args)
+        if continuation:
+            return {'status': 'FAILED' if result.isError else 'EXECUTED', **continuation}
+        return {'status':'FAILED' if result.isError else 'EXECUTED', 'message': 'Vui lòng xác nhận thông tin trước khi thực hiện.' if isinstance(payload,dict) and payload.get('status') == 'pending_confirmation' else render_operation(pending.tool_name,result), 'interaction':payload.get('interaction') if isinstance(payload,dict) else None}
+    finally:
+        current_tool_context.reset(token)
+
+
 # ---------- Action Confirmation (AGT-05) ----------
 class ActionConfirmRequest(BaseModel):
+    model_config = {"extra": "forbid"}
     action_id: str
     reason: Optional[str] = None
+    session_id: Optional[str] = None
+    selected_farm_id: Optional[str] = None
 
 @router.post("/actions/confirm")
 async def confirm_action(
@@ -278,12 +394,16 @@ async def confirm_action(
 
     if action.status != "PENDING":
         raise HTTPException(
-            status_code=400,
-            detail=f"Thao tác không ở trạng thái chờ duyệt (Trạng thái hiện tại: {action.status})."
+            status_code=409,
+            detail="Yêu cầu đã hết hạn hoặc đã được xử lý. Vui lòng tạo yêu cầu mới."
         )
     
-    if str(current_user.id) != action.user_id and current_user.role != "ADMIN":
+    if str(current_user.id) != action.user_id:
         raise HTTPException(status_code=403, detail="Not authorized to confirm this action")
+    if request.session_id and request.session_id != action.session_id:
+        raise HTTPException(status_code=409, detail="Yêu cầu không thuộc cuộc trò chuyện này.")
+    if request.selected_farm_id and request.selected_farm_id != getattr(action, 'origin_farm_id', action.farm_id):
+        raise HTTPException(status_code=409, detail="Trang trại đang chọn đã thay đổi. Vui lòng tạo yêu cầu mới.")
 
     from app.core.permissions import ROLE_PERMISSIONS
     from app.models.enums import UserRole
@@ -297,7 +417,9 @@ async def confirm_action(
         from app.repositories.farm_assignment_repository import FarmAssignmentRepository
         repo = FarmAssignmentRepository(db)
         allowed_farms = set(await repo.get_assigned_farm_ids(current_user.id))
-    elif current_user.role == UserRole.FARMER and current_user.farm_id:
+        if current_user.farm_id:
+            allowed_farms.add(current_user.farm_id)
+    elif current_user.farm_id:
         allowed_farms.add(current_user.farm_id)
 
     ctx = ToolExecutionContext(
@@ -305,17 +427,31 @@ async def confirm_action(
         user_role=current_user.role,
         permissions=ROLE_PERMISSIONS.get(current_user.role, set()),
         active_farm_id=uuid_mod.UUID(action.farm_id) if action.farm_id else None,
-        allowed_farm_ids=allowed_farms if allowed_farms else None,
-        conversation_id=str(uuid_mod.uuid4()),
+        allowed_farm_ids=allowed_farms,
+        conversation_id=action.session_id,
         request_id=str(uuid_mod.uuid4()),
     )
     
     token = current_tool_context.set(ctx)
     try:
-        result = await tool_registry.confirm_and_execute(request.action_id, "confirm")
-        if result.isError:
-            raise HTTPException(status_code=400, detail=result.content)
-        return {"status": "success", "result": result.model_dump()}
+        qwen_turn = getattr(action, 'qwen_turn', None)
+        if qwen_turn:
+            if getattr(action, 'qwen_resume_claimed', False) or qwen_turn.stop.is_set() or qwen_turn.state.remaining <= 0:
+                raise HTTPException(409, 'Lượt xử lý đã được tiếp tục hoặc đã dừng. Vui lòng tạo yêu cầu mới.')
+            action.qwen_resume_claimed = True
+        from app.agents.qwen_loop import execute_pending_call
+        result = await execute_pending_call(action, tool_registry.confirm_and_execute(request.action_id, "confirm"))
+        if qwen_turn and result.isError and action.status == 'PENDING':
+            from app.core.action_confirmation import update_action_status
+            update_action_status(action.action_id, 'CANCELLED')
+        from app.agents.operational_results import render_operation
+        from app.agents.knowledge_fallback import parse_tool_result
+        _, parsed = parse_tool_result(result)
+        from app.agents.qwen_loop import continue_pending
+        continuation = await continue_pending(action, result=result)
+        if continuation:
+            return {"status": "FAILED" if result.isError else "EXECUTED", **continuation}
+        return {"status": "FAILED" if result.isError else "EXECUTED", "message":render_operation(action.tool_name, result) or 'Yêu cầu đã được xử lý.', "debug":{'request_id':ctx.request_id,'error_code':parsed.get('error_code') if isinstance(parsed, dict) else None}, "result":result.model_dump()}
     finally:
         current_tool_context.reset(token)
 
@@ -332,7 +468,7 @@ async def reject_action(
     if not action:
         raise HTTPException(status_code=404, detail="Action not found or expired")
         
-    if str(current_user.id) != action.user_id and current_user.role != "ADMIN":
+    if str(current_user.id) != action.user_id:
         raise HTTPException(status_code=403, detail="Not authorized to reject this action")
         
     ctx = ToolExecutionContext(
@@ -349,14 +485,60 @@ async def reject_action(
     try:
         reject_reason = request.reason or "Người dùng từ chối thao tác."
         result = await tool_registry.confirm_and_execute(request.action_id, "reject", reason=reject_reason)
+        if result.isError:
+            raise HTTPException(409, 'Yêu cầu đã hết hiệu lực hoặc đã được xử lý.')
         return {
             "status": "declined",
             "action_id": request.action_id,
-            "message": "Action rejected and safely blocked",
+            "message": "Đã hủy yêu cầu. Không thực hiện thay đổi hoặc gửi lệnh điều khiển.",
             "reason": reject_reason,
         }
     finally:
         current_tool_context.reset(token)
+
+
+# ---------- Execution Context Live Preview API ----------
+
+@router.get("/context-preview", response_model=ApiResponse[dict])
+async def get_execution_context_preview(
+    farm_id: Optional[str] = None,
+    session_id: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("ai.assistant.use")),
+) -> ApiResponse[dict]:
+    """Return a sanitized 7-layer Execution Context snapshot for the active Chat session strip."""
+    from app.agents.execution_context import ExecutionContextBuilder
+    from app.core.permissions import ROLE_PERMISSIONS
+    from app.models.enums import UserRole
+    from app.models.farm import Farm
+    from sqlalchemy import select
+
+    allowed_farms = set()
+    if current_user.role == UserRole.ADMIN:
+        result = await db.execute(select(Farm.id))
+        allowed_farms = set(result.scalars().all())
+    elif current_user.role == UserRole.FARM_MANAGER:
+        from app.repositories.farm_assignment_repository import FarmAssignmentRepository
+        repo = FarmAssignmentRepository(db)
+        allowed_farms = set(await repo.get_assigned_farm_ids(current_user.id))
+        if current_user.farm_id:
+            allowed_farms.add(current_user.farm_id)
+    elif current_user.farm_id:
+        allowed_farms.add(current_user.farm_id)
+
+    req_farm = farm_id or (str(current_user.farm_id) if current_user.farm_id else None)
+    exec_ctx = await ExecutionContextBuilder.build(
+        user_id=current_user.id,
+        user_role=current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role),
+        session_id=session_id or "preview",
+        user_message="",
+        requested_farm_id=req_farm,
+        allowed_farm_ids=allowed_farms,
+        permissions=ROLE_PERMISSIONS.get(current_user.role, set()),
+        username=getattr(current_user, "username", None) or getattr(current_user, "email", None),
+        full_name=getattr(current_user, "full_name", None),
+    )
+    return ApiResponse(data=exec_ctx.to_public_ui_summary())
 
 
 # ---------- Tool Listing & Generation API ----------
@@ -364,20 +546,46 @@ async def reject_action(
 @router.get("/tools", response_model=ApiResponse[List[dict]])
 async def list_tools(
     current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[List[dict]]:
-    """List all available tools in the registry for user selection."""
-    from app.mcp.core.tool_registry import tool_registry
-    
-    tools = tool_registry.list_tools()
+    """List enabled, authorized, and connected tools in the unified catalog for the logged-in user's role."""
+    from app.agents.execution_context import ROLE_LABELS_VI
+    from app.mcp.core.catalog import unified_tool_catalog
+    from app.mcp.core.context import ToolExecutionContext
+    from app.core.permissions import ROLE_PERMISSIONS
+    from app.services.mcp_tool_service import McpToolService
+
+    await McpToolService(db).sync_registered_tools()
+
+    role_str = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
+    ctx = ToolExecutionContext(
+        user_id=current_user.id,
+        user_role=role_str,
+        permissions=ROLE_PERMISSIONS.get(current_user.role, set()),
+        active_farm_id=current_user.farm_id,
+        allowed_farm_ids={current_user.farm_id} if current_user.farm_id else set(),
+    )
+    snap = await unified_tool_catalog.build_snapshot(context=ctx)
+    tools = snap.get_usable_tools(include_system_search=False)
+    role_label = ROLE_LABELS_VI.get(role_str, role_str)
+
     tool_list = [
         {
             "name": t.name,
             "description": t.description,
+            "source_type": getattr(t, "source_type", "INTERNAL"),
+            "category": t.category,
+            "requires_confirmation": bool(getattr(t, "requires_confirmation", False)),
+            "side_effect": bool(getattr(t, "side_effect", False)),
+            "risk_level": getattr(getattr(t, "risk_level", None), "value", str(getattr(t, "risk_level", "L0"))),
+            "required_permission": getattr(t, "required_permission", None),
+            "user_role": role_str,
+            "role_label": role_label,
         }
         for t in tools
-        if t.name != "system.request_tool_creation"  # Hide internal system tools
+        if t.name not in ("system.request_tool_creation", "system.search_tools")
     ]
-    
+
     return ApiResponse(data=tool_list)
 
 class ToolGenerateRequest(BaseModel):

@@ -145,7 +145,7 @@ CAPABILITIES: Dict[str, Capability] = {
         name="analytics.env_forecast",
         description="Dự báo biến động vi khí hậu theo giờ từ Open-Meteo API",
         status=CapabilityStatus.ACTIVE,
-        tools=["forecast.predict_environment"],
+        tools=["weather.get_forecast"],
         required_inputs=["farm_id"],
         output_format="table",
     ),
@@ -171,15 +171,6 @@ CAPABILITIES: Dict[str, Capability] = {
     ),
 
     # ── Actions ──
-    "qr.generate": Capability(
-        name="qr.generate",
-        description="Tạo mã QR từ dữ liệu",
-        status=CapabilityStatus.DISABLED,
-        tools=[],
-        required_inputs=["data"],
-        output_format="text",
-        unsupported_message="Nghiệp vụ tạo mã QR truy xuất nguồn gốc tạm thời chưa kích hoạt trên hệ thống.",
-    ),
     "report.generate": Capability(
         name="report.generate",
         description="Tạo báo cáo nông trại trực quan",

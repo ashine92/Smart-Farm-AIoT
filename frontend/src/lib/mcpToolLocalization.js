@@ -10,7 +10,7 @@
 
 export const MCP_TOOL_DICTIONARY = {
   // =========================================================================
-  // 1. IOT TELEMETRY & DEVICE MANAGEMENT (6 Tools)
+  // 1. IOT TELEMETRY & DEVICE MANAGEMENT (5 Tools)
   // =========================================================================
   'database.query_sensors': {
     displayName: 'Truy vấn Cảm biến Vi khí hậu & Đất',
@@ -26,14 +26,6 @@ export const MCP_TOOL_DICTIONARY = {
     category: 'Quản lý Thiết bị IoT',
     provider: 'ThingsBoard Gateway',
     capability: 'Kiểm tra trạng thái trực tuyến / ngoại tuyến và lịch sử phản hồi cuối cùng của thiết bị.',
-    isMutating: false,
-  },
-  'device.get_detail': {
-    displayName: 'Chi tiết Cấu hình Thiết bị IoT',
-    description: 'Xem chi tiết cấu hình phần cứng, địa chỉ Modbus RTU, tần suất gửi tin telemetry và metadata của một thiết bị cụ thể.',
-    category: 'Quản lý Thiết bị IoT',
-    provider: 'PostgreSQL Device Registry',
-    capability: 'Truy xuất địa chỉ Modbus công nghiệp, phiên bản firmware và chu kỳ gửi dữ liệu.',
     isMutating: false,
   },
   'pump.get_history': {
@@ -80,14 +72,6 @@ export const MCP_TOOL_DICTIONARY = {
     capability: 'Mô phỏng cân bằng ẩm tầng rễ dứa MD2, tra cứu hệ số Kc (0.30 - 0.50) và dự báo lượng mưa 48h để tối ưu chu kỳ tưới.',
     isMutating: false,
   },
-  'forecast.predict_environment': {
-    displayName: 'Dự báo Vi khí hậu Từng giờ (Open-Meteo)',
-    description: 'Dự báo biến động nhiệt độ và độ ẩm không khí theo từng giờ trong 24 - 72 giờ tới tại tọa độ GPS của trang trại từ Open-Meteo API, tích hợp đánh giá rủi ro nông học MD2.',
-    category: 'Mô hình Dự báo Khí tượng',
-    provider: 'Open-Meteo Hourly API',
-    capability: 'Cảnh báo sớm nguy cơ sốc nhiệt (>32°C), quá lạnh (<20°C) hoặc không khí khô hanh (RH < 55%).',
-    isMutating: false,
-  },
 
   // =========================================================================
   // 3. METEOROLOGY & WEATHER (2 Tools)
@@ -101,11 +85,11 @@ export const MCP_TOOL_DICTIONARY = {
     isMutating: false,
   },
   'weather.get_forecast': {
-    displayName: 'Dự báo Thời tiết 1 - 7 ngày',
-    description: 'Dự báo xác suất mưa, lượng mưa tích lũy (mm) và nhiệt độ cực trị trong 1 đến 7 ngày tới tại nông trường.',
+    displayName: 'Dự báo Thời tiết Theo ngày / Theo giờ',
+    description: 'Dự báo theo ngày (1–7 ngày: nhiệt độ, mưa, ETo) hoặc theo giờ (1–72 giờ: nhiệt độ, độ ẩm) từ Open-Meteo tại GPS nông trại.',
     category: 'Khí tượng & Dự báo',
     provider: 'Open-Meteo API',
-    capability: 'Hỗ trợ hoãn tưới đón mưa để tiết kiệm chi phí điện năng và bảo vệ bộ rễ chống thối nấm Phytophthora.',
+    capability: 'Chọn daily hoặc hourly. Dự báo ngoài trời từ Open-Meteo; không phải số đo trong nhà màng hoặc mô hình LSTM.',
     isMutating: false,
   },
 

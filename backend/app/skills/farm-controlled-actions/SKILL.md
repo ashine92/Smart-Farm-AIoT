@@ -5,7 +5,6 @@ description: >
 version: "1.0.0"
 tools_required:
   - "device.control"
-  - "device.get_detail"
   - "pump.get_history"
   - "database.get_devices"
   - "database.query_sensors"

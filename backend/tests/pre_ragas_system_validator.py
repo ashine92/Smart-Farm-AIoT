@@ -35,7 +35,6 @@ from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
 SHEET_INTERNAL_TOOLS = [
     "database.query_sensors",
     "database.get_devices",
-    "device.get_detail",
     "pump.get_history",
     "database.get_alarms",
     "device.control",
@@ -286,13 +285,13 @@ async def run_validation() -> Dict[str, Any]:
     register_all_tools()
     registered_names = set(tool_registry._tools.keys())
 
-    # Check if qr.generate is registered
-    if "qr.generate" not in registered_names:
+    # Removed QR tool must not return to the active catalog.
+    if "qr.generate" in registered_names:
         report["defects_found"].append({
             "id": "BUG-MCP-01",
             "severity": "Medium",
             "component": "backend/app/mcp/tools/__init__.py",
-            "description": "qr.generate (register_qr_tools in qr_tool.py) is referenced by Skill S07 (vietgap-traceability) and farm_agent.py but is not called in register_all_tools().",
+            "description": "Retired qr.generate unexpectedly remains registered.",
         })
 
     # Setup Admin Context for testing internal tools
@@ -313,7 +312,6 @@ async def run_validation() -> Dict[str, Any]:
     safe_test_args: Dict[str, Dict[str, Any]] = {
         "database.query_sensors": {"farm_id": hcm_farm_id, "hours": 24},
         "database.get_devices": {"farm_id": hcm_farm_id},
-        "device.get_detail": {"device_id": "SENSOR_2", "farm_id": hcm_farm_id},
         "pump.get_history": {"farm_id": hcm_farm_id, "days": 7},
         "database.get_alarms": {"farm_id": hcm_farm_id},
         "irrigation.analyze_need": {"farm_id": hcm_farm_id, "growth_stage": "vegetative"},

@@ -19,17 +19,26 @@ class McpToolService:
 
     async def sync_tools(self, code_tools: List[Dict[str, Any]]) -> None:
         """Sync tools from code to database on startup or registration."""
+        from sqlalchemy import select
+        from sqlalchemy.dialects.postgresql import insert
+        existing_tools = {tool.name: tool for tool in (await self.db.execute(select(McpTool))).scalars().all()}
         for c_tool in code_tools:
             name = c_tool["name"]
-            existing = await self.tool_repo.get_by_name(name)
-            if not existing:
-                await self.tool_repo.create(
-                    McpTool(
+            existing = existing_tools.get(name)
+            schema = c_tool.get("inputSchema", {})
+            if existing is not None and existing.input_schema != schema:
+                # Evolve code-owned parameters without re-enabling disabled tools.
+                existing.input_schema = schema
+                existing.description = c_tool.get("description", existing.description)
+            if existing is None:
+                # Concurrent management/chat refreshes may discover the same new tool.
+                await self.db.execute(
+                    insert(McpTool).values(
                         name=name,
                         description=c_tool.get("description", ""),
                         input_schema=c_tool.get("inputSchema", {}),
                         enabled=True
-                    )
+                    ).on_conflict_do_nothing(index_elements=["name"])
                 )
 
     async def list_tools(
@@ -40,6 +49,15 @@ class McpToolService:
         enabled: Optional[bool] = None,
     ) -> Tuple[List[McpTool], int]:
         return await self.tool_repo.list_tools(page, page_size, search, enabled)
+
+    async def sync_registered_tools(self) -> None:
+        from app.mcp.core.tool_registry import tool_registry
+        await self.sync_tools([
+            {"name": tool.name, "description": tool.description,
+             "inputSchema": tool.inputSchema.model_dump()}
+            for tool in tool_registry.list_tools()
+        ])
+        await self.db.commit()
 
     async def get_tool(self, tool_id: str) -> McpTool:
         tool = await self.tool_repo.get_by_id(tool_id)

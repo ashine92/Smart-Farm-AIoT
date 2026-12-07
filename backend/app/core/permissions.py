@@ -140,19 +140,6 @@ ROLE_PERMISSIONS: dict[UserRole, Set[str]] = {
         "vietgap.create",
         "vietgap.export",
     },
-    UserRole.VIEWER: {
-        "farm.view",
-        "device.view",
-        "telemetry.view",
-        "alarm.view",
-        "recommendation.view",
-        "irrigation.view",
-        "farm_log.view",
-        "kb.view",
-        "ai.assistant.use",
-        "vietgap.view",
-        "vietgap.export",
-    },
 }
 
 

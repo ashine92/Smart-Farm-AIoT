@@ -47,8 +47,8 @@ class TestSharedToolRegistryReuse(unittest.TestCase):
         # weather.get_current & forecast.predict_environment shared between S02 & S03
         self.assertIn("weather.get_current", s02.tools_required)
         self.assertIn("weather.get_current", s03.tools_required)
-        self.assertIn("forecast.predict_environment", s02.tools_required)
-        self.assertIn("forecast.predict_environment", s03.tools_required)
+        self.assertIn("weather.get_forecast", s02.tools_required)
+        self.assertIn("weather.get_forecast", s03.tools_required)
 
         # knowledge.search shared between S01 & S04
         self.assertIn("knowledge.search", s01.tools_required)
@@ -63,9 +63,9 @@ class TestSharedToolRegistryReuse(unittest.TestCase):
         self.assertIn("pump.get_history", s03.tools_required)
         self.assertIn("pump.get_history", s06.tools_required)
 
-        # device.get_detail shared between S02 & S06
-        self.assertIn("device.get_detail", s02.tools_required)
-        self.assertIn("device.get_detail", s06.tools_required)
+        # database.query_sensors shared between S02 & S06
+        self.assertIn("database.query_sensors", s02.tools_required)
+        self.assertIn("database.query_sensors", s06.tools_required)
 
     def test_risk_level_governance(self):
         """Ensure risk levels are explicitly defined."""

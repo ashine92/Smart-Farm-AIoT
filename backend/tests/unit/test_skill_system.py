@@ -63,15 +63,15 @@ class TestSkillRegistry:
 
         s02 = skill_registry.get_skill("farm-data-acquisition")
         assert s02 is not None
-        assert "device.get_detail" in s02.tools_required
-        assert "forecast.predict_environment" in s02.tools_required
+        assert "database.query_sensors" in s02.tools_required
+        assert "weather.get_forecast" in s02.tools_required
 
         s03 = skill_registry.get_skill("farm-scientific-advisor")
         assert s03 is not None
         assert "FAO-56" in s03.description or "fao-56" in s03.description.lower()
         assert "irrigation.analyze_need" in s03.tools_required
         assert "pump.get_history" in s03.tools_required
-        assert "forecast.predict_environment" in s03.tools_required
+        assert "weather.get_forecast" in s03.tools_required
         assert "irrigation" in s03.tags
 
         s05 = skill_registry.get_skill("farm-report-automation")
@@ -82,7 +82,7 @@ class TestSkillRegistry:
         s06 = skill_registry.get_skill("farm-controlled-actions")
         assert s06 is not None
         assert "device.control" in s06.tools_required
-        assert "device.get_detail" in s06.tools_required
+        assert "database.get_devices" in s06.tools_required
         assert "pump.get_history" in s06.tools_required
 
         s07 = skill_registry.get_skill("vietgap-traceability")
@@ -93,7 +93,6 @@ class TestSkillRegistry:
             "vietgap.create_draft",
             "vietgap.confirm_record",
             "vietgap.check_completeness",
-            "qr.generate",
         ]:
             assert tool_name in s07.tools_required
 
@@ -152,7 +151,7 @@ class TestSkillLoader:
         assert loaded is not None
         assert loaded.name == "vietgap-traceability"
         assert "TCVN 11892-1:2026" in loaded.instructions
-        assert "Bước 1" in loaded.instructions and "Bước 4" in loaded.instructions
+        assert "Bước 1" in loaded.instructions and "Bước 3" in loaded.instructions
 
     def test_nonexistent_skill_returns_none(self):
         loaded = SkillLoader.load_skill("nonexistent-skill")

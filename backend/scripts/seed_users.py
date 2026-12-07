@@ -50,13 +50,6 @@ async def seed_users():
             password="Password123!", 
             role=UserRole.AGRICULTURAL_EXPERT
         ),
-        UserCreate(
-            username="viewer", 
-            email="viewer@smartfarm.com", 
-            full_name="Demo Viewer", 
-            password="Password123!", 
-            role=UserRole.VIEWER
-        ),
     ]
 
     print("Cleaning up old seed accounts...")

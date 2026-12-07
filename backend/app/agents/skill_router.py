@@ -12,7 +12,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional
 
-from app.agents.intent_router import Intent, IntentRouter, RouteResult
+from app.agents.intent_router import Intent, IntentRouter, RouteResult, is_agronomic_knowledge_query
 from app.agents.skill_registry import SkillMetadata, skill_registry
 from app.memory.reflection_engine import EpisodicReflectionEngine, ExperienceTuple
 
@@ -94,6 +94,12 @@ class SkillRouter:
             primary_skill = "vietgap-traceability"
             confidence = "high"
             rationale = "Phát hiện yêu cầu lập nhật ký canh tác VietGAP TCVN 11892-1:2026 hoặc truy xuất nguồn gốc mã QR (S07)."
+
+        # Cultivation requirements & seasonal irrigation guidelines are research even when mentioning metrics/watering.
+        elif is_agronomic_knowledge_query(user_message):
+            primary_skill = "farm-research"
+            confidence = "high"
+            rationale = "Tra cứu quy trình, chu kỳ tưới mùa vụ hoặc điều kiện canh tác khuyến nghị từ tài liệu (S01)."
 
         # 3. Scientific Advisory (S03: farm-scientific-advisor)
         elif route.intent == Intent.IRRIGATION_ANALYSIS or any(k in q_low for k in ["tưới", "lượng nước", "fao", "cân bằng nước", "stress nước", "thiếu nước", "nhỏ giọt"]):

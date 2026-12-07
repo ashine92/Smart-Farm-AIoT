@@ -1,82 +1,29 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useId, useRef } from 'react';
 import {
-  Clock, Zap, CheckCircle2, AlertCircle, ChevronDown, ChevronRight,
-  Flame, Copy, Check, Sparkles, Database, BookOpen, Eye, Wrench,
-  Search, CloudRain, Activity, Layers, Maximize2, Minimize2, Info
+  AlertCircle,
+  Check,
+  ChevronRight,
+  Copy,
+  RefreshCw,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { TOOL_DOCS } from '../lib/toolDocs';
+import './LatencyWaterfallChart.css';
 
-// Mapping color categories for MCP tools & pipeline spans
-const CATEGORY_CONFIG = {
-  knowledge: {
-    label: 'RAG / Tri thức',
-    color: 'emerald',
-    barClass: 'bg-emerald-500 hover:bg-emerald-400 text-emerald-950',
-    lightBg: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
-    icon: BookOpen,
-  },
-  vision: {
-    label: 'Thị giác máy tính AI',
-    color: 'purple',
-    barClass: 'bg-purple-500 hover:bg-purple-400 text-purple-950',
-    lightBg: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/60',
-    icon: Eye,
-  },
-  irrigation: {
-    label: 'Thủy lực & Thiết bị',
-    color: 'amber',
-    barClass: 'bg-amber-500 hover:bg-amber-400 text-amber-950',
-    lightBg: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
-    icon: Wrench,
-  },
-  database: {
-    label: 'IoT & Dữ liệu',
-    color: 'blue',
-    barClass: 'bg-blue-500 hover:bg-blue-400 text-blue-950',
-    lightBg: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/60',
-    icon: Database,
-  },
-  weather: {
-    label: 'Thời tiết',
-    color: 'sky',
-    barClass: 'bg-sky-500 hover:bg-sky-400 text-sky-950',
-    lightBg: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60',
-    icon: CloudRain,
-  },
-  forecast: {
-    label: 'Dự báo ML',
-    color: 'indigo',
-    barClass: 'bg-indigo-500 hover:bg-indigo-400 text-indigo-950',
-    lightBg: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60',
-    icon: Activity,
-  },
-  web: {
-    label: 'Tìm kiếm Web',
-    color: 'teal',
-    barClass: 'bg-teal-500 hover:bg-teal-400 text-teal-950',
-    lightBg: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/60',
-    icon: Search,
-  },
-  llm: {
-    label: 'Suy luận LLM',
-    color: 'rose',
-    barClass: 'bg-rose-500 hover:bg-rose-400 text-rose-950',
-    lightBg: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60',
-    icon: Sparkles,
-  },
-  default: {
-    label: 'Công cụ MCP',
-    color: 'slate',
-    barClass: 'bg-slate-500 hover:bg-slate-400 text-slate-950',
-    lightBg: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
-    icon: Zap,
-  }
+const CATEGORY_LABELS = {
+  knowledge: 'Tra cứu tri thức RAG',
+  vision: 'Thị giác máy tính',
+  irrigation: 'Thủy lực và thiết bị',
+  database: 'Dữ liệu cảm biến IoT',
+  weather: 'Khí tượng',
+  forecast: 'Dự báo mô hình',
+  web: 'Tra cứu trực tuyến',
+  llm: 'Suy luận ngôn ngữ',
+  default: 'Công cụ MCP',
 };
 
 function getToolCategory(toolName = '') {
   const name = toolName.toLowerCase();
-  if (name.includes('knowledge') || name.includes('rag') || name.includes('search_doc') || name.includes('vector')) return 'knowledge';
+  if (name.includes('knowledge') || name.includes('rag') || name.includes('search_doc') || name.includes('vector') || name.includes('toc') || name.includes('document')) return 'knowledge';
   if (name.includes('classify') || name.includes('vision') || name.includes('disease') || name.includes('image')) return 'vision';
   if (name.includes('irrigation') || name.includes('device') || name.includes('pump') || name.includes('actuat')) return 'irrigation';
   if (name.includes('database') || name.includes('sensor') || name.includes('telemetry') || name.includes('alarm')) return 'database';
@@ -87,8 +34,14 @@ function getToolCategory(toolName = '') {
   return 'default';
 }
 
+function stripLeadingEmoji(text = '') {
+  return String(text)
+    .replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\s]+/u, '')
+    .trim();
+}
+
 function formatMs(ms) {
-  if (ms === undefined || ms === null || isNaN(ms)) return '0ms';
+  if (ms === undefined || ms === null || Number.isNaN(ms)) return '0ms';
   if (ms >= 1000) {
     return `${(ms / 1000).toFixed(2)}s`;
   }
@@ -98,28 +51,37 @@ function formatMs(ms) {
 export default function LatencyWaterfallChart({
   traceData = [],
   totalDurationMs = null,
-  title = 'Biểu đồ thời gian thực thi (Latency Waterfall)',
-  subtitle = 'Trực quan hóa thời gian và tiến trình từng bước gọi MCP Server',
+  title = 'Tiến trình thực thi công cụ MCP',
+  subtitle = 'Độ trễ và dữ liệu trao đổi từng bước gọi công cụ',
   className = '',
   compact = false,
-  showControls = true
+  showControls = true,
+  embedded = false,
+  defaultExpandSingle = false,
+  onRetryStep = null,
+  onSkipStep = null,
+  isActionDisabled = false,
 }) {
+  const instanceId = useId();
+  const waterfallTabRef = useRef(null);
+  const listTabRef = useRef(null);
+
   const [expandedIndex, setExpandedIndex] = useState(null);
   const [copiedIndex, setCopiedIndex] = useState(null);
+  const [copyErrorIndex, setCopyErrorIndex] = useState(null);
   const [viewMode, setViewMode] = useState('waterfall'); // 'waterfall' | 'list'
 
-  // Normalize steps and timeline geometry
-  const { normalizedSteps, calculatedTotalMs, bottleneckStep, avgStepMs } = useMemo(() => {
+  const { normalizedSteps, calculatedTotalMs, slowestStep, avgStepMs } = useMemo(() => {
     if (!traceData || !Array.isArray(traceData) || traceData.length === 0) {
-      return { normalizedSteps: [], calculatedTotalMs: 0, bottleneckStep: null, avgStepMs: 0 };
+      return { normalizedSteps: [], calculatedTotalMs: 0, slowestStep: null, avgStepMs: 0 };
     }
 
     let runningOffsetMs = 0;
-    const hasTimestamps = traceData.some(t => t.started_at);
+    const hasTimestamps = traceData.some((t) => t.started_at);
     let minTimestampMs = Infinity;
 
     if (hasTimestamps) {
-      traceData.forEach(t => {
+      traceData.forEach((t) => {
         if (t.started_at) {
           const ts = t.started_at > 1e11 ? t.started_at : t.started_at * 1000;
           if (ts < minTimestampMs) minTimestampMs = ts;
@@ -128,39 +90,43 @@ export default function LatencyWaterfallChart({
     }
 
     const steps = traceData.map((item, idx) => {
-      const name = item.tool || item.tool_name || item.name || `Bước ${idx + 1}`;
-      
-      // Normalize duration to milliseconds
+      const name = item.tool || item.tool_name || item.name || `step_${idx + 1}`;
+
       let durMs = 0;
       if (item.duration_ms !== undefined && item.duration_ms !== null) {
         durMs = Number(item.duration_ms);
       } else if (typeof item.duration === 'number') {
-        // If duration is small (< 15), assume seconds (like in Chat.jsx), otherwise ms
         durMs = item.duration < 15 ? item.duration * 1000 : item.duration;
       } else if (typeof item.duration === 'string') {
         durMs = parseFloat(item.duration) || 0;
       }
 
-      // Calculate start offset
       let startOffsetMs = 0;
       if (item.start_offset_ms !== undefined) {
         startOffsetMs = Number(item.start_offset_ms);
-      } else if (hasTimestamps && item.started_at && isFinite(minTimestampMs)) {
+      } else if (hasTimestamps && item.started_at && Number.isFinite(minTimestampMs)) {
         const ts = item.started_at > 1e11 ? item.started_at : item.started_at * 1000;
         startOffsetMs = Math.max(0, ts - minTimestampMs);
       } else {
-        // Sequential cascading offset
         startOffsetMs = runningOffsetMs;
         runningOffsetMs += durMs;
       }
 
       const categoryKey = getToolCategory(name);
-      const category = CATEGORY_CONFIG[categoryKey] || CATEGORY_CONFIG.default;
-      const isError = item.status === 'error' || item.status === 'failed' || item.status === 'TIMEOUT';
+      const categoryLabel = CATEGORY_LABELS[categoryKey] || CATEGORY_LABELS.default;
+      const statusUpper = String(item.status || 'success').toUpperCase();
+      const isError =
+        Boolean(item.is_error) ||
+        Boolean(item.error) ||
+        Boolean(item.error_message) ||
+        statusUpper === 'ERROR' ||
+        statusUpper === 'FAIL' ||
+        statusUpper === 'FAILED' ||
+        statusUpper === 'TIMEOUT';
 
       const doc = TOOL_DOCS[name];
-      const friendlyName = doc?.name || name;
-      const docDesc = doc?.description || null;
+      const rawFriendly = doc?.name ? stripLeadingEmoji(doc.name) : name;
+      const friendlyName = rawFriendly || name;
 
       const rawArgs = item.args || item.arguments || item.input_data || item.parameters || {};
       let rawResult =
@@ -180,7 +146,7 @@ export default function LatencyWaterfallChart({
           try {
             rawResult = JSON.parse(trimmed);
           } catch {
-            // keep string if partial
+            // Preserve raw string if non-JSON
           }
         }
       }
@@ -188,36 +154,40 @@ export default function LatencyWaterfallChart({
       return {
         id: item.id || item.execution_id || `step-${idx}`,
         index: idx + 1,
+        stepCode: String(idx + 1).padStart(2, '0'),
         name,
         friendlyName,
-        docDesc,
-        iconEmoji: doc?.icon || null,
-        durationMs: durMs,
-        startOffsetMs,
-        endOffsetMs: startOffsetMs + durMs,
-        status: isError ? 'error' : (item.status || 'success'),
+        dataSource: item.data_source || 'Smart Farm Core',
+        durationMs: Math.max(0, durMs),
+        startOffsetMs: Math.max(0, startOffsetMs),
+        endOffsetMs: Math.max(0, startOffsetMs + durMs),
+        status: isError ? 'error' : 'success',
+        statusLabel: isError ? 'Lỗi thực thi' : 'Hoàn tất',
         categoryKey,
-        category,
+        categoryLabel,
         args: rawArgs,
         result: rawResult,
         errorMessage: item.error_message || item.error || null,
-        startedAt: item.started_at || null,
-        raw: item
+        raw: item,
       };
     });
 
     const maxEndMs = steps.reduce((max, s) => Math.max(max, s.endOffsetMs), 0);
-    const finalTotalMs = (totalDurationMs && totalDurationMs > maxEndMs) ? totalDurationMs : (maxEndMs > 0 ? maxEndMs : 100);
+    const finalTotalMs =
+      totalDurationMs && totalDurationMs > maxEndMs
+        ? totalDurationMs
+        : maxEndMs > 0
+        ? maxEndMs
+        : 100;
 
-    // Identify bottleneck (longest duration)
-    let maxDur = -1;
-    let bottleneck = null;
-    steps.forEach(s => {
-      if (s.durationMs > maxDur) {
-        maxDur = s.durationMs;
-        bottleneck = s;
-      }
-    });
+    let slowest = null;
+    if (steps.length > 1) {
+      steps.forEach((s) => {
+        if (!slowest || s.durationMs > slowest.durationMs) {
+          slowest = s;
+        }
+      });
+    }
 
     const totalCalculated = steps.reduce((acc, s) => acc + s.durationMs, 0);
     const avgMs = steps.length > 0 ? totalCalculated / steps.length : 0;
@@ -225,348 +195,463 @@ export default function LatencyWaterfallChart({
     return {
       normalizedSteps: steps,
       calculatedTotalMs: finalTotalMs,
-      bottleneckStep: bottleneck,
-      avgStepMs: avgMs
+      slowestStep: slowest,
+      avgStepMs: avgMs,
     };
   }, [traceData, totalDurationMs]);
 
-  const handleCopy = (text, index) => {
-    navigator.clipboard.writeText(typeof text === 'string' ? text : JSON.stringify(text, null, 2));
-    setCopiedIndex(index);
-    setTimeout(() => setCopiedIndex(null), 2000);
+  useEffect(() => {
+    const firstErrorIdx = normalizedSteps.findIndex((s) => s.status === 'error');
+    if (firstErrorIdx >= 0) {
+      setExpandedIndex(firstErrorIdx);
+    } else if (defaultExpandSingle && normalizedSteps.length === 1) {
+      setExpandedIndex(0);
+    } else {
+      setExpandedIndex(null);
+    }
+  }, [normalizedSteps, defaultExpandSingle]);
+
+  const handleCopy = async (text, index) => {
+    const serialized = typeof text === 'string' ? text : JSON.stringify(text, null, 2);
+    try {
+      await navigator.clipboard.writeText(serialized);
+      setCopyErrorIndex(null);
+      setCopiedIndex(index);
+      setTimeout(() => setCopiedIndex(null), 1800);
+    } catch {
+      setCopyErrorIndex(index);
+      setTimeout(() => setCopyErrorIndex(null), 2200);
+    }
+  };
+
+  const handleTabKeyDown = (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (viewMode === 'waterfall') {
+        setViewMode('list');
+        listTabRef.current?.focus();
+      } else {
+        setViewMode('waterfall');
+        waterfallTabRef.current?.focus();
+      }
+    }
   };
 
   if (!normalizedSteps || normalizedSteps.length === 0) {
     return (
-      <div className={`p-4 border border-dashed border-border/60 rounded-xl bg-slate-50/50 dark:bg-slate-900/40 text-center text-xs text-muted-foreground ${className}`}>
-        Không có dữ liệu thời gian thực thi của bước gọi công cụ.
+      <div className={`wf-empty not-prose ${className}`.trim()}>
+        Chưa ghi nhận bước gọi công cụ MCP trong lượt phản hồi này.
       </div>
     );
   }
 
-  // Generate 5 timeline ticks
-  const ticks = [0, 0.25, 0.5, 0.75, 1.0].map(ratio => ({
+  const ticks = [0, 0.25, 0.5, 0.75, 1.0].map((ratio) => ({
     ratio,
     label: formatMs(calculatedTotalMs * ratio),
-    pct: ratio * 100
+    pct: ratio * 100,
   }));
 
-  return (
-    <div className={`border border-border/70 rounded-xl bg-white dark:bg-slate-900 shadow-xs overflow-hidden ${className}`}>
-      {/* Header Info Bar */}
-      <div className="p-3 border-b border-border/50 bg-slate-50/70 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
-            <Layers size={15} />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-foreground flex items-center gap-2">
-              {title}
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-slate-200 dark:bg-slate-700 text-muted-foreground">
-                {normalizedSteps.length} bước gọi MCP
-              </span>
-            </h4>
-            {!compact && <p className="text-[11px] text-muted-foreground">{subtitle}</p>}
-          </div>
-        </div>
+  const gridLines = [25, 50, 75];
+  const waterfallTabId = `${instanceId}-tab-waterfall`;
+  const listTabId = `${instanceId}-tab-list`;
+  const panelId = `${instanceId}-panel`;
 
-        {/* Latency Summary Metrics */}
-        <div className="flex items-center flex-wrap gap-2 text-xs">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-border/50 shadow-2xs font-mono">
-            <Clock size={12} className="text-muted-foreground" />
-            <span className="text-muted-foreground text-[11px]">Tổng:</span>
-            <span className="font-bold text-foreground">{formatMs(calculatedTotalMs)}</span>
-          </div>
+  const renderInspector = (step, idx) => {
+    const ratioPct =
+      calculatedTotalMs > 0 ? ((step.durationMs / calculatedTotalMs) * 100).toFixed(1) : '0.0';
+    const isArgsCopied = copiedIndex === `args-${idx}`;
+    const isArgsErr = copyErrorIndex === `args-${idx}`;
+    const isResCopied = copiedIndex === `res-${idx}`;
+    const isResErr = copyErrorIndex === `res-${idx}`;
 
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-border/50 shadow-2xs font-mono">
-            <span className="text-muted-foreground text-[11px]">Trung bình:</span>
-            <span className="font-semibold text-foreground">{formatMs(avgStepMs)}/bước</span>
+    return (
+      <div
+        id={`${instanceId}-detail-${idx}`}
+        className="wf-inspector"
+        role="region"
+        aria-label={`Chi tiết bước ${step.index}: ${step.name}`}
+      >
+        <dl className="wf-meta-dl">
+          <div className="wf-meta-pair">
+            <dt>Nguồn dữ liệu:</dt>
+            <dd>{step.dataSource}</dd>
           </div>
-
-          {/* Bottleneck Badge */}
-          {bottleneckStep && bottleneckStep.durationMs > 0 && (
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-mono text-[11px]">
-              <Flame size={12} className="text-amber-500 animate-pulse" />
-              <span className="font-semibold">Điểm nghẽn:</span>
-              <span className="max-w-[120px] truncate font-bold">{bottleneckStep.name}</span>
-              <span>({formatMs(bottleneckStep.durationMs)})</span>
+          <div className="wf-meta-pair">
+            <dt>Phân nhóm:</dt>
+            <dd>{step.categoryLabel}</dd>
+          </div>
+          <div className="wf-meta-pair">
+            <dt>Khởi chạy:</dt>
+            <dd className="is-mono">+{formatMs(step.startOffsetMs)}</dd>
+          </div>
+          <div className="wf-meta-pair">
+            <dt>Thời lượng:</dt>
+            <dd className="is-mono">{formatMs(step.durationMs)}</dd>
+          </div>
+          {normalizedSteps.length > 1 && (
+            <div className="wf-meta-pair">
+              <dt>Tỷ trọng:</dt>
+              <dd className="is-mono">{ratioPct}%</dd>
             </div>
           )}
+        </dl>
 
-          {/* View Mode Toggle */}
-          {showControls && (
-            <div className="flex items-center bg-slate-200/60 dark:bg-slate-800 p-0.5 rounded-lg border border-border/40 text-[11px]">
+        <div className="wf-payload-grid">
+          <div className="wf-payload-col">
+            <div className="wf-payload-head">
+              <span className="wf-payload-title">Tham số đầu vào</span>
               <button
-                onClick={() => setViewMode('waterfall')}
-                className={`px-2 py-0.5 rounded font-medium transition ${
-                  viewMode === 'waterfall'
-                    ? 'bg-white dark:bg-slate-900 text-primary font-bold shadow-2xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
+                type="button"
+                onClick={() => handleCopy(step.args || {}, `args-${idx}`)}
+                className={`wf-btn ${isArgsCopied ? 'is-success' : ''} ${isArgsErr ? 'is-error' : ''}`.trim()}
               >
-                Gantt
+                {isArgsCopied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                <span>{isArgsCopied ? 'Đã chép' : isArgsErr ? 'Không chép được' : 'Sao chép'}</span>
               </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`px-2 py-0.5 rounded font-medium transition ${
-                  viewMode === 'list'
-                    ? 'bg-white dark:bg-slate-900 text-primary font-bold shadow-2xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Danh sách
-              </button>
+            </div>
+            <pre className="wf-code">{JSON.stringify(step.args || {}, null, 2)}</pre>
+          </div>
+
+          {step.result !== null && step.result !== undefined && step.result !== '' && (
+            <div className="wf-payload-col">
+              <div className="wf-payload-head">
+                <span className="wf-payload-title">Kết quả trả về</span>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(step.result, `res-${idx}`)}
+                  className={`wf-btn ${isResCopied ? 'is-success' : ''} ${isResErr ? 'is-error' : ''}`.trim()}
+                >
+                  {isResCopied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                  <span>{isResCopied ? 'Đã chép' : isResErr ? 'Không chép được' : 'Sao chép'}</span>
+                </button>
+              </div>
+              <pre className="wf-code">
+                {typeof step.result === 'object' ? JSON.stringify(step.result, null, 2) : String(step.result)}
+              </pre>
             </div>
           )}
         </div>
-      </div>
 
-      {/* Main Content: Waterfall / Gantt Chart View */}
-      {viewMode === 'waterfall' ? (
-        <div className="p-3 overflow-x-auto">
-          <div className="min-w-[560px]">
-            {/* Timeline Ruler Header */}
-            <div className="grid grid-cols-12 gap-2 pb-2 border-b border-border/40 text-[10px] font-mono text-muted-foreground select-none">
-              <div className="col-span-4 sm:col-span-3 font-semibold text-foreground">Công cụ & Bước gọi</div>
-              <div className="col-span-8 sm:col-span-9 relative h-4">
-                {ticks.map((t, i) => (
-                  <div
-                    key={i}
-                    className="absolute -translate-x-1/2 flex flex-col items-center"
-                    style={{ left: `${t.pct}%` }}
+        {step.errorMessage && (
+          <div className="wf-error-box" role="alert">
+            <div>
+              <strong>Lỗi thực thi công cụ:</strong> {step.errorMessage}
+            </div>
+            {(onRetryStep || onSkipStep) && (
+              <div className="wf-error-actions">
+                {onRetryStep && (
+                  <button
+                    type="button"
+                    disabled={isActionDisabled}
+                    onClick={() => onRetryStep(step.raw, idx)}
+                    className="wf-btn wf-btn--primary"
                   >
-                    <span>{t.label}</span>
-                    <div className="h-1 w-px bg-border/80 mt-0.5" />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Waterfall Gantt Rows */}
-            <div className="divide-y divide-border/30 relative">
-              {/* Background vertical grid guidelines */}
-              <div className="absolute inset-y-0 left-[33.33%] sm:left-[25%] right-0 pointer-events-none flex justify-between z-0">
-                {ticks.map((t, i) => (
-                  <div
-                    key={i}
-                    className="h-full border-r border-dashed border-border/30"
-                    style={{ left: `${t.pct}%` }}
-                  />
-                ))}
-              </div>
-
-              {normalizedSteps.map((step, idx) => {
-                const isExpanded = expandedIndex === idx;
-                const isBottleneck = bottleneckStep && bottleneckStep.id === step.id && step.durationMs > 200;
-                const CategoryIcon = step.category.icon;
-
-                // Calculate geometry
-                const leftPercent = Math.min(98, Math.max(0, (step.startOffsetMs / calculatedTotalMs) * 100));
-                const widthPercent = Math.min(
-                  100 - leftPercent,
-                  Math.max(1.8, (step.durationMs / calculatedTotalMs) * 100)
-                );
-
-                return (
-                  <div key={step.id} className="relative z-10 py-1.5 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/40 rounded-lg group">
-                    <div
-                      onClick={() => setExpandedIndex(isExpanded ? null : idx)}
-                      className="grid grid-cols-12 gap-2 items-center cursor-pointer select-none"
-                    >
-                      {/* Left: Tool Name and Category */}
-                      <div className="col-span-4 sm:col-span-3 flex items-center gap-1.5 pr-2">
-                        <button
-                          type="button"
-                          className="text-muted-foreground hover:text-foreground p-0.5 rounded transition"
-                        >
-                          {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                        </button>
-
-                        <div className={`p-1 rounded-md border ${step.category.lightBg} shrink-0`}>
-                          <CategoryIcon size={12} />
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1">
-                            <span className="text-xs font-semibold text-foreground truncate block" title={`${step.friendlyName} (${step.name})`}>
-                              {step.iconEmoji && <span className="mr-1">{step.iconEmoji}</span>}
-                              {step.friendlyName !== step.name ? step.friendlyName : step.name}
-                            </span>
-                            {isBottleneck && (
-                              <span title="Bước tốn nhiều thời gian nhất">
-                                <Flame size={12} className="text-amber-500 shrink-0" />
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                            <span className="font-mono text-[9px] text-primary/80 truncate max-w-[100px]">{step.name}</span>
-                            <span>•</span>
-                            <span>+{formatMs(step.startOffsetMs)}</span>
-                            <span>•</span>
-                            <span className="font-mono font-semibold text-foreground">{formatMs(step.durationMs)}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Right: Gantt Bar Track */}
-                      <div className="col-span-8 sm:col-span-9 relative h-7 bg-slate-100/50 dark:bg-slate-800/30 rounded-md overflow-hidden flex items-center px-1">
-                        {/* Bar */}
-                        <div
-                          className={`absolute top-1 bottom-1 rounded-md transition-all duration-300 shadow-2xs flex items-center justify-between px-1.5 text-[10px] font-mono font-semibold ${
-                            step.status === 'error'
-                              ? 'bg-rose-500 text-white'
-                              : isBottleneck
-                              ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-amber-500/20'
-                              : step.category.barClass
-                          }`}
-                          style={{
-                            left: `${leftPercent}%`,
-                            width: `${widthPercent}%`,
-                            minWidth: '28px'
-                          }}
-                          title={`${step.name}: ${formatMs(step.durationMs)} (Bắt đầu: ${formatMs(step.startOffsetMs)})`}
-                        >
-                          <span className="truncate pr-1">{formatMs(step.durationMs)}</span>
-                          {step.status === 'error' ? (
-                            <AlertCircle size={10} className="shrink-0" />
-                          ) : (
-                            <CheckCircle2 size={10} className="shrink-0 opacity-80" />
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Expandable Step Details */}
-                    <AnimatePresence>
-                      {isExpanded && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={{ opacity: 0, height: 0 }}
-                          className="mt-2 pl-6 pr-2 space-y-2 text-xs border-t border-border/40 pt-2"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 p-2 rounded-lg text-[11px]">
-                            <div className="flex items-center gap-3">
-                              <span className="text-muted-foreground">
-                                Bắt đầu: <b className="text-foreground font-mono">+{formatMs(step.startOffsetMs)}</b>
-                              </span>
-                              <span className="text-muted-foreground">
-                                Thực thi: <b className="text-foreground font-mono">{formatMs(step.durationMs)}</b>
-                              </span>
-                              <span className="text-muted-foreground">
-                                Tỉ lệ tổng: <b className="text-foreground font-mono">{((step.durationMs / calculatedTotalMs) * 100).toFixed(1)}%</b>
-                              </span>
-                            </div>
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${step.category.lightBg}`}>
-                              {step.category.label}
-                            </span>
-                          </div>
-
-                          {/* Arguments JSON */}
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between text-[11px] text-muted-foreground font-semibold">
-                              <span>JSON Tham số đầu vào (Input Arguments):</span>
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(step.args || {}, `args-${idx}`)}
-                                className="text-[10px] text-primary hover:underline flex items-center gap-1"
-                              >
-                                {copiedIndex === `args-${idx}` ? <Check size={11} /> : <Copy size={11} />}
-                                Sao chép
-                              </button>
-                            </div>
-                            <pre className="p-2 rounded bg-slate-900 text-slate-100 font-mono text-[10px] overflow-x-auto max-h-36">
-                              {JSON.stringify(step.args || {}, null, 2)}
-                            </pre>
-                          </div>
-
-                          {/* Result / Error JSON */}
-                          {step.errorMessage ? (
-                            <div className="p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 font-mono text-[11px]">
-                              <b>Lỗi thực thi:</b> {step.errorMessage}
-                            </div>
-                          ) : step.result !== null && step.result !== undefined && step.result !== '' ? (
-                            <div className="space-y-1">
-                              <div className="flex items-center justify-between text-[11px] text-muted-foreground font-semibold">
-                                <span>JSON Response đầu ra (Output Response):</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopy(step.result, `res-${idx}`)}
-                                  className="text-[10px] text-primary hover:underline flex items-center gap-1"
-                                >
-                                  {copiedIndex === `res-${idx}` ? <Check size={11} /> : <Copy size={11} />}
-                                  Sao chép
-                                </button>
-                              </div>
-                              <pre className="p-2 rounded bg-slate-900 text-emerald-400 font-mono text-[10px] overflow-x-auto max-h-48">
-                                {typeof step.result === 'object' ? JSON.stringify(step.result, null, 2) : String(step.result)}
-                              </pre>
-                            </div>
-                          ) : null}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* List View */
-        <div className="divide-y divide-border/40">
-          {normalizedSteps.map((step, idx) => (
-            <div key={step.id} className="p-3 text-xs flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/40">
-              <div className="flex items-center gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-bold text-[10px] font-mono text-muted-foreground">
-                  {idx + 1}
-                </span>
-                <div>
-                  <div className="font-semibold text-foreground flex items-center gap-1.5">
-                    {step.iconEmoji && <span>{step.iconEmoji}</span>}
-                    <span>{step.friendlyName !== step.name ? step.friendlyName : step.name}</span>
-                    <span className="font-mono text-[10px] text-muted-foreground bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-normal">
-                      {step.name}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-muted-foreground flex items-center gap-2">
-                    <span>+{formatMs(step.startOffsetMs)}</span>
-                    <span>•</span>
-                    <span className="text-primary font-medium">{step.category.label}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 font-mono">
-                <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-[11px] font-bold text-foreground">
-                  {formatMs(step.durationMs)}
-                </span>
-                {step.status === 'error' ? (
-                  <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-500 text-[10px] font-bold">Lỗi</span>
-                ) : (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">Hoàn tất</span>
+                    <RefreshCw size={12} aria-hidden="true" />
+                    <span>Thử lại với gợi ý khác</span>
+                  </button>
+                )}
+                {onSkipStep && (
+                  <button
+                    type="button"
+                    disabled={isActionDisabled}
+                    onClick={() => onSkipStep(step.raw, idx)}
+                    className="wf-btn"
+                  >
+                    <span>Bỏ qua bước gọi công cụ</span>
+                  </button>
                 )}
               </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Footer Legend */}
-      <div className="px-3 py-2 border-t border-border/40 bg-slate-50/50 dark:bg-slate-800/20 flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-medium text-foreground">Chú giải phân nhóm:</span>
-          {Object.entries(CATEGORY_CONFIG).slice(0, 5).map(([key, cfg]) => {
-            const Icon = cfg.icon;
-            return (
-              <span key={key} className="flex items-center gap-1">
-                <span className={`w-2 h-2 rounded-full ${cfg.barClass}`} />
-                <span>{cfg.label}</span>
-              </span>
-            );
-          })}
-        </div>
-        <div className="italic text-[10px]">Nhấp vào từng dòng để xem tham số & kết quả trả về</div>
+            )}
+          </div>
+        )}
       </div>
-    </div>
+    );
+  };
+
+  return (
+    <section
+      className={`wf-trace not-prose ${embedded ? 'wf-trace--embedded' : ''} ${className}`.trim()}
+      aria-label={title}
+    >
+      <header className="wf-header">
+        <div className="wf-header__titles">
+          <h4 className="wf-title">{title}</h4>
+          {!compact && subtitle && <p className="wf-subtitle">{subtitle}</p>}
+        </div>
+
+        <div className="wf-header__controls">
+          <dl className="wf-stats">
+            <div className="wf-stat">
+              <dt className="wf-stat__label">Tổng:</dt>
+              <dd className="wf-stat__value">{formatMs(calculatedTotalMs)}</dd>
+            </div>
+
+            <div className="wf-stat">
+              <dt className="wf-stat__label">Số bước:</dt>
+              <dd className="wf-stat__value">{normalizedSteps.length}</dd>
+            </div>
+
+            {normalizedSteps.length > 1 && (
+              <div className="wf-stat">
+                <dt className="wf-stat__label">Trung bình:</dt>
+                <dd className="wf-stat__value">{formatMs(avgStepMs)}</dd>
+              </div>
+            )}
+
+            {slowestStep && slowestStep.durationMs > 0 && (
+              <div className="wf-stat">
+                <dt className="wf-stat__label">Chậm nhất:</dt>
+                <dd className="wf-stat__value">
+                  <span className="wf-stat__code" title={slowestStep.name}>
+                    {slowestStep.name}
+                  </span>{' '}
+                  ({formatMs(slowestStep.durationMs)})
+                </dd>
+              </div>
+            )}
+          </dl>
+
+          {showControls && (
+            <div
+              className="wf-tabs"
+              role="tablist"
+              aria-label="Chế độ xem tiến trình thực thi"
+              onKeyDown={handleTabKeyDown}
+            >
+              <button
+                ref={waterfallTabRef}
+                id={waterfallTabId}
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'waterfall'}
+                aria-controls={panelId}
+                tabIndex={viewMode === 'waterfall' ? 0 : -1}
+                onClick={() => setViewMode('waterfall')}
+                className="wf-tab"
+              >
+                Dòng thời gian
+              </button>
+              <button
+                ref={listTabRef}
+                id={listTabId}
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'list'}
+                aria-controls={panelId}
+                tabIndex={viewMode === 'list' ? 0 : -1}
+                onClick={() => setViewMode('list')}
+                className="wf-tab"
+              >
+                Bảng số liệu
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      <div
+        id={panelId}
+        role="tabpanel"
+        aria-labelledby={viewMode === 'waterfall' ? waterfallTabId : listTabId}
+      >
+        {viewMode === 'waterfall' ? (
+          <div className="wf-scroll">
+            <div className="wf-matrix">
+              <div className="wf-ruler">
+                <div className="wf-ruler__col-head">Công cụ thực thi</div>
+                <div className="wf-ruler__scale" aria-hidden="true">
+                  {ticks.map((t, i) => {
+                    const edgeClass =
+                      i === 0 ? 'wf-tick--start' : i === ticks.length - 1 ? 'wf-tick--end' : '';
+                    return (
+                      <span
+                        key={t.pct}
+                        className={`wf-tick ${edgeClass}`.trim()}
+                        style={{ left: `${t.pct}%` }}
+                      >
+                        {t.label}
+                      </span>
+                    );
+                  })}
+                </div>
+                <div className="wf-ruler__col-head wf-ruler__col-head--end">Độ trễ</div>
+              </div>
+
+              <div className="wf-rows">
+                {normalizedSteps.map((step, idx) => {
+                  const isExpanded = expandedIndex === idx;
+                  const isDominantSlow =
+                    normalizedSteps.length > 1 &&
+                    slowestStep?.id === step.id &&
+                    step.durationMs >= calculatedTotalMs * 0.55 &&
+                    step.durationMs > 250;
+
+                  const leftPercent = Math.min(
+                    98,
+                    Math.max(0, (step.startOffsetMs / calculatedTotalMs) * 100)
+                  );
+                  const widthPercent = Math.min(
+                    100 - leftPercent,
+                    Math.max(1.5, (step.durationMs / calculatedTotalMs) * 100)
+                  );
+
+                  let barVariant = '';
+                  if (step.status === 'error') {
+                    barVariant = 'wf-bar--error';
+                  } else if (isDominantSlow) {
+                    barVariant = 'wf-bar--slow';
+                  } else if (idx % 3 === 1) {
+                    barVariant = 'wf-bar--tone-2';
+                  } else if (idx % 3 === 2) {
+                    barVariant = 'wf-bar--tone-3';
+                  }
+
+                  return (
+                    <div key={step.id} className="wf-item">
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        aria-controls={`${instanceId}-detail-${idx}`}
+                        onClick={() => setExpandedIndex(isExpanded ? null : idx)}
+                        className={`wf-row-btn ${isExpanded ? 'wf-row-btn--expanded' : ''} ${
+                          step.status === 'error' ? 'wf-row-btn--error' : ''
+                        }`.trim()}
+                      >
+                        <div className="wf-step-id">
+                          <ChevronRight size={14} aria-hidden="true" className="wf-step-chevron" />
+                          <span className="wf-step-num">{step.stepCode}</span>
+                          <div className="wf-step-text">
+                            <span
+                              className="wf-step-title"
+                              title={`${step.friendlyName} (${step.name})`}
+                            >
+                              {step.friendlyName}
+                            </span>
+                            {step.friendlyName !== step.name && (
+                              <span className="wf-step-code">{step.name}</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div
+                          className="wf-lane"
+                          role="img"
+                          aria-label={`Bước ${step.index} ${step.name}: bắt đầu tại +${formatMs(
+                            step.startOffsetMs
+                          )}, kéo dài ${formatMs(step.durationMs)}`}
+                        >
+                          <div className="wf-lane__grid" aria-hidden="true">
+                            {gridLines.map((pct) => (
+                              <span
+                                key={pct}
+                                className="wf-lane__line"
+                                style={{ left: `${pct}%` }}
+                              />
+                            ))}
+                          </div>
+                          <div className="wf-lane__rail">
+                            <div
+                              className={`wf-bar ${barVariant}`.trim()}
+                              style={{
+                                left: `${leftPercent}%`,
+                                width: `${widthPercent}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="wf-readout">
+                          <span className="wf-readout__dur">{formatMs(step.durationMs)}</span>
+                          {step.status === 'error' ? (
+                            <span className="wf-readout__err">
+                              <AlertCircle size={11} aria-hidden="true" />
+                              <span>Lỗi</span>
+                            </span>
+                          ) : (
+                            <span className="wf-readout__offset">
+                              +{formatMs(step.startOffsetMs)}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+
+                      {isExpanded && renderInspector(step, idx)}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="wf-scroll">
+            <table className="wf-table">
+              <thead>
+                <tr>
+                  <th>Bước</th>
+                  <th>Công cụ</th>
+                  <th className="is-optional">Phân nhóm</th>
+                  <th className="is-num is-optional">Khởi chạy</th>
+                  <th className="is-num">Thời lượng</th>
+                  <th className="is-num">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                {normalizedSteps.map((step, idx) => {
+                  const isExpanded = expandedIndex === idx;
+                  return (
+                    <React.Fragment key={step.id}>
+                      <tr
+                        tabIndex={0}
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedIndex(isExpanded ? null : idx)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setExpandedIndex(isExpanded ? null : idx);
+                          }
+                        }}
+                        className="wf-table__row"
+                      >
+                        <td className="wf-num-cell wf-num-cell--muted">{step.stepCode}</td>
+                        <td>
+                          <div className="wf-step-text">
+                            <span className="wf-step-title">{step.friendlyName}</span>
+                            {step.friendlyName !== step.name && (
+                              <span className="wf-step-code">{step.name}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="is-optional">{step.categoryLabel}</td>
+                        <td className="is-num is-optional wf-num-cell wf-num-cell--muted">
+                          +{formatMs(step.startOffsetMs)}
+                        </td>
+                        <td className="is-num wf-num-cell">{formatMs(step.durationMs)}</td>
+                        <td className="is-num">
+                          <span
+                            className={`wf-state-chip ${
+                              step.status === 'error' ? 'wf-state-chip--err' : 'wf-state-chip--ok'
+                            }`}
+                          >
+                            {step.status === 'error' && <AlertCircle size={12} aria-hidden="true" />}
+                            <span>{step.statusLabel}</span>
+                          </span>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr>
+                          <td colSpan={6} style={{ padding: 0 }}>
+                            {renderInspector(step, idx)}
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

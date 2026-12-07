@@ -31,7 +31,7 @@ from app.schemas.device import PumpControlRequest
 
 
 class DummyUser:
-    def __init__(self, user_id=None, role=UserRole.VIEWER.value, farm_id=None, is_active=True):
+    def __init__(self, user_id=None, role="UNKNOWN", farm_id=None, is_active=True):
         self.id = user_id or uuid.uuid4()
         self.role = role
         self.farm_id = farm_id or uuid.uuid4()
@@ -87,7 +87,7 @@ def test_audit_001_missing_tool_context_never_grants_admin():
     # Direct inspection of default context setup in FarmAgent.chat
     # If tool_context is not passed, it falls back to VIEWER with 0 control permissions
     from app.mcp.core.context import ToolContext
-    viewer_perms = ROLE_PERMISSIONS.get(UserRole.VIEWER, set())
+    viewer_perms = ROLE_PERMISSIONS.get("VIEWER", set())
     assert "device.control" not in viewer_perms
     assert "farm.manage" not in viewer_perms
 
@@ -100,7 +100,7 @@ def test_audit_001_missing_tool_context_never_grants_admin():
 async def test_audit_002_viewer_cannot_control_pump():
     """VIEWER role attempting pump control must receive 403 Forbidden with zero RPC calls."""
     service = DeviceCommandService()
-    viewer_user = DummyUser(role=UserRole.VIEWER.value)
+    viewer_user = DummyUser(role="VIEWER")
     cmd = PumpControlRequest(enabled=True)
 
     with patch.object(service, "_dispatch_rpc", AsyncMock()) as mock_rpc:
@@ -447,7 +447,7 @@ def test_audit_009_viewer_role_unauthorized():
         action="on",
         soil_moisture_pct=25.0,
         forecast_rain_mm=0.0,
-        user_role=UserRole.VIEWER.value,
+        user_role="VIEWER",
         is_confirmed=True,
     )
     assert res["allowed"] is False

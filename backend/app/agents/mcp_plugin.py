@@ -27,6 +27,24 @@ current_native_tool_traces: contextvars.ContextVar[Optional[List[Dict[str, Any]]
 )
 
 
+FORBIDDEN_IDENTITY_OVERRIDE_KEYS = frozenset({
+    "user_id",
+    "user_role",
+    "role",
+    "permissions",
+    "allowed_farm_ids",
+    "is_confirmed",
+    "confirmed",
+})
+
+
+def strip_identity_overrides(raw_args: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Ensure LLM tool calls can never forge user_id, role, permissions, or confirmation flags."""
+    if not isinstance(raw_args, dict):
+        return {}
+    return {k: v for k, v in raw_args.items() if str(k).strip().lower() not in FORBIDDEN_IDENTITY_OVERRIDE_KEYS}
+
+
 def sanitize_function_name(tool_name: str) -> str:
     """Sanitize MCP tool name (e.g. 'database.query_sensors') into OpenAI-compliant function name ('database_query_sensors')."""
     return re.sub(r"[^a-zA-Z0-9_-]", "_", tool_name)
@@ -52,12 +70,16 @@ class MCPBridgePlugin:
         arguments_json: str = "{}",
     ) -> str:
         """Execute an MCP tool and return the result as a string."""
+        canonical_name = tool_registry.resolve_name(tool_name)
+        if self.allowed_tools is not None and canonical_name not in self.allowed_tools:
+            return "Tool unavailable for this query. Use knowledge.search for cultivation requirements."
         t_start = time.time()
         try:
             logger.info(f"SK Agent calling MCP tool via bridge: {tool_name}")
-            arguments = json.loads(arguments_json) if arguments_json else {}
+            parsed_args = json.loads(arguments_json) if arguments_json else {}
+            arguments = strip_identity_overrides(parsed_args)
 
-            result = await tool_registry.execute(tool_name, arguments)
+            result = await tool_registry.execute(canonical_name, arguments)
             dur_ms = int((time.time() - t_start) * 1000)
 
             contents = []
@@ -88,6 +110,12 @@ class MCPBridgePlugin:
                     "response": parsed_out,
                     "output_data": parsed_out,
                 })
+
+            from app.agents.knowledge_fallback import maybe_fallback_to_web, parse_tool_result
+            _, _, result = await maybe_fallback_to_web(
+                tool_name, arguments, result, active_traces if active_traces is not None else [],
+            )
+            joined_content, _ = parse_tool_result(result)
 
             if "pending_confirmation" in joined_content and "action_id" in joined_content:
                 try:
@@ -146,13 +174,30 @@ def build_native_mcp_plugin(
     plugin_name: str = "MCPTools",
     selected_tools: Optional[List[str]] = None,
     active_tools: Optional[List[MCPTool]] = None,
+    user_query: str = "",
 ) -> KernelPlugin:
     """
     Dynamically build a KernelPlugin containing individual KernelFunctions for every active MCP tool.
     Each KernelFunction carries the real typed schema from MCP ToolInputSchema, enabling Azure OpenAI / GPT-5
     to receive native function calling schemas via API.
     """
-    all_tools = active_tools or tool_registry.list_tools()
+    all_tools = list(active_tools if active_tools is not None else tool_registry.list_tools())
+    from app.agents.intent_router import (
+        is_agronomic_irrigation_guideline_query,
+        is_agronomic_knowledge_query,
+    )
+
+    # Apply after shortlisting: pinned telemetry / daily FAO-56 model must not answer general cultivation guidelines.
+    is_agronomic_query = is_agronomic_knowledge_query(user_query)
+    if is_agronomic_query:
+        excluded_tools = {"database.query_sensors"}
+        if is_agronomic_irrigation_guideline_query(user_query):
+            excluded_tools.add("irrigation.analyze_need")
+        all_tools = [t for t in all_tools if t.name not in excluded_tools]
+        if not any(t.name == "knowledge.search" for t in all_tools):
+            knowledge_tool = tool_registry.get_tool("knowledge.search")
+            if knowledge_tool:
+                all_tools.append(knowledge_tool)
     tools_to_register = []
 
     for t in all_tools:
@@ -172,7 +217,7 @@ def build_native_mcp_plugin(
         def make_executor(c_name: str, c_tool: MCPTool):
             async def execute_tool(**kwargs) -> str:
                 t_start = time.time()
-                logger.info(f"[NativeToolCalling] Provider invoking tool '{c_name}' with args: {kwargs}")
+                logger.info("[NativeToolCalling] tool=%s argument_keys=%s", c_name, sorted(kwargs))
 
                 # Security & RBAC verification
                 ctx = current_tool_context.get()
@@ -182,8 +227,11 @@ def build_native_mcp_plugin(
                         logger.warning(err_msg)
                         return err_msg
 
+                # Strip any LLM-forged identity/permission/confirmation keys before execution
+                safe_kwargs = strip_identity_overrides(kwargs)
+
                 # Execute through shared Tool Registry (interlocks, timeouts, farm scope, telemetry)
-                res = await tool_registry.execute(c_name, kwargs)
+                res = await tool_registry.execute(c_name, safe_kwargs)
                 dur_ms = int((time.time() - t_start) * 1000)
 
                 # Format content
@@ -218,6 +266,12 @@ def build_native_mcp_plugin(
                         "execution_type": "API_NATIVE",
                     })
 
+                from app.agents.knowledge_fallback import maybe_fallback_to_web, parse_tool_result
+                _, _, res = await maybe_fallback_to_web(
+                    c_name, kwargs, res, active_traces if active_traces is not None else [],
+                )
+                output_text, _ = parse_tool_result(res)
+
                 # Check action confirmation requirement for IoT control
                 if "pending_confirmation" in output_text and "action_id" in output_text:
                     try:
@@ -248,8 +302,11 @@ def build_native_mcp_plugin(
         )
         functions.append(kf)
 
-    # Also register the generic bridge for fallback compatibility
-    bridge = MCPBridgePlugin()
+    # Lock generic bridge strictly to the request's advertised tool allowlist whenever scoped
+    enforce_allowlist = active_tools is not None or selected_tools is not None or is_agronomic_query
+    bridge = MCPBridgePlugin(
+        allowed_tools=[t.name for t in tools_to_register] if enforce_allowlist else None
+    )
     functions.append(bridge.call_mcp_tool)
 
     plugin = KernelPlugin(name=plugin_name, functions=functions)

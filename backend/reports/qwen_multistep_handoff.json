@@ -1,0 +1,1856 @@
+{
+  "ngay_ban_giao": "2026-12-07",
+  "kien_truc": {
+    "truoc": "Ollama đi qua shared_pre_llm_router/plan_operation và các nhánh intent/workflow; nhiều tác vụ chọn tool bằng quy tắc trước Qwen.",
+    "sau": "Execution context → catalog READY + RBAC + selected_tools → hybrid shortlist → Qwen JSON → schema/context/policy → registry → normalized evidence → shortlist mới/answer hoặc pending có cấu trúc.",
+    "nhanh_khong_con_reachable_trong_chat_ollama": [
+      "shared_pre_llm_router.route",
+      "plan_operation",
+      "SkillRouter chọn tool",
+      "IntentRouter chọn tool",
+      "_choose_ollama_tool",
+      "_resolve_deterministic_tool_decision",
+      "forced vision fallback",
+      "knowledge.search timeout fallback",
+      "diagnose_with_evidence gọi RAG ẩn"
+    ],
+    "azure": "Giữ nhánh shared router/native function calling. Các thay đổi metadata index, parser số ngày, renderer diagnosis và envelope SSE là dùng chung và đã có hồi quy; chưa gọi Azure thật.",
+    "evidence_policy": "Chỉ xuất quan sát thật qua renderer xác định; không xuất khẳng định tự do của model. Coverage phải có đủ mã yêu cầu và evidence không lỗi; listing cần dữ liệu collection. Vision/RAG lọc theo nhãn thật và kiểm tra citation."
+  },
+  "file_chinh": {
+    "backend/app/agents/qwen_loop.py": "Vòng lặp, wire schema, coverage, budget, duplicate protection, repair arguments, pending continuation và progress.",
+    "backend/app/agents/farm_agent.py": "Ollama tách khỏi các router chọn tool theo quy tắc; Azure giữ đường hiện tại.",
+    "backend/app/api/v1/chat.py": "Tái sử dụng select/confirm endpoint, claim continuation một lần, revalidation và thời gian/stop khi resume.",
+    "backend/app/mcp/search/semantic_index.py": "Metadata thực + schema/version fingerprint; query subset dùng catalog đã warm-up, single worker và cache cũ được tái sử dụng.",
+    "backend/app/mcp/search/search_service.py": "Hybrid thuần retrieval, RRF, BM25 fallback có lý do, lọc availability; không pin RAG vào mọi câu hỏi.",
+    "backend/app/main.py": "Warm-up embedding và Ollama độc lập; refresh index ngoài request mỗi 30 giây.",
+    "backend/app/agents/operational_results.py": "Tách renderer vision/RAG khỏi lời gọi tool ẩn.",
+    "backend/app/agents/unified_router.py": "Số ngày/phút cạnh chữ bơm không bị đọc thành mã thiết bị.",
+    "backend/app/agents/operational_requests.py": "Qwen yêu cầu lựa chọn nếu chưa có bơm chỉ định/selection tin cậy, kể cả inventory chỉ có một bơm; mặc định cũ của Azure giữ nguyên.",
+    "backend/app/mcp/tools/farm_tool.py": "Bổ sung default limit/offset đúng handler vào schema để chuẩn hóa lời gọi.",
+    "backend/app/citations/manager.py": "Envelope tiến độ có cấu trúc, không trộn với văn bản trả lời.",
+    "frontend/src/pages/Chat.jsx": "Nhận progress và kết quả resume/citations, giữ thẻ hiện có; không đổi CSS/chế độ tập trung."
+  },
+  "cau_hinh": {
+    "shortlist_default": 3,
+    "tool_attempts_max": 5,
+    "model_decisions_max": 9,
+    "discovery_max": 1,
+    "invalid_decisions_allowed": 2,
+    "automatic_tool_retries": 0,
+    "decision_output_tokens": 512,
+    "retrieval_seconds": 4,
+    "embedding_seconds": 3,
+    "qwen_decision_seconds": 45,
+    "tool_seconds": 30,
+    "active_turn_seconds": 120,
+    "pending_ttl_minutes": 5,
+    "index_refresh_seconds": 30,
+    "budget_accounting": "Mỗi model proposal kể cả sai/discovery/argument repair dùng một decision. Registry attempt kể cả lỗi hoặc pending approval giữ một slot tool; confirm dùng slot đã giữ. Selection chưa thực thi không tốn tool; sau lựa chọn, reserve slot trước registry. Chờ người dùng không tốn active-time, vẫn chịu TTL. Không retry thao tác ghi."
+  },
+  "kiem_thu_backend": {
+    "tests": 283,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 35.159
+  },
+  "kiem_thu_frontend": {
+    "node_tests": "5/5 passed: interaction routing + actual React server rendering",
+    "build": "vite build passed; cảnh báo deprecation/chunk size còn tồn tại",
+    "browser_focus_e2e": "Chưa chạy: môi trường không có Playwright; không thêm dependency."
+  },
+  "kiem_chung_model_that": {
+    "pham_vi": "FarmAgent.chat thật + Ollama qwen2.5:1.5b thật; DB/persistence và handler nghiệp vụ là simulator. Không phải HTTP end-to-end trên dữ liệu production.",
+    "hardware_actuated": false,
+    "attempts": {
+      "cold": {
+        "ollama_warmup": null,
+        "catalog_warmup": {
+          "seconds": 90.016,
+          "error": "TimeoutError"
+        },
+        "scenarios": [
+          {
+            "scenario": "one_step",
+            "seconds": 45.406,
+            "handler_calls": [],
+            "stop_reason": "TIMEOUT",
+            "decisions": [],
+            "validation": [],
+            "error": null
+          }
+        ]
+      },
+      "initial_warm": {
+        "ollama_warmup": {
+          "seconds": 0.469,
+          "status": 200,
+          "load_duration_ns": 6294472
+        },
+        "catalog_warmup": {
+          "status": "BM25 only for isolated model measurement; use VERIFY_EMBEDDINGS=1"
+        },
+        "scenarios": [
+          {
+            "scenario": "one_step",
+            "seconds": 54.0,
+            "handler_calls": [
+              {
+                "tool": "farm.list",
+                "arguments": {
+                  "limit": 50
+                }
+              }
+            ],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "63e0a651-3237-4ce8-a623-564a128b78d9",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "Liệt kê các trang trại mà người dùng hiện tại có quyền truy cập.",
+                "reason": "",
+                "latency_ms": 14437
+              },
+              {
+                "phase": "decision",
+                "request_id": "63e0a651-3237-4ce8-a623-564a128b78d9",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "Liệt kê các trang trại mà người dùng hiện tại có quyền truy cập.",
+                "reason": "",
+                "latency_ms": 13016
+              },
+              {
+                "phase": "decision",
+                "request_id": "63e0a651-3237-4ce8-a623-564a128b78d9",
+                "step": 3,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "Liệt kê các trang trại mà người dùng hiện tại có quyền truy cập.",
+                "reason": "",
+                "latency_ms": 13672
+              },
+              {
+                "phase": "decision",
+                "request_id": "63e0a651-3237-4ce8-a623-564a128b78d9",
+                "step": 4,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "Liệt kê các trang trại mà người dùng hiện tại có quyền truy cập.",
+                "reason": "",
+                "latency_ms": 12546
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "63e0a651-3237-4ce8-a623-564a128b78d9",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "farm.list",
+                "status": "accepted",
+                "arguments": {
+                  "limit": 50,
+                  "offset": 0
+                }
+              },
+              {
+                "phase": "validation",
+                "request_id": "63e0a651-3237-4ce8-a623-564a128b78d9",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              },
+              {
+                "phase": "validation",
+                "request_id": "63e0a651-3237-4ce8-a623-564a128b78d9",
+                "step": 3,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              },
+              {
+                "phase": "validation",
+                "request_id": "63e0a651-3237-4ce8-a623-564a128b78d9",
+                "step": 4,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "multi_step",
+            "seconds": 65.281,
+            "handler_calls": [
+              {
+                "tool": "farm.get",
+                "arguments": {
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              }
+            ],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "07b4f187-0add-4301-a458-6d3b8088224e",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "Lấy thông tin chi tiết của một trang trại (diện tích, tọa độ, mô tả)",
+                "reason": "",
+                "latency_ms": 20125
+              },
+              {
+                "phase": "decision",
+                "request_id": "07b4f187-0add-4301-a458-6d3b8088224e",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "Lấy thông tin chi tiết của một trang trại (diện tích, tọa độ, mô tả)",
+                "reason": "",
+                "latency_ms": 17640
+              },
+              {
+                "phase": "decision",
+                "request_id": "07b4f187-0add-4301-a458-6d3b8088224e",
+                "step": 3,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "Lấy thông tin chi tiết của một trang trại (diện tích, tọa độ, mô tả)",
+                "reason": "",
+                "latency_ms": 13157
+              },
+              {
+                "phase": "decision",
+                "request_id": "07b4f187-0add-4301-a458-6d3b8088224e",
+                "step": 4,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "Lấy thông tin chi tiết của một trang trại (diện tích, tọa độ, mô tả)",
+                "reason": "",
+                "latency_ms": 14343
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "07b4f187-0add-4301-a458-6d3b8088224e",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "farm.get",
+                "status": "accepted",
+                "arguments": {
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              },
+              {
+                "phase": "validation",
+                "request_id": "07b4f187-0add-4301-a458-6d3b8088224e",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              },
+              {
+                "phase": "validation",
+                "request_id": "07b4f187-0add-4301-a458-6d3b8088224e",
+                "step": 3,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              },
+              {
+                "phase": "validation",
+                "request_id": "07b4f187-0add-4301-a458-6d3b8088224e",
+                "step": 4,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "missing_context",
+            "seconds": 7.219,
+            "handler_calls": [],
+            "stop_reason": "WAITING_USER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "645e0d56-83de-462d-b170-5844f15f82f6",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "Xem chi tiết trang trại của tôi",
+                "reason": "",
+                "latency_ms": 7219
+              }
+            ],
+            "validation": [],
+            "error": null
+          },
+          {
+            "scenario": "tool_error",
+            "seconds": 43.641,
+            "handler_calls": [],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "fb49a184-0771-4a98-9037-204dbab19864",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "database.query_sensors",
+                "purpose": "Read current soil moisture level",
+                "reason": "",
+                "latency_ms": 16281
+              },
+              {
+                "phase": "decision",
+                "request_id": "fb49a184-0771-4a98-9037-204dbab19864",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "database.query_sensors",
+                "purpose": "Read current soil moisture level",
+                "reason": "",
+                "latency_ms": 13594
+              },
+              {
+                "phase": "decision",
+                "request_id": "fb49a184-0771-4a98-9037-204dbab19864",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "database.query_sensors",
+                "purpose": "Read current soil moisture level",
+                "reason": "",
+                "latency_ms": 13734
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "fb49a184-0771-4a98-9037-204dbab19864",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "INVALID_ARGUMENT_TYPE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "fb49a184-0771-4a98-9037-204dbab19864",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "INVALID_ARGUMENT_TYPE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "fb49a184-0771-4a98-9037-204dbab19864",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "INVALID_ARGUMENT_TYPE"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "approval",
+            "seconds": 21.547,
+            "handler_calls": [],
+            "stop_reason": "WAITING_USER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "f5db1531-d9b7-453f-99de-2d0bc557dbfd",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "device.control",
+                "purpose": "",
+                "reason": "",
+                "latency_ms": 21547
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "f5db1531-d9b7-453f-99de-2d0bc557dbfd",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "device.control",
+                "status": "accepted",
+                "arguments": {
+                  "device_id": "11497658-c7a1-43a8-a1f2-a973af705371",
+                  "action": "on",
+                  "duration_minutes": 5.0,
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              }
+            ],
+            "error": null
+          }
+        ]
+      },
+      "structured_v1": {
+        "ollama_warmup": {
+          "seconds": 0.563,
+          "status": 200,
+          "load_duration_ns": 1251644
+        },
+        "catalog_warmup": {
+          "status": "BM25 only for isolated model measurement; use VERIFY_EMBEDDINGS=1"
+        },
+        "scenarios": [
+          {
+            "scenario": "one_step",
+            "seconds": 17.719,
+            "handler_calls": [],
+            "stop_reason": "CANNOT_COMPLETE",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "33b8451b-a5d4-40a1-b0b3-3cedb1daf75f",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "cannot_complete",
+                "tool": "",
+                "purpose": "",
+                "reason": "",
+                "latency_ms": 17516
+              }
+            ],
+            "validation": [],
+            "error": null
+          },
+          {
+            "scenario": "multi_step",
+            "seconds": 28.125,
+            "handler_calls": [],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "03dcbf30-2669-4769-ac65-3786f924db31",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "03dcbf30-2669-4769-ac65-3786f924db31",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "03dcbf30-2669-4769-ac65-3786f924db31",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "missing_context",
+            "seconds": 16.906,
+            "handler_calls": [],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "44c3c188-d4c7-47c9-80ff-3acd1a7214b8",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "44c3c188-d4c7-47c9-80ff-3acd1a7214b8",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "44c3c188-d4c7-47c9-80ff-3acd1a7214b8",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "tool_error",
+            "seconds": 24.594,
+            "handler_calls": [],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "af4e45d8-766c-4bcf-9d87-0f93286b58b4",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "af4e45d8-766c-4bcf-9d87-0f93286b58b4",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "af4e45d8-766c-4bcf-9d87-0f93286b58b4",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "approval",
+            "seconds": 14.171,
+            "handler_calls": [],
+            "stop_reason": "CANNOT_COMPLETE",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "abf0daa3-125c-4eeb-9743-5cfc2af97950",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "cannot_complete",
+                "tool": "",
+                "purpose": "",
+                "reason": "",
+                "latency_ms": 14171
+              }
+            ],
+            "validation": [],
+            "error": null
+          }
+        ]
+      },
+      "compact_v1": {
+        "ollama_warmup": {
+          "seconds": 0.734,
+          "status": 200,
+          "load_duration_ns": 6495923
+        },
+        "catalog_warmup": {
+          "status": "BM25 only for isolated model measurement; use VERIFY_EMBEDDINGS=1"
+        },
+        "scenarios": [
+          {
+            "scenario": "one_step",
+            "seconds": 25.156,
+            "handler_calls": [
+              {
+                "tool": "farm.list",
+                "arguments": {
+                  "limit": 50
+                }
+              }
+            ],
+            "stop_reason": "ANSWER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "c3ce6f8d-1ce4-4f2b-9da5-07b1a8f6d643",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "retrieve permission list",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 14266
+              },
+              {
+                "phase": "decision",
+                "request_id": "c3ce6f8d-1ce4-4f2b-9da5-07b1a8f6d643",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "answer",
+                "tool": "",
+                "purpose": "",
+                "reason": "",
+                "coverage": {
+                  "r1": [
+                    "e1"
+                  ]
+                },
+                "latency_ms": 10671
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "c3ce6f8d-1ce4-4f2b-9da5-07b1a8f6d643",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "farm.list",
+                "status": "accepted",
+                "arguments": {
+                  "limit": 50,
+                  "offset": 0
+                }
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "multi_step",
+            "seconds": 22.875,
+            "handler_calls": [],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "8c5a7e32-fb5c-4c6b-9201-b16b93ca4f46",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "retrieve detailed information about the selected farm",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 9266
+              },
+              {
+                "phase": "decision",
+                "request_id": "8c5a7e32-fb5c-4c6b-9201-b16b93ca4f46",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "retrieve detailed information about the selected farm",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 10875
+              },
+              {
+                "phase": "decision",
+                "request_id": "8c5a7e32-fb5c-4c6b-9201-b16b93ca4f46",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "retrieve detailed information about the selected farm",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 2734
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "8c5a7e32-fb5c-4c6b-9201-b16b93ca4f46",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNVERIFIED_FARM_ARGUMENT"
+              },
+              {
+                "phase": "validation",
+                "request_id": "8c5a7e32-fb5c-4c6b-9201-b16b93ca4f46",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNVERIFIED_FARM_ARGUMENT"
+              },
+              {
+                "phase": "validation",
+                "request_id": "8c5a7e32-fb5c-4c6b-9201-b16b93ca4f46",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNVERIFIED_FARM_ARGUMENT"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "missing_context",
+            "seconds": 17.36,
+            "handler_calls": [],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "2777ba69-f33b-4cc7-9a8b-1ad70cc1c267",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 5469
+              },
+              {
+                "phase": "decision",
+                "request_id": "2777ba69-f33b-4cc7-9a8b-1ad70cc1c267",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 8641
+              },
+              {
+                "phase": "decision",
+                "request_id": "2777ba69-f33b-4cc7-9a8b-1ad70cc1c267",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 3234
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "2777ba69-f33b-4cc7-9a8b-1ad70cc1c267",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNVERIFIED_FARM_ARGUMENT"
+              },
+              {
+                "phase": "validation",
+                "request_id": "2777ba69-f33b-4cc7-9a8b-1ad70cc1c267",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNVERIFIED_FARM_ARGUMENT"
+              },
+              {
+                "phase": "validation",
+                "request_id": "2777ba69-f33b-4cc7-9a8b-1ad70cc1c267",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNVERIFIED_FARM_ARGUMENT"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "tool_error",
+            "seconds": 38.969,
+            "handler_calls": [
+              {
+                "tool": "database.query_sensors",
+                "arguments": {
+                  "hours": 24,
+                  "sensor_type": "soil_moisture",
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              }
+            ],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "ac90e5a7-dba3-4b04-985b-9f1a18a4192c",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "database.query_sensors",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 17078
+              },
+              {
+                "phase": "decision",
+                "request_id": "ac90e5a7-dba3-4b04-985b-9f1a18a4192c",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "answer",
+                "tool": "",
+                "purpose": "",
+                "reason": "",
+                "coverage": {
+                  "r1": [
+                    "e1"
+                  ]
+                },
+                "latency_ms": 12937
+              },
+              {
+                "phase": "decision",
+                "request_id": "ac90e5a7-dba3-4b04-985b-9f1a18a4192c",
+                "step": 3,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "answer",
+                "tool": "",
+                "purpose": "",
+                "reason": "",
+                "coverage": {
+                  "r1": [
+                    "e1"
+                  ]
+                },
+                "latency_ms": 6719
+              },
+              {
+                "phase": "decision",
+                "request_id": "ac90e5a7-dba3-4b04-985b-9f1a18a4192c",
+                "step": 4,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "answer",
+                "tool": "",
+                "purpose": "",
+                "reason": "",
+                "coverage": {
+                  "r1": [
+                    "e1"
+                  ]
+                },
+                "latency_ms": 2235
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "ac90e5a7-dba3-4b04-985b-9f1a18a4192c",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "database.query_sensors",
+                "status": "accepted",
+                "arguments": {
+                  "hours": 24,
+                  "sensor_type": "soil_moisture",
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              },
+              {
+                "phase": "validation",
+                "request_id": "ac90e5a7-dba3-4b04-985b-9f1a18a4192c",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "ac90e5a7-dba3-4b04-985b-9f1a18a4192c",
+                "step": 3,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              },
+              {
+                "phase": "validation",
+                "request_id": "ac90e5a7-dba3-4b04-985b-9f1a18a4192c",
+                "step": 4,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "ANSWER_WITHOUT_COVERAGE"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "approval",
+            "seconds": 18.281,
+            "handler_calls": [],
+            "stop_reason": "WAITING_USER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "5dacc650-0308-4800-a11a-1c2f1f89f8bd",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "device.control",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 18250
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "5dacc650-0308-4800-a11a-1c2f1f89f8bd",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "device.control",
+                "status": "accepted",
+                "arguments": {
+                  "device_id": "11497658-c7a1-43a8-a1f2-a973af705371",
+                  "action": "on",
+                  "duration_minutes": 5.0,
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              }
+            ],
+            "error": null
+          }
+        ]
+      },
+      "typed_v1": {
+        "ollama_warmup": {
+          "seconds": 0.484,
+          "status": 200,
+          "load_duration_ns": 2756975
+        },
+        "catalog_warmup": {
+          "status": "BM25 only for isolated model measurement; use VERIFY_EMBEDDINGS=1"
+        },
+        "scenarios": [
+          {
+            "scenario": "one_step",
+            "seconds": 35.891,
+            "handler_calls": [
+              {
+                "tool": "farm.list",
+                "arguments": {
+                  "limit": 50
+                }
+              },
+              {
+                "tool": "farm.get",
+                "arguments": {
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              }
+            ],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "retrieve permission list",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 2938
+              },
+              {
+                "phase": "decision",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "retrieve farm details",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 4093
+              },
+              {
+                "phase": "decision",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 3,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "retrieve farm details",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 11094
+              },
+              {
+                "phase": "decision",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 4,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "retrieve farm details",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 13922
+              },
+              {
+                "phase": "decision",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 5,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "retrieve farm details",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 3578
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "farm.list",
+                "status": "accepted",
+                "arguments": {
+                  "limit": 50,
+                  "offset": 0
+                }
+              },
+              {
+                "phase": "validation",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 2,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "tool": "farm.get",
+                "status": "accepted",
+                "arguments": {
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              },
+              {
+                "phase": "validation",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 3,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              },
+              {
+                "phase": "validation",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 4,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              },
+              {
+                "phase": "validation",
+                "request_id": "30c97dc7-ecbe-4777-b0d3-26e48d468df6",
+                "step": 5,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "multi_step",
+            "seconds": 42.265,
+            "handler_calls": [
+              {
+                "tool": "farm.get",
+                "arguments": {
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              },
+              {
+                "tool": "farm.list",
+                "arguments": {
+                  "limit": 50
+                }
+              }
+            ],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "xem chi tiết trang trại đang chọn, gồm ID, diện tích, GPS",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 5250
+              },
+              {
+                "phase": "decision",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "data needed",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 9391
+              },
+              {
+                "phase": "decision",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 3,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "data needed",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 11922
+              },
+              {
+                "phase": "decision",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 4,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "data needed",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 13031
+              },
+              {
+                "phase": "decision",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 5,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "data needed",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 2640
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "farm.get",
+                "status": "accepted",
+                "arguments": {
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              },
+              {
+                "phase": "validation",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 2,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "tool": "farm.list",
+                "status": "accepted",
+                "arguments": {
+                  "limit": 50,
+                  "offset": 0
+                }
+              },
+              {
+                "phase": "validation",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 3,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              },
+              {
+                "phase": "validation",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 4,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              },
+              {
+                "phase": "validation",
+                "request_id": "4ddf5764-dae4-4bdd-bfdf-9cae61ef39be",
+                "step": 5,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "DUPLICATE_CALL"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "missing_context",
+            "seconds": 5.047,
+            "handler_calls": [],
+            "stop_reason": "WAITING_USER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "c4e180c7-5c53-487b-acfb-addb03b6a711",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "data needed",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 5047
+              }
+            ],
+            "validation": [],
+            "error": null
+          },
+          {
+            "scenario": "tool_error",
+            "seconds": 20.328,
+            "handler_calls": [],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "acf76534-7e54-4b1a-8e79-3e8ac4d1d1d6",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "database.query_sensors",
+                "purpose": "read current soil moisture reading",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 9782
+              },
+              {
+                "phase": "decision",
+                "request_id": "acf76534-7e54-4b1a-8e79-3e8ac4d1d1d6",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "database.query_sensors",
+                "purpose": "read current soil moisture reading",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 7000
+              },
+              {
+                "phase": "decision",
+                "request_id": "acf76534-7e54-4b1a-8e79-3e8ac4d1d1d6",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "database.query_sensors",
+                "purpose": "read current soil moisture reading",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 3531
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "acf76534-7e54-4b1a-8e79-3e8ac4d1d1d6",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNVERIFIED_DEVICE_ARGUMENT"
+              },
+              {
+                "phase": "validation",
+                "request_id": "acf76534-7e54-4b1a-8e79-3e8ac4d1d1d6",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNVERIFIED_DEVICE_ARGUMENT"
+              },
+              {
+                "phase": "validation",
+                "request_id": "acf76534-7e54-4b1a-8e79-3e8ac4d1d1d6",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNVERIFIED_DEVICE_ARGUMENT"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "approval",
+            "seconds": 6.625,
+            "handler_calls": [],
+            "stop_reason": "WAITING_USER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "bc82e028-a67c-4d56-bb48-807754504f86",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "device.control",
+                "purpose": "ensure device is turned on for the specified duration",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 6625
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "bc82e028-a67c-4d56-bb48-807754504f86",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "device.control",
+                "status": "accepted",
+                "arguments": {
+                  "device_id": "11497658-c7a1-43a8-a1f2-a973af705371",
+                  "action": "on",
+                  "duration_minutes": 5.0,
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              }
+            ],
+            "error": null
+          }
+        ]
+      },
+      "live": {
+        "ollama_warmup": {
+          "seconds": 0.61,
+          "status": 200,
+          "load_duration_ns": 1544384
+        },
+        "catalog_warmup": {
+          "status": "BM25 only for isolated model measurement; use VERIFY_EMBEDDINGS=1"
+        },
+        "scenarios": [
+          {
+            "scenario": "one_step",
+            "seconds": 21.562,
+            "handler_calls": [
+              {
+                "tool": "farm.list",
+                "arguments": {
+                  "limit": 50
+                }
+              }
+            ],
+            "stop_reason": "ANSWER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "7a9d98e0-2edb-4509-8b84-3f51672ea9be",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 9406
+              },
+              {
+                "phase": "decision",
+                "request_id": "7a9d98e0-2edb-4509-8b84-3f51672ea9be",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "answer",
+                "tool": "",
+                "purpose": "",
+                "reason": "",
+                "coverage": {
+                  "r1": [
+                    "e1"
+                  ]
+                },
+                "latency_ms": 11875
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "7a9d98e0-2edb-4509-8b84-3f51672ea9be",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "farm.list",
+                "status": "accepted",
+                "arguments": {
+                  "limit": 50,
+                  "offset": 0
+                }
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "multi_step",
+            "seconds": 23.422,
+            "handler_calls": [],
+            "stop_reason": "INVALID_DECISION_LIMIT",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "b4236706-07db-4a85-aa04-2fadbe656209",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 8422
+              },
+              {
+                "phase": "decision",
+                "request_id": "b4236706-07db-4a85-aa04-2fadbe656209",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 11843
+              },
+              {
+                "phase": "decision",
+                "request_id": "b4236706-07db-4a85-aa04-2fadbe656209",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 3141
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "b4236706-07db-4a85-aa04-2fadbe656209",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNKNOWN_ARGUMENT"
+              },
+              {
+                "phase": "validation",
+                "request_id": "b4236706-07db-4a85-aa04-2fadbe656209",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNKNOWN_ARGUMENT"
+              },
+              {
+                "phase": "validation",
+                "request_id": "b4236706-07db-4a85-aa04-2fadbe656209",
+                "step": 3,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNKNOWN_ARGUMENT"
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "missing_context",
+            "seconds": 5.984,
+            "handler_calls": [],
+            "stop_reason": "WAITING_USER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "5890cc45-c672-4e94-96ae-f98b6b56e42d",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 5984
+              }
+            ],
+            "validation": [],
+            "error": null
+          },
+          {
+            "scenario": "tool_error",
+            "seconds": 17.5,
+            "handler_calls": [
+              {
+                "tool": "database.query_sensors",
+                "arguments": {
+                  "hours": 24,
+                  "sensor_type": "soil_moisture",
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              }
+            ],
+            "stop_reason": "CANNOT_COMPLETE",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "1a6800cd-1a02-442a-8a1f-ebdc8f4bb8bc",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "database.query_sensors",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 10235
+              },
+              {
+                "phase": "decision",
+                "request_id": "1a6800cd-1a02-442a-8a1f-ebdc8f4bb8bc",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "cannot_complete",
+                "tool": "",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 7265
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "1a6800cd-1a02-442a-8a1f-ebdc8f4bb8bc",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "database.query_sensors",
+                "status": "accepted",
+                "arguments": {
+                  "hours": 24,
+                  "sensor_type": "soil_moisture",
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              }
+            ],
+            "error": null
+          },
+          {
+            "scenario": "approval",
+            "seconds": 11.875,
+            "handler_calls": [],
+            "stop_reason": "WAITING_USER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "10f2822f-393a-429f-a4c1-b8d730a06c82",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "device.control",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 11859
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "10f2822f-393a-429f-a4c1-b8d730a06c82",
+                "step": 1,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "device.control",
+                "status": "accepted",
+                "arguments": {
+                  "device_id": "11497658-c7a1-43a8-a1f2-a973af705371",
+                  "action": "on",
+                  "duration_minutes": 5.0,
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              }
+            ],
+            "error": null
+          }
+        ]
+      },
+      "live_selected": {
+        "ollama_warmup": {
+          "seconds": 0.484,
+          "status": 200,
+          "load_duration_ns": 2316517
+        },
+        "catalog_warmup": {
+          "status": "BM25 only for isolated model measurement; use VERIFY_EMBEDDINGS=1"
+        },
+        "scenarios": [
+          {
+            "scenario": "multi_step",
+            "seconds": 38.657,
+            "handler_calls": [
+              {
+                "tool": "farm.get",
+                "arguments": {
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              },
+              {
+                "tool": "farm.list",
+                "arguments": {
+                  "limit": 50
+                }
+              }
+            ],
+            "stop_reason": "ANSWER",
+            "decisions": [
+              {
+                "phase": "decision",
+                "request_id": "b168a2b0-5e3a-4769-b67f-0070da1e2c4e",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 1938
+              },
+              {
+                "phase": "decision",
+                "request_id": "b168a2b0-5e3a-4769-b67f-0070da1e2c4e",
+                "step": 2,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.get",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 1844
+              },
+              {
+                "phase": "decision",
+                "request_id": "b168a2b0-5e3a-4769-b67f-0070da1e2c4e",
+                "step": 3,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "action": "call_tool",
+                "tool": "farm.list",
+                "purpose": "",
+                "reason": "",
+                "coverage": {},
+                "latency_ms": 19734
+              },
+              {
+                "phase": "decision",
+                "request_id": "b168a2b0-5e3a-4769-b67f-0070da1e2c4e",
+                "step": 4,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "action": "answer",
+                "tool": "",
+                "purpose": "",
+                "reason": "",
+                "coverage": {
+                  "r1": [
+                    "e2"
+                  ],
+                  "r2": [
+                    "e1"
+                  ],
+                  "r3": [
+                    "e1"
+                  ]
+                },
+                "latency_ms": 14953
+              }
+            ],
+            "validation": [
+              {
+                "phase": "validation",
+                "request_id": "b168a2b0-5e3a-4769-b67f-0070da1e2c4e",
+                "step": 1,
+                "tool_attempts": 0,
+                "discoveries": 0,
+                "status": "rejected",
+                "reason": "UNKNOWN_ARGUMENT:farm.get:allowed=farm_id"
+              },
+              {
+                "phase": "validation",
+                "request_id": "b168a2b0-5e3a-4769-b67f-0070da1e2c4e",
+                "step": 2,
+                "tool_attempts": 1,
+                "discoveries": 0,
+                "tool": "farm.get",
+                "status": "accepted",
+                "arguments": {
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af705370"
+                }
+              },
+              {
+                "phase": "validation",
+                "request_id": "b168a2b0-5e3a-4769-b67f-0070da1e2c4e",
+                "step": 3,
+                "tool_attempts": 2,
+                "discoveries": 0,
+                "tool": "farm.list",
+                "status": "accepted",
+                "arguments": {
+                  "limit": 50,
+                  "offset": 0
+                }
+              }
+            ],
+            "error": null
+          }
+        ]
+      }
+    },
+    "luu_y": "Các snapshot đầu được giữ để thấy lỗi thực tế. live là đợt 5 kịch bản BM25; live_selected là lần nhiều bước sau cùng. Không suy ra chất lượng model từ unit test mocked decisions."
+  },
+  "trace_a_b_answer": {
+    "path": "backend/reports/qwen_multistep_simulator_trace.json",
+    "source": "Quyết định model được scripted; registry/handler simulator thực thi thật và tạo trace, không mock sẵn phản hồi cuối."
+  },
+  "trace_approval": {
+    "path": "backend/reports/qwen_multistep_live.json",
+    "scenario": "approval",
+    "source": "Qwen thật → device.control → backend pending approval; handler điều khiển không được chạy; action token đã che."
+  },
+  "gioi_han": [
+    "Độ ổn định Qwen 1.5B còn phụ thuộc prompt/schema: có lần gọi thừa, sai arguments hoặc đề xuất kết thúc thiếu bằng chứng. Backend chặn và trả phần đã xác minh; xem stop_reason thực tế.",
+    "Cold embedding warm-up trong phép đo đầu vượt 90 giây. Hybrid fusion/cache/timeout kiểm chứng bằng test; các lần đo model sau tách sang BM25 để không đánh đồng CPU warm-up với độ trễ quyết định Qwen. Chưa có số đo warm BGE đầy đủ.",
+    "Coverage giữ nguyên các clause gốc và kiểm tra nguồn/trạng thái/shape, nhưng không chứng minh toàn bộ ngữ nghĩa của mọi câu hỏi. Output bảo thủ dùng dữ liệu thật; không nhận prose tự do của model làm sự thật.",
+    "Pending continuation là in-memory và hết hiệu lực cùng pending action sau restart; frontend yêu cầu tạo lại nếu không còn interaction.",
+    "Azure thật, HTTP với DB sản xuất, browser focus/attachment end-to-end và phần cứng thật chưa được xác minh trong đợt này."
+  ]
+}

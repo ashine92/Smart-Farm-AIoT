@@ -88,6 +88,7 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: str = "bearer"
     expires_in: int
+    session_expires_at: Optional[int] = None  # Absolute Unix timestamp, preserved on refresh
     user: Optional[UserResponse] = None
 
 

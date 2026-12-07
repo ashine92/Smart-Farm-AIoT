@@ -1,0 +1,276 @@
+{
+  "provider": "ollama",
+  "model": "qwen2.5:1.5b",
+  "model_smoke": "responded",
+  "scope": "Real FarmAgent.chat + PostgreSQL; operational router may resolve without an LLM call. RPC globally blocked by test mock. GPS confirmation is not approved. Image is a synthetic transport fixture, not a plant photo.",
+  "cases": [
+    {
+      "prompt": "Cập nhật GPS trang trại thành vĩ độ 10.8231, kinh độ 106.6297, lý do ‘Kiểm thử GPS’.",
+      "image_source": null,
+      "status": "completed",
+      "answer": "Đang xử lý yêu cầu…\n\nYêu cầu chưa được thực hiện. Vui lòng xem thông tin và xác nhận hoặc từ chối ngay trong chat.",
+      "trace": [
+        {
+          "tool": "farm_location_update",
+          "args": {
+            "latitude": 10.8231,
+            "longitude": 106.6297,
+            "reason": "Kiểm thử GPS",
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+          },
+          "arguments": {
+            "latitude": 10.8231,
+            "longitude": 106.6297,
+            "reason": "Kiểm thử GPS",
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+          },
+          "duration": 0.092,
+          "duration_ms": 92,
+          "status": "success",
+          "source": "shared_direct_tool",
+          "farm_id_source": null,
+          "result_preview": "{\"interaction\": {\"kind\": \"approval\", \"farm_name\": \"Tien Giang Pineapple Farm\", \"device_name\": null, \"title\": \"Cập nhật GPS\", \"current_coordinates\": {\"latitude\": null, \"longitude\": null}, \"proposed_coordinates\": {\"latitude\": 10.8231, \"longitude\": 106.6297}, \"duration_minutes\": null, \"reason\": \"Kiểm thử GPS\", \"confirm_label\": \"Xác nhận cập nhật\", \"action_id\": \"***REDACTED***\", \"status\": \"PENDING\", \"expires_at\": \"2026-12-06T09:45:49.648095+00:00\", \"farm_id\": \"3fbe590c-03d6-4063-bf9d-9a37295b6a29\"}, \"status\": \"pending_confirmation\", \"execution_state\": \"REQUESTED_PENDING_CONFIRMATION\", \"state_lifecycle\": {\"requested\": true, \"acknowledged\": false, \"observed\": false}, \"hardware_actuated\": false, \"type\": \"action_confirmation\", \"action_id\": \"***REDACTED***\", \"tool\": \"farm_location_update\", \"arguments\": {\"latitude\": 10.8231, \"longitude\": 106.6297, \"reason\": \"Kiểm thử GPS\", \"farm_id\": \"3fbe590c-03d6-4063-bf9d-9a37295b6a29\"}, \"risk_level\": \"LOW\", \"target\": \"Thiết bị trạm nông nghiệp (Farm 3fbe590c-03d6-4063-bf9d-9a37295b6a29)\", \"reason\": \"Thao tác 'farm_location_update' có thể thay đổi trạng thái hoạt động của thiết bị/hệ thống.\", \"impact\": \"Phát lệnh điều khiển tới Thiết bị trạm nông nghiệp (Farm 3fbe590c-03d6-4063-bf9d-9a37295b6a29). Có thể tiêu thụ điện hoặc nguồn nước.\", \"explanation\": {\"why\": \"Đại lý AI đề xuất thực thi công cụ 'farm_location_update' theo chuỗi kế hoạch giải quyết nhiệm vụ.\", \"what\": \"Thực hiện hàm 'farm_location_update' với các tham số tương ứng.\", \"params\": {\"latitude\": 10.8231, \"longitude\": 106.6297, \"reason\": \"Kiểm thử GPS\", \"farm_id\": \"3fbe590c-03d6-4063-bf9d-9a37295b6a29\"}, \"state_changes\": \"Có thể thay đổi trạng thái hoặc phát sinh bản ghi mới trên hệ thống.\", \"risk_if_approved\": \"Mức độ rủi ro được đánh giá là LOW.\", \"consequences_if_declined\": \"Thao tác bị hủy bỏ an toàn, hệ thống giữ nguyên hiện trạng.\", \"reversibility\": \"Khả năng hoàn tác phụ thuộc vào đặc tính kỹ thuật của công cụ.\", \"alternatives\": \"Thực hiện thủ công hoặc điều chỉnh lại yêu cầu hội thoại.\"}, \"message\": \"Hành động này cần được xác nhận trước khi thực hiện.\"}",
+          "response": {
+            "interaction": {
+              "kind": "approval",
+              "farm_name": "Tien Giang Pineapple Farm",
+              "device_name": null,
+              "title": "Cập nhật GPS",
+              "current_coordinates": {
+                "latitude": null,
+                "longitude": null
+              },
+              "proposed_coordinates": {
+                "latitude": 10.8231,
+                "longitude": 106.6297
+              },
+              "duration_minutes": null,
+              "reason": "Kiểm thử GPS",
+              "confirm_label": "Xác nhận cập nhật",
+              "action_id": "***REDACTED***",
+              "status": "PENDING",
+              "expires_at": "2026-12-06T09:45:49.648095+00:00",
+              "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+            },
+            "status": "pending_confirmation",
+            "execution_state": "REQUESTED_PENDING_CONFIRMATION",
+            "state_lifecycle": {
+              "requested": true,
+              "acknowledged": false,
+              "observed": false
+            },
+            "hardware_actuated": false,
+            "type": "action_confirmation",
+            "action_id": "***REDACTED***",
+            "tool": "farm_location_update",
+            "arguments": {
+              "latitude": 10.8231,
+              "longitude": 106.6297,
+              "reason": "Kiểm thử GPS",
+              "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+            },
+            "risk_level": "LOW",
+            "target": "Thiết bị trạm nông nghiệp (Farm 3fbe590c-03d6-4063-bf9d-9a37295b6a29)",
+            "reason": "Thao tác 'farm_location_update' có thể thay đổi trạng thái hoạt động của thiết bị/hệ thống.",
+            "impact": "Phát lệnh điều khiển tới Thiết bị trạm nông nghiệp (Farm 3fbe590c-03d6-4063-bf9d-9a37295b6a29). Có thể tiêu thụ điện hoặc nguồn nước.",
+            "explanation": {
+              "why": "Đại lý AI đề xuất thực thi công cụ 'farm_location_update' theo chuỗi kế hoạch giải quyết nhiệm vụ.",
+              "what": "Thực hiện hàm 'farm_location_update' với các tham số tương ứng.",
+              "params": {
+                "latitude": 10.8231,
+                "longitude": 106.6297,
+                "reason": "Kiểm thử GPS",
+                "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+              },
+              "state_changes": "Có thể thay đổi trạng thái hoặc phát sinh bản ghi mới trên hệ thống.",
+              "risk_if_approved": "Mức độ rủi ro được đánh giá là LOW.",
+              "consequences_if_declined": "Thao tác bị hủy bỏ an toàn, hệ thống giữ nguyên hiện trạng.",
+              "reversibility": "Khả năng hoàn tác phụ thuộc vào đặc tính kỹ thuật của công cụ.",
+              "alternatives": "Thực hiện thủ công hoặc điều chỉnh lại yêu cầu hội thoại."
+            },
+            "message": "Hành động này cần được xác nhận trước khi thực hiện."
+          },
+          "output_data": {
+            "interaction": {
+              "kind": "approval",
+              "farm_name": "Tien Giang Pineapple Farm",
+              "device_name": null,
+              "title": "Cập nhật GPS",
+              "current_coordinates": {
+                "latitude": null,
+                "longitude": null
+              },
+              "proposed_coordinates": {
+                "latitude": 10.8231,
+                "longitude": 106.6297
+              },
+              "duration_minutes": null,
+              "reason": "Kiểm thử GPS",
+              "confirm_label": "Xác nhận cập nhật",
+              "action_id": "***REDACTED***",
+              "status": "PENDING",
+              "expires_at": "2026-12-06T09:45:49.648095+00:00",
+              "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+            },
+            "status": "pending_confirmation",
+            "execution_state": "REQUESTED_PENDING_CONFIRMATION",
+            "state_lifecycle": {
+              "requested": true,
+              "acknowledged": false,
+              "observed": false
+            },
+            "hardware_actuated": false,
+            "type": "action_confirmation",
+            "action_id": "***REDACTED***",
+            "tool": "farm_location_update",
+            "arguments": {
+              "latitude": 10.8231,
+              "longitude": 106.6297,
+              "reason": "Kiểm thử GPS",
+              "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+            },
+            "risk_level": "LOW",
+            "target": "Thiết bị trạm nông nghiệp (Farm 3fbe590c-03d6-4063-bf9d-9a37295b6a29)",
+            "reason": "Thao tác 'farm_location_update' có thể thay đổi trạng thái hoạt động của thiết bị/hệ thống.",
+            "impact": "Phát lệnh điều khiển tới Thiết bị trạm nông nghiệp (Farm 3fbe590c-03d6-4063-bf9d-9a37295b6a29). Có thể tiêu thụ điện hoặc nguồn nước.",
+            "explanation": {
+              "why": "Đại lý AI đề xuất thực thi công cụ 'farm_location_update' theo chuỗi kế hoạch giải quyết nhiệm vụ.",
+              "what": "Thực hiện hàm 'farm_location_update' với các tham số tương ứng.",
+              "params": {
+                "latitude": 10.8231,
+                "longitude": 106.6297,
+                "reason": "Kiểm thử GPS",
+                "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+              },
+              "state_changes": "Có thể thay đổi trạng thái hoặc phát sinh bản ghi mới trên hệ thống.",
+              "risk_if_approved": "Mức độ rủi ro được đánh giá là LOW.",
+              "consequences_if_declined": "Thao tác bị hủy bỏ an toàn, hệ thống giữ nguyên hiện trạng.",
+              "reversibility": "Khả năng hoàn tác phụ thuộc vào đặc tính kỹ thuật của công cụ.",
+              "alternatives": "Thực hiện thủ công hoặc điều chỉnh lại yêu cầu hội thoại."
+            },
+            "message": "Hành động này cần được xác nhận trước khi thực hiện."
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "kind": "approval",
+          "farm_name": "Tien Giang Pineapple Farm",
+          "device_name": null,
+          "title": "Cập nhật GPS",
+          "current_coordinates": {
+            "latitude": null,
+            "longitude": null
+          },
+          "proposed_coordinates": {
+            "latitude": 10.8231,
+            "longitude": 106.6297
+          },
+          "duration_minutes": null,
+          "reason": "Kiểm thử GPS",
+          "confirm_label": "Xác nhận cập nhật",
+          "action_id": "***REDACTED***",
+          "status": "PENDING",
+          "expires_at": "2026-12-06T09:45:49.648095+00:00",
+          "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+        }
+      ],
+      "route": "direct_tool",
+      "reason": "CURRENT_TURN_OPERATION"
+    },
+    {
+      "prompt": "Xem lịch sử bật tắt của bơm trong 7 ngày qua.",
+      "image_source": null,
+      "status": "completed",
+      "answer": "Trang trại Tien Giang Pineapple Farm chưa có bơm phù hợp được đăng ký.",
+      "trace": [],
+      "interactions": [],
+      "route": "clarify",
+      "reason": "CURRENT_TURN_OPERATION"
+    },
+    {
+      "prompt": "Bật bơm test <device_id> trong 5 phút.",
+      "image_source": null,
+      "status": "completed",
+      "answer": "Trang trại Tien Giang Pineapple Farm chưa có bơm phù hợp được đăng ký.",
+      "trace": [],
+      "interactions": [],
+      "route": "clarify",
+      "reason": "CURRENT_TURN_OPERATION"
+    },
+    {
+      "prompt": "Hôm nay trang trại có cần tưới không? Diện tích tưới 1.000 m², lưu lượng bơm 5 m³/giờ.",
+      "image_source": null,
+      "status": "completed",
+      "answer": "Chưa thể phân tích tưới vì trang trại chưa có đủ tọa độ GPS để lấy thời tiết đúng vị trí. Vui lòng cập nhật GPS trước.",
+      "trace": [
+        {
+          "tool": "irrigation.analyze_need",
+          "args": {
+            "date": "2026-12-06",
+            "irrigated_area_m2": 1000.0,
+            "flow_rate_m3_h": 5.0,
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+          },
+          "arguments": {
+            "date": "2026-12-06",
+            "irrigated_area_m2": 1000.0,
+            "flow_rate_m3_h": 5.0,
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+          },
+          "duration": 0.304,
+          "duration_ms": 304,
+          "status": "error",
+          "source": "shared_direct_tool",
+          "farm_id_source": null,
+          "result_preview": "{\"status\": \"error\", \"error_code\": \"IRRIGATION_LOCATION_MISSING\", \"message\": \"Chưa thể phân tích tưới vì trang trại chưa có đủ tọa độ GPS để lấy thời tiết đúng vị trí. Vui lòng cập nhật GPS trước.\", \"request_id\": \"0e812e81-3175-4489-83b7-29ae15c687bb\"}",
+          "response": {
+            "status": "error",
+            "error_code": "IRRIGATION_LOCATION_MISSING",
+            "message": "Chưa thể phân tích tưới vì trang trại chưa có đủ tọa độ GPS để lấy thời tiết đúng vị trí. Vui lòng cập nhật GPS trước.",
+            "request_id": "0e812e81-3175-4489-83b7-29ae15c687bb"
+          },
+          "output_data": {
+            "status": "error",
+            "error_code": "IRRIGATION_LOCATION_MISSING",
+            "message": "Chưa thể phân tích tưới vì trang trại chưa có đủ tọa độ GPS để lấy thời tiết đúng vị trí. Vui lòng cập nhật GPS trước.",
+            "request_id": "0e812e81-3175-4489-83b7-29ae15c687bb"
+          }
+        }
+      ],
+      "interactions": [],
+      "route": "direct_tool",
+      "reason": "CURRENT_TURN_OPERATION"
+    },
+    {
+      "prompt": "Cây này có dấu hiệu bệnh gì? Hãy nêu độ tin cậy và hướng kiểm tra tiếp theo.",
+      "image_source": "synthetic PNG fixture",
+      "status": "completed",
+      "answer": "Chưa thể phân loại ảnh ở lượt này. Vui lòng kiểm tra ảnh hoặc thử lại khi dịch vụ sẵn sàng.",
+      "trace": [
+        {
+          "tool": "classify_pineapple_disease",
+          "args": {
+            "image_data": "***REDACTED***",
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+          },
+          "arguments": {
+            "image_data": "***REDACTED***",
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+          },
+          "duration": 2.442,
+          "duration_ms": 2442,
+          "status": "error",
+          "source": "shared_direct_tool",
+          "farm_id_source": null,
+          "result_preview": "Máy chủ mô hình Edge Impulse không phản hồi: Mô hình Edge Impulse hiện không khả dụng tại http://127.0.0.1:1337.",
+          "response": "Máy chủ mô hình Edge Impulse không phản hồi: Mô hình Edge Impulse hiện không khả dụng tại http://127.0.0.1:1337.",
+          "output_data": "Máy chủ mô hình Edge Impulse không phản hồi: Mô hình Edge Impulse hiện không khả dụng tại http://127.0.0.1:1337."
+        }
+      ],
+      "interactions": [],
+      "route": "direct_tool",
+      "reason": "CURRENT_TURN_IMAGE"
+    }
+  ]
+}

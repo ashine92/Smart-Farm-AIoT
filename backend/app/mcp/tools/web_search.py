@@ -7,6 +7,7 @@ Enforces agricultural safety guardrails:
 """
 
 from datetime import datetime, timedelta, timezone
+import asyncio
 import logging
 import re
 from typing import List, Optional
@@ -16,6 +17,7 @@ from ddgs import DDGS
 
 from app.mcp.core.tool_registry import tool_registry
 from app.mcp.core.types import MCPToolResult, ToolInputSchema
+from app.citations.web_sources import normalize_web_payload, valid_source_url
 
 logger = logging.getLogger(__name__)
 VIETNAM_TZ = timezone(timedelta(hours=7))
@@ -63,6 +65,11 @@ def _extract_clean_domain(url: str) -> str:
         return ""
 
 
+def _search_provider(query: str, max_results: int):
+    with DDGS(timeout=10) as ddgs:
+        return list(ddgs.text(query, max_results=max(max_results * 2, 8), region="vn-vi"))
+
+
 async def search_web(
     query: str,
     max_results: int = 5,
@@ -76,6 +83,7 @@ async def search_web(
     """
     if limit is not None and isinstance(limit, int) and limit > 0:
         max_results = limit
+    max_results = max(1, min(max_results, 5))
     clean_query = (query or "").strip()
     if not clean_query:
         return MCPToolResult.error("Vui lòng cung cấp từ khóa tìm kiếm (query).")
@@ -106,29 +114,27 @@ async def search_web(
     # 2. Execute search with DuckDuckGo
     try:
         raw_results = []
-        with DDGS() as ddgs:
-            for r in ddgs.text(clean_query, max_results=max(max_results * 2, 8), region="vn-vi"):
-                url = (r.get("href") or r.get("url") or "").strip()
-                if not url.startswith(("http://", "https://")):
-                    continue
-                if any(bad in url.lower() for bad in BLOCKED_SPAM_DOMAINS):
-                    continue
-
-                domain = _extract_clean_domain(url)
-                pub_date = r.get("date") or r.get("published") or None
-                if isinstance(pub_date, str):
-                    pub_date = pub_date.strip() or None
-
-                raw_results.append({
-                    "title": (r.get("title") or "").strip(),
-                    "snippet": (r.get("body") or r.get("snippet") or "").strip(),
-                    "url": url,
-                    "domain": domain,
-                    "published_date": pub_date,
-                    "retrieved_at": retrieved_at_str,
-                    "retrieved_at_iso": retrieved_at_iso,
-                    "is_trusted_source": any(dom in url.lower() for dom in TRUSTED_DOMAINS),
-                })
+        provider_results = await asyncio.to_thread(_search_provider, clean_query, max_results)
+        for r in provider_results:
+            url = (r.get("href") or r.get("url") or "").strip()
+            if not valid_source_url(url):
+                continue
+            domain = _extract_clean_domain(url)
+            if any(domain == bad or domain.endswith("." + bad) for bad in BLOCKED_SPAM_DOMAINS):
+                continue
+            pub_date = r.get("date") or r.get("published") or None
+            if isinstance(pub_date, str):
+                pub_date = pub_date.strip() or None
+            raw_results.append({
+                "title": (r.get("title") or "").strip(),
+                "snippet": (r.get("body") or r.get("snippet") or "").strip(),
+                "url": url,
+                "domain": domain,
+                "published_date": pub_date,
+                "retrieved_at": retrieved_at_str,
+                "retrieved_at_iso": retrieved_at_iso,
+                "is_trusted_source": any(domain == dom or domain.endswith("." + dom) for dom in TRUSTED_DOMAINS),
+            })
 
         if not raw_results:
             return MCPToolResult.json_result({
@@ -143,7 +149,7 @@ async def search_web(
         sorted_results = sorted(raw_results, key=lambda x: x["is_trusted_source"], reverse=True)
         final_results = sorted_results[:max_results]
 
-        return MCPToolResult.json_result({
+        return MCPToolResult.json_result(normalize_web_payload({
             "status": "success",
             "results": final_results,
             "count": len(final_results),
@@ -156,7 +162,7 @@ async def search_web(
                 "trusted_count": sum(1 for r in final_results if r["is_trusted_source"]),
                 "retrieved_at": retrieved_at_str,
             },
-        })
+        }))
     except Exception as e:
         logger.error(f"Web search error: {e}")
         return MCPToolResult.json_result({

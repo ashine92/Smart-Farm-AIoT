@@ -62,7 +62,6 @@ class TestToolRegistration:
         "database.query_sensors",
         "database.get_devices",
         "database.get_alarms",
-        "qr.generate",
         "filesystem.write_report",
         "filesystem.read_file",
         "filesystem.list_reports",
@@ -70,7 +69,6 @@ class TestToolRegistration:
         "web.search",
         "classify_pineapple_disease",
         "forecast.predict_yield",
-        "forecast.predict_environment",
         "knowledge.search",
     ]
 
@@ -80,7 +78,8 @@ class TestToolRegistration:
         for tool_name in self.EXPECTED_TOOLS:
             assert tool_name in registered, f"Tool '{tool_name}' not registered"
         # Verify alias resolution
-        assert tool_registry.get_tool("vision.detect_disease") is not None
+        assert tool_registry.get_tool("classify_pineapple_disease") is not None
+        assert tool_registry.get_tool("vision.detect_disease") is None
 
     def test_each_tool_has_description(self, tool_registry):
         """Each tool must have a non-empty description."""
@@ -159,18 +158,11 @@ class TestWeatherTools:
 # ---------------------------------------------------------------------------
 
 class TestQRTool:
-    """Test QR code generation."""
+    """QR generation is outside the current tool catalog."""
 
     @pytest.mark.asyncio
-    async def test_generate_qr_success(self, tool_registry):
-        """QR code generation with valid data should succeed."""
-        result = await tool_registry.execute("qr.generate", {"data": "test_device_001"})
-        assert result.isError is False
-        
-        data = json.loads(result.content[0]["text"])
-        assert data["status"] == "success"
-        assert "base64_image" in data
-        assert data["base64_image"].startswith("data:image/png;base64,")
+    async def test_generate_qr_is_not_registered(self, tool_registry):
+        assert tool_registry.get_tool("qr.generate") is None
 
 
 # ---------------------------------------------------------------------------
@@ -254,7 +246,7 @@ class TestVisionTool:
             b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00\xff\xdb\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t\x08\n\x0c\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f\x14\x1d\x1a\x1f\x1e\x1d\x1a\x1c\x1c $.' \",#\x1c\x1c(7),01444\x1f'9=82<.342\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xc4\x00\x1f\x00\x00\x01\x05\x01\x01\x01\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\xff\xda\x00\x08\x01\x01\x00\x00?\x00\xbf\x00\xff\xd9"
         ).decode()
         result = await tool_registry.execute(
-            "vision.detect_disease",
+            "classify_pineapple_disease",
             {"image_url": tiny_b64}
         )
         assert result.isError is False
@@ -286,19 +278,9 @@ class TestForecastTools:
         assert data.get("status") == "mock" or data.get("source") == "dữ liệu_mô_phỏng"
 
     @pytest.mark.asyncio
-    async def test_predict_environment_mock(self, tool_registry):
-        """Env prediction should return predictions array with source."""
-        result = await tool_registry.execute(
-            "forecast.predict_environment",
-            {"farm_id": "test-farm-id"}
-        )
-        assert result.isError is False
-        
-        data = json.loads(result.content[0]["text"])
-        assert "predictions" in data
-        assert isinstance(data["predictions"], list)
-        assert len(data["predictions"]) > 0
-        assert data.get("status") == "mock" or data.get("source") == "dữ liệu_mô_phỏng"
+    async def test_hourly_forecast_is_part_of_weather_tool(self, tool_registry):
+        assert tool_registry.get_tool("forecast.predict_environment") is None
+        assert "hours_ahead" in tool_registry.get_tool("weather.get_forecast").inputSchema.properties
 
 
 # ---------------------------------------------------------------------------
@@ -325,12 +307,10 @@ class TestStateIsolation:
         weather_result = await tool_registry.execute("weather.get_current", {})
         weather_data = json.loads(weather_result.content[0]["text"])
         
-        # Call QR next — should not contain weather data
-        qr_result = await tool_registry.execute("qr.generate", {"data": "test123"})
-        qr_data = json.loads(qr_result.content[0]["text"])
-        
-        assert "temperature" not in qr_data
-        assert "base64_image" in qr_data
+        # An unknown tool must not reuse the preceding successful result.
+        result = await tool_registry.execute("removed.test_tool", {})
+        assert result.isError is True
+        assert "temperature" not in result.content[0]["text"]
 
 
 # ---------------------------------------------------------------------------
@@ -347,3 +327,50 @@ class TestIntentRouterImageSupport:
     def test_image_analysis_in_simple_intents(self):
         from app.agents.intent_router import Intent, SIMPLE_INTENTS
         assert Intent.IMAGE_ANALYSIS in SIMPLE_INTENTS
+
+
+class TestSlowToolExecutionGuard:
+    """Ensure tools taking >0.5s are not killed/re-run by the 0.5s DB logging timeout."""
+
+    @pytest.mark.asyncio
+    async def test_slow_tool_executes_exactly_once(self, tool_registry):
+        from app.mcp.core.types import MCPToolResult, ToolInputSchema
+
+        calls = 0
+
+        async def slow_handler(query: str) -> MCPToolResult:
+            nonlocal calls
+            calls += 1
+            await asyncio.sleep(0.65)
+            return MCPToolResult.json_result({"ok": True, "query": query})
+
+        tool_registry.register(
+            name="test.slow_rag_probe",
+            description="Slow probe tool (>0.5s)",
+            handler=slow_handler,
+            input_schema=ToolInputSchema(properties={"query": {"type": "string"}}, required=["query"]),
+        )
+        res = await tool_registry.execute("test.slow_rag_probe", {"query": "lên luống trồng dứa"}, timeout=5.0)
+        assert res.isError is False
+        assert calls == 1
+        assert json.loads(res.content[0]["text"])["ok"] is True
+
+    @pytest.mark.asyncio
+    async def test_timeout_produces_clear_non_empty_message(self, tool_registry):
+        from app.mcp.core.types import MCPToolResult, ToolInputSchema
+
+        async def hanging_handler() -> MCPToolResult:
+            await asyncio.sleep(2.0)
+            return MCPToolResult.json_result({"ok": True})
+
+        tool_registry.register(
+            name="test.hanging_probe",
+            description="Hanging probe tool",
+            handler=hanging_handler,
+            input_schema=ToolInputSchema(properties={}, required=[]),
+        )
+        res = await tool_registry.execute("test.hanging_probe", {}, timeout=0.1)
+        assert res.isError is True
+        text = res.content[0]["text"]
+        assert "Quá thời gian thực thi" in text
+        assert not text.rstrip().endswith(":")

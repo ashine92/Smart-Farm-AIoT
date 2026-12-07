@@ -14,6 +14,12 @@ def test_trivial_message_rejection():
     
     # Meaningful message
     assert should_extract("Nhiệt độ nhà kính 1 đang là 35 độ", "Vâng tôi đã ghi nhận") is True
+
+    # Failed or clarification fallback replies should not trigger background LLM extraction
+    assert should_extract(
+        "Trồng dứa có cần lên luống cao không, hay cứ cày bằng rồi cắm chồi xuống?",
+        "Mình chưa xử lý được yêu cầu tra cứu lúc này. Bạn vui lòng thử lại.",
+    ) is False
     
 def test_invalid_extraction_output():
     extractor = OllamaMemoryExtractor(Settings())

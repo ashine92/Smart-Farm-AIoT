@@ -60,7 +60,7 @@ class GuardrailsEngine:
     """Multi-Point Guardrails Engine for the Farm AI Agent Runtime."""
 
     @classmethod
-    def validate_input(cls, user_message: str, user_role: str = "VIEWER") -> GuardrailResult:
+    def validate_input(cls, user_message: str, user_role: str = "UNKNOWN") -> GuardrailResult:
         """
         Input Guardrail: Detects jailbreak, prompt injection, and destructive commands.
         Ensures benign agricultural chemistry questions are NOT blocked.

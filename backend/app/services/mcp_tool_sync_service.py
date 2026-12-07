@@ -343,14 +343,16 @@ async def reconcile_mcp_tools(
             tool = existing_map[r_name]
             schema_changed = (tool.input_schema != r_meta["input_schema"])
             out_schema_changed = (r_meta["output_schema"] and tool.output_schema != r_meta["output_schema"])
-            reactivated = not tool.enabled
+            # Discovery must preserve an administrator's disabled setting.
+            reactivated = not tool.enabled and (tool.metadata_config or {}).get("status") == "DEPRECATED"
 
             if schema_changed or out_schema_changed or reactivated:
                 tool.input_schema = r_meta["input_schema"]
                 if r_meta["output_schema"]:
                     tool.output_schema = r_meta["output_schema"]
 
-                tool.enabled = True
+                if reactivated:
+                    tool.enabled = True
                 tool.version = (tool.version or 1) + (1 if schema_changed else 0)
                 tool.category = category
                 tool.endpoint = endpoint_url or tool.endpoint

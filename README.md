@@ -40,7 +40,7 @@ Hệ thống được thiết kế chuyên biệt cho canh tác **Dứa MD2 thư
 Để giải quyết bài toán trên, **Smart Farm AIoT** thiết lập nguyên tắc **"Phân tách Nguồn Sự thật (Source-of-Truth Separation)"**:
 - **Số liệu thời gian thực (Live Telemetry)** lấy từ trạm cảm biến STM32 $\leftrightarrow$ ThingsBoard Cloud $\leftrightarrow$ PostgreSQL Replica.
 - **Tính toán nhu cầu tưới ($ET_0, ET_c, TAW, RAW, D_r$)** do động cơ khoa học xác định `pyfao56` đảm nhiệm, tuyệt đối không để LLM tính nhẩm.
-- **Tri thức quy trình canh tác, phân bón & thuốc BVTV** được truy xuất từ kho tài liệu chuẩn hóa qua **Qdrant Hybrid RAG (`BAAI/bge-m3` Dense + BM25 Sparse)** đã được **Chuyên gia Nông học (`EXPERT`)** kiểm duyệt.
+- **Tri thức quy trình canh tác, phân bón & thuốc BVTV** được truy xuất từ kho tài liệu chuẩn hóa qua **Qdrant Hybrid RAG (`BAAI/bge-m3` Dense + BM25 Sparse)** đã được **Chuyên gia Nông học (`AGRICULTURAL_EXPERT`)** kiểm duyệt.
 - **Điều khiển thiết bị vật lý (Máy bơm)** bắt buộc đi qua màng chắn **Zero-Trust Hardware Safety Interlock** và quy trình xác nhận **Human-in-the-Loop (HITL) 2 bước**.
 
 ---
@@ -52,7 +52,7 @@ Hệ thống được thiết kế chuyên biệt cho canh tác **Dứa MD2 thư
 | **1. Giám sát Vi khí hậu & Ghi Log Đa trạm** | Thu thập trực tiếp 11 thông số vi khí hậu & dinh dưỡng đất; đồng bộ 2 chiều ThingsBoard Cloud $\leftrightarrow$ PostgreSQL `public.telemetry`; hiển thị thẻ Cue Cards động, biểu đồ xu hướng Dual-Axis và **Bảng Nhật ký Ghi Log Vi khí hậu (Mục B7)** hỗ trợ lọc trạng thái & xuất CSV. | STM32F103, ThingsBoard MQTT/REST, PostgreSQL 16, Forward-Fill (LOCF), Recharts |
 | **2. Điều khiển Máy bơm An toàn (Zero-Trust HITL)** | Tự động khóa lệnh bơm khi độ ẩm đất $\ge 38.0\%$ (`HIGH_SOIL_MOISTURE_LOCKOUT`) hoặc dự báo mưa $\ge 15.0\text{ mm}$ (`FORECAST_RAIN_LOCKOUT`); xác nhận 2 bước chống phát lại (Anti-replay `action_id` TTL 5 phút); hỗ trợ Manual Override trên Dashboard và nút bấm cơ học tại tủ điện (`PA0`). | `DeviceCommandService`, `IoTSafetyInterlock`, `action_confirmation.py`, ThingsBoard RPC |
 | **3. Mô hình Cân bằng Nước Khoa học FAO-56** | Tính bốc thoát hơi nước tham chiếu Penman-Monteith ($ET_0$), nhu cầu nước dứa MD2 ($ET_c = K_c \times ET_0$), độ thiếu hụt vùng rễ ($D_r$), hệ số stress ($K_s$), đối chiếu chéo với cảm biến VWC và lập bảng khuyến nghị tưới 7 ngày tới. | `pyfao56==1.4.3`, Open-Meteo API, `weather_cache`, `FAO56IrrigationService` |
-| **4. AI Agent Đa kỹ năng & Hybrid MCP (103 Tools)** | Định tuyến thông minh kết hợp `IntentRouter`, `SkillRouter` (13 Agent Skills) và `Dynamic BM25 Tool Shortlist`; hỗ trợ chuyển đổi nóng giữa **Ollama (`qwen2.5:1.5b`)** và **Azure OpenAI (`gpt-5`)**; tích hợp **31 MCP Internal Tools** và **72 External Tools** (Google Drive MCP & Notion MCP qua OAuth 2.0 PKCE). | Microsoft Semantic Kernel, MCP SDK `1.29.1`, `ToolShortlistBuilder` |
+| **4. AI Agent Đa kỹ năng & Hybrid MCP (103 Tools)** | Định tuyến thông minh kết hợp `IntentRouter`, `SkillRouter` (13 Agent Skills) và `Dynamic BM25 Tool Shortlist`; hỗ trợ chuyển đổi nóng giữa **Ollama (`qwen2.5:1.5b`)** và **Azure OpenAI (`gpt-5`)**; tích hợp **29 MCP Internal Tools** và **74 External Tools** (Google Drive MCP & Notion MCP qua OAuth 2.0 PKCE). | Microsoft Semantic Kernel, MCP SDK `1.29.1`, `ToolShortlistBuilder` |
 | **5. Kiến trúc Bộ nhớ AI 3 Tầng (3-Stage Memory)** | **Stage 1**: Quản lý ngân sách token cứng (`tiktoken` Working Memory Pruning); **Stage 2**: Phản tư kinh nghiệm quá khứ (`EpisodicReflectionEngine` Few-Shot Replay); **Stage 3**: Bộ nhớ sự thật ngữ nghĩa (`FarmMemoryVectorStore` BGE-M3) có giao diện Xem/Thêm/Sửa/Xóa trực tiếp trên Web. | `TokenBudgetManager`, `EpisodicReflectionEngine`, Qdrant `farm_memories` |
 | **6. Hybrid RAG & Document Intelligence** | Bóc tách PDF phức tạp (ghép bảng đa trang `Table Stitching`, trích xuất hình ảnh/sơ đồ `Figure Extractor`, mục lục `TOC`, `LlamaCloud v2` quota tracker); quy trình phê duyệt 2 bước bởi `AGRICULTURAL_EXPERT`; tìm kiếm lai Dense + Sparse kèm `CitationGuardrail`. | `PyMuPDF`, `pdfplumber`, `BAAI/bge-m3`, Qdrant `smart_farm_knowledge` |
 | **7. Đàm thoại Giọng nói Thời gian thực (Live Voice)** | Hội thoại giọng nói song công (Full-Duplex WebSocket `/api/v1/voice/ws`) với VAD thích ứng, chống tự ngắt lời do tiếng vọng loa, pipelining TTS theo ranh giới câu và **11 nhân vật giọng đọc Neural 24kHz** (*Minh Quân, Ái Hân, Adam, Mỹ Duyên, Đức Trí...*). | CIT Voice Studio (`VieNeu-TTS-v3-Nano` ONNX), Web Audio API, Web Speech API |
@@ -154,7 +154,7 @@ graph TD
         API["FastAPI ASGI Server<br/>27 API Routers (/api/v1) + SSE + WebSocket (/voice/ws)"]
         WRK["Background Workers<br/>30s Telemetry Sync & 3s Rapid Pump Monitor"]
         SVC["Domain Services<br/>FAO-56 (pyfao56), Open-Meteo, DeviceCommandService,<br/>VietGAP C1-C4, Reports, Telemetry Replica Sync"]
-        SEC["Zero-Trust Security & Guardrails<br/>5-Role RBAC + IoTSafetyInterlock + ActionConfirmation"]
+        SEC["Zero-Trust Security & Guardrails<br/>4-Role RBAC + IoTSafetyInterlock + ActionConfirmation"]
         API <--> PG & RD & SVC
         SVC <--> SEC & TB & QD
         WRK <--> TB & PG
@@ -165,7 +165,7 @@ graph TD
         LLM["Ollama (:11434 Qwen2.5) / Azure OpenAI (GPT-5)"]
         TTS["CIT Voice Studio (:8001)<br/>VieNeu-TTS-v3-Nano 24kHz (11 Giọng đọc)"]
         EI["Edge Impulse Runner (:1337)<br/>4-Class Pineapple Disease TinyML"]
-        MCP["Hybrid MCP Server (31 Internal Tools)<br/>+ Google Drive MCP & Notion MCP (72 External Tools)"]
+        MCP["Hybrid MCP Server (31 Internal Tools)<br/>+ Google Drive MCP & Notion MCP (74 External Tools)"]
         API <--> AG & TTS
         AG <--> LLM & MCP & SVC
         SVC <--> EI
@@ -179,17 +179,16 @@ graph TD
     end
 ```
 
-### 5.2. Hệ thống 5 Phân quyền Người dùng (5-Role RBAC & Separation of Duties)
+### 5.2. Hệ thống 4 Phân quyền Người dùng (4-Role RBAC & Separation of Duties)
 
 Hệ thống thực thi kiểm soát truy cập dựa trên vai trò (`backend/app/core/permissions.py`) đọc trực tiếp từ PostgreSQL theo từng request và cô lập chặt chẽ phạm vi nông trại (`require_farm_access` / `_enforce_farm_scope`):
 
 | Vai trò (`UserRole`) | Phạm vi Dữ liệu (Scope) | Quyền hạn Nghiệp vụ & Nguyên tắc Phân tách Trách nhiệm (SoD) |
 | :--- | :--- | :--- |
 | **1. `ADMIN`** | Toàn hệ thống | Quản trị người dùng (`user.manage`), cấu hình & kiểm toán MCP (`mcp.manage`, `mcp.audit`), toàn quyền nông trại & thiết bị. **Lưu ý SoD**: `ADMIN` **không** có quyền `kb.approve` để bảo đảm tính độc lập học thuật của kho tri thức. |
-| **2. `MANAGER`** (`FARM_MANAGER`) | Các nông trại được phân công (`UserFarmAssignment`) | Quản lý thông tin nông trại (`farm.manage`), thiết bị (`device.manage`), điều khiển máy bơm (`device.control`), xử lý cảnh báo (`alarm.manage`) và lập hồ sơ VietGAP C1–C4 (`vietgap.manage`). |
-| **3. `EXPERT`** (`AGRICULTURAL_EXPERT`) | Kho tri thức Nông học & VietGAP | **Vai trò duy nhất** có thẩm quyền đối chiếu bản gốc/chuẩn hóa (`kb.review_content`) và phê duyệt xuất bản tài liệu kỹ thuật vào Qdrant RAG (`kb.approve`). |
+| **2. `FARM_MANAGER`** (`FARM_MANAGER`) | Các nông trại được phân công (`UserFarmAssignment`) | Quản lý thông tin nông trại (`farm.manage`), thiết bị (`device.manage`), điều khiển máy bơm (`device.control`), xử lý cảnh báo (`alarm.manage`) và lập hồ sơ VietGAP C1–C4 (`vietgap.manage`). |
+| **3. `AGRICULTURAL_EXPERT`** (`AGRICULTURAL_EXPERT`) | Kho tri thức Nông học & VietGAP | **Vai trò duy nhất** có thẩm quyền đối chiếu bản gốc/chuẩn hóa (`kb.review_content`) và phê duyệt xuất bản tài liệu kỹ thuật vào Qdrant RAG (`kb.approve`). |
 | **4. `FARMER`** | Nông trại trực thuộc (`user.farm_id`) | Giám sát vi khí hậu (`telemetry.view`), điều khiển máy bơm qua xác nhận 2 bước (`device.control`), ghi nhật ký canh tác & VietGAP (`farm_log.create`, `vietgap.create`), sử dụng Trợ lý AI & Live Voice. |
-| **5. `VIEWER`** | Nông trại được cấp quyền xem | Quyền **chỉ đọc (Read-only)** trên toàn bộ bảng điều khiển vi khí hậu, biểu đồ, nhật ký log, cảnh báo và tra cứu VietGAP. Bị chặn mọi thao tác ghi hoặc điều khiển phần cứng. |
 
 ### 5.3. Ghi Log Dữ liệu Vi Khí Hậu & 15 Phân hệ Giao diện Web App (`frontend/src/`)
 
@@ -231,8 +230,8 @@ Hệ thống thực thi kiểm soát truy cập dựa trên vai trò (`backend/a
 2. **Stage 2 — Episodic Reflection Engine (`backend/app/memory/reflection_engine.py`)**: Tự động phản tư sau mỗi lượt thực thi công cụ theo bộ 4 `<Goal, Plan, Error/Outcome, Lesson Learned>`, lưu vào bảng `agent_reflections` và nạp làm mẫu **Few-Shot In-Context Learning** cho các truy vấn tương tự về sau.
 3. **Stage 3 — Hybrid Vector Semantic Fact Memory (`backend/app/memory/vector_store.py`)**: Lưu trữ sự thật dài hạn về nông trại trong PostgreSQL `agent_memories` đồng bộ với Qdrant collection `farm_memories` (`BAAI/bge-m3`), cho phép người dùng **Xem / Thêm / Sửa / Xóa** từng dòng trực tiếp trong modal *Cài đặt Trợ lý*.
 
-### 6.3. Danh mục 31 MCP Internal Tools & 72 External Tools
-- **31 MCP Internal Tools (`backend/app/mcp/tools/`)**: Bao phủ 9 nhóm nghiệp vụ (*IoT & Telemetry*, *Phân tích thống kê & phát hiện dị biệt cảm biến*, *Thời tiết Open-Meteo*, *Cân bằng nước FAO-56*, *Chẩn đoán bệnh lá dứa TinyML*, *Hybrid RAG & Truy vấn bảng biểu/mục lục*, *VietGAP C1–C4 & QR Code*, *Quản trị người dùng*, *Điều khiển máy bơm HITL & Dừng khẩn cấp*).
+### 6.3. Danh mục 29 MCP Internal Tools & 74 External Tools
+- **29 MCP Internal Tools (`backend/app/mcp/tools/`)**: Bao phủ 9 nhóm nghiệp vụ (*IoT & Telemetry*, *Phân tích thống kê & phát hiện dị biệt cảm biến*, *Thời tiết Open-Meteo*, *Cân bằng nước FAO-56*, *Chẩn đoán bệnh lá dứa TinyML*, *Hybrid RAG & Truy vấn bảng biểu/mục lục*, *VietGAP C1–C4 & QR Code*, *Quản trị người dùng*, *Điều khiển máy bơm HITL & Dừng khẩn cấp*).
 - **72 MCP External Tools (`backend/app/mcp/client/`)**:
   - **9 Google Drive MCP Tools**: Tìm kiếm, đọc tài liệu, tạo thư mục, tải tệp và cập nhật phiên bản tài liệu nông trại.
   - **63 Notion MCP Tools**: Đồng bộ cơ sở dữ liệu Notion, trang nhật ký mùa vụ và báo cáo nhóm.
@@ -267,7 +266,7 @@ smart-farm-aiot/
 │   │   ├── main.py                        # FastAPI Entrypoint & Lifespan (MCP sync, KB sync, BGE-M3 warmup, workers)
 │   │   ├── agents/                        # FarmAgent, IntentRouter, SkillRouter, SkillRegistry, Handlers, Prompts
 │   │   ├── api/v1/                        # 27 REST/SSE/WebSocket Routers (chat, voice_stream, speech, memory, ...)
-│   │   ├── core/                          # Config, Async DB, Security JWT, 5-Role RBAC Permissions, ActionConfirmation
+│   │   ├── core/                          # Config, Async DB, Security JWT, 4-Role RBAC Permissions, ActionConfirmation
 │   │   ├── guardrails/                    # IoTSafetyInterlock, GuardrailsEngine, CitationGuardrail, SensorGuardrail
 │   │   ├── mcp/                           # MCP Server STDIO, ToolRegistry, BM25 Tool Search, 18 Tool Modules, OAuth Clients
 │   │   ├── memory/                        # 3-Stage Memory (TokenBudgetManager, EpisodicReflectionEngine, VectorStore)
@@ -295,7 +294,7 @@ smart-farm-aiot/
 │   ├── 03-ai-agent-and-mcp.md             # AI Agent, 13 Skills, 3-Stage Memory & Hybrid MCP
 │   ├── 04-rag-and-document-intelligence.md# Hybrid RAG, Document Intelligence & Kiểm duyệt Chuyên gia
 │   ├── 05-agronomy-disease-and-vietgap.md # Nông học FAO-56, Chẩn đoán bệnh Edge Impulse, VietGAP & Live Voice
-│   ├── 06-database-security-and-frontend.md# CSDL PostgreSQL, 5-Role RBAC, REST API & React Frontend
+│   ├── 06-database-security-and-frontend.md# CSDL PostgreSQL, 4-Role RBAC, REST API & React Frontend
 │   ├── 07-installation-guide.md           # Hướng dẫn cài đặt, triển khai Docker/Local/Ngrok từ A-Z
 │   └── 08-fao56-calculation.md            # Cơ sở toán học & Mô hình tính cân bằng nước FAO-56 Dứa MD2
 │
@@ -325,7 +324,7 @@ docker compose up -d --build
 # 3. Tải mô hình ngôn ngữ cục bộ Qwen2.5:1.5b vào container Ollama
 docker exec smartfarm-ollama ollama pull qwen2.5:1.5b
 
-# 4. Chạy миграции CSDL Alembic & Khởi tạo tài khoản mẫu 5 phân quyền
+# 4. Chạy миграции CSDL Alembic & Khởi tạo tài khoản mẫu 4 phân quyền
 docker exec smartfarm-backend alembic upgrade head
 docker exec smartfarm-backend python scripts/seed_users.py
 ```
@@ -361,7 +360,7 @@ Hệ thống chạy container **`smartfarm-qdrant`** mở cổng REST API / Web 
 | Tiêu chí So sánh | **`smart_farm_knowledge`** (Kho Tri thức Nông học RAG) | **`farm_memories`** (Bộ nhớ Ngữ nghĩa Dài hạn của AI Agent) |
 | :--- | :--- | :--- |
 | **1. Mục đích cốt lõi** | Lưu trữ **tri thức khoa học, quy chuẩn kỹ thuật & pháp lý dùng chung** (Quy trình canh tác dứa MD2, tiêu chuẩn VietGAP TCVN 11892-1:2026, danh mục thuốc BVTV, bảng liều lượng phân bón) để phục vụ truy hồi **Hybrid RAG** và chống ảo giác (`CitationGuardrail`). | Lưu trữ **ký ức cá nhân hóa & ngữ cảnh thực tế của từng nông dân / từng nông trại** (đặc điểm thổ nhưỡng lô đất, ngày xuống giống, tiền sử sâu bệnh, thói quen canh tác và bài học tự phản tư `ReflectionEngine`). |
-| **2. Nguồn dữ liệu đầu vào** | Các tài liệu PDF / DOCX / Markdown được tải lên tại trang **Kho Tri Thức (`/app/knowledge`)** và đã được Chuyên gia Nông học (`EXPERT`) thẩm định & nhấn **Phê duyệt (`APPROVED`)** tại trang `/app/review-queue`. | Tự động trích xuất ngầm sau mỗi cuộc hội thoại tại `/app/chat` (Stage 1 Extractor -> Stage 2 Consolidator -> Stage 3 Reflection) hoặc người dùng thêm/sửa trực tiếp trong hộp thoại **Bộ nhớ AI**. |
+| **2. Nguồn dữ liệu đầu vào** | Các tài liệu PDF / DOCX / Markdown được tải lên tại trang **Kho Tri Thức (`/app/knowledge`)** và đã được Chuyên gia Nông học (`AGRICULTURAL_EXPERT`) thẩm định & nhấn **Phê duyệt (`APPROVED`)** tại trang `/app/review-queue`. | Tự động trích xuất ngầm sau mỗi cuộc hội thoại tại `/app/chat` (Stage 1 Extractor -> Stage 2 Consolidator -> Stage 3 Reflection) hoặc người dùng thêm/sửa trực tiếp trong hộp thoại **Bộ nhớ AI**. |
 | **3. Phạm vi truy cập (Scope)** | **Toàn hệ thống (Global Shared Knowledge)**: Mọi người dùng và AI Agent đều tra cứu chung nguồn tri thức chuẩn đã được kiểm duyệt. | **Cô lập tuyệt đối theo Người dùng & Nông trại (Multi-Tenant Isolation)**: Bắt buộc lọc cứng theo `user_id` và `farm_id` (chống rò rỉ ký ức giữa các nông trại). |
 | **4. Cấu hình Vector** | **Hybrid Vector**: Dense `dense` (`BAAI/bge-m3`, `1024` chiều, `Cosine`) + Sparse `sparse` (BM25 từ khóa kỹ thuật). | **Hybrid Vector**: Dense `dense` (`BAAI/bge-m3`, `1024` chiều, `Cosine`) + Sparse `sparse` (BM25 thực thể nông trại). |
 | **5. Lược đồ Payload (Payload Schema)** | `doc_id`, `chunk_type`, `crop`, `cultivar`, `growth_stage`, `topic`, `claim_type`, `evidence_level`, `variety_specificity`, `source_type`, `source_organization`, `parent_id`, `language`. | `memory_id`, `user_id`, `farm_id`, `memory_type` (`fact`, `episodic`, `preference`, `reflection`), `subject`, `status` (`active`, `superseded`, `archived`). |
@@ -415,15 +414,14 @@ kb_info = client.get_collection("smart_farm_knowledge")
 print("Tổng số vector chunks trong smart_farm_knowledge:", kb_info.points_count)
 ```
 
-### 8.6. Tài khoản Mẫu & 5 Phân quyền RBAC
+### 8.6. Tài khoản Mẫu & 4 Phân quyền RBAC
 
 | Vai trò (`UserRole`) | Email Đăng nhập | Mật khẩu Mẫu | Phạm vi Quyền hạn |
 | :--- | :--- | :--- | :--- |
 | **`ADMIN`** | `admin@smartfarm.com` *(hoặc `admin@gmail.com`)* | `Password123!` | Quản trị toàn hệ thống, người dùng, MCP Workspace, tất cả nông trại |
-| **`MANAGER`** | `manager@smartfarm.com` | `Password123!` | Quản lý nông trại được giao, thiết bị IoT, điều khiển bơm, VietGAP |
-| **`EXPERT`** | `expert@smartfarm.com` | `Password123!` | Chuyên gia nông học: Thẩm định & phê duyệt tài liệu tri thức (`kb.approve`) |
+| **`FARM_MANAGER`** | `manager@smartfarm.com` | `Password123!` | Quản lý nông trại được giao, thiết bị IoT, điều khiển bơm, VietGAP |
+| **`AGRICULTURAL_EXPERT`** | `expert@smartfarm.com` | `Password123!` | Chuyên gia nông học: Thẩm định & phê duyệt tài liệu tri thức (`kb.approve`) |
 | **`FARMER`** | `farmer@smartfarm.com` | `Password123!` | Vận hành nông trại, theo dõi cảm biến, bật/tắt bơm, ghi sổ VietGAP |
-| **`VIEWER`** | `viewer@smartfarm.com` | `Password123!` | Tài khoản quan sát chỉ đọc (Read-only) |
 
 ### 8.7. Kiểm thử Tự động & Đánh giá Khoa học (`evaluation/`)
 

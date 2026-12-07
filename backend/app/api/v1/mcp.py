@@ -115,13 +115,35 @@ async def list_mcp_tools(
 ) -> PaginatedResponse[McpToolResponse]:
     """List all registered MCP tools (Admin only)."""
     service = McpToolService(db)
+    if page == 1:
+        await service.sync_registered_tools()
     tools, total = await service.list_tools(
         page=page,
         page_size=page_size,
         search=search,
         enabled=enabled,
     )
-    items = [McpToolResponse.model_validate(t) for t in tools]
+    from app.mcp.core.context import ToolExecutionContext
+    from app.mcp.core.tool_registry import tool_registry
+    from app.core.permissions import ROLE_PERMISSIONS
+    context = ToolExecutionContext(
+        user_id=current_user.id, user_role=current_user.role,
+        permissions=ROLE_PERMISSIONS.get(current_user.role, set()),
+        active_farm_id=current_user.farm_id,
+        allowed_farm_ids={current_user.farm_id} if current_user.farm_id else set(),
+    )
+    snapshot = await tool_registry.get_catalog_snapshot(context=context)
+    usable_names = {tool.name for tool in snapshot.get_usable_tools()}
+    items = []
+    for tool in tools:
+        item = McpToolResponse.model_validate(tool)
+        entry = snapshot.resolve(tool.name)
+        item.agent_available = bool(entry and entry.canonical_name in usable_names)
+        item.availability_status = entry.state.value if entry else "NOT_IN_ACTIVE_CATALOG"
+        item.availability_reason = (entry.reason if entry else "Chưa đăng ký trong hệ thống đang chạy.")
+        if entry and not item.agent_available and not item.availability_reason:
+            item.availability_reason = "Công cụ điều phối nội bộ."
+        items.append(item)
     return PaginatedResponse.create(
         items=items,
         total=total,

@@ -118,21 +118,33 @@ def validate_candidate(
 
 def should_extract(user_message: str, assistant_response: str) -> bool:
     """
-    Quick heuristic to skip memory extraction for trivial messages.
-    Reduces LLM calls.
+    Quick heuristic to skip memory extraction for trivial messages or fallback/error replies.
+    Reduces unnecessary background LLM calls that contend for CPU slots on Ollama.
     """
-    msg = user_message.strip()
-    
+    msg = (user_message or "").strip()
+    resp = (assistant_response or "").strip()
+
     # Too short
     if len(msg.split()) < 3:
         return False
-        
+
     # Common trivial greetings / acknowledgments
-    trivial_patterns = [
-        "xin chào", "chào bạn", "hi", "hello", 
-        "cảm ơn", "thank you", "ok", "được rồi", "hiểu rồi"
-    ]
+    trivial_patterns = {
+        "xin chào", "chào bạn", "hi", "hello",
+        "cảm ơn", "thank you", "ok", "được rồi", "hiểu rồi",
+    }
     if msg.lower() in trivial_patterns:
         return False
-        
+
+    # Skip failed, clarification, or out-of-domain fallback responses
+    fallback_markers = (
+        "Mình chưa xử lý được yêu cầu tra cứu lúc này",
+        "Bạn muốn tìm hiểu hoặc kiểm tra vấn đề gì trong nông nghiệp",
+        "Mình là trợ lý chuyên về nông nghiệp và vận hành nông trại, nên chưa hỗ trợ câu hỏi này",
+        "Đã hoàn thành xử lý nhưng hệ thống không nhận được nội dung phản hồi",
+        "Đã dừng suy luận theo yêu cầu",
+    )
+    if not resp or any(marker in resp for marker in fallback_markers):
+        return False
+
     return True

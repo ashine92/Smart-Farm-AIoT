@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { clearAuthSession, getAuthSession, hasStoredAuth, updateSessionTokens } from './authSession.js';
 
 const api = axios.create({
   baseURL: '/api/v1',
@@ -10,6 +11,10 @@ const api = axios.create({
 // Request Interceptor: Attach JWT Token
 api.interceptors.request.use(
   (config) => {
+    if (!config.url?.includes('/auth/') && hasStoredAuth() && !getAuthSession()) {
+      clearAuthAndRedirect();
+      return Promise.reject(new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'));
+    }
     const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -52,10 +57,9 @@ api.interceptors.response.use(
                              originalRequest?.url?.includes('/auth/refresh');
 
       // Handle 401 Unauthorized: try to refresh before logging out (skip for auth endpoints)
-      if (error.response.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
-        const isSession = !localStorage.getItem('accessToken') && !!sessionStorage.getItem('accessToken');
-        const activeStorage = isSession ? sessionStorage : localStorage;
-        const refreshToken = activeStorage.getItem('refreshToken');
+      if (error.response.status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
+        const session = getAuthSession();
+        const refreshToken = session?.refreshToken;
 
         // No refresh token available → go to login
         if (!refreshToken) {
@@ -65,6 +69,7 @@ api.interceptors.response.use(
 
         // If another refresh is already in progress, queue this request
         if (isRefreshing) {
+          originalRequest._retry = true;
           return new Promise((resolve, reject) => {
             failedQueue.push({ resolve, reject });
           }).then((newToken) => {
@@ -86,9 +91,11 @@ api.interceptors.response.use(
           const newRefreshToken = res.data?.data?.refresh_token || res.data?.refresh_token;
 
           if (newAccessToken) {
-            activeStorage.setItem('accessToken', newAccessToken);
-            if (newRefreshToken) {
-              activeStorage.setItem('refreshToken', newRefreshToken);
+            if (!updateSessionTokens({ access_token: newAccessToken, refresh_token: newRefreshToken }, refreshToken)) {
+              const expiredError = new Error('Phiên đăng nhập đã hết hạn hoặc đã thay đổi.');
+              processQueue(expiredError);
+              if (!getAuthSession()) clearAuthAndRedirect();
+              return Promise.reject(expiredError);
             }
 
             // Retry all queued requests with the new token
@@ -103,11 +110,15 @@ api.interceptors.response.use(
           }
         } catch (refreshError) {
           processQueue(refreshError);
-          clearAuthAndRedirect();
+          if (!getAuthSession() || getAuthSession().refreshToken === refreshToken) clearAuthAndRedirect();
           return Promise.reject(refreshError);
         } finally {
           isRefreshing = false;
         }
+      }
+
+      if (error.response.status === 401 && originalRequest?._retry && !isAuthEndpoint) {
+        clearAuthAndRedirect();
       }
 
       // Extract detail error message from FastAPI if present
@@ -132,11 +143,7 @@ api.interceptors.response.use(
 );
 
 function clearAuthAndRedirect() {
-  const keys = ['accessToken', 'refreshToken', 'farmId', 'username', 'userRole'];
-  keys.forEach((k) => {
-    localStorage.removeItem(k);
-    sessionStorage.removeItem(k);
-  });
+  clearAuthSession();
   if (window.location.pathname !== '/login') {
     window.location.href = '/login';
   }

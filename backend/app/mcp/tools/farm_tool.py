@@ -64,7 +64,7 @@ async def list_farms(limit: int = 50, offset: int = 0) -> MCPToolResult:
             if allowed_ids:
                 farms = await repo.list(offset=offset, limit=limit, filters=[Farm.id.in_(allowed_ids)])
             else:
-                farms = await repo.list(offset=0, limit=1)
+                farms = []
 
         result = [
             {
@@ -89,21 +89,20 @@ async def get_farm(farm_id: Optional[str] = None) -> MCPToolResult:
     except ValueError as e:
         return MCPToolResult.error(str(e))
 
-    target_id_str = farm_id or (str(scope["active_farm_id"]) if scope["active_farm_id"] else None)
+    from app.agents.farm_lookup import valid_farm_id
+    # An absent target may use the selected farm, never an arbitrary allowed farm.
+    absent = farm_id is None or str(farm_id).strip() in ("", "<farm_id>", "null")
+    target_id_str = (str(scope["active_farm_id"]) if scope["active_farm_id"] else None) if absent else farm_id
     if not target_id_str:
-        if scope["allowed_farm_ids"]:
-            target_id_str = str(next(iter(scope["allowed_farm_ids"])))
-        else:
-            return MCPToolResult.error("Vui lòng cung cấp farm_id hoặc chọn nông trại đang truy cập.")
-
-    try:
-        f_uuid = uuid.UUID(target_id_str)
-    except ValueError:
+        return MCPToolResult.error("Vui lòng cung cấp farm_id hoặc chọn nông trại đang truy cập.")
+    normalized = valid_farm_id(target_id_str)
+    if not normalized:
         return MCPToolResult.error("Định dạng farm_id không hợp lệ.")
+    f_uuid = uuid.UUID(normalized)
 
     # Scope authorization check
     if scope["user_role"] != "ADMIN" and scope["user_role"] != UserRole.ADMIN:
-        if scope["allowed_farm_ids"] and f_uuid not in scope["allowed_farm_ids"]:
+        if f_uuid not in scope["allowed_farm_ids"]:
             return MCPToolResult.error(f"Bạn không có quyền truy cập dữ liệu của nông trại {target_id_str}.")
 
     async with get_session_context() as session:
@@ -190,6 +189,11 @@ async def update_farm_location(
     if ctx and "farm.manage" not in ctx.permissions and ctx.user_role != "ADMIN" and ctx.user_role != UserRole.ADMIN:
         return MCPToolResult.error("Quyền truy cập bị từ chối: Cần quyền 'farm.manage' để thay đổi tọa độ nông trại.")
 
+    from app.core.action_confirmation import has_execution_grant
+    from app.mcp.core.operational_policy import public_error
+    if not has_execution_grant('farm_location_update', dict(latitude=latitude, longitude=longitude, farm_id=farm_id, location_name=location_name, reason=reason)):
+        return public_error('APPROVAL_REQUIRED')
+
     # Numeric validation
     try:
         lat_f = float(latitude)
@@ -262,6 +266,7 @@ async def update_farm_location(
             "latitude": farm.latitude,
             "longitude": farm.longitude,
             "location": farm.location,
+            "database_verified": farm.latitude == lat_f and farm.longitude == lon_f,
             "cache_invalidated": True,
             "updated_at": farm.updated_at.isoformat() if farm.updated_at else None,
         })
@@ -275,8 +280,8 @@ def register_farm_tools() -> None:
         handler=list_farms,
         input_schema=ToolInputSchema(
             properties={
-                "limit": {"type": "integer", "description": "Số lượng bản ghi tối đa (mặc định 50)"},
-                "offset": {"type": "integer", "description": "Vị trí bắt đầu (phân trang)"},
+                "limit": {"type": "integer", "description": "Số lượng bản ghi tối đa (mặc định 50)", "default": 50},
+                "offset": {"type": "integer", "description": "Vị trí bắt đầu (phân trang)", "default": 0},
             },
             required=[],
         ),

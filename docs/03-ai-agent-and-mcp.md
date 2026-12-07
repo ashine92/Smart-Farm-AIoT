@@ -50,7 +50,7 @@ flowchart LR
 ## 4. Kiến Trúc Hybrid MCP (31 Internal Tools & 72 External Tools — `backend/app/mcp/`)
 
 ### 4.1. Ma trận 9 Nhóm Công cụ MCP Nội bộ (31 Internal Tools)
-1. **IoT & Telemetry (`database_tool.py`)**: `database.query_sensors`, `database.get_devices`, `device.get_detail`, `pump.get_history`, `database.get_alarms`.
+1. **IoT & Telemetry (`database_tool.py`)**: `database.query_sensors`, `database.get_devices`, `pump.get_history`, `database.get_alarms`.
 2. **Phân tích Cảm biến (`sensor_tool.py`)**: `sensor.statistical_analysis`, `sensor.detect_anomalies`, `sensor.spatial_correlation`.
 3. **Thời tiết & Dự báo (`weather_tool.py`, `forecast_tool.py`)**: `weather.get_current`, `weather.get_forecast`, `forecast.predict_environment`.
 4. **Cân bằng Nước FAO-56 (`irrigation_tool.py`)**: `irrigation.calculate_balance`, `irrigation.estimate_schedule`.

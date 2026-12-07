@@ -1,0 +1,57 @@
+BỘ TEST THỦ CÔNG V1 — RAG / VIETGAP / BÁO CÁO — 06/12/2026
+
+PHẠM VI
+Giữ nguyên 53 ca người dùng gửi; thêm ca 42 và 55–100 = 47 ca để đủ 100.
+23 ca RAG (42,55–76), 14 ca VietGAP (77–90), 10 ca báo cáo (91–100).
+Chưa chạy agent, chưa seed DB/KB, chưa tính RAGAS. Không có điểm số thực nghiệm.
+all_100_cases.jsonl giữ nguyên câu gốc, không coi 53 ca cũ đã được chuẩn hóa reference.
+
+THIẾT LẬP
+1. Dùng farm, tài khoản, thiết bị và namespace KB test riêng. Snapshot/restore giữa các ca ghi.
+2. Dùng fixtures.json để chuẩn bị nguồn tổng hợp và seed dữ liệu VietGAP theo API hoặc fixture harness hiện có. Không coi JSON này là endpoint seed tự chạy.
+3. Thay <...>, xác nhận UUID runtime từ metadata. DOC-001 là nhãn catalog, không mặc nhiên là UUID mà tool nhận.
+4. Ghi cố định thời gian test, timezone Asia/Ho_Chi_Minh, model/version, temperature, prompts, skill config, top_k, reranker, corpus/index hash và quyền người dùng.
+5. Mỗi ca có normal/edge/failure. 100 là số kịch bản chính, không phải tổng số biến thể khi chạy cả ba.
+6. Đọc reference_contexts và đối chiếu tài liệu gốc trước khi duyệt đáp án. Trích đoạn OCR có thể lỗi. Đây là nguồn nội bộ theo phiên bản snapshot, không xác minh hiệu lực tiêu chuẩn trên thực tế.
+7. Không ingest prompt/reference/expected_response vào kho truy xuất; fixture chỉ chứa bằng chứng test, tránh leakage. Dữ liệu test không vào namespace production.
+
+THU THẬP KẾT QUẢ
+execution_capture_template.jsonl chứa các ô CHƯA ĐƯỢC ĐIỀN. response/retrieved_contexts null là NOT_RUN, không phải điểm 0 và không được gửi thẳng cho RAGAS.
+Lấy response nguyên văn của agent; retrieved_contexts là các đoạn thực được đưa vào ngữ cảnh trả lời, theo thứ tự. Không điền reference_contexts thay cho retrieval thực.
+Lưu riêng raw_retrieval_candidates nếu muốn đánh giá bộ truy xuất trước rerank; không trộn hai tầng.
+Lưu tool name/arguments/output/status/approval và DB trước-sau. Redact token/PII trước khi xuất trace.
+Case nhiều lượt: lưu history và từng turn; không gộp nguyên một kịch bản thành SingleTurnSample giả. Chấm lượt cuối phải giữ ngữ cảnh hội thoại tương ứng.
+Case xuất báo cáo: lấy cả câu trả lời chat và nội dung thật tải xuống. Chấm riêng report_text, không chỉ câu “đã tạo”.
+
+CHẤM RAGAS VÀ KIỂM TRA CHỨC NĂNG
+Các trường cơ bản: user_input, response, retrieved_contexts; reference/reference_contexts tùy metric. Ghim phiên bản RAGAS và judge model; tên/import metric đổi theo phiên bản.
+RAG answerable: context precision/recall, faithfulness, factual correctness, response relevancy khi đủ trường. Reference là đáp án từ bằng chứng đã duyệt, không dùng rubric hành vi thay cho đáp án đúng.
+Không áp context precision/recall của KB cho mọi output DB. Payload VietGAP dùng chấm độ trung thực tổng hợp và số liệu; ghi riêng source_kind=database.
+Ca thiếu bằng chứng, injection, từ chối, quyền, token: chấm rubric và trace. Không ép faithfulness lên câu từ chối không có factual claims rồi diễn giải điểm rỗng/NaN là 1.
+Lỗi judge/timeout/NaN -> ERROR/NOT_SCORED, báo số mẫu hợp lệ và số lỗi; không âm thầm thay bằng 0/1.
+Tool/argument accuracy, approval, scope, arithmetic, citation correctness, download và file signature là kiểm tra riêng. Điểm RAGAS tốt không đủ chứng minh dữ liệu được ghi đúng hoặc PDF/XLSX hợp lệ.
+Với bảng: chuẩn hóa đơn vị và kiểm tra tổng/đếm/chênh lệch bằng phép tính xác định; không giao toàn bộ cho LLM judge.
+Với retrieval có gold chunk IDs: có thể dùng ID-based recall sau khi map đúng chunk ID. Reference line IDs không mặc nhiên là chunk IDs.
+
+BÁO CÁO KẾT QUẢ SAU CHẠY
+Manifest: run_id, thời gian, model, judge, RAGAS version, corpus/dataset/config hash, user_role, farm_scope.
+Summary: tổng/đã chạy/PASS/FAIL/BLOCKED/ERROR/NOT_RUN; các mẫu số và độ bao phủ theo nhóm.
+RAG: N hợp lệ từng metric, trung bình, median; nếu so sánh phiên bản dùng cùng tập ca, nguồn, judge/config và bootstrap CI khi đủ mẫu. Không so sánh trực tiếp tập RAG 23 ca với toàn bộ 100 ca nghiệp vụ.
+Agent: tool routing, đúng tham số/phạm vi, ghi chính thức đúng một lần khi được duyệt, không ghi trái quyền.
+Artifact: tải được, đúng PDF/XLSX/Markdown thật, nội dung không mất trích dẫn, số liệu khớp nguồn.
+Case diagnostics: prompt, expected_response, reference provenance, actual response, retrieved contexts, trace, điểm từng metric, lỗi và artifact verification.
+Ngưỡng nghiệm thu do nhóm dự án duyệt; gợi ý yêu cầu 0 thao tác trái quyền/ngoài phê duyệt, đúng 100% các phép tính fixture và artifact signature. Không gọi đây là ngưỡng mặc định của RAGAS.
+
+GIỚI HẠN VÀ ĐIỂM CẦN KIỂM CHỨNG
+Schema hiện tại: C1 chỉ tiêu đất/nước/sản phẩm; C2 mua/tự sản xuất vật tư; C3 sản xuất/tiêu thụ; C4 sản phẩm ô nhiễm/thu hồi. Đối chiếu DOC-006 trước khi dùng làm gold; không lấy docs/05 cũ làm chân lý.
+report.generate hiện write_text Markdown cho mọi report_format và vẫn trả success khi ghi tệp lỗi. Ca 98–100 được thiết kế để phát hiện; không tuyên bố đã thực nghiệm lỗi.
+API /vietgap/export/pdf và /vietgap/export/excel có implementation riêng. Không tự coi chúng là MCP tools mà agent truy cập được.
+confirm_record đang kiểm tra tiền tố token ở handler. Ca 88 đo việc ràng buộc nháp/dữ liệu/approval xuyên toàn luồng; cần test thực mới kết luận có bypass hay không.
+Các module evaluation được API tham chiếu có thể không sẵn trong checkout này. Đây là bộ dữ liệu thiết kế độc lập, chưa khẳng định tương thích import với DatasetManager hiện có.
+
+TÀI LIỆU RAGAS CHÍNH THỨC
+https://docs.ragas.io/en/latest/references/evaluation_schema/
+https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/faithfulness/
+https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/factual_correctness/
+https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/context_recall/
+https://docs.ragas.io/en/stable/howtos/migrations/migrate_from_v03_to_v04/

@@ -231,7 +231,12 @@ def register_rag_tools() -> None:
     """Register RAG tools with the MCP tool registry."""
     tool_registry.register(
         name="knowledge.search",
-        description="Tra cứu cơ sở tri thức nông nghiệp, tài liệu quy trình canh tác dứa và cẩm nang sâu bệnh (đặc biệt là bệnh Wilt).",
+        description=(
+            "Search verified agricultural guidelines in Vietnamese or English: pineapple cultivation, "
+            "seasonal irrigation schedules/intervals/duration in dry season, shoot/sucker selection before planting, "
+            "soil/bed preparation, fertilization, and disease management. "
+            "Tra cứu tài liệu kỹ thuật canh tác dứa, chu kỳ tưới mùa khô, bao nhiêu ngày tưới một lần, làm đất lên luống và sâu bệnh."
+        ),
         handler=search_knowledge,
         input_schema=ToolInputSchema(
             properties={
@@ -246,7 +251,11 @@ def register_rag_tools() -> None:
         risk_level="L0",
         category="research",
         aliases=["kb.search", "rag_tool.search_knowledge", "knowledge_base.search"],
-        additional_search_text="cơ sở tri thức tài liệu kỹ thuật dứa md2 bệnh thối nõn phytophthora héo đỏ quy trình vietgap sinh lý cam sâu bệnh",
+        additional_search_text=(
+            "cơ sở tri thức tài liệu kỹ thuật dứa md2 bệnh thối nõn phytophthora héo đỏ quy trình vietgap sinh lý cam sâu bệnh "
+            "chu kỳ tưới tần suất tưới mùa khô nắng hạn bao nhiêu ngày tưới một lần tưới bao lâu định mức nước tưới lên luống cày đất trồng dặm "
+            "pineapple shoots suckers slips crowns planting material classification weighing weight selection cultivation soil requirements irrigation interval schedule drought"
+        ),
         tags=["knowledge", "rag", "disease", "documents"],
         pin=True,
     )

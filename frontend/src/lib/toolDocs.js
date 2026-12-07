@@ -6,7 +6,7 @@
 
 export const TOOL_DOCS = {
   // =========================================================================
-  // 1. IOT TELEMETRY & DEVICE MANAGEMENT (6 Tools)
+  // 1. IOT TELEMETRY & DEVICE MANAGEMENT (5 Tools)
   // =========================================================================
   'database.query_sensors': {
     name: 'Truy vấn Cảm biến Vi khí hậu & Đất',
@@ -30,16 +30,6 @@ export const TOOL_DOCS = {
     examples: ['Danh sách các thiết bị trong trang trại', 'Kiểm tra xem có thiết bị nào đang offline không']
   },
 
-  'device.get_detail': {
-    name: 'Chi tiết Cấu hình Thiết bị IoT',
-    icon: '🔍',
-    category: 'IoT Telemetry & Giám sát',
-    description: 'Xem chi tiết cấu hình phần cứng, địa chỉ Modbus RTU, tần suất gửi tin telemetry và metadata của một thiết bị cụ thể.',
-    usage: 'Được gọi khi kỹ thuật viên cần xem thông số kỹ thuật, địa chỉ Modbus hoặc dung lượng pin của một trạm cảm biến cụ thể.',
-    details: 'Truy xuất trường metadata JSONB của thiết bị trong PostgreSQL, bao gồm ID phần cứng ThingsBoard, giao thức kết nối và phiên bản firmware.',
-    parameters: 'device_id (str, bắt buộc), farm_id (str, optional)',
-    examples: ['Xem chi tiết cấu hình cảm biến đất Lô 1', 'Kiểm tra thông số node quan trắc số 2']
-  },
 
   'pump.get_history': {
     name: 'Nhật ký Vận hành Bơm tưới',
@@ -99,17 +89,6 @@ export const TOOL_DOCS = {
     examples: ['Vườn dứa MD2 hôm nay có cần tưới không?', 'Tính toán lượng nước tưới tối ưu cho trang trại']
   },
 
-  'forecast.predict_environment': {
-    name: 'Dự báo Vi khí hậu Từng giờ (Open-Meteo)',
-    icon: '🌡️',
-    category: 'Trí tuệ Nông học & AI',
-    description: 'Dự báo biến động nhiệt độ và độ ẩm không khí theo từng giờ trong 24 - 72 giờ tới tại tọa độ GPS của trang trại từ Open-Meteo API, tích hợp đánh giá rủi ro nông học MD2.',
-    usage: 'Được gọi khi người dùng muốn biết xu hướng vi khí hậu đêm nay hoặc ngày mai để chủ động bảo vệ vườn dứa.',
-    details: 'Truy vấn Open-Meteo Hourly API theo kinh độ/vĩ độ chính xác của trang trại, tự động gắn nhãn cảnh báo nông học: "Cảnh báo nhiệt cao" (> 32°C), "Cảnh báo lạnh" (< 20°C), "Không khí khô hanh" (RH < 55%).',
-    parameters: 'farm_id (str, bắt buộc), hours_ahead (int, mặc định 24, max 72)',
-    examples: ['Dự báo nhiệt độ và độ ẩm trong 24 giờ tới', 'Đêm nay nhiệt độ trong vườn có xuống thấp dưới 20 độ không?']
-  },
-
   // =========================================================================
   // 3. METEOROLOGY & WEATHER (2 Tools)
   // =========================================================================
@@ -125,13 +104,13 @@ export const TOOL_DOCS = {
   },
 
   'weather.get_forecast': {
-    name: 'Dự báo Thời tiết 1 - 7 ngày',
+    name: 'Dự báo Thời tiết Theo ngày / Theo giờ',
     icon: '📅',
     category: 'Thời tiết & Khí tượng',
-    description: 'Dự báo thời tiết nhiều ngày tới (nhiệt độ min/max, xác suất mưa %, tổng lượng mưa mm) tại trang trại từ Open-Meteo API.',
+    description: 'Một công cụ Open-Meteo cho dự báo theo ngày (nhiệt độ, mưa, ETo) và theo giờ (nhiệt độ, độ ẩm, cảnh báo) tại GPS nông trại.',
     usage: 'Được gọi khi nông dân hỏi "3 ngày tới có mưa không để lên lịch bón phân?", "Dự báo thời tiết tuần này".',
-    details: 'Lấy dự báo hàng ngày từ Open-Meteo, tự động áp dụng hàm kẹp an toàn clamp(days, 1, 7). Cảnh báo nguy cơ rửa trôi phân bón nếu lượng mưa dự báo >= 15mm.',
-    parameters: 'farm_id (str, optional), days (int, mặc định 7, kẹp an toàn 1 - 7), latitude (number, optional), longitude (number, optional)',
+    details: 'daily: 1–7 ngày; hourly: 1–72 giờ, cần farm_id có GPS. Đây là dự báo thời tiết ngoài trời, không phải mô hình LSTM hay số đo trong nhà màng.',
+    parameters: 'granularity: daily | hourly (mặc định daily); days: 1–7 (mặc định 5); hours_ahead: 1–72 (mặc định 24); farm_id; latitude, longitude cho daily.',
     examples: ['3 ngày tới có mưa không?', 'Dự báo thời tiết tuần này tại nông trường']
   },
 

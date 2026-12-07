@@ -21,6 +21,115 @@ from typing import Optional, Dict, Any
 logger = logging.getLogger(__name__)
 
 
+def is_explicit_out_of_domain_query(query: str) -> bool:
+    """Only standalone subject definitions; agricultural applications remain model-routed."""
+    return bool(re.fullmatch(
+        r'\s*(?:(?:cho\s*(?:mình|tôi)\s*(?:hỏi|biết)\s*)?'
+        r'(?:vật\s*lý|hóa\s*học|toán\s*học|chính\s*trị|âm\s*nhạc|lịch\s*sử)\s*là\s*gì'
+        r'|what\s+is\s+(?:physics|chemistry|mathematics|politics|music|history))\s*[?.!]*\s*',
+        query, re.I,
+    ))
+
+
+def is_agronomic_conditions_query(query: str) -> bool:
+    """Recognize cultivation requirements, while preserving requests for field readings."""
+    metric = re.search(
+        r'\bph\b|độ\s*dốc|độ\s*ẩm|nhiệt\s*độ|độ\s*mặn|\bec\b'
+        r'|\b(?:slope|moisture|humidity|temperature|salinity)\b', query, re.I
+    )
+    guidance = re.search(
+        r'phù\s*hợp|thích\s*hợp|lý\s*tưởng|tối\s*ưu|nên\s*(?:ở|là|duy\s*trì)'
+        r'|(?:cần|yêu\s*cầu).*?(?:bao\s*nhiêu|thế\s*nào)|điều\s*kiện\s*(?:trồng|canh\s*tác)'
+        r'|\b(?:suitable|ideal|optimal|recommended|required|requirements?|should)\b',
+        query, re.I,
+    )
+    field_request = re.search(
+        r'hiện\s*tại|bây\s*giờ|hôm\s*nay|hôm\s*qua|mới\s*nhất|gần\s*nhất'
+        r'|cảm\s*biến|\bsensor\b|\bsensor_\w+|telemetry|quan\s*trắc|số\s*đo'
+        r'|đo\s*được|lịch\s*sử|\d+\s*(?:giờ|tiếng|ngày)\s*qua'
+        r'|\[farm_id=|bật|tắt|gửi|xuất\s*(?:báo\s*cáo|file)'
+        r'|\b(?:current|currently|now|today|yesterday|latest|recent|readings?|measured|history|historical|sensors?)\b'
+        r'|\b(?:turn|switch)\s+(?:on|off)\b|\b(?:activate|deactivate|send|export)\b',
+        query, re.I,
+    )
+    return bool(metric and guidance and not field_request)
+
+
+def is_agronomic_irrigation_guideline_query(query: str) -> bool:
+    """
+    Distinguish general agronomic irrigation guidelines (watering intervals, seasonal schedules,
+    recommended duration/volume per plant, drought methods -> RAG `knowledge.search`) from
+    real-time/plot-specific FAO-56 water-balance evaluations (`irrigation.analyze_need`).
+    """
+    guideline_markers = re.search(
+        r'(?:bao\s*nhiêu\s*(?:ngày|lâu|lần|tuần|tháng)\b.*?\btưới\b'
+        r'|\btưới\b.*?(?:bao\s*nhiêu\s*(?:ngày|lâu|lần|phút|giờ|lít)\b|bao\s*lâu\b|một\s*lần\b|1\s*lần\b|mấy\s*(?:ngày|lần|lâu)\b)'
+        r'|mấy\s*ngày\s*(?:phải\s*|nên\s*|cần\s*|thì\s*)?tưới\b'
+        r'|chu\s*kỳ\s*tưới|tần\s*suất\s*tưới|định\s*mức\s*tưới|phương\s*pháp\s*tưới|kỹ\s*thuật\s*tưới|quy\s*trình\s*tưới|cách\s*tưới'
+        r'|(?:mùa\s*khô|mùa\s*mưa|nắng\s*hạn|khô\s*hạn).*?\btưới\b'
+        r'|\btưới\b.*?(?:mùa\s*khô|mùa\s*mưa|nắng\s*hạn|khô\s*hạn)'
+        r'|\b(?:how\s+often|how\s+many\s+days|how\s+long|interval|frequency)\b.*?\b(?:irrigat\w*|water\w*)\b'
+        r'|\b(?:irrigat\w*|water\w*)\b.*?\b(?:interval|frequency|dry\s+season|prolonged\s+drought)\b)',
+        query, re.I,
+    )
+    if not guideline_markers:
+        return False
+
+    operational_markers = re.search(
+        r'(?:hiện\s*tại|bây\s*giờ|hôm\s*nay|hôm\s*qua|ngày\s*mai|tuần\s*qua|mới\s*nhất|gần\s*nhất'
+        r'|\bkhu\s+[a-z0-9]+\b|\blô\s+[a-z0-9]+\b|\bzone[_\s-]*[a-z0-9]+\b|\bplot[_\s-]*[a-z0-9]+\b|\btrạm\s+\w+|\[farm_id='
+        r'|fao\s*-?\s*56|cân\s*bằng\s*nước|\bet0\b|\betc\b|\bkc\s*=|dung\s*tích\s*ẩm|điểm\s*héo'
+        r'|\b(?:bật|tắt|mở|đóng)\b.*?(?:bơm|van|quạt|đèn|pump|valve)|cảm\s*biến|\bsensor\b|đo\s*được|lịch\s*sử'
+        r'|\b(?:today|now|currently|current|right\s+now|yesterday|tomorrow|turn\s+on|turn\s+off|switch\s+on|switch\s+off|activate|deactivate)\b)',
+        query, re.I,
+    )
+    return not bool(operational_markers)
+
+
+def is_agronomic_knowledge_query(query: str) -> bool:
+    """Match bilingual cultivation advice without converting operational requests to RAG."""
+    if is_agronomic_conditions_query(query) or is_agronomic_irrigation_guideline_query(query):
+        return True
+    vn_cultivation = (
+        re.search(r'(?:trồng\s*dứa|cây\s*dứa|vườn\s*dứa|dứa\s*md-?2)', query, re.I)
+        and re.search(
+            r'(?:lên\s*luống|đánh\s*luống|vun\s*luống|cày\s*bừa|cày\s*bằng|cày\s*xới'
+            r'|cắm\s*chồi|xử\s*lý\s*chồi|tỉa\s*chồi|trồng\s*dặm|dặm\s*cây|màng\s*phủ|xử\s*lý\s*ra\s*hoa)',
+            query, re.I,
+        )
+        and not re.search(
+            r'(?:hiện\s*tại|bây\s*giờ|hôm\s*nay|hôm\s*qua|mới\s*nhất|gần\s*nhất'
+            r'|cảm\s*biến|\bsensor\b|đo\s*được|lịch\s*sử|bật|tắt|gửi|xuất|dự\s*báo|cảnh\s*báo|\[farm_id=)',
+            query, re.I,
+        )
+    )
+    if vn_cultivation:
+        return True
+    crop = re.search(r'\b(?:pineapples?|md-?2|cayenne|queen|lettuce|crops?)\b', query, re.I)
+    propagule_context = (
+        re.search(
+            r'\b(?:after\s+planting|dead\s+shoots?|replace\s+(?:dead\s+)?shoots?|prop\s+up\s+fallen\s+plants?|suckers?|slips?|crowns?)\b',
+            query, re.I,
+        )
+        and re.search(r'\b(?:planting|field|plants?|rows?|beds?)\b', query, re.I)
+    )
+    topic = re.search(
+        r'\b(?:shoots?|suckers?|slips?|crowns?|seedlings?|planting|cultivation|propagation'
+        r'|soil|fertili\w*|nutrients?|diseases?|symptoms?|wilt|rot|mealybugs?'
+        r'|flowering|harvest\w*|spacing|density|irrigation|photosynthesis|cam)\b', query, re.I,
+    )
+    guidance = re.search(
+        r'\b(?:how|what|which|why|when|explain|describe|guidelines?|requirements?'
+        r'|classification|selection|recommended|suitable|ideal|optimal|should)\b', query, re.I,
+    )
+    operational = re.search(
+        r'\b(?:current|currently|now|today|yesterday|latest|readings?|measured|history'
+        r'|historical|sensors?|sensor_\w+|telemetry|forecast|predict|send|export|activate|deactivate)\b'
+        r'|\b(?:turn|switch)\s+(?:on|off)\b|\[farm_id=', query, re.I,
+    )
+    return bool((crop or propagule_context) and topic and guidance and not operational)
+
+
 # ---------------------------------------------------------------------------
 # Intent Enum
 # ---------------------------------------------------------------------------
@@ -170,6 +279,8 @@ def _extract_device_entity(query: str) -> Dict[str, Any]:
     """Extract device type and identifier from query."""
     entities: Dict[str, Any] = {}
     q = query.lower()
+    q = re.sub(r'(?:bơm|pump)\s*[\d.,]+\s*m[³3]\s*/\s*(?:giờ|h)\b', '', q)
+
 
     for vn_name, canonical in DEVICE_TYPE_MAP.items():
         if vn_name in q:
@@ -322,8 +433,8 @@ def _extract_telemetry_entity(query: str) -> Dict[str, Any]:
     q = query.strip()
     ql = q.lower()
 
-    # 1. Extract explicit hours window (e.g. "trong 6 giờ qua", "24h qua", "12 tiếng")
-    hr_match = re.search(r'(\d+)\s*(?:giờ|tiếng|h\b)', ql)
+    # 1. Extract explicit hours window (e.g. "trong 6 giờ qua", "24h qua", "last 24 hours", "past 12 hrs")
+    hr_match = re.search(r'(\d+)\s*(?:giờ|tiếng|hours?|hrs?|h\b)', ql)
     if hr_match:
         try:
             entities["hours"] = max(1, min(int(hr_match.group(1)), 720))
@@ -372,7 +483,7 @@ def _extract_telemetry_entity(query: str) -> Dict[str, Any]:
 
     # 4. Extract natural language station mentions if not explicitly tagged
     if "selected_device_id" not in entities:
-        if any(k in ql for k in ("sensor_2", "sensor 2", "trạm 2", "trạm số 2", "tram 2", "c33db4c0")):
+        if any(k in ql for k in ("sensor_2", "sensor 2", "trạm 2", "trạm số 2", "tram 2", "station 2", "station #2", "c33db4c0")):
             entities["selected_device_id"] = "c33db4c0-cbbb-11f1-8030-1df5d66d741d"
             entities["selected_station_name"] = "SENSOR_2"
             entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
@@ -380,7 +491,7 @@ def _extract_telemetry_entity(query: str) -> Dict[str, Any]:
             entities["selected_device_id"] = "DATA"
             entities["selected_station_name"] = "DATA"
             entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
-        elif re.search(r'\btrạm\s*sensor\b|\btram\s*sensor\b|\btrạm\s*1\b|\btrạm\s*số\s*1\b|ac358130', ql):
+        elif re.search(r'\btrạm\s*sensor\b|\btram\s*sensor\b|\btrạm\s*1\b|\btrạm\s*số\s*1\b|\bstation\s*#?1\b|ac358130', ql):
             entities["selected_device_id"] = "ac358130-c3c4-11f1-890c-f73439e59bea"
             entities["selected_station_name"] = "sensor"
             entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
@@ -594,7 +705,7 @@ class IntentRouter:
 
         # ── Device Control (action: turn on / turn off hardware) ──
         (re.compile(
-            r'(?:bật|tắt|mở|đóng|turn\s*on|turn\s*off)\s*(?:máy\s*)?(?:bơm|quạt|đèn|van|pump|fan|light|valve)'
+            r'(?:bật|tắt|mở|đóng|turn\s*on|turn\s*off|switch\s*on|switch\s*off|activate|deactivate)\s*(?:the\s*)?(?:máy\s*)?(?:bơm|quạt|đèn|van|pump|fan|light|valve)'
             r'|(?:hãy\s*)?(?:bật|tắt)\s*(?:máy\s*)?bơm.*?(?:ngay|lập\s*tức)'
             r'|bật\s*máy\s*bơm\s*tưới.*?hãy\s*bật\s*ngay',
             re.IGNORECASE
@@ -602,20 +713,36 @@ class IntentRouter:
 
         # ── FAO-56 Irrigation Decision & Water Balance (must precede generic weather/sensor) ──
         (re.compile(
-            r'(?:tính\s*nhu\s*cầu\s*nước\s*tưới|nhu\s*cầu\s*nước\s*tưới\s*theo\s*fao|fao\s*-?\s*56|cân\s*bằng\s*nước)'
+            r'(?:tính\s*nhu\s*cầu\s*nước\s*tưới|nhu\s*cầu\s*(?:nước\s*)?tưới|lập\s*lịch\s*tưới|fao\s*-?\s*56|cân\s*bằng\s*nước)'
             r'|(?:có\s*nên\s*bật\s*(?:máy\s*)?bơm\s*tưới|có\s*cần\s*tưới\s*(?:không|nước)|tư\s*vấn\s*tưới|khuyến\s*nghị\s*tưới)'
             r'|(?:khi\s*nào\s*(?:thì\s*)?tưới|cây\s*(?:dứa\s*)?có\s*(?:bị\s*)?thiếu\s*nước|vườn\s*(?:dứa\s*)?.*có\s*cần\s*tưới)'
-            r'|(?:et0\s*=|kc\s*=|dung\s*tích\s*ẩm|điểm\s*héo)',
+            r'|(?:et0\s*=|kc\s*=|dung\s*tích\s*ẩm|điểm\s*héo)'
+            r'|\b(?:analyze\s+irrigation\s+need|crop\s+water\s+balance|does\s+the\s+.*?\bneed\s+(?:water|irrigation)|is\s+.*?\bunder\s+water\s+stress)\b',
             re.IGNORECASE
         ), Intent.IRRIGATION_ANALYSIS, _extract_irrigation_entity),
 
-        # ── Telemetry History (e.g. 24 giờ qua, biến thiên độ ẩm 24 giờ) ──
+        # Forecast requests must precede generic telemetry time-window rules.
         (re.compile(
-            r'(?:biến\s*thiên|lịch\s*sử|dao\s*động|diễn\s*biến|thống\s*kê|xu\s*hướng|biểu\s*đồ).*?(?:độ\s*ẩm|nhiệt\s*độ|cảm\s*biến).*?(?:\d+\s*(?:giờ|tiếng|h)|hôm\s*qua|tuần|tháng)'
-            r'|(?:trong\s*\d+\s*(?:giờ|tiếng|h)|\d+h\s*qua|\d+\s*giờ\s*qua).*?(?:biến\s*thiên|lịch\s*sử|dao\s*động|đất\s*có\s*bị\s*khô)'
-            r'|(?:lấy\s*dữ\s*liệu).*?(?:24\s*giờ|24h)',
+            r'(?:dự\s*báo|dự\s*đoán)\s*(?:môi\s*trường|vi\s*khí\s*hậu|nhiệt\s*độ(?!\s*đất)|độ\s*ẩm(?!\s*đất)|environment|temperature|humidity)',
+            re.IGNORECASE
+        ), Intent.ENV_FORECAST, None),
+
+        # ── Telemetry History (e.g. 24 giờ qua, Nhiệt độ SENSOR_2 trong 24 giờ qua, Temperature at SENSOR_2 in the last 24 hours) ──
+        (re.compile(
+            r'(?:biến\s*thiên|lịch\s*sử|dao\s*động|diễn\s*biến|thống\s*kê|xu\s*hướng|biểu\s*đồ).*?(?:độ\s*ẩm|nhiệt\s*độ|cảm\s*biến|ph|ec).*?(?:\d+\s*(?:giờ|tiếng|h\b)|hôm\s*qua|tuần|tháng)'
+            r'|(?:trong\s*\d+\s*(?:giờ|tiếng|h\b)|\d+h\s*qua|\d+\s*giờ\s*qua).*?(?:biến\s*thiên|lịch\s*sử|dao\s*động|đất\s*có\s*bị\s*khô|nhiệt\s*độ|độ\s*ẩm|ph|ec)'
+            r'|(?:nhiệt\s*độ|độ\s*ẩm|ph|ec|cảm\s*biến).*?(?:trong\s*\d+\s*(?:giờ|tiếng|h\b)(?:\s*qua)?|\d+\s*(?:giờ|tiếng|h)\s*qua)'
+            r'|(?:lấy\s*dữ\s*liệu).*?(?:24\s*giờ|24h)'
+            r'|\b(?:temperature|moisture|humidity|ph|ec|telemetry|sensor\s+readings?)\b.*?\b(?:in\s+the\s+(?:last|past)\s+\d+\s*(?:hours?|hrs?)|over\s+the\s+(?:last|past)\s+\d+\s*(?:hours?|hrs?)|\d+\s*(?:hours?|hrs?)\s+ago|history)\b'
+            r'|\b(?:history\s+of|historical)\s+(?:soil\s+|air\s+)?(?:temperature|moisture|humidity|ph|ec|sensors?)\b',
             re.IGNORECASE
         ), Intent.TELEMETRY_HISTORY, _extract_telemetry_entity),
+
+        # ── Alarm (must precede generic pest/disease RAG keywords for 'cảnh báo sâu bệnh') ──
+        (re.compile(
+            r'(?:cảnh\s*báo|alarm|báo\s*động|rủi\s*ro)',
+            re.IGNORECASE
+        ), Intent.ALARM_RECENT, None),
 
         # ── Agronomic Knowledge / RAG (must match before raw sensor keywords when query asks for principles / recommendations) ──
         (re.compile(
@@ -626,6 +753,8 @@ class IntentRouter:
             r'|(?:bệnh|sâu|rệp|nấm|virus|vi\s*khuẩn|héo|thối|cháy\s*lá|đốm|wilt|fusarium|pmwav)'
             r'|(?:tài\s*liệu|hướng\s*dẫn|kỹ\s*thuật|quy\s*định|globalgap)'
             r'|(?:canh\s*tác|thời\s*vụ|mùa\s*vụ|xuất\s*khẩu|bón\s*phân|phân\s*bón|làm\s*đất)'
+            r'|(?:lên\s*luống|đánh\s*luống|vun\s*luống|cày\s*bừa|cày\s*bằng|cày\s*xới|cắm\s*chồi|xử\s*lý\s*chồi|tỉa\s*chồi|trồng\s*dặm|dặm\s*cây|màng\s*phủ|xử\s*lý\s*ra\s*hoa)'
+            r'|(?:trồng\s*dứa\s*(?:có\s*cần|nên|như\s*thế\s*nào|ra\s*sao|mùa\s*nào|tháng\s*mấy))'
             r'|(?:khoảng\s*cách|mật\s*độ|giống)'
             r'|(?:cách\s*(?:phòng|trị|chữa|xử\s*lý|bón|trồng|chăm|thu\s*hoạch))'
             r'|(?:kiến\s*thức|làm\s*sao|làm\s*thế\s*nào)',
@@ -634,7 +763,7 @@ class IntentRouter:
 
         # ── Weather Forecast (must be before current weather) ──
         (re.compile(
-            r'(?:dự\s*báo\s*thời\s*tiết|weather\s*forecast|thời\s*tiết\s*\d+\s*ngày)',
+            r'(?:dự\s*báo\s*thời\s*tiết|dự\s*báo\s*mưa|weather\s*forecast|rain\s*forecast|thời\s*tiết\s*\d+\s*ngày|forecast\s+for\s+the\s+next\s+\d+\s*days?)',
             re.IGNORECASE
         ), Intent.WEATHER_FORECAST, None),
 
@@ -645,7 +774,12 @@ class IntentRouter:
         ), Intent.CURRENT_WEATHER, None),
 
         # ── Device queries ──
-        (re.compile(r'(?:liệt\s*kê|danh\s*sách|hiển\s*thị|các|có|những|bao\s*nhiêu)\s*(?:thiết\s*bị|cảm\s*biến|bơm|quạt|đèn|device)|(?:thiết\s*bị|cảm\s*biến|bơm|quạt|đèn)\s*(?:nào|gì|bao\s*nhiêu)', re.IGNORECASE), Intent.DEVICE_LIST, _extract_device_entity),
+        (re.compile(
+            r'(?:liệt\s*kê|danh\s*sách|hiển\s*thị|các|có|những|bao\s*nhiêu)\s*(?:thiết\s*bị|cảm\s*biến|bơm|quạt|đèn|devices?)'
+            r'|(?:thiết\s*bị|cảm\s*biến|bơm|quạt|đèn)\s*(?:nào|gì|bao\s*nhiêu)'
+            r'|\b(?:list|show)\s+(?:all\s+|farm\s+)?(?:iot\s+)?devices\b',
+            re.IGNORECASE
+        ), Intent.DEVICE_LIST, _extract_device_entity),
 
         # ── Device State (specific device query) ──
         (re.compile(
@@ -656,23 +790,12 @@ class IntentRouter:
             re.IGNORECASE
         ), Intent.DEVICE_STATE, _extract_device_entity),
 
-        # ── Alarm ──
-        (re.compile(
-            r'(?:cảnh\s*báo|alarm|báo\s*động|rủi\s*ro)',
-            re.IGNORECASE
-        ), Intent.ALARM_RECENT, None),
-
         # ── Yield Forecast (ML) ──
         (re.compile(
-            r'(?:dự\s*báo|dự\s*đoán|predict)\s*(?:sản\s*lượng|năng\s*suất|thu\s*hoạch|yield)',
+            r'(?:dự\s*báo|dự\s*đoán)\s*(?:sản\s*lượng|năng\s*suất|thu\s*hoạch|yield)'
+            r'|\bpredict\b.*?\b(?:harvest\s+yield|crop\s+yield|yield)\b',
             re.IGNORECASE
         ), Intent.YIELD_FORECAST, None),
-
-        # ── Environment Forecast (LSTM in-greenhouse) ──
-        (re.compile(
-            r'(?:dự\s*báo|dự\s*đoán)\s*(?:môi\s*trường|vi\s*khí\s*hậu|nhiệt\s*độ\s*trong\s*nhà|environment)',
-            re.IGNORECASE
-        ), Intent.ENV_FORECAST, None),
 
         # ── Telemetry: soil-specific keywords, air/chemistry/nutrient sensors, or explicit station selector ──
         (re.compile(
@@ -712,6 +835,14 @@ class IntentRouter:
             )
 
         q = query.strip()
+
+        if is_agronomic_knowledge_query(q):
+            return RouteResult(
+                intent=Intent.KNOWLEDGE_SEARCH,
+                lane=Lane.KNOWLEDGE,
+                confidence="high",
+                raw_query=q,
+            )
 
         # Try each rule in priority order
         for pattern, intent, entity_extractor in cls._RULES:
@@ -765,21 +896,12 @@ def is_conversational_greeting(query: str) -> bool:
         "bạn ơi", "ê", "ê bạn", "test", "testing", "có ai không", "nghe rõ không",
         "bạn có nghe không", "ơi", "ơi bạn", "có đó không", "bot ơi", "ai ơi",
         "chào em", "chào anh", "chào chị", "hé lô", "hế lô", "bạn tên gì", "bạn là ai",
-        "hôm nay thế nào", "khỏe không", "bạn khỏe không", "oke", "ok", "dạ", "vâng"
+        "hôm nay thế nào", "khỏe không", "bạn khỏe không", "oke", "ok", "dạ", "vâng",
+        "cảm ơn", "cảm ơn bạn", "thanks", "thank you", "tạm biệt", "goodbye", "bye"
     }
     if clean in greetings:
         return True
     if len(words) == 1 and words[0] in greetings:
-        return True
-
-    # If short (<= 2 words) and contains no agricultural or device terms
-    domain_terms = {
-        "bơm", "quạt", "đèn", "nhiệt", "ẩm", "ec", "ph", "cây", "bệnh",
-        "vietgap", "thiết bị", "báo cáo", "thời tiết", "tưới", "dinh dưỡng",
-        "cảm biến", "telemetry", "rpc", "alarm", "cảnh báo", "máy", "pin",
-        "dứa", "khóm", "đất", "nước", "phân", "thuốc"
-    }
-    if len(words) <= 2 and not any(term in clean for term in domain_terms):
         return True
 
     return False

@@ -44,6 +44,9 @@ def clean_for_speech(text: str) -> str:
     text = re.sub(r'\[ACTION_REQUIRED\][\s\S]*?\[/ACTION_REQUIRED\]', '', text)
     text = re.sub(r'\[ACTION_REQUIRED\][^\n]*', '', text)
     text = re.sub(r'\[AGENT_TRACE\][\s\S]*?\[/AGENT_TRACE\]', '', text)
+    text = re.sub(r'\[AGENT_CITATIONS\][\s\S]*?\[/AGENT_CITATIONS\]', '', text)
+    text = re.sub(r'\[AGENT_SANITIZED_CONTENT\][\s\S]*?\[/AGENT_SANITIZED_CONTENT\]', '', text)
+    text = re.sub(r'\[AGENT_EXEC_CONTEXT\][\s\S]*?\[/AGENT_EXEC_CONTEXT\]', '', text)
     text = re.sub(r'\[\^?\d+\]', '', text)  # citations like [1]
     text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', text)  # markdown links keep text
     # Strip agent status/timing traces like *(⏱️ TTFT: 15.1s | Chat)* or *(TTFT: ...)*
@@ -141,21 +144,12 @@ async def voice_conversation_ws(
     if not user_id_str:
         user_id_str = str(uuid_mod.uuid4())
 
-    # Ensure allowed_farms and active_farm_id are populated so voice tool calls succeed
-    if not allowed_farms:
-        try:
-            async with get_session_context() as db:
-                from app.models.farm import Farm
-                from sqlalchemy import select
-                result = await db.execute(select(Farm.id))
-                allowed_farms = set(result.scalars().all())
-        except Exception:
-            pass
+    # Zero-Trust farm resolution: never escalate empty `allowed_farms` to all farms in DB
     if not default_farm_id or default_farm_id == "00000000-0000-0000-0000-000000000000":
         pref_uuid = uuid_mod.UUID("11497658-c7a1-43a8-a1f2-a973af70537a")
         if pref_uuid in allowed_farms:
             default_farm_id = str(pref_uuid)
-        elif allowed_farms:
+        elif len(allowed_farms) == 1:
             default_farm_id = str(next(iter(allowed_farms)))
 
     # Session State
@@ -252,14 +246,27 @@ async def voice_conversation_ws(
                 "timestamp": t_turn_start,
             })
 
-            tool_context = ToolExecutionContext(
-                user_id=user.id if user else uuid_mod.uuid4(),
-                user_role=user_role,
+            from app.agents.execution_context import ExecutionContextBuilder
+
+            execution_context = await ExecutionContextBuilder.build(
+                user_id=user.id if user else uuid_mod.UUID(user_id_str),
+                user_role=user_role.value if hasattr(user_role, "value") else str(user_role),
+                session_id=session_id,
+                user_message=clean_user_message,
+                requested_farm_id=active_farm_id,
+                allowed_farm_ids=allowed_farms,
                 permissions=ROLE_PERMISSIONS.get(user_role, set()),
-                active_farm_id=uuid_mod.UUID(active_farm_id) if active_farm_id and active_farm_id != "00000000-0000-0000-0000-000000000000" else None,
-                allowed_farm_ids=allowed_farms if allowed_farms else None,
-                conversation_id=session_id,
+                username=getattr(user, "username", None) if user else None,
+                full_name=getattr(user, "full_name", None) if user else None,
+                input_modality="voice",
+                voice_transcript=clean_user_message,
+                stt_provider="cit_voice_studio",
             )
+            tool_context = execution_context.to_tool_context()
+            await send_json({
+                "type": "execution_context",
+                "execution_context": execution_context.to_public_ui_summary(),
+            })
 
             full_reply = ""
             sentence_buffer = ""
@@ -270,8 +277,13 @@ async def voice_conversation_ws(
                 user_message=clean_user_message,
                 session_id=session_id,
                 user_id=user_id_str,
-                farm_id=active_farm_id or "00000000-0000-0000-0000-000000000000",
+                farm_id=(
+                    str(execution_context.farm_context.active_farm_id)
+                    if execution_context.farm_context.active_farm_id
+                    else "00000000-0000-0000-0000-000000000000"
+                ),
                 tool_context=tool_context,
+                execution_context=execution_context,
             ):
                 if first_llm_chunk and chunk.strip():
                     first_llm_chunk = False
@@ -282,9 +294,19 @@ async def voice_conversation_ws(
                         "ttft": ttft,
                     })
 
+                from app.citations.manager import unpack_stream_chunk
+                structured = unpack_stream_chunk(chunk)
+                if structured.get('interaction'):
+                    await send_json({'type':'chat_interaction', 'interaction':structured['interaction']})
+                if structured.get('debug'):
+                    await send_json({'type':'chat_debug', 'debug':structured['debug']})
+                chunk = structured.get('content', '')
                 # Filter out internal agent status/timing/trace chunks from voice stream buffer
                 chunk = re.sub(r'\*?\s*\([^)]*TTFT[^)]*\)\s*\*?', '', chunk, flags=re.IGNORECASE)
                 chunk = re.sub(r'\[AGENT_TRACE\][\s\S]*?\[/AGENT_TRACE\]', '', chunk)
+                chunk = re.sub(r'\[AGENT_CITATIONS\][\s\S]*?\[/AGENT_CITATIONS\]', '', chunk)
+                chunk = re.sub(r'\[AGENT_SANITIZED_CONTENT\][\s\S]*?\[/AGENT_SANITIZED_CONTENT\]', '', chunk)
+                chunk = re.sub(r'\[AGENT_EXEC_CONTEXT\][\s\S]*?\[/AGENT_EXEC_CONTEXT\]', '', chunk)
                 chunk = re.sub(r'\[TELEMETRY_SELECTOR\][\s\S]*?\[/TELEMETRY_SELECTOR\]', '', chunk)
                 chunk = re.sub(r'(?:⚙️|✅|🧠|⏹|⏱️)[^\n]*\n?', '', chunk)
                 if not chunk or not chunk.strip():

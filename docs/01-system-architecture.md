@@ -5,7 +5,7 @@
 Hệ thống **Smart Farm AIoT** được kiến trúc theo mô hình **5 tầng phân tách trách nhiệm (5-Tier Layered Architecture)** kết hợp **Cụm 8 Microservices đóng gói Docker**, đảm bảo:
 1. **Tính tin cậy thời gian thực (Real-time Reliability)**: Dữ liệu vi khí hậu từ biên IoT (`STM32F103 + SIM7670C`) được đồng bộ liên tục qua ThingsBoard Cloud và sao lưu bền vững xuống PostgreSQL (`public.telemetry`), có cơ chế tự động chuyển đổi dự phòng (`Offline Fallback`) khi mất kết nối mạng.
 2. **Phân tách Nguồn Sự thật (Source-of-Truth Separation)**: Các mô hình ngôn ngữ lớn (LLM) chỉ đóng vai trò điều phối công cụ và tổng hợp ngôn ngữ tự nhiên; mọi phép tính cân bằng nước FAO-56, đọc cảm biến, trích xuất bảng biểu định lượng và kiểm tra an toàn phần cứng đều do các module Python xác định (deterministic) thực thi.
-3. **An toàn Phần cứng Tuyệt đối (Zero-Trust Hardware Safety)**: Mọi lệnh điều khiển máy bơm đều bị kiểm soát bởi 5 cấp phân quyền RBAC, khóa liên động nông học (`IoTSafetyInterlock`: khóa khi ẩm đất $\ge 38\%$ hoặc mưa dự báo $\ge 15\text{ mm}$) và xác nhận 2 bước (`Human-in-the-Loop`).
+3. **An toàn Phần cứng Tuyệt đối (Zero-Trust Hardware Safety)**: Mọi lệnh điều khiển máy bơm đều bị kiểm soát bởi 4 vai trò phân quyền RBAC, khóa liên động nông học (`IoTSafetyInterlock`: khóa khi ẩm đất $\ge 38\%$ hoặc mưa dự báo $\ge 15\text{ mm}$) và xác nhận 2 bước (`Human-in-the-Loop`).
 
 ---
 
@@ -21,7 +21,7 @@ graph TD
     end
 
     subgraph T2 ["2. Tầng Hạ tầng Dữ liệu & Lưu trữ Đa mô hình"]
-        PG[("PostgreSQL 16 (:5432)<br/>18 Bảng Nghiệp vụ, 5-Role RBAC, VietGAP, Telemetry Replica")]
+        PG[("PostgreSQL 16 (:5432)<br/>18 Bảng Nghiệp vụ, 4-Role RBAC, VietGAP, Telemetry Replica")]
         RD[("Redis 7.2 (:6379)<br/>Cache, OTP & Action Confirmation Tokens")]
         QD[("Qdrant Vector DB (:6333/:6334)<br/>smart_farm_knowledge & farm_memories")]
         OL["Ollama (:11434)<br/>Local SLM (qwen2.5:1.5b)"]
@@ -31,7 +31,7 @@ graph TD
         API["FastAPI App (app/main.py)<br/>27 API Routers (/api/v1) + SSE + WebSocket (/voice/ws)"]
         WRK["Async Background Workers<br/>30s Telemetry Sync & 3s Rapid Pump Monitor"]
         DOM["Domain Services<br/>FAO-56 (pyfao56), Open-Meteo, Telemetry Replica Sync,<br/>DeviceCommand, VietGAP C1-C4, Reports, Speech"]
-        GRD["Guardrails & Zero-Trust Safety<br/>5-Role RBAC, ActionConfirmation, IoTSafetyInterlock"]
+        GRD["Guardrails & Zero-Trust Safety<br/>4-Role RBAC, ActionConfirmation, IoTSafetyInterlock"]
         API <--> PG & RD & DOM
         DOM <--> GRD & TB & QD
         WRK <--> TB & PG

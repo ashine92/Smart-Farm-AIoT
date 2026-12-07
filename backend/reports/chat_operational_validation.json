@@ -1,0 +1,45 @@
+{
+  "backend": {
+    "tests": 318,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 2,
+    "passed": 316
+  },
+  "new_operational_cases": 37,
+  "frontend_unit": {
+    "passed": 13
+  },
+  "browser": {
+    "viewports": [
+      1440,
+      390
+    ],
+    "transport": "API simulator; real React UI/Chromium",
+    "checks": [
+      "structured SSE",
+      "selection resumes original request",
+      "GPS approval",
+      "pump rejection",
+      "double click",
+      "expiry",
+      "reload",
+      "LLM text cannot create approval buttons",
+      "redacted console diagnostics"
+    ]
+  },
+  "build": "npm run build passed; existing Vite deprecation and bundle size warnings",
+  "live_chat_report": "chat_operational_live_reproduction.json",
+  "safety": {
+    "physical_pump_rpc_calls": 0,
+    "production_gps_updates": 0
+  },
+  "limitations": [
+    "Edge Impulse unavailable from this execution environment; two live inference tests skipped.",
+    "No actual plant photo supplied; image transport used a synthetic PNG fixture.",
+    "Selected real farm has no registered pump and lacks GPS; successful pump/history/GPS mutation paths verified through fixtures/simulator.",
+    "Pending actions retain existing in-process storage. A process restart or another worker may invalidate them; UI requires a new request instead of replaying.",
+    "Timed pumping requires configured supports_timed_control capability; otherwise backend rejects an unbounded fallback.",
+    "No claim of full authenticated HTTP/UI/DB/model end-to-end success."
+  ]
+}

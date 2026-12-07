@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { saveAuthSession as persistAuthSession } from '../lib/authSession.js';
 import {
   User,
   Lock,
@@ -220,25 +221,7 @@ export default function Login() {
    * Lưu phiên đăng nhập vào localStorage (nếu tick Remember me) hoặc sessionStorage
    */
   const saveAuthSession = (tokenData, userData) => {
-    const primaryStorage = rememberMe ? localStorage : sessionStorage;
-    const secondaryStorage = rememberMe ? sessionStorage : localStorage;
-
-    primaryStorage.setItem('accessToken', tokenData.access_token);
-    primaryStorage.setItem('refreshToken', tokenData.refresh_token);
-
-    if (userData) {
-      primaryStorage.setItem('username', userData.username);
-      primaryStorage.setItem('userRole', userData.role);
-      if (userData.farm_id) {
-        primaryStorage.setItem('farmId', userData.farm_id);
-      }
-    }
-
-    secondaryStorage.removeItem('accessToken');
-    secondaryStorage.removeItem('refreshToken');
-    secondaryStorage.removeItem('username');
-    secondaryStorage.removeItem('userRole');
-    secondaryStorage.removeItem('farmId');
+    persistAuthSession(tokenData, userData, rememberMe);
   };
 
   const performLogin = async (username, password) => {
@@ -275,7 +258,7 @@ export default function Login() {
   };
 
   /**
-   * Đăng nhập chế độ Demo (Viewer): Ưu tiên viewer, fallback farmer
+   * Đăng nhập chế độ Demo bằng tài khoản FARMER.
    */
   const handleDemoLogin = async () => {
     setLoading(true);
@@ -283,26 +266,15 @@ export default function Login() {
 
     try {
       const data = await api.post('/auth/login', {
-        username: 'viewer',
+        username: 'farmer',
         password: 'Password123!'
       });
       const tokenPayload = data?.data || data;
-      const user = tokenPayload?.user || { username: 'viewer', role: 'VIEWER' };
+      const user = tokenPayload?.user || { username: 'farmer', role: 'FARMER' };
       saveAuthSession(tokenPayload, user);
       navigate('/app/dashboard');
-    } catch {
-      try {
-        const fallbackData = await api.post('/auth/login', {
-          username: 'farmer',
-          password: 'Password123!'
-        });
-        const tokenPayload = fallbackData?.data || fallbackData;
-        const user = tokenPayload?.user || { username: 'farmer', role: 'FARMER' };
-        saveAuthSession(tokenPayload, user);
-        navigate('/app/dashboard');
-      } catch (fallbackErr) {
-        setError(fallbackErr.message || 'Không thể đăng nhập tài khoản Demo');
-      }
+    } catch (err) {
+      setError(err.message || 'Không thể đăng nhập tài khoản Demo');
     } finally {
       setLoading(false);
     }

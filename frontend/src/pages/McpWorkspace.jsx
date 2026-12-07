@@ -11,6 +11,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
+import { loadAllMcpTools, notifyMcpToolsChanged } from '../lib/mcpSync';
 import { cn } from '../lib/utils';
 import LatencyWaterfallChart from '../components/LatencyWaterfallChart';
 import {
@@ -545,6 +546,7 @@ export default function McpWorkspace() {
 
   // Execution History State
   const [executions, setExecutions] = useState([]);
+  const [executionsTotal, setExecutionsTotal] = useState(0);
   const [loadingExecutions, setLoadingExecutions] = useState(false);
   const [execFilterTool, setExecFilterTool] = useState('');
   const [execFilterStatus, setExecFilterStatus] = useState('');
@@ -837,8 +839,7 @@ export default function McpWorkspace() {
   const fetchTools = async () => {
     setLoadingTools(true);
     try {
-      const res = await api.get('/mcp/tools?page=1&page_size=100');
-      const toolList = res.items || res.data?.items || (Array.isArray(res) ? res : []);
+      const toolList = await loadAllMcpTools(api);
       setTools(toolList);
       if (toolList.length > 0 && !consoleSelectedTool) {
         setConsoleSelectedTool(toolList[0]);
@@ -859,6 +860,7 @@ export default function McpWorkspace() {
       if (execFilterStatus) url += `&status=${execFilterStatus}`;
       const res = await api.get(url);
       setExecutions(res.items || res.data?.items || (Array.isArray(res) ? res : []));
+      setExecutionsTotal(res.total ?? res.data?.total ?? 0);
     } catch (err) {
       toast.error('Lỗi tải lịch sử thực thi');
     } finally {
@@ -873,6 +875,13 @@ export default function McpWorkspace() {
     fetchNotionStatus();
     fetchGoogleStatus();
   };
+
+  useEffect(() => {
+    if (activeTab !== 'executions') return;
+    fetchExecutions();
+    const timer = window.setInterval(fetchExecutions, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeTab, execFilterTool, execFilterStatus]);
 
   useEffect(() => {
     refreshAll();
@@ -927,6 +936,7 @@ export default function McpWorkspace() {
     try {
       const newStatus = !server.enabled;
       await api.patch(`/mcp/servers/${server.id}`, { enabled: newStatus });
+      notifyMcpToolsChanged();
       toast.success(`Đã ${newStatus ? 'kích hoạt' : 'tắt'} máy chủ ${server.name}`);
       fetchServers();
     } catch (err) {
@@ -986,6 +996,7 @@ export default function McpWorkspace() {
     try {
       const newStatus = !tool.enabled;
       await api.patch(`/mcp/tools/${tool.id}`, { enabled: newStatus });
+      notifyMcpToolsChanged();
       toast.success(`Đã ${newStatus ? 'kích hoạt' : 'tắt'} công cụ ${tool.name}`);
       fetchTools();
     } catch (err) {
@@ -1180,7 +1191,7 @@ export default function McpWorkspace() {
             activeTab === 'executions' ? "bg-white dark:bg-slate-800 text-primary font-bold shadow-xs" : "text-muted-foreground hover:text-foreground"
           )}
         >
-          <ListChecks size={15} /> Nhật ký Thực thi ({executions.length})
+          <ListChecks size={15} /> Nhật ký Thực thi ({executionsTotal})
         </button>
       </div>
 
@@ -1527,6 +1538,7 @@ export default function McpWorkspace() {
 
               <div className="text-xs text-muted-foreground whitespace-nowrap">
                 Hiển thị <span className="font-semibold text-foreground">{filteredTools.length}</span> / {tools.length} công cụ
+                <p className="mt-1">Khả dụng cho Trợ lý AI: {tools.filter(tool => tool.agent_available).length}</p>
               </div>
             </div>
           </div>
@@ -1682,6 +1694,9 @@ export default function McpWorkspace() {
                             )}>
                               {tool.enabled ? 'HOẠT ĐỘNG' : 'ĐÃ TẮT'}
                             </span>
+                            <p className="mt-1 text-[10px] text-muted-foreground" title={tool.availability_reason || ''}>
+                              {tool.agent_available ? 'Có trong Trợ lý AI' : (tool.availability_reason || 'Không khả dụng cho Trợ lý AI')}
+                            </p>
                           </td>
                           <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                             <button
@@ -1937,7 +1952,7 @@ export default function McpWorkspace() {
             </div>
 
             <span className="text-xs text-muted-foreground">
-              Tổng số <span className="font-semibold text-foreground">{executions.length}</span> bản ghi audit
+              Tổng số <span className="font-semibold text-foreground">{executionsTotal}</span> bản ghi audit · tự cập nhật mỗi 5 giây
             </span>
           </div>
 

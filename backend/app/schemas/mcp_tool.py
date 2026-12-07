@@ -46,6 +46,9 @@ class McpToolUpdate(BaseModel):
 
 class McpToolResponse(McpToolBase):
     id: Union[UUID, str]
+    agent_available: bool = False
+    availability_status: Optional[str] = None
+    availability_reason: Optional[str] = None
     
     model_config = ConfigDict(from_attributes=True)
 

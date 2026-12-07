@@ -2,7 +2,7 @@
 Automated unit & integration tests for:
 1. Forgot Password (Username + Email verification + 6-digit OTP + Reset Token + SMTP HTML email)
 2. Failure Mode (Wrong Email / Wrong Username / Invalid OTP)
-3. Google SSO Login (Existing user & Auto-provisioned Viewer user)
+3. Google SSO Login (Existing user & Auto-provisioned Farmer user)
 """
 
 from datetime import datetime, timezone
@@ -136,12 +136,12 @@ async def test_google_sso_login_happy_path():
     """
     db = AsyncMock()
     service = AuthService(db)
-    existing_viewer = _make_mock_user(
+    existing_farmer = _make_mock_user(
         username="google_farmer",
         email="farmer.google@gmail.com",
-        role=UserRole.VIEWER,
+        role=UserRole.FARMER,
     )
-    service.user_repo.get_by_email = AsyncMock(return_value=existing_viewer)
+    service.user_repo.get_by_email = AsyncMock(return_value=existing_farmer)
 
     mock_resp = MagicMock()
     mock_resp.status_code = 200
@@ -158,4 +158,4 @@ async def test_google_sso_login_happy_path():
     assert token_res.refresh_token
     assert token_res.user is not None
     assert token_res.user.email == "farmer.google@gmail.com"
-    assert token_res.user.role == UserRole.VIEWER
+    assert token_res.user.role == UserRole.FARMER

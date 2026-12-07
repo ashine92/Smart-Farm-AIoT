@@ -1,0 +1,876 @@
+{
+  "query": "Liệt kê các trang trại tôi được phép truy cập, tối đa 10 trang trại.",
+  "started_at": "2026-12-07T06:14:03.112046+00:00",
+  "scope": "authenticated HTTP/SSE + real backend + PostgreSQL + full catalog + real Qwen; no fixture handlers",
+  "subject_role": "ADMIN",
+  "subject_resolution": "most_recent_owner_of_exact_query",
+  "effective_limits": {
+    "selection_s": 150.0,
+    "turn_s": 300.0,
+    "streaming_decisions": true,
+    "retrieval_s": 10.0
+  },
+  "runs": [
+    {
+      "iteration": 1,
+      "model_calls": [
+        {
+          "phase": "model",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 20578.904,
+          "started_monotonic_ns": 2881256196787,
+          "first_token_monotonic_ns": 2901835101206,
+          "latency_ms": 30011.034,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 103421505,
+            "prompt_eval_duration": 386973000,
+            "eval_duration": 9413231000,
+            "total_duration": 29922911934,
+            "prompt_eval_count": 789,
+            "eval_count": 24
+          }
+        },
+        {
+          "phase": "model",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 421.897,
+          "started_monotonic_ns": 2911427687310,
+          "first_token_monotonic_ns": 2911849584352,
+          "latency_ms": 8906.306,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 2999320,
+            "prompt_eval_duration": 107124000,
+            "eval_duration": 8340739000,
+            "total_duration": 8888183249,
+            "prompt_eval_count": 1370,
+            "eval_count": 24
+          }
+        }
+      ],
+      "trace": [
+        {
+          "phase": "retrieval",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "candidates": [
+            "farm.list",
+            "notion_list_favorite_pages",
+            "notification.list"
+          ],
+          "total_tools_in_catalog": 104,
+          "authorized_tools_count": 104,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 396.56,
+          "top_scores": {
+            "farm.list": 0.016393,
+            "notion_list_favorite_pages": 0.016129,
+            "notification.list": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 105.973
+        },
+        {
+          "phase": "model",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 20578.904,
+          "started_monotonic_ns": 2881256196787,
+          "first_token_monotonic_ns": 2901835101206,
+          "latency_ms": 30011.034,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 103421505,
+            "prompt_eval_duration": 386973000,
+            "eval_duration": 9413231000,
+            "total_duration": 29922911934,
+            "prompt_eval_count": 789,
+            "eval_count": 24
+          }
+        },
+        {
+          "phase": "decision",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "action": "call_tool",
+          "tool": "farm.list",
+          "purpose": "",
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 30281
+        },
+        {
+          "phase": "context",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "tool": "farm.list",
+          "farm_source": "no_farm_parameter"
+        },
+        {
+          "phase": "validation",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "tool": "farm.list",
+          "status": "accepted",
+          "arguments": {
+            "limit": 10,
+            "offset": 0
+          }
+        },
+        {
+          "phase": "execution",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "tool": "farm.list",
+          "status": "returned",
+          "latency_ms": 112
+        },
+        {
+          "phase": "evidence",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "evidence_id": "e1",
+          "tool": "farm.list",
+          "status": "success",
+          "record_count": 4
+        },
+        {
+          "phase": "retrieval",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "candidates": [
+            "farm.list",
+            "notion_list_favorite_pages",
+            "notification.list"
+          ],
+          "total_tools_in_catalog": 104,
+          "authorized_tools_count": 104,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 13.6,
+          "top_scores": {
+            "farm.list": 0.016393,
+            "notion_list_favorite_pages": 0.016129,
+            "notification.list": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 25.077
+        },
+        {
+          "phase": "model",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 421.897,
+          "started_monotonic_ns": 2911427687310,
+          "first_token_monotonic_ns": 2911849584352,
+          "latency_ms": 8906.306,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 2999320,
+            "prompt_eval_duration": 107124000,
+            "eval_duration": 8340739000,
+            "total_duration": 8888183249,
+            "prompt_eval_count": 1370,
+            "eval_count": 24
+          }
+        },
+        {
+          "phase": "decision",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "action": "answer",
+          "tool": "",
+          "purpose": "",
+          "reason": "",
+          "coverage": {
+            "r1": [
+              "e1",
+              "e1",
+              "e1",
+              "e1"
+            ]
+          },
+          "latency_ms": 8919
+        },
+        {
+          "phase": "response",
+          "request_id": "730991c5-0236-43e7-b683-1e9d55fafcc5",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "stop_reason": "ANSWER",
+          "remaining_seconds": 260.14
+        }
+      ],
+      "correct_result": true,
+      "http_status": 200,
+      "first_sse_s": 0.792768,
+      "first_answer_s": 48.138322,
+      "done_event": true,
+      "total_s": 48.228518,
+      "stop_reason": "ANSWER",
+      "tool_calls": [
+        {
+          "tool": "farm.list",
+          "arguments": {
+            "limit": 10,
+            "offset": 0
+          }
+        }
+      ],
+      "answer_sha256": "54d638d3b4bb69b83eb38f0c345c4b87e4de5215050c76558e994757606ed226",
+      "displayed_farm_count": 4,
+      "unique_displayed_farm_count": 4,
+      "duplicate_farm_rows": false,
+      "first_model_token_s": 29.434722,
+      "first_model_token_origin": "shared_container_CLOCK_MONOTONIC; actual first generated token",
+      "diagnostic_session_cleaned": true
+    },
+    {
+      "iteration": 2,
+      "model_calls": [
+        {
+          "phase": "model",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 3058.462,
+          "started_monotonic_ns": 2921604824471,
+          "first_token_monotonic_ns": 2924663286802,
+          "latency_ms": 12247.516,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 12390249,
+            "prompt_eval_duration": 756754000,
+            "eval_duration": 9186311000,
+            "total_duration": 12243422885,
+            "prompt_eval_count": 789,
+            "eval_count": 24
+          }
+        },
+        {
+          "phase": "model",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 995.762,
+          "started_monotonic_ns": 2934406478926,
+          "first_token_monotonic_ns": 2935402240985,
+          "latency_ms": 10863.123,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 41906172,
+            "prompt_eval_duration": 709731000,
+            "eval_duration": 9109529000,
+            "total_duration": 10153180236,
+            "prompt_eval_count": 1370,
+            "eval_count": 24
+          }
+        }
+      ],
+      "trace": [
+        {
+          "phase": "retrieval",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "candidates": [
+            "farm.list",
+            "notion_list_favorite_pages",
+            "notification.list"
+          ],
+          "total_tools_in_catalog": 104,
+          "authorized_tools_count": 104,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 34.44,
+          "top_scores": {
+            "farm.list": 0.016393,
+            "notion_list_favorite_pages": 0.016129,
+            "notification.list": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 61.417
+        },
+        {
+          "phase": "model",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 3058.462,
+          "started_monotonic_ns": 2921604824471,
+          "first_token_monotonic_ns": 2924663286802,
+          "latency_ms": 12247.516,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 12390249,
+            "prompt_eval_duration": 756754000,
+            "eval_duration": 9186311000,
+            "total_duration": 12243422885,
+            "prompt_eval_count": 789,
+            "eval_count": 24
+          }
+        },
+        {
+          "phase": "decision",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "action": "call_tool",
+          "tool": "farm.list",
+          "purpose": "",
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 12279
+        },
+        {
+          "phase": "context",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "tool": "farm.list",
+          "farm_source": "no_farm_parameter"
+        },
+        {
+          "phase": "validation",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "tool": "farm.list",
+          "status": "accepted",
+          "arguments": {
+            "limit": 10,
+            "offset": 0
+          }
+        },
+        {
+          "phase": "execution",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "tool": "farm.list",
+          "status": "returned",
+          "latency_ms": 165
+        },
+        {
+          "phase": "evidence",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "evidence_id": "e1",
+          "tool": "farm.list",
+          "status": "success",
+          "record_count": 4
+        },
+        {
+          "phase": "retrieval",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "candidates": [
+            "farm.list",
+            "notion_list_favorite_pages",
+            "notification.list"
+          ],
+          "total_tools_in_catalog": 104,
+          "authorized_tools_count": 104,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 51.2,
+          "top_scores": {
+            "farm.list": 0.016393,
+            "notion_list_favorite_pages": 0.016129,
+            "notification.list": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 290.361
+        },
+        {
+          "phase": "model",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 995.762,
+          "started_monotonic_ns": 2934406478926,
+          "first_token_monotonic_ns": 2935402240985,
+          "latency_ms": 10863.123,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 41906172,
+            "prompt_eval_duration": 709731000,
+            "eval_duration": 9109529000,
+            "total_duration": 10153180236,
+            "prompt_eval_count": 1370,
+            "eval_count": 24
+          }
+        },
+        {
+          "phase": "decision",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "action": "answer",
+          "tool": "",
+          "purpose": "",
+          "reason": "",
+          "coverage": {
+            "r1": [
+              "e1",
+              "e1",
+              "e1",
+              "e1"
+            ]
+          },
+          "latency_ms": 10900
+        },
+        {
+          "phase": "response",
+          "request_id": "cf7a8aad-882a-44fa-8dee-c1f313f16b91",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "stop_reason": "ANSWER",
+          "remaining_seconds": 276.2
+        }
+      ],
+      "correct_result": true,
+      "http_status": 200,
+      "first_sse_s": 0.203064,
+      "first_answer_s": 24.0702,
+      "done_event": true,
+      "total_s": 24.178971,
+      "stop_reason": "ANSWER",
+      "tool_calls": [
+        {
+          "tool": "farm.list",
+          "arguments": {
+            "limit": 10,
+            "offset": 0
+          }
+        }
+      ],
+      "answer_sha256": "54d638d3b4bb69b83eb38f0c345c4b87e4de5215050c76558e994757606ed226",
+      "displayed_farm_count": 4,
+      "unique_displayed_farm_count": 4,
+      "duplicate_farm_rows": false,
+      "first_model_token_s": 3.452785,
+      "first_model_token_origin": "shared_container_CLOCK_MONOTONIC; actual first generated token",
+      "diagnostic_session_cleaned": true
+    },
+    {
+      "iteration": 3,
+      "model_calls": [
+        {
+          "phase": "model",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 11339.314,
+          "started_monotonic_ns": 2946408358977,
+          "first_token_monotonic_ns": 2957747673163,
+          "latency_ms": 34511.852,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 2800077,
+            "prompt_eval_duration": 822525000,
+            "eval_duration": 23173409000,
+            "total_duration": 34507796895,
+            "prompt_eval_count": 789,
+            "eval_count": 24
+          }
+        },
+        {
+          "phase": "model",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 1045.11,
+          "started_monotonic_ns": 2981294708894,
+          "first_token_monotonic_ns": 2982339819122,
+          "latency_ms": 15318.329,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 32615711,
+            "prompt_eval_duration": 894784000,
+            "eval_duration": 9813703000,
+            "total_duration": 10900064878,
+            "prompt_eval_count": 1370,
+            "eval_count": 24
+          }
+        }
+      ],
+      "trace": [
+        {
+          "phase": "retrieval",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "candidates": [
+            "farm.list",
+            "notion_list_favorite_pages",
+            "notification.list"
+          ],
+          "total_tools_in_catalog": 104,
+          "authorized_tools_count": 104,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 27.11,
+          "top_scores": {
+            "farm.list": 0.016393,
+            "notion_list_favorite_pages": 0.016129,
+            "notification.list": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 124.753
+        },
+        {
+          "phase": "model",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 11339.314,
+          "started_monotonic_ns": 2946408358977,
+          "first_token_monotonic_ns": 2957747673163,
+          "latency_ms": 34511.852,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 2800077,
+            "prompt_eval_duration": 822525000,
+            "eval_duration": 23173409000,
+            "total_duration": 34507796895,
+            "prompt_eval_count": 789,
+            "eval_count": 24
+          }
+        },
+        {
+          "phase": "decision",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "action": "call_tool",
+          "tool": "farm.list",
+          "purpose": "",
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 34517
+        },
+        {
+          "phase": "context",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "tool": "farm.list",
+          "farm_source": "no_farm_parameter"
+        },
+        {
+          "phase": "validation",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "tool": "farm.list",
+          "status": "accepted",
+          "arguments": {
+            "limit": 10,
+            "offset": 0
+          }
+        },
+        {
+          "phase": "execution",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "tool": "farm.list",
+          "status": "returned",
+          "latency_ms": 169
+        },
+        {
+          "phase": "evidence",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "evidence_id": "e1",
+          "tool": "farm.list",
+          "status": "success",
+          "record_count": 4
+        },
+        {
+          "phase": "retrieval",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "candidates": [
+            "farm.list",
+            "notion_list_favorite_pages",
+            "notification.list"
+          ],
+          "total_tools_in_catalog": 104,
+          "authorized_tools_count": 104,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 57.7,
+          "top_scores": {
+            "farm.list": 0.016393,
+            "notion_list_favorite_pages": 0.016129,
+            "notification.list": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 105.811
+        },
+        {
+          "phase": "model",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "transport": "stream",
+          "ttft_ms": 1045.11,
+          "started_monotonic_ns": 2981294708894,
+          "first_token_monotonic_ns": 2982339819122,
+          "latency_ms": 15318.329,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 32615711,
+            "prompt_eval_duration": 894784000,
+            "eval_duration": 9813703000,
+            "total_duration": 10900064878,
+            "prompt_eval_count": 1370,
+            "eval_count": 24
+          }
+        },
+        {
+          "phase": "decision",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "action": "answer",
+          "tool": "",
+          "purpose": "",
+          "reason": "",
+          "coverage": {
+            "r1": [
+              "e1",
+              "e1",
+              "e1",
+              "e1"
+            ]
+          },
+          "latency_ms": 15369
+        },
+        {
+          "phase": "response",
+          "request_id": "35ee3e34-7fcf-4738-a3c3-456e4f29d59e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "stop_reason": "ANSWER",
+          "remaining_seconds": 249.62
+        }
+      ],
+      "correct_result": true,
+      "http_status": 200,
+      "first_sse_s": 0.641271,
+      "first_answer_s": 51.074366,
+      "done_event": true,
+      "total_s": 51.25048,
+      "stop_reason": "ANSWER",
+      "tool_calls": [
+        {
+          "tool": "farm.list",
+          "arguments": {
+            "limit": 10,
+            "offset": 0
+          }
+        }
+      ],
+      "answer_sha256": "54d638d3b4bb69b83eb38f0c345c4b87e4de5215050c76558e994757606ed226",
+      "displayed_farm_count": 4,
+      "unique_displayed_farm_count": 4,
+      "duplicate_farm_rows": false,
+      "first_model_token_s": 12.171585,
+      "first_model_token_origin": "shared_container_CLOCK_MONOTONIC; actual first generated token",
+      "diagnostic_session_cleaned": true
+    }
+  ],
+  "ttft_definition": "Server monotonic time from model request to first nonempty generated content. SSE progress is not TTFT.",
+  "model_residency_before_run": [
+    {
+      "name": "qwen2.5:1.5b",
+      "size": 1169980128,
+      "size_vram": 0,
+      "context_length": 4096
+    }
+  ],
+  "summary": {
+    "attempts": 3,
+    "correct_results": 3,
+    "pre_model_timeouts": 0,
+    "incomplete_model_calls": 0,
+    "request_total_s": {
+      "n": 3,
+      "min": 24.179,
+      "p50": 48.229,
+      "p90": 51.25,
+      "p95": 51.25,
+      "max": 51.25,
+      "mean": 41.219
+    },
+    "successful_total_s": {
+      "n": 3,
+      "min": 24.179,
+      "p50": 48.229,
+      "p90": 51.25,
+      "p95": 51.25,
+      "max": 51.25,
+      "mean": 41.219
+    },
+    "warm_successful_total_s": {
+      "n": 2,
+      "min": 24.179,
+      "p50": 37.715,
+      "p90": 51.25,
+      "p95": 51.25,
+      "max": 51.25,
+      "mean": 37.715
+    },
+    "model_call_s": {
+      "n": 6,
+      "min": 8.906,
+      "p50": 13.783,
+      "p90": 34.512,
+      "p95": 34.512,
+      "max": 34.512,
+      "mean": 18.643
+    },
+    "decision_s": {
+      "n": 6,
+      "min": 8.919,
+      "p50": 13.824,
+      "p90": 34.517,
+      "p95": 34.517,
+      "max": 34.517,
+      "mean": 18.711
+    },
+    "model_ttft_s": {
+      "n": 6,
+      "min": 0.422,
+      "p50": 2.052,
+      "p90": 20.579,
+      "p95": 20.579,
+      "max": 20.579,
+      "mean": 6.24
+    },
+    "warm_model_ttft_s": {
+      "n": 4,
+      "min": 0.996,
+      "p50": 2.052,
+      "p90": 11.339,
+      "p95": 11.339,
+      "max": 11.339,
+      "mean": 4.11
+    },
+    "request_first_model_token_s": {
+      "n": 3,
+      "min": 3.453,
+      "p50": 12.172,
+      "p90": 29.435,
+      "p95": 29.435,
+      "max": 29.435,
+      "mean": 15.02
+    },
+    "user_visible_answer_s": {
+      "n": 3,
+      "min": 24.07,
+      "p50": 48.138,
+      "p90": 51.074,
+      "p95": 51.074,
+      "max": 51.074,
+      "mean": 41.094
+    }
+  }
+}

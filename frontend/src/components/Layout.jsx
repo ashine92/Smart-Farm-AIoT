@@ -8,6 +8,7 @@ import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
 import { Toaster } from 'react-hot-toast';
 import api from '../lib/api';
+import { clearAuthSession } from '../lib/authSession.js';
 import { ErrorBoundary } from './ErrorBoundary';
 
 const translations = {
@@ -118,6 +119,7 @@ export default function Layout() {
   const [llmMessage, setLlmMessage] = useState('');
 
   const location = useLocation();
+  const isChatPage = location.pathname === '/app/chat';
   const navigate = useNavigate();
 
   // Real Notification State
@@ -383,11 +385,7 @@ export default function Layout() {
             <button
               className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-md transition-colors"
               onClick={() => {
-                localStorage.removeItem('accessToken');
-                localStorage.removeItem('refreshToken');
-                localStorage.removeItem('farmId');
-                localStorage.removeItem('username');
-                localStorage.removeItem('userRole');
+                clearAuthSession();
                 window.location.href = '/login';
               }}
             >
@@ -398,8 +396,8 @@ export default function Layout() {
       </motion.aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-[72px] flex items-center justify-between px-6 bg-transparent border-b border-border/50 backdrop-blur-xl sticky top-0 z-30">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <header className="h-[72px] shrink-0 flex items-center justify-between px-6 bg-transparent border-b border-border/50 backdrop-blur-xl sticky top-0 z-30">
           <div className="flex items-center gap-4">
             <button
               className="p-2 -ml-2 rounded-lg text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -662,7 +660,10 @@ export default function Layout() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 lg:p-8 custom-scrollbar">
+        <main className={cn(
+          "flex-1 min-h-0 p-4 lg:p-8",
+          isChatPage ? "flex flex-col overflow-hidden" : "overflow-y-auto custom-scrollbar"
+        )}>
           <ErrorBoundary>
             <Outlet context={{ lang, t }} />
           </ErrorBoundary>

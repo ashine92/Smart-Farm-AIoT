@@ -314,7 +314,7 @@ class TestIrrigationTool:
         assert "dứa MD2" in tool.description
 
     @pytest.mark.asyncio
-    async def test_analyze_irrigation_need_execution(self):
+    async def test_analyze_irrigation_need_execution(self, irrigation_tool_environment):
         res = await analyze_irrigation_need(
             plot_id="MD2_ZONE_01",
             include_forecast=True,
@@ -361,17 +361,38 @@ class TestIntentRoutingAndHandler:
         assert r2.entities.get("plot_id") == "MD2_ZONE_2"
 
     @pytest.mark.asyncio
-    async def test_handle_irrigation_analysis(self):
+    async def test_handle_irrigation_analysis(self, irrigation_tool_environment):
         register_all_tools()
         r = IntentRouter.route("Hôm nay vườn dứa MD2 khu A có cần tưới không?")
         handler_res = await handle_irrigation_analysis(
             route=r,
-            farm_id="00000000-0000-0000-0000-000000000000",
+            farm_id=irrigation_tool_environment,
         )
         assert handler_res.status == "success"
-        assert "Khuyến Nghị Tưới Tiêu FAO-56" in handler_res.response
-        assert "Bảng Cân Bằng Nước Vùng Rễ" in handler_res.response
-        assert "Dr" in handler_res.response
-        assert "RAW" in handler_res.response
-        assert "Ks" in handler_res.response
-        assert "NGUYÊN TẮC AN TOÀN" in handler_res.response
+        assert 'Phân tích tưới ngày' in handler_res.response
+        assert 'Gợi ý từ mô hình' in handler_res.response
+        assert handler_res.data['recommendation']['decision_status']
+        assert handler_res.trace[0]['tool'] == 'irrigation.analyze_need'
+
+
+
+@pytest.fixture
+def irrigation_tool_environment(monkeypatch):
+    """Real FAO calculation with explicit authorized farm and weather fixtures; no offline invention."""
+    from uuid import UUID, uuid4
+    from unittest.mock import AsyncMock
+    from app.mcp.core.context import ToolExecutionContext, current_tool_context
+    farm_id = UUID('11497658-c7a1-43a8-a1f2-a973af705370')
+    token = current_tool_context.set(ToolExecutionContext(user_id=uuid4(),user_role='ADMIN',permissions={'irrigation.view'},active_farm_id=farm_id,allowed_farm_ids={farm_id}))
+    profile = {'found':True,'has_coordinates':True,'farm_id':str(farm_id),'name':'Fixture farm','latitude':10.82,'longitude':106.6,'elevation_m':10,'area_m2':1000,'crop_type':'pineapple'}
+    records = [DailyWeatherRecord(date=date.today()-timedelta(days=4-i),tmax_c=32,tmin_c=24,rhmean_pct=75,wind_speed_m_s=2,rain_mm=0,source_notes='Explicit test weather fixture') for i in range(5)]
+    dataset = WeatherInputDataset(latitude=10.82,elevation_m=10,records=records)
+    monkeypatch.setattr('app.mcp.tools.irrigation_tool._get_farm_profile',AsyncMock(return_value=profile))
+    monkeypatch.setattr('app.mcp.tools.irrigation_tool._fetch_weather_dataset',AsyncMock(return_value=(dataset,None,'TEST_FIXTURE')))
+    monkeypatch.setattr('app.mcp.tools.irrigation_tool._get_recent_sensor_observation',AsyncMock(return_value=None))
+    async def execute(name,args,**kwargs):
+        assert name in ('irrigation.analyze_need','irrigation.calculate_balance')
+        return await analyze_irrigation_need(**args)
+    monkeypatch.setattr(tool_registry,'execute',AsyncMock(side_effect=execute))
+    yield str(farm_id)
+    current_tool_context.reset(token)

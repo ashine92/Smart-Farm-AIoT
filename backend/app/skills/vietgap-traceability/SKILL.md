@@ -1,19 +1,17 @@
 ---
 name: vietgap-traceability
 description: >
-  Quản lý hồ sơ nhật ký canh tác điện tử, kiểm định mức độ tuân thủ theo tiêu chuẩn Quốc gia TCVN 11892-1:2026 (Phụ lục C: Bảng C.1, C.2, C.3, C.4) và khởi tạo mã QR truy xuất nguồn gốc cho các lô dứa MD2 xuất khẩu.
+  Quản lý hồ sơ nhật ký canh tác điện tử và kiểm định mức độ tuân thủ theo tiêu chuẩn Quốc gia TCVN 11892-1:2026 (Phụ lục C: Bảng C.1, C.2, C.3, C.4) cho các lô dứa MD2.
 version: "1.0.0"
 tools_required:
   - "vietgap.get_form"
   - "vietgap.create_draft"
   - "vietgap.confirm_record"
   - "vietgap.check_completeness"
-  - "qr.generate"
 tags:
   - "vietgap"
   - "traceability"
   - "tcvn-11892"
-  - "qr-code"
   - "farm-journal"
 metadata:
   domain: "compliance-traceability"
@@ -24,7 +22,7 @@ metadata:
 # Kỹ Năng Truy Xuất Nguồn Gốc & Nhật Ký Canh Tác VietGAP (S07: VietGAP Traceability)
 
 ## 1. Mục Tiêu & Phạm Vi Áp Dụng
-Kỹ năng này chuẩn hóa toàn bộ quy trình ghi chép, kiểm định hồ sơ nhật ký sản xuất nông nghiệp tốt (VietGAP) theo **TCVN 11892-1:2026 (Phụ lục C)** và phát hành mã QR truy xuất nguồn gốc cho từng lô dứa MD2.
+Kỹ năng này chuẩn hóa quy trình ghi chép, kiểm định hồ sơ nhật ký sản xuất nông nghiệp tốt (VietGAP) theo **TCVN 11892-1:2026 (Phụ lục C)** cho từng lô dứa MD2.
 
 ### Hệ thống 4 biểu mẫu chuẩn Phụ lục C (TCVN 11892-1:2026):
 - **Bảng C.1:** Kết quả đánh giá đất và nguồn nước tưới (chỉ tiêu hóa lý, vi sinh, kim loại nặng).
@@ -34,7 +32,7 @@ Kỹ năng này chuẩn hóa toàn bộ quy trình ghi chép, kiểm định h�
 
 ---
 
-## 2. Quy Trình Thực Thi 4 Bước Chuẩn Hóa (4-Step Workflow)
+## 2. Quy Trình Thực Thi 3 Bước Chuẩn Hóa
 
 ### Bước 1: Tra cứu biểu mẫu & Kiểm định mức độ đầy đủ hồ sơ (`vietgap.get_form`, `vietgap.check_completeness`)
 1. Khi người dùng yêu cầu xem nhật ký hoặc kiểm tra tuân thủ VietGAP của lô dứa:
@@ -51,7 +49,4 @@ Kỹ năng này chuẩn hóa toàn bộ quy trình ghi chép, kiểm định h�
 1. Trình bày bản xem trước (`preview`) và mã `confirmation_token` để người dùng kiểm tra chéo.
 2. Chỉ khi người dùng xác nhận đồng ý, gọi `vietgap.confirm_record(form_code, draft_data, confirmation_token, farm_id)` để ghi bản ghi chính thức vào cơ sở dữ liệu với đầy đủ dấu vết kiểm toán (audit provenance).
 
-### Bước 4: Đóng gói thông tin lô canh tác & Xuất mã QR truy xuất (`qr.generate`)
-1. Khi người dùng yêu cầu tạo mã QR truy xuất nguồn gốc cho lô dứa hoặc bản ghi nhật ký VietGAP:
-   - Tổng hợp chuỗi định danh truy xuất nguồn gốc chuẩn (bao gồm: Mã nông trại, Mã lô dứa `plot_reference`, Giống `Dứa MD2`, Tiêu chuẩn `VietGAP TCVN 11892-1:2026`, Ngày thu hoạch/kiểm định, Thời gian cách ly PHI đã tuân thủ).
-   - Gọi `qr.generate(data)` để kết xuất hình ảnh mã QR (Base64 PNG) hiển thị trực tiếp trên giao diện phục vụ in ấn tem nhãn nông sản.
+Tạo mã QR chưa thuộc phạm vi nghiệp vụ hiện tại. Không đề xuất hoặc gọi công cụ tạo QR.

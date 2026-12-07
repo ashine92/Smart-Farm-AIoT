@@ -6,6 +6,7 @@ strict RBAC permission pre-filtering, and pinned tool inclusion.
 
 import logging
 import time
+import asyncio
 from typing import Dict, List, Optional, Set, Tuple, Any
 
 from app.mcp.core.context import ToolExecutionContext
@@ -31,14 +32,24 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     "lịch sử cảm biến": ["database.query_sensors"],
     "telemetry": ["database.query_sensors"],
 
-    # Irrigation & Pump control
+    # Irrigation & Pump control (real-time farm state & hardware)
     "bơm tưới": ["device.control", "irrigation.analyze_need", "bơm", "tưới"],
     "bật bơm": ["device.control"],
     "tắt bơm": ["device.control"],
     "nhu cầu nước": ["irrigation.analyze_need", "fao56"],
-    "tưới nước": ["irrigation.analyze_need", "device.control"],
+    "cân bằng nước": ["irrigation.analyze_need", "fao56"],
     "fao56": ["irrigation.analyze_need"],
     "van tưới": ["device.control"],
+
+    # Agronomic Irrigation & Cultivation Guidelines -> RAG Knowledge
+    "chu kỳ tưới": ["knowledge.search"],
+    "tần suất tưới": ["knowledge.search"],
+    "kỹ thuật tưới": ["knowledge.search"],
+    "mùa khô": ["knowledge.search"],
+    "nắng hạn": ["knowledge.search"],
+    "bao nhiêu ngày": ["knowledge.search"],
+    "tưới bao lâu": ["knowledge.search"],
+    "lên luống": ["knowledge.search"],
 
     # VietGAP Cultivation Journal (C.1 - C.4)
     "nhật ký": ["vietgap.create_draft", "vietgap.get_form", "vietgap.confirm_record"],
@@ -75,8 +86,6 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     "danh sách báo cáo": ["filesystem.list_reports"],
 
     # Traceability & QR
-    "truy xuất nguồn gốc": ["qr.generate"],
-    "mã qr": ["qr.generate"],
 
     # Farm & Plot management
     "trang trại": ["farm.list", "farm.get"],
@@ -100,7 +109,7 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
 
     # Pump history & Device detail
     "lịch sử bơm": ["pump.get_history", "device.control"],
-    "chi tiết thiết bị": ["device.get_detail", "database.get_devices"],
+    "chi tiết thiết bị": ["database.get_devices"],
 
     # Notifications & Alarms
     "cảnh báo": ["database.get_alarms", "notification.list", "notification.send"],
@@ -116,8 +125,8 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     "internet": ["web.search"],
     "google": ["web.search"],
     "thị trường": ["web.search"],
-    "vi khí hậu": ["forecast.predict_environment"],
-    "môi trường nhà màng": ["forecast.predict_environment"],
+    "vi khí hậu": ["weather.get_forecast"],
+    "môi trường nhà màng": ["weather.get_forecast"],
     "năng suất": ["forecast.predict_yield"],
     "sản lượng": ["forecast.predict_yield"],
 
@@ -141,12 +150,21 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
 class ToolSearchService:
     """Orchestrates dynamic tool discovery with RBAC enforcement and BM25 ranking."""
 
-    def __init__(self, indexer: Optional[ToolCatalogIndexer] = None):
+    def __init__(self, indexer: Optional[ToolCatalogIndexer] = None, semantic_index=None):
         self.indexer = indexer or ToolCatalogIndexer()
+        self.semantic_index = semantic_index
+        self._catalog_signature = None
+        self._known_external_tools = {}
 
     def update_catalog(self, tools: List[MCPTool]) -> None:
         """Re-indexes the tool catalog."""
         self.indexer.build_index(tools)
+        self._catalog_signature = self._signature(tools)
+
+    @staticmethod
+    def _signature(tools):
+        from app.mcp.search.semantic_index import tool_search_text
+        return tuple(sorted((t.name, tool_search_text(t)) for t in tools))
 
     def _expand_query_synonyms(self, query: str) -> List[str]:
         """Expands user query with agricultural domain synonyms."""
@@ -184,17 +202,19 @@ class ToolSearchService:
         context: Optional[ToolExecutionContext] = None,
         top_k: int = 5,
         min_score: float = 0.05,
+        expand_query: bool = True,
+        include_pinned: bool = True,
     ) -> Tuple[List[MCPTool], Dict[str, Any]]:
         """
         Discovers the most relevant tools for a given user query.
         Returns (ranked_tools, diagnostic_metadata).
         """
         t0 = time.perf_counter()
-        if not self.indexer.docs:
+        if self._signature(all_tools) != self._catalog_signature:
             self.update_catalog(all_tools)
 
         # 1. Expand query with domain synonyms
-        query_tokens = self._expand_query_synonyms(query)
+        query_tokens = self._expand_query_synonyms(query) if expand_query else tokenize(query)
 
         # 2. Strict RBAC Pre-Filtering
         authorized_tools = [t for t in all_tools if self._check_permission(t, context)]
@@ -211,17 +231,18 @@ class ToolSearchService:
                 bm25_score += 1.5
 
             # Pinned read-only tools get a gentle boost
-            if tool.pin:
+            if tool.pin and include_pinned:
                 bm25_score += 0.5
 
-            if bm25_score >= min_score or tool.pin:
+            if bm25_score >= min_score or tool.pin and include_pinned:
                 scores[tool.name] = bm25_score
 
         # 4. Rank by relevance score descending
         sorted_names = sorted(scores.keys(), key=lambda n: scores[n], reverse=True)
         top_names = sorted_names[:top_k]
 
-        ranked_tools = [self.indexer.docs[name] for name in top_names if name in self.indexer.docs]
+        current_tools = {t.name: t for t in authorized_tools}
+        ranked_tools = [current_tools[name] for name in top_names]
 
         # 5. Measure latency & metadata
         dur_ms = round((time.perf_counter() - t0) * 1000, 2)
@@ -238,3 +259,63 @@ class ToolSearchService:
         }
 
         return ranked_tools, meta
+
+    def _semantic(self):
+        if self.semantic_index is None:
+            from pathlib import Path
+            from app.core.config import settings
+            from app.mcp.search.semantic_index import ToolSemanticIndex
+            self.semantic_index = ToolSemanticIndex(cache_path=Path(settings.tool_search_embedding_cache))
+        return self.semantic_index
+
+    async def warmup(self, tools):
+        from app.core.config import settings
+        if settings.tool_search_embedding_enabled:
+            catalog = {t.name: t for t in tools if t.name != "system.search_tools"}
+            catalog.update(self._known_external_tools)
+            await self._semantic().rank(None, list(catalog.values()))
+
+    async def search_tools_hybrid(
+        self, query: str, all_tools: List[MCPTool],
+        context: Optional[ToolExecutionContext] = None, top_k: int = 3,
+    ) -> Tuple[List[MCPTool], Dict[str, Any]]:
+        """RBAC-filtered lexical/vector rankings fused by rank, never raw scores."""
+        from app.core.config import settings
+        started = time.perf_counter()
+        tools = [t for t in all_tools if t.name != "system.search_tools" and t.availability_status == "READY"]
+        self._known_external_tools.update({t.name: t for t in tools if t.source_type == "EXTERNAL"})
+        lexical, meta = self.search_tools(query, tools, context, top_k=max(1, len(tools)),
+                                          expand_query=False, include_pinned=False)
+        authorized = {t.name: t for t in tools if self._check_permission(t, context)}
+        meta["retrieval_method"] = "bm25"
+        semantic = []
+        if settings.tool_search_embedding_enabled and authorized and query.strip():
+            try:
+                scores = await asyncio.wait_for(
+                    self._semantic().rank(query, tools, ready_only=True), timeout=settings.tool_search_embedding_timeout,
+                )
+                semantic = sorted(
+                    (name for name, score in scores.items()
+                     if name in authorized and score >= settings.tool_search_semantic_min_score),
+                    key=lambda name: scores[name], reverse=True,
+                )
+                meta["semantic_scores"] = {name: round(scores[name], 4) for name in semantic[:top_k]}
+                meta["retrieval_method"] = "hybrid_rrf"
+            except Exception as exc:
+                meta["semantic_fallback"] = type(exc).__name__
+                meta["semantic_fallback_reason"] = "embedding_timeout" if isinstance(exc, TimeoutError) else {
+                    "Tool catalog warmup pending":"catalog_not_ready",
+                    "Tool embedding worker busy":"worker_busy",
+                    "Tool embedding model changed; warmup pending":"model_changed",
+                }.get(str(exc), "embedding_error")
+                logger.warning("Tool semantic search unavailable (%s); using BM25", type(exc).__name__)
+        fused = {}
+        for ranking in ([t.name for t in lexical], semantic):
+            for rank, name in enumerate(ranking, 1):
+                fused[name] = fused.get(name, 0.0) + 1.0 / (60 + rank)
+        names = sorted(fused, key=lambda name: fused[name], reverse=True)[:max(1, top_k)]
+        meta["top_scores"] = {name: round(fused[name], 6) for name in names}
+        meta["top_k"] = top_k
+        meta["candidates_found"] = len(names)
+        meta["search_latency_ms"] = round((time.perf_counter() - started) * 1000, 2)
+        return [authorized[name] for name in names], meta

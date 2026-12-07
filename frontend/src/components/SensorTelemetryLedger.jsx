@@ -42,9 +42,8 @@ function HistoricalEnvelopeSection({ stats, hoursRequested }) {
       </div>
 
       <div
-        className={`ag-history-grid ${
-          stats.length === 1 ? 'ag-history-grid--single' : 'ag-history-grid--multi'
-        }`}
+        className={`ag-history-grid ${stats.length === 1 ? 'ag-history-grid--single' : 'ag-history-grid--multi'
+          }`}
       >
         {stats.map((st, idx) => {
           const meta = getSensorPresentationMeta(st.key);
@@ -312,7 +311,7 @@ export default function SensorTelemetryLedger({
   // Ensure active station filter resets gracefully if ledger changes
   const effectiveStationFilter =
     selectedStationFilter === 'ALL' ||
-    allStationRows.some((r) => r.station_name === selectedStationFilter)
+      allStationRows.some((r) => r.station_name === selectedStationFilter)
       ? selectedStationFilter
       : 'ALL';
 
@@ -401,11 +400,10 @@ export default function SensorTelemetryLedger({
 
           {totalStationCount > 0 && (
             <span
-              className={`ag-status-badge ${
-                onlineStationCount > 0
-                  ? 'ag-status-badge--conn-online'
-                  : 'ag-status-badge--conn-offline'
-              }`}
+              className={`ag-status-badge ${onlineStationCount > 0
+                ? 'ag-status-badge--conn-online'
+                : 'ag-status-badge--conn-offline'
+                }`}
               title="Trạng thái kết nối hiện tại của các trạm quan trắc"
             >
               {onlineStationCount > 0 ? (
@@ -450,9 +448,8 @@ export default function SensorTelemetryLedger({
                   <Layers size={13} aria-hidden="true" />
                 ) : (
                   <span
-                    className={`ag-filter-tab__dot ${
-                      opt.isOnline ? 'is-online' : 'is-offline'
-                    }`}
+                    className={`ag-filter-tab__dot ${opt.isOnline ? 'is-online' : 'is-offline'
+                      }`}
                     aria-hidden="true"
                   />
                 )}
@@ -588,13 +585,12 @@ export default function SensorTelemetryLedger({
           </div>
 
           <div
-            className={`ag-station-grid ${
-              filteredPrimaryRows.length === 1
-                ? 'ag-station-grid--single'
-                : maxPrimaryReadings > 2
-                  ? 'ag-station-grid--multi ag-station-grid--rich'
-                  : 'ag-station-grid--multi'
-            }`}
+            className={`ag-station-grid ${filteredPrimaryRows.length === 1
+              ? 'ag-station-grid--single'
+              : maxPrimaryReadings > 2
+                ? 'ag-station-grid--multi ag-station-grid--rich'
+                : 'ag-station-grid--multi'
+              }`}
           >
             {filteredPrimaryRows.map((row, idx) => (
               <StationTelemetryCard
@@ -621,13 +617,12 @@ export default function SensorTelemetryLedger({
           </div>
 
           <div
-            className={`ag-station-grid ${
-              filteredSecondaryRows.length === 1
-                ? 'ag-station-grid--single'
-                : maxSecondaryReadings > 2
-                  ? 'ag-station-grid--multi ag-station-grid--rich'
-                  : 'ag-station-grid--multi'
-            }`}
+            className={`ag-station-grid ${filteredSecondaryRows.length === 1
+              ? 'ag-station-grid--single'
+              : maxSecondaryReadings > 2
+                ? 'ag-station-grid--multi ag-station-grid--rich'
+                : 'ag-station-grid--multi'
+              }`}
           >
             {filteredSecondaryRows.map((row, idx) => (
               <StationTelemetryCard

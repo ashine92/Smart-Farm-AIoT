@@ -226,23 +226,6 @@ async def test_capability_c_cross_sensor_trend(sample_user_context):
 # ============================================================================
 
 @pytest.mark.asyncio
-async def test_capability_d_device_detail_and_history(sample_user_context):
-    """
-    Test Capability D: Retrieve device detail and pump operational history.
-    """
-    detail_tool = tool_registry.get_tool("device.get_detail")
-    assert detail_tool is not None
-    
-    res = await tool_registry.execute(
-        "device.get_detail",
-        {"device_id": "pump-md2-01", "farm_id": str(sample_user_context.active_farm_id)}
-    )
-    data = parse_tool_data(res)
-    assert data["status"] == "ONLINE"
-    assert "metadata" in data
-
-
-@pytest.mark.asyncio
 async def test_capability_d_safe_actuation_requires_hitl(sample_user_context):
     """
     Test Capability D: Device control is marked as requiring confirmation and cannot be executed silently.

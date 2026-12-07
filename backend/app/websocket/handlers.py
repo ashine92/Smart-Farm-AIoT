@@ -93,13 +93,16 @@ async def chat_ws(
         return
 
     # 3. Load role, permissions, and farm scope from server-side context
-    user_role = token_role or UserRole.VIEWER.value
+    user_role = "UNKNOWN"
     allowed_farm_id = None
 
     try:
         async with get_session_context() as db_session:
             user_repo = UserRepository(db_session)
             db_user = await user_repo.get_by_id(user_id)
+            if not db_user:
+                await websocket.close(code=1008, reason="Account not found")
+                return
             if db_user:
                 if not db_user.is_active:
                     await websocket.close(code=1008, reason="Account deactivated")
@@ -107,12 +110,15 @@ async def chat_ws(
                 user_role = db_user.role
                 allowed_farm_id = str(db_user.farm_id) if db_user.farm_id else None
     except Exception as db_err:
-        logger.warning("Could not fetch user details from DB for WS, falling back to verified token claims", error=str(db_err))
+        logger.warning("Could not verify current user role for WS", error=str(db_err))
+        await websocket.close(code=1008, reason="Cannot verify current user role")
+        return
 
     try:
         role_enum = UserRole(user_role)
     except Exception:
-        role_enum = UserRole.VIEWER
+        await websocket.close(code=1008, reason="Invalid account role")
+        return
 
     user_permissions = set(ROLE_PERMISSIONS.get(role_enum, set()))
 

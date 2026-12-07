@@ -1,0 +1,431 @@
+{
+  "query": "Liệt kê các trang trại tôi được phép truy cập, tối đa 10 trang trại.",
+  "date": "2026-12-07",
+  "scope": "authenticated HTTP/SSE + real backend + PostgreSQL + full catalog + real Qwen; no fixture handlers",
+  "subject_resolution": "most_recent_owner_of_exact_query",
+  "role": "ADMIN",
+  "configuration_before_test": {
+    "selection_s": 45,
+    "turn_s": 120,
+    "retrieval_s": 4
+  },
+  "diagnostic_limits": {
+    "selection_s": 300.0,
+    "turn_s": 900.0,
+    "streaming_decisions": true,
+    "retrieval_s": 4.0
+  },
+  "baseline_summary": {
+    "attempts": 10,
+    "correct_results": 9,
+    "pre_model_timeouts": 1,
+    "incomplete_model_calls": 0,
+    "request_total_s": {
+      "n": 10,
+      "min": 15.908,
+      "p50": 24.865,
+      "p90": 44.429,
+      "p95": 232.398,
+      "max": 232.398,
+      "mean": 45.004
+    },
+    "successful_total_s": {
+      "n": 9,
+      "min": 16.154,
+      "p50": 26.732,
+      "p90": 232.398,
+      "p95": 232.398,
+      "max": 232.398,
+      "mean": 48.237
+    },
+    "warm_successful_total_s": {
+      "n": 8,
+      "min": 16.154,
+      "p50": 24.865,
+      "p90": 44.429,
+      "p95": 44.429,
+      "max": 44.429,
+      "mean": 25.217
+    },
+    "model_call_s": {
+      "n": 18,
+      "min": 4.546,
+      "p50": 12.959,
+      "p90": 113.501,
+      "p95": 114.989,
+      "max": 114.989,
+      "mean": 23.495
+    },
+    "decision_s": {
+      "n": 18,
+      "min": 4.552,
+      "p50": 12.979,
+      "p90": 113.971,
+      "p95": 115.236,
+      "max": 115.236,
+      "mean": 23.595
+    },
+    "model_ttft_s": {
+      "n": 18,
+      "min": 0.149,
+      "p50": 0.532,
+      "p90": 104.998,
+      "p95": 107.107,
+      "max": 107.107,
+      "mean": 12.375
+    },
+    "warm_model_ttft_s": {
+      "n": 16,
+      "min": 0.149,
+      "p50": 0.5,
+      "p90": 2.004,
+      "p95": 2.172,
+      "max": 2.172,
+      "mean": 0.665
+    },
+    "request_first_model_token_s": {
+      "n": 9,
+      "min": 0.452,
+      "p50": 0.982,
+      "p90": 106.348,
+      "p95": 106.348,
+      "max": 106.348,
+      "mean": 12.74
+    },
+    "user_visible_answer_s": {
+      "n": 10,
+      "min": 11.854,
+      "p50": 24.817,
+      "p90": 44.406,
+      "p95": 232.195,
+      "max": 232.195,
+      "mean": 44.539
+    }
+  },
+  "validation_summary": {
+    "attempts": 3,
+    "correct_results": 3,
+    "pre_model_timeouts": 0,
+    "incomplete_model_calls": 0,
+    "request_total_s": {
+      "n": 3,
+      "min": 24.179,
+      "p50": 48.229,
+      "p90": 51.25,
+      "p95": 51.25,
+      "max": 51.25,
+      "mean": 41.219
+    },
+    "successful_total_s": {
+      "n": 3,
+      "min": 24.179,
+      "p50": 48.229,
+      "p90": 51.25,
+      "p95": 51.25,
+      "max": 51.25,
+      "mean": 41.219
+    },
+    "warm_successful_total_s": {
+      "n": 2,
+      "min": 24.179,
+      "p50": 37.715,
+      "p90": 51.25,
+      "p95": 51.25,
+      "max": 51.25,
+      "mean": 37.715
+    },
+    "model_call_s": {
+      "n": 6,
+      "min": 8.906,
+      "p50": 13.783,
+      "p90": 34.512,
+      "p95": 34.512,
+      "max": 34.512,
+      "mean": 18.643
+    },
+    "decision_s": {
+      "n": 6,
+      "min": 8.919,
+      "p50": 13.824,
+      "p90": 34.517,
+      "p95": 34.517,
+      "max": 34.517,
+      "mean": 18.711
+    },
+    "model_ttft_s": {
+      "n": 6,
+      "min": 0.422,
+      "p50": 2.052,
+      "p90": 20.579,
+      "p95": 20.579,
+      "max": 20.579,
+      "mean": 6.24
+    },
+    "warm_model_ttft_s": {
+      "n": 4,
+      "min": 0.996,
+      "p50": 2.052,
+      "p90": 11.339,
+      "p95": 11.339,
+      "max": 11.339,
+      "mean": 4.11
+    },
+    "request_first_model_token_s": {
+      "n": 3,
+      "min": 3.453,
+      "p50": 12.172,
+      "p90": 29.435,
+      "p95": 29.435,
+      "max": 29.435,
+      "mean": 15.02
+    },
+    "user_visible_answer_s": {
+      "n": 3,
+      "min": 24.07,
+      "p50": 48.138,
+      "p90": 51.074,
+      "p95": 51.074,
+      "max": 51.074,
+      "mean": 41.094
+    }
+  },
+  "recommendation": {
+    "QWEN_TOOL_SELECTION_TIMEOUT": 150,
+    "QWEN_TURN_TIMEOUT": 300,
+    "QWEN_RETRIEVAL_TIMEOUT": 10,
+    "TOOL_SEARCH_EMBEDDING_TIMEOUT": 3,
+    "QWEN_DECISION_STREAMING": true
+  },
+  "formula": {
+    "selection": "ceil(max completed decision * 1.25 / 10) * 10",
+    "turn": "ceil(max successful whole request * 1.25 / 30) * 30",
+    "retrieval": "10 seconds, separately bounded and revalidated; baseline had one pre-model timeout with a 4-second bound"
+  },
+  "effective_after_validation": {
+    "selection_s": 150.0,
+    "turn_s": 300.0,
+    "retrieval_s": 10.0,
+    "streaming_decisions": true
+  },
+  "baseline_rows": [
+    {
+      "iteration": 1,
+      "ttft_model_s": [
+        104.998,
+        107.107
+      ],
+      "decision_s": [
+        115.236,
+        113.971
+      ],
+      "request_first_model_token_s": 106.347984,
+      "total_s": 232.397508,
+      "stop_reason": "ANSWER",
+      "correct_result": true,
+      "displayed_unique_farms": 4
+    },
+    {
+      "iteration": 2,
+      "ttft_model_s": [
+        0.459,
+        2.172
+      ],
+      "decision_s": [
+        29.127,
+        13.864
+      ],
+      "request_first_model_token_s": 1.062538,
+      "total_s": 44.428819,
+      "stop_reason": "ANSWER",
+      "correct_result": true,
+      "displayed_unique_farms": 4
+    },
+    {
+      "iteration": 3,
+      "ttft_model_s": [
+        0.534,
+        0.419
+      ],
+      "decision_s": [
+        17.886,
+        11.435
+      ],
+      "request_first_model_token_s": 0.761648,
+      "total_s": 29.913238,
+      "stop_reason": "ANSWER",
+      "correct_result": true,
+      "displayed_unique_farms": 4
+    },
+    {
+      "iteration": 4,
+      "ttft_model_s": [
+        0.53,
+        0.469
+      ],
+      "decision_s": [
+        15.974,
+        6.534
+      ],
+      "request_first_model_token_s": 0.839216,
+      "total_s": 22.998113,
+      "stop_reason": "ANSWER",
+      "correct_result": true,
+      "displayed_unique_farms": 4
+    },
+    {
+      "iteration": 5,
+      "ttft_model_s": [
+        0.349,
+        0.442
+      ],
+      "decision_s": [
+        12.894,
+        13.063
+      ],
+      "request_first_model_token_s": 0.614118,
+      "total_s": 26.732158,
+      "stop_reason": "ANSWER",
+      "correct_result": true,
+      "displayed_unique_farms": 4
+    },
+    {
+      "iteration": 6,
+      "ttft_model_s": [
+        0.705,
+        0.595
+      ],
+      "decision_s": [
+        13.331,
+        13.598
+      ],
+      "request_first_model_token_s": 1.015014,
+      "total_s": 27.969597,
+      "stop_reason": "ANSWER",
+      "correct_result": true,
+      "displayed_unique_farms": 4
+    },
+    {
+      "iteration": 7,
+      "ttft_model_s": [
+        0.771,
+        0.326
+      ],
+      "decision_s": [
+        9.033,
+        7.852
+      ],
+      "request_first_model_token_s": 0.982431,
+      "total_s": 17.324577,
+      "stop_reason": "ANSWER",
+      "correct_result": true,
+      "displayed_unique_farms": 4
+    },
+    {
+      "iteration": 8,
+      "ttft_model_s": [
+        2.004,
+        0.159
+      ],
+      "decision_s": [
+        10.898,
+        4.552
+      ],
+      "request_first_model_token_s": 2.582409,
+      "total_s": 16.218094,
+      "stop_reason": "ANSWER",
+      "correct_result": true,
+      "displayed_unique_farms": 4
+    },
+    {
+      "iteration": 9,
+      "ttft_model_s": [
+        0.149,
+        0.553
+      ],
+      "decision_s": [
+        7.752,
+        7.708
+      ],
+      "request_first_model_token_s": 0.451999,
+      "total_s": 16.153853,
+      "stop_reason": "ANSWER",
+      "correct_result": true,
+      "displayed_unique_farms": 4
+    },
+    {
+      "iteration": 10,
+      "ttft_model_s": [],
+      "decision_s": [],
+      "request_first_model_token_s": null,
+      "total_s": 15.907678,
+      "stop_reason": "TIMEOUT",
+      "correct_result": false,
+      "displayed_unique_farms": 0
+    }
+  ],
+  "validation_rows": [
+    {
+      "iteration": 1,
+      "total_s": 48.228518,
+      "correct_result": true,
+      "ttft_model_s": [
+        20.579,
+        0.422
+      ]
+    },
+    {
+      "iteration": 2,
+      "total_s": 24.178971,
+      "correct_result": true,
+      "ttft_model_s": [
+        3.058,
+        0.996
+      ]
+    },
+    {
+      "iteration": 3,
+      "total_s": 51.25048,
+      "correct_result": true,
+      "ttft_model_s": [
+        11.339,
+        1.045
+      ]
+    }
+  ],
+  "first_request_provider_timings": [
+    {
+      "load_s": 0.148,
+      "prefill_s": 100.152,
+      "prompt_tokens": 789
+    },
+    {
+      "load_s": 0.214,
+      "prefill_s": 97.719,
+      "prompt_tokens": 1370
+    }
+  ],
+  "observed_retrieval_methods": [
+    "bm25"
+  ],
+  "observed_embedding_fallbacks": [
+    "catalog_not_ready"
+  ],
+  "safety": {
+    "hardware_actuated": false,
+    "approval_submitted": false,
+    "all_created_sessions_cleaned": true
+  },
+  "limits": [
+    "13 sequential requests are a local empirical sample, not a guaranteed production maximum or a reliable tail-latency SLA.",
+    "The first request was after backend restart with the model already resident on CPU; no forced model unload was performed.",
+    "First-token metrics describe internal model JSON; the user sees a complete validated answer later. SSE progress is not TTFT.",
+    "The failed baseline request had no model call; its trace predates stage-specific timeout telemetry, so catalog versus hybrid retrieval cannot be distinguished retroactively.",
+    "Retrieval methods and BM25 fallback reasons are preserved in raw trace files; embedding waiting remains at 3 seconds."
+  ],
+  "regression_tests": {
+    "tests": 290,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

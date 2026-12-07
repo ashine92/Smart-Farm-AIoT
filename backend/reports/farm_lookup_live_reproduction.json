@@ -1,0 +1,223 @@
+{
+  "model": "qwen2.5:1.5b",
+  "mode": "real FarmAgent.chat + real PostgreSQL + real Ollama; not HTTP/UI",
+  "host_overrides": [
+    "PostgreSQL localhost",
+    "Ollama localhost"
+  ],
+  "tool_search_embedding_enabled": false,
+  "cases": [
+    {
+      "query": "Liệt kê các trang trại tôi được phép truy cập, tối đa 10 trang trại.",
+      "request_context": {
+        "selected_farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+        "selection_source": "explicit diagnostic setup using an existing primary-farm assignment"
+      },
+      "answer": "Kết quả trả về gồm 4 trang trại.\n\n1. Nông trại Dứa HCM\n   ID: 11497658-c7a1-43a8-a1f2-a973af70537a\n   Địa chỉ/vị trí: Huyện Củ Chi\n   Diện tích: Chưa có dữ liệu\n\n2. Tien Giang Pineapple Farm\n   ID: 3fbe590c-03d6-4063-bf9d-9a37295b6a29\n   Địa chỉ/vị trí: Tien Giang\n   Diện tích: 10000.0 m²\n\n3. Dong Nai Pepper Farm\n   ID: 320343a5-66a1-41f9-adea-72db7eb194ba\n   Địa chỉ/vị trí: Dong Nai\n   Diện tích: 16000.0 m²\n\n4. Dak Lak Coffee Estate\n   ID: 045d1537-2677-4963-b114-725fb50061db\n   Địa chỉ/vị trí: Dak Lak\n   Diện tích: 50000.0 m²",
+      "tool_trace": [
+        {
+          "tool": "farm.list",
+          "args": {
+            "limit": 10
+          },
+          "arguments": {
+            "limit": 10
+          },
+          "duration": 0.113,
+          "duration_ms": 113,
+          "status": "success",
+          "source": "qwen_model_guided",
+          "farm_id_source": null,
+          "selection_mode": "backend_hybrid_shortlist",
+          "shortlist_metadata": {
+            "mode": "backend_hybrid_shortlist",
+            "candidates": [
+              "farm.list",
+              "notion_list_favorite_pages",
+              "knowledge.search"
+            ],
+            "candidates_count": 3,
+            "search_meta": {
+              "source": "system.search_tools"
+            },
+            "context_budget": {
+              "context_window": 4096,
+              "prompt_utf8_bytes": 1869,
+              "reserved_tokens": 512,
+              "omitted_tools": 0
+            }
+          },
+          "token_usage": {
+            "prompt_tokens": 431,
+            "completion_tokens": 20,
+            "total_tokens": 451,
+            "source": "PROVIDER_USAGE_METADATA"
+          },
+          "result_preview": "[{\"id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"name\": \"Nông trại Dứa HCM\", \"location\": \"Huyện Củ Chi\", \"area_m2\": null, \"crop_type\": \"pineapple\", \"latitude\": 10.847965, \"longitude\": 106.786405, \"description\": null}, {\"id\": \"3fbe590c-03d6-4063-bf9d-9a37295b6a29\", \"name\": \"Tien Giang Pineapple Farm\", \"location\": \"Tien Giang\", \"area_m2\": 10000.0, \"crop_type\": \"pineapple\", \"latitude\": null, \"longitude\": null, \"description\": null}, {\"id\": \"320343a5-66a1-41f9-adea-72db7eb194ba\", \"name\": \"Dong Nai Pepper Farm\", \"location\": \"Dong Nai\", \"area_m2\": 16000.0, \"crop_type\": \"pepper\", \"latitude\": null, \"longitude\": null, \"description\": null}, {\"id\": \"045d1537-2677-4963-b114-725fb50061db\", \"name\": \"Dak Lak Coffee Estate\", \"location\": \"Dak Lak\", \"area_m2\": 50000.0, \"crop_type\": \"coffee\", \"latitude\": 10.820198, \"longitude\": 106.679409, \"description\": null}]",
+          "response": [
+            {
+              "id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+              "name": "Nông trại Dứa HCM",
+              "location": "Huyện Củ Chi",
+              "area_m2": null,
+              "crop_type": "pineapple",
+              "latitude": 10.847965,
+              "longitude": 106.786405,
+              "description": null
+            },
+            {
+              "id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+              "name": "Tien Giang Pineapple Farm",
+              "location": "Tien Giang",
+              "area_m2": 10000.0,
+              "crop_type": "pineapple",
+              "latitude": null,
+              "longitude": null,
+              "description": null
+            },
+            {
+              "id": "320343a5-66a1-41f9-adea-72db7eb194ba",
+              "name": "Dong Nai Pepper Farm",
+              "location": "Dong Nai",
+              "area_m2": 16000.0,
+              "crop_type": "pepper",
+              "latitude": null,
+              "longitude": null,
+              "description": null
+            },
+            {
+              "id": "045d1537-2677-4963-b114-725fb50061db",
+              "name": "Dak Lak Coffee Estate",
+              "location": "Dak Lak",
+              "area_m2": 50000.0,
+              "crop_type": "coffee",
+              "latitude": 10.820198,
+              "longitude": 106.679409,
+              "description": null
+            }
+          ],
+          "output_data": [
+            {
+              "id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+              "name": "Nông trại Dứa HCM",
+              "location": "Huyện Củ Chi",
+              "area_m2": null,
+              "crop_type": "pineapple",
+              "latitude": 10.847965,
+              "longitude": 106.786405,
+              "description": null
+            },
+            {
+              "id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+              "name": "Tien Giang Pineapple Farm",
+              "location": "Tien Giang",
+              "area_m2": 10000.0,
+              "crop_type": "pineapple",
+              "latitude": null,
+              "longitude": null,
+              "description": null
+            },
+            {
+              "id": "320343a5-66a1-41f9-adea-72db7eb194ba",
+              "name": "Dong Nai Pepper Farm",
+              "location": "Dong Nai",
+              "area_m2": 16000.0,
+              "crop_type": "pepper",
+              "latitude": null,
+              "longitude": null,
+              "description": null
+            },
+            {
+              "id": "045d1537-2677-4963-b114-725fb50061db",
+              "name": "Dak Lak Coffee Estate",
+              "location": "Dak Lak",
+              "area_m2": 50000.0,
+              "crop_type": "coffee",
+              "latitude": 10.820198,
+              "longitude": 106.679409,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "query": "Cho tôi thông tin trang trại <farm_id>, gồm diện tích, địa chỉ và tọa độ GPS.",
+      "request_context": {
+        "selected_farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+        "selection_source": "explicit diagnostic setup using an existing primary-farm assignment"
+      },
+      "answer": "Đang lấy thông tin trang trại đang chọn.\n\nTên: Tien Giang Pineapple Farm\n\nID: 3fbe590c-03d6-4063-bf9d-9a37295b6a29\n\nDiện tích: 10000.0 m²\n\nĐịa chỉ/vị trí: Tien Giang\n\nGPS — Vĩ độ: Chưa có dữ liệu; Kinh độ: Chưa có dữ liệu",
+      "tool_trace": [
+        {
+          "tool": "farm.get",
+          "args": {
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+          },
+          "arguments": {
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+          },
+          "duration": 0.098,
+          "duration_ms": 98,
+          "status": "success",
+          "source": "qwen_model_guided",
+          "farm_id_source": "active_context",
+          "selection_mode": "backend_hybrid_shortlist",
+          "shortlist_metadata": {
+            "mode": "backend_hybrid_shortlist",
+            "candidates": [
+              "farm.get",
+              "farm_location_update",
+              "knowledge.search"
+            ],
+            "candidates_count": 3,
+            "search_meta": {
+              "source": "system.search_tools"
+            },
+            "context_budget": {
+              "context_window": 4096,
+              "prompt_utf8_bytes": 1918,
+              "reserved_tokens": 512,
+              "omitted_tools": 0
+            }
+          },
+          "token_usage": {
+            "prompt_tokens": 449,
+            "completion_tokens": 23,
+            "total_tokens": 472,
+            "source": "PROVIDER_USAGE_METADATA"
+          },
+          "result_preview": "{\"id\": \"3fbe590c-03d6-4063-bf9d-9a37295b6a29\", \"name\": \"Tien Giang Pineapple Farm\", \"location\": \"Tien Giang\", \"area_m2\": 10000.0, \"crop_type\": \"pineapple\", \"latitude\": null, \"longitude\": null, \"coordinates\": null, \"location_configured\": false, \"description\": null, \"device_count\": 0}",
+          "response": {
+            "id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+            "name": "Tien Giang Pineapple Farm",
+            "location": "Tien Giang",
+            "area_m2": 10000.0,
+            "crop_type": "pineapple",
+            "latitude": null,
+            "longitude": null,
+            "coordinates": null,
+            "location_configured": false,
+            "description": null,
+            "device_count": 0
+          },
+          "output_data": {
+            "id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+            "name": "Tien Giang Pineapple Farm",
+            "location": "Tien Giang",
+            "area_m2": 10000.0,
+            "crop_type": "pineapple",
+            "latitude": null,
+            "longitude": null,
+            "coordinates": null,
+            "location_configured": false,
+            "description": null,
+            "device_count": 0
+          }
+        }
+      ],
+      "status": "passed"
+    }
+  ]
+}

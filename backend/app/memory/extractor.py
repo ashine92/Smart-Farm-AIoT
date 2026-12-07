@@ -112,8 +112,12 @@ class OllamaMemoryExtractor(MemoryExtractorBase):
         history.add_user_message(prompt)
         
         settings = OllamaPromptExecutionSettings(
-            temperature=0.0,
             format="json",
+            options={
+                "temperature": 0.0,
+                "num_ctx": 2048,
+                "num_predict": 256,
+            },
         )
         
         try:

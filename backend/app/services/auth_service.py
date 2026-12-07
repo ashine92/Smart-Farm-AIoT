@@ -12,6 +12,7 @@ import re
 import secrets
 import smtplib
 import time
+from jose import JWTError, jwt
 from typing import Any, Dict, Optional, Tuple
 
 from fastapi import HTTPException, status
@@ -31,7 +32,7 @@ from app.core.security import (
     create_refresh_token,
     hash_password,
     verify_password,
-    verify_refresh_token,
+    decode_token,
 )
 from app.models.enums import UserRole
 from app.models.farm import Farm
@@ -210,6 +211,19 @@ class AuthService:
         self.db = db
         self.user_repo = UserRepository(db)
 
+    def _issue_tokens(self, user: User, session_exp: Optional[int] = None, include_user: bool = False) -> TokenResponse:
+        session_exp = session_exp or int(time.time()) + settings.jwt_session_expire_minutes * 60
+        if session_exp <= time.time():
+            raise UnauthorizedException("Login session expired; please sign in again")
+        access = create_access_token({"sub": str(user.id), "role": user.role, "session_exp": session_exp})
+        refresh = create_refresh_token({"sub": str(user.id), "session_exp": session_exp})
+        return TokenResponse(
+            access_token=access, refresh_token=refresh,
+            expires_in=max(0, int(jwt.get_unverified_claims(access)["exp"]) - int(time.time())),
+            session_expires_at=session_exp,
+            user=UserResponse.model_validate(user) if include_user else None,
+        )
+
     async def register(self, user_data: UserCreate) -> UserResponse:
         """Register a new user."""
         existing_user = await self.user_repo.get_by_username(user_data.username)
@@ -255,24 +269,16 @@ class AuthService:
         if not user.is_active:
             raise UnauthorizedException("Account is deactivated")
 
-        access_token = create_access_token(
-            data={"sub": str(user.id), "role": user.role}
-        )
-        refresh_token = create_refresh_token(
-            data={"sub": str(user.id)}
-        )
-
         logger.info("User logged in", username=user.username)
-        return TokenResponse(
-            access_token=access_token,
-            refresh_token=refresh_token,
-            expires_in=settings.jwt_access_token_expire_minutes * 60,
-            user=UserResponse.model_validate(user),
-        )
+        return self._issue_tokens(user, include_user=True)
 
     async def refresh_tokens(self, refresh_token_str: str) -> TokenResponse:
         """Refresh access token using a valid refresh token."""
-        user_id = verify_refresh_token(refresh_token_str)
+        try:
+            payload = decode_token(refresh_token_str)
+        except JWTError:
+            raise UnauthorizedException("Invalid or expired refresh token")
+        user_id = payload.get("sub") if payload.get("type") == "refresh" else None
         if not user_id:
             raise UnauthorizedException("Invalid refresh token")
 
@@ -282,18 +288,7 @@ class AuthService:
         if not user.is_active:
             raise UnauthorizedException("Account is deactivated")
 
-        access_token = create_access_token(
-            data={"sub": str(user.id), "role": user.role}
-        )
-        new_refresh_token = create_refresh_token(
-            data={"sub": str(user.id)}
-        )
-
-        return TokenResponse(
-            access_token=access_token,
-            refresh_token=new_refresh_token,
-            expires_in=settings.jwt_access_token_expire_minutes * 60,
-        )
+        return self._issue_tokens(user, session_exp=payload["session_exp"])
 
     # ── Forgot Password (Username + Email + 6-digit OTP + Reset Token) ────
 
@@ -532,7 +527,7 @@ class AuthService:
             if not user.is_active:
                 raise UnauthorizedException("Tài khoản của bạn đã bị vô hiệu hóa.")
         else:
-            # Auto-provision a new user with VIEWER role and link to primary farm
+            # New Google accounts use the same base role as standard registration.
             farm_res = await self.db.execute(select(Farm).order_by(Farm.created_at.asc()).limit(1))
             default_farm = farm_res.scalars().first()
             if not default_farm:
@@ -552,7 +547,7 @@ class AuthService:
                 email=email,
                 full_name=full_name[:100],
                 hashed_password=hash_password(secrets.token_urlsafe(32)),
-                role=UserRole.VIEWER,
+                role=UserRole.FARMER,
                 farm_id=default_farm.id,
                 is_active=True,
             )
@@ -560,17 +555,5 @@ class AuthService:
             await self.db.commit()
             logger.info("Auto-provisioned Google SSO user", username=user.username, email=user.email, role=user.role)
 
-        access_token = create_access_token(
-            data={"sub": str(user.id), "role": user.role}
-        )
-        refresh_token = create_refresh_token(
-            data={"sub": str(user.id)}
-        )
-
         logger.info("User logged in via Google SSO", username=user.username, email=user.email)
-        return TokenResponse(
-            access_token=access_token,
-            refresh_token=refresh_token,
-            expires_in=settings.jwt_access_token_expire_minutes * 60,
-            user=UserResponse.model_validate(user),
-        )
+        return self._issue_tokens(user, include_user=True)

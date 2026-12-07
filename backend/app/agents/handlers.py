@@ -256,7 +256,7 @@ async def handle_weather_forecast(route: RouteResult, farm_id: str, **kw) -> Han
             f"- **Chi tiết:** {result_text or 'Dịch vụ Open-Meteo không phản hồi.'}\n\n"
             f"💡 **Đề xuất hướng giải quyết:**\n"
             f"1. **Xem dự báo qua Internet:** Gọi công cụ `web.search` bằng lệnh: `Tìm trên mạng dự báo thời tiết 5 ngày tới`.\n"
-            f"2. **Xem dữ liệu vi khí hậu nhà màng:** Gọi công cụ `forecast.predict_environment` bằng lệnh: `Dự báo môi trường nhà màng`.\n"
+            f"2. **Xem số đo tại trạm:** Dùng `database.query_sensors` để kiểm tra dữ liệu cảm biến thực tế.\n"
             f"3. Thử lại sau ít phút khi máy chủ Open-Meteo phục hồi kết nối."
         )
         return HandlerResult(
@@ -1054,26 +1054,12 @@ async def handle_alarm_recent(route: RouteResult, farm_id: str, **kw) -> Handler
 
 
 async def handle_generate_qr(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """GENERATE_QR → qr.generate → template with base64 image."""
-    qr_data = route.entities.get("qr_data") or route.raw_query
-    result_text, is_error, duration, data = await _execute_tool("qr.generate", {"data": qr_data})
-    trace = [_make_trace("qr.generate", {"data": qr_data}, duration, "error" if is_error else "success", "QR generated")]
-
-    if is_error or not data:
-        return HandlerResult(status="error", response="❌ Không thể tạo mã QR.", trace=trace)
-
-    b64_img = data.get("base64_image", "")
-    encoded_data = data.get("data_encoded", qr_data)
-
-    response = (
-        f"### ✅ Mã QR đã được tạo thành công\n\n"
-        f"**Dữ liệu mã hóa:** `{encoded_data}`\n\n"
-        f"![QR Code]({b64_img})" if b64_img else
-        f"### ✅ Mã QR đã được tạo thành công\n\n"
-        f"**Dữ liệu mã hóa:** `{encoded_data}`"
+    """Recognize QR requests without advertising or invoking a retired tool."""
+    return HandlerResult(
+        status="unsupported",
+        response="Tính năng tạo mã QR chưa được tích hợp trong nghiệp vụ hiện tại.",
+        trace=[],
     )
-
-    return HandlerResult(status="success", response=response, trace=trace, data=data)
 
 
 async def handle_generate_report(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
@@ -1150,7 +1136,7 @@ async def handle_yield_forecast(route: RouteResult, farm_id: str, **kw) -> Handl
 
 
 async def handle_env_forecast(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
-    """ENV_FORECAST → interactive Farm selection (if unspecified) → forecast.predict_environment → template."""
+    """Hourly forecast through the shared weather.get_forecast tool."""
     import os
     entities = route.entities or {}
     effective_farm_id = entities.get("selected_farm_id") or farm_id
@@ -1162,7 +1148,7 @@ async def handle_env_forecast(route: RouteResult, farm_id: str, **kw) -> Handler
             return _build_farm_selector_prompt(
                 catalog=catalog,
                 task_type="env_forecast",
-                title="🏠 Chọn Nông Trại Để Dự Báo Vi Khí Hậu Nhà Màng",
+                title="🌡️ Chọn Nông Trại Để Dự Báo Thời Tiết Theo Giờ",
                 description="Vui lòng chọn **Nông trại (`farm_id`)** bạn muốn dự báo vi khí hậu:",
                 action_label="Dự báo vi khí hậu",
                 prompt_template="Dự báo môi trường nhà màng tại {farm_name} [farm_id={farm_id}]",
@@ -1172,15 +1158,15 @@ async def handle_env_forecast(route: RouteResult, farm_id: str, **kw) -> Handler
             )
 
     result_text, is_error, duration, data = await _execute_tool(
-        "forecast.predict_environment", {"farm_id": effective_farm_id}
+        "weather.get_forecast", {"farm_id": effective_farm_id, "granularity": "hourly"}
     )
-    trace = [_make_trace("forecast.predict_environment", {"farm_id": effective_farm_id}, duration, "error" if is_error else "success", result_text)]
+    trace = [_make_trace("weather.get_forecast", {"farm_id": effective_farm_id, "granularity": "hourly"}, duration, "error" if is_error else "success", result_text)]
 
     if is_error or not data:
         return HandlerResult(status="error", response="❌ Không thể dự báo môi trường nhà màng.", trace=trace)
 
     predictions = data.get("predictions", [])
-    model = data.get("model_used", "N/A")
+    model = data.get("source", "Open-Meteo")
     warning = data.get("warning", "")
 
     rows = []
@@ -1188,15 +1174,15 @@ async def handle_env_forecast(route: RouteResult, farm_id: str, **kw) -> Handler
         h = p.get("hour_offset", "?")
         t = p.get("predicted_temperature", "?")
         hum = p.get("predicted_humidity", "?")
-        risk = p.get("anomaly_risk", "?")
+        risk = p.get("condition_evaluation", "?")
         rows.append(f"| +{h}h | {t}°C | {hum}% | {risk} |")
 
     table = "\n".join(rows)
     warning_text = f"\n\n> ⚠️ {warning}" if warning else ""
 
     response = (
-        f"### 🏠 Dự báo vi khí hậu trong nhà màng\n\n"
-        f"**Mô hình:** {model}\n\n"
+        f"### 🌡️ Dự báo thời tiết theo giờ tại GPS nông trại\n\n"
+        f"**Nguồn:** {model} (ngoài trời, không phải số đo trong nhà màng)\n\n"
         f"| Thời điểm | Nhiệt độ | Độ ẩm | Rủi ro |\n"
         f"|---|---|---|---|\n"
         f"{table}"
@@ -1951,189 +1937,21 @@ async def handle_unsupported(route: RouteResult, farm_id: str, **kw) -> HandlerR
 
 
 async def handle_image_analysis(route: RouteResult, farm_id: str, image_data: Optional[str] = None, **kw) -> HandlerResult:
-    """IMAGE_ANALYSIS → classify_pineapple_disease (Edge Impulse) → RAG Knowledge Lookup → Rich Agronomic Synthesis."""
+    """Share the same classifier + label-matched retrieval pipeline with Qwen."""
     if not image_data:
-        return HandlerResult(
-            status="error",
-            response="❌ Không nhận được hình ảnh. Vui lòng gửi kèm hình ảnh cây trồng để phân tích.",
-        )
-
-    # Determine image_url
-    if image_data.startswith("data:image") or image_data.startswith("http"):
-        image_url = image_data
-    else:
-        image_url = f"data:image/jpeg;base64,{image_data}"
-
-    # 1. Execute Edge Impulse Disease Classifier
-    tool_name = "classify_pineapple_disease"
-    result_text, is_error, duration, data = await _execute_tool(
-        tool_name, {"image_url": image_url, "farm_id": farm_id}, timeout=30.0
-    )
-    trace = [_make_trace(tool_name, {"image_url": "[image_data]", "farm_id": farm_id}, duration, "error" if is_error else "success", result_text)]
-
-    if is_error or not data or data.get("status") != "success":
-        err_msg = data.get("message") if isinstance(data, dict) else (result_text or "Lỗi không xác định")
-        return HandlerResult(
-            status="error",
-            response=f"❌ Không thể phân tích hình ảnh qua Edge Impulse: {err_msg}. Vui lòng thử lại.",
-            trace=trace,
-        )
-
-    # 2. Extract Exact Model Output (Do NOT alter scores)
-    predicted_class = data.get("predicted_class", "Healthy")
-    predicted_class_vi = data.get("predicted_class_vietnamese", predicted_class)
-    confidence = float(data.get("confidence", 0.0))
-    scores = data.get("scores", {})
-    timing = data.get("timing", {})
-    is_uncertain = bool(data.get("is_uncertain", False))
-    uncertainty_reason = data.get("uncertainty_reason")
-    warnings = data.get("warnings", [])
-
-    # Format 4-class scores table
-    class_order = ["Fusarium", "Healthy", "Leaf Blight", "Mealybug Wilt"]
-    score_rows = []
-    for cls in class_order:
-        val = scores.get(cls, 0.0)
-        pct = val * 100
-        is_top = (cls == predicted_class)
-        marker = " 👈 *(Dự đoán)*" if is_top else ""
-        bar = "█" * int(round(pct / 10)) + "░" * (10 - int(round(pct / 10)))
-        score_rows.append(f"| **{cls}** | `{bar}` **{pct:.1f}%** ({val:.4f}){marker} |")
-
-    scores_table = "\n".join(score_rows)
-
-    # 3. Targeted RAG Query based on Model Prediction
-    rag_query_map = {
-        "Mealybug Wilt": "Bệnh héo đỏ dứa PMWaV rệp sáp Dysmicoccus brevipes phác đồ phòng trừ",
-        "Fusarium": "Bệnh thối nõn nấm Fusarium guttiforme dứa MD2 triệu chứng phòng trừ",
-        "Leaf Blight": "Bệnh đốm lá cháy lá Curvularia eragrostidis dứa MD2",
-        "Healthy": "Quy trình chăm sóc dứa MD2 dinh dưỡng tưới tiêu duy trì cây khỏe mạnh",
-    }
-    rag_query = rag_query_map.get(predicted_class, f"Bệnh {predicted_class} dứa MD2")
-
-    rag_text, rag_error, rag_dur, rag_data = await _execute_tool(
-        "knowledge.search", {"query": rag_query, "limit": 3}, timeout=15.0
-    )
-    rag_trace_entry = _make_trace("knowledge.search", {"query": rag_query}, rag_dur, "error" if rag_error else "success", rag_text)
-
-    citations = set()
-    rag_evidence = ""
-    if isinstance(rag_data, dict):
-        docs_list = rag_data.get("documents") or rag_data.get("evidence") or []
-        for d in docs_list:
-            meta = d.get("metadata", {}) if isinstance(d, dict) else {}
-            fname = meta.get("filename") or d.get("source") or meta.get("title")
-            if fname:
-                citations.add(fname)
-            content_snippet = (d.get("content") or "")[:280]
-            if content_snippet and not rag_evidence:
-                rag_evidence = content_snippet.strip()
-
-    if citations:
-        rag_trace_entry["citations"] = list(citations)
-    trace.append(rag_trace_entry)
-
-    citations_list = list(citations)
-    citations_text = ", ".join([f"`{c}`" for c in citations_list]) if citations_list else "`md2_pineapple_knowledge_base.md`"
-
-    # 4. Build Agronomic Protocols & Action Steps
-    if predicted_class == "Mealybug Wilt":
-        protocol_text = (
-            "- **Nguyên nhân chính:** Virus PMWaV truyền qua rệp sáp bông (*Dysmicoccus brevipes*) và kiến cộng sinh.\n"
-            "- **Phác đồ xử lý 3 bước:**\n"
-            "  1. **Cách ly:** Nhổ bỏ và tiêu hủy các cây bị đỏ lá, héo rũ nặng ra khỏi luống dứa.\n"
-            "  2. **Trừ rệp & diệt kiến:** Phun thuốc đặc trị rệp sáp (Spirotetramat / Buprofezin / dầu khoáng SK Enspray 99EC) và xử lý ổ kiến quanh gốc.\n"
-            "  3. **Phục hồi:** Bổ sung phân bón lá Humic + Kali sulfate giúp bộ rễ cây lân cận nhanh tái sinh."
-        )
-        next_steps = (
-            "1. Bóc nhẹ các bẹ lá già sát gốc dứa kiểm tra có đám rệp sáp bông trắng hay đàn kiến bò không.\n"
-            "2. Nhổ thử 1 cây triệu chứng nghi ngờ để xem chùm rễ có bị thối nâu/đen không."
-        )
-    elif predicted_class == "Fusarium":
-        protocol_text = (
-            "- **Nguyên nhân chính:** Nấm *Fusarium guttiforme* gây thối nõn, nứt chảy nhựa quả.\n"
-            "- **Phác đồ xử lý 3 bước:**\n"
-            "  1. **Tiêu hủy nguồn bệnh:** Thu gom tàn dư cây bệnh mang đốt, không ủ phân hữu cơ.\n"
-            "  2. **Khử trùng luống:** Rắc vôi bột (500 - 800 kg/ha) và xới thoát nước, hạ độ ẩm đất mặt.\n"
-            "  3. **Xử lý nấm:** Phun luân phiên thuốc gốc đồng hoặc hoạt chất đặc trị nấm theo danh mục BVTV."
-        )
-        next_steps = (
-            "1. Dùng tay rút nhẹ phần nõn ngọn: nếu nõn dễ rút ra và gốc có mùi chua ủng là đặc trưng thối nõn.\n"
-            "2. Kiểm tra các rãnh thoát nước luống xem có bị đọng nước sau mưa không."
-        )
-    elif predicted_class == "Leaf Blight":
-        protocol_text = (
-            "- **Nguyên nhân chính:** Nấm *Curvularia eragrostidis* gây đốm khô, cháy mép lá già.\n"
-            "- **Phác đồ xử lý 3 bước:**\n"
-            "  1. **Vệ sinh lá già:** Cắt tỉa các lá già khô héo gom tiêu hủy.\n"
-            "  2. **Cân đối dinh dưỡng:** Giảm bón thừa đạm (N), tăng cường Kali và Canxi-Bo để vách tế bào lá cứng cáp.\n"
-            "  3. **Phun phòng vệ:** Áp dụng chế phẩm sinh học Trichoderma hoặc thuốc nấm bảo vệ khi độ ẩm cao."
-        )
-        next_steps = (
-            "1. Quan sát viền vết đốm lá: có quầng vàng xung quanh vết nâu hay không.\n"
-            "2. Đánh giá tỷ lệ số lá bị đốm trên từng cây để xác định ngưỡng cần phun."
-        )
-    else:  # Healthy
-        protocol_text = (
-            "- **Trạng thái:** Tán lá xanh đậm, lá đứng hình chữ V khỏe mạnh, không phát hiện vết bệnh nguy hiểm.\n"
-            "- **Khuyến nghị duy trì:**\n"
-            "  1. Tiếp tục duy trì chế độ tưới theo chỉ số FAO-56 ($ET_c = 1.5 - 2.2\ mm/ngày$).\n"
-            "  2. Giữ độ ẩm đất tầng $0-30\\text{cm}$ ở mức $60\% - 75\%$ dung tích đồng ruộng.\n"
-            "  3. Thường xuyên kiểm tra bẫy kiến và rệp sáp ven bờ lô để ngăn chặn từ sớm."
-        )
-        next_steps = (
-            "1. Duy trì nhật ký nông trại định kỳ theo tiêu chuẩn VietGAP/GlobalGAP.\n"
-            "2. Theo dõi độ ẩm đất và dự báo thời tiết tại Tab Bảng điều khiển."
-        )
-
-    uncertainty_alert = ""
-    if is_uncertain:
-        uncertainty_alert = (
-            f"\n> ⚠️ **CẢNH BÁO MỨC ĐỘ KHÔNG CHẮC CHẮN (UNCERTAINTY):**\n"
-            f"> - **Lý do:** {uncertainty_reason or 'Điểm số dự đoán chưa đạt ngưỡng tin cậy cao'}\n"
-            f"> - **Khuyến nghị:** Vui lòng chụp lại ảnh rõ nét dưới ánh sáng tự nhiên, góc chụp thẳng vào phiến lá bị tổn thương.\n"
-        )
-
-    dsp_ms = timing.get("dsp", 2)
-    class_ms = timing.get("classification", 15)
-    total_ms = timing.get("total_latency_ms", round(dsp_ms + class_ms + 10, 1))
-
-    response = (
-        f"### 🔬 Kết quả Chẩn đoán Bệnh Cây Dứa (Edge Impulse AI)\n\n"
-        f"**Dự đoán hàng đầu (Top Prediction):** `{predicted_class}` — **{predicted_class_vi}**\n"
-        f"- **Độ tin cậy (Confidence):** **{confidence * 100:.1f}%**\n"
-        f"- **Thời gian xử lý mô hình:** DSP: `{dsp_ms}ms` | Suy luận mạng nơ-ron: `{class_ms}ms` | Tổng: `{total_ms}ms`\n"
-        f"{uncertainty_alert}\n"
-        f"#### 📊 Bảng phân bố xác suất 4 lớp (Exact Model Scores):\n\n"
-        f"| Phân lớp (Class) | Xác suất phân loại |\n"
-        f"|---|---|\n"
-        f"{scores_table}\n\n"
-        f"---\n\n"
-        f"#### 📚 Tri thức Nông học & Khuyến nghị Kỹ thuật (RAG Knowledge):\n"
-        f"{protocol_text}\n\n"
-        f"#### 🔍 Các bước kiểm tra thực địa tiếp theo (Next Inspection Steps):\n"
-        f"{next_steps}\n\n"
-        f"---\n\n"
-        f"**📖 Tài liệu tham chiếu (Citations):** {citations_text}\n\n"
-        f"> 🛡️ **Khuyến cáo trách nhiệm (Clinical Disclaimer):** Kết quả phân tích do mô hình Edge Impulse Docker Inference cung cấp nhằm hỗ trợ chẩn đoán sơ bộ. Cán bộ kỹ thuật và nông dân cần trực tiếp kiểm chứng mẫu vật thực địa trước khi thực hiện các can thiệp hóa học quy mô lớn."
-    )
-
-    # Attach structured disease detection data to HandlerResult
-    return HandlerResult(
-        status="success",
-        response=response,
-        trace=trace,
-        data={
-            "predicted_class": predicted_class,
-            "predicted_class_vietnamese": predicted_class_vi,
-            "confidence": confidence,
-            "scores": scores,
-            "is_uncertain": is_uncertain,
-            "uncertainty_reason": uncertainty_reason,
-            "timing": timing,
-            "citations": list(citations),
-        },
-    )
+        return HandlerResult(status='error', response='Không nhận được hình ảnh. Vui lòng đính kèm ảnh của lượt chat hiện tại.')
+    from app.agents.operational_results import diagnose_with_evidence
+    from app.mcp.core.types import MCPToolResult
+    arguments = {'image_data':image_data, 'farm_id':farm_id}
+    raw, error, duration, data = await _execute_tool('classify_pineapple_disease', arguments, timeout=30)
+    trace = [_make_trace('classify_pineapple_disease', {'image_data':'[REDACTED]','farm_id':farm_id}, duration, 'error' if error else 'success', raw)]
+    result = MCPToolResult.error('Classifier unavailable') if error else MCPToolResult.json_result(data)
+    class RetrievalAdapter:
+        async def execute(self, name, args, timeout=30):
+            _, failed, _, payload = await _execute_tool(name, args, timeout=timeout)
+            return MCPToolResult.error('Knowledge service unavailable') if failed else MCPToolResult.json_result(payload)
+    response, citations = await diagnose_with_evidence(result, route.raw_query, RetrievalAdapter(), trace)
+    return HandlerResult(status='error' if error else 'success', response=response, trace=trace, data={'citations':citations})
 
 
 async def handle_notification(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
@@ -2312,23 +2130,15 @@ async def handle_irrigation_analysis(route: RouteResult, farm_id: str, **kw) -> 
                 ),
             )
 
-    result_text, is_error, duration, data = await _execute_tool(
-        "irrigation.analyze_need", {"farm_id": effective_farm_id, "crop_type": "Dứa MD2"}, context={"farm_id": effective_farm_id}
-    )
-    trace = [_make_trace("irrigation.analyze_need", {"farm_id": effective_farm_id, "crop_type": "Dứa MD2"}, duration, "error" if is_error else "success", result_text)]
-    if is_error or not data:
-        return HandlerResult(status="error", response=f"❌ Không thể phân tích nhu cầu tưới: {result_text}", trace=trace)
-
-    recommendation = data.get("recommendation", {}) if isinstance(data, dict) else {}
-    decision = recommendation.get("decision", "HOLD")
-    summary = recommendation.get("summary") or recommendation.get("reason") or "Đã hoàn thành tính toán cân bằng ẩm vùng rễ FAO-56."
-    response = (
-        f"### 🍍 Kết Quả Phân Tích Nhu Cầu Tưới (Chuẩn FAO-56)\n\n"
-        f"- **Mã Nông trại (`farm_id`):** `{effective_farm_id}`\n"
-        f"- **Khuyến nghị:** **{decision}**\n"
-        f"- **Đánh giá:** {summary}\n"
-    )
-    return HandlerResult(status="success", response=response, trace=trace, data=data)
+    from app.agents.operational_requests import irrigation_slots
+    from app.agents.operational_results import render_operation
+    from app.mcp.core.types import MCPToolResult
+    arguments = {'farm_id':effective_farm_id, **irrigation_slots(route.raw_query)}
+    result_text, is_error, duration, data = await _execute_tool('irrigation.analyze_need', arguments, context={'farm_id':effective_farm_id})
+    trace = [_make_trace('irrigation.analyze_need', arguments, duration, 'error' if is_error else 'success', result_text)]
+    result = MCPToolResult.error(result_text) if is_error else MCPToolResult.json_result(data)
+    response = render_operation('irrigation.analyze_need', result)
+    return HandlerResult(status='error' if is_error else 'success', response=response, trace=trace, data=data)
 
 
 async def handle_telemetry_history(route: RouteResult, farm_id: str, **kw) -> HandlerResult:
@@ -2861,7 +2671,7 @@ async def check_and_prompt_missing_tool_params(
     if ent.get("selected_user_target_id") and not tool_args.get("user_id"):
         tool_args["user_id"] = ent["selected_user_target_id"]
 
-    # 1. Tools requiring Farm or Station/Device (`database.query_sensors`, `device.get_detail`)
+    # 1. Tools requiring Farm or Station/Device (`database.query_sensors`)
     if tool_name == "database.query_sensors":
         arg_farm = tool_args.get("farm_id") or farm_id
         is_zero_farm = (not arg_farm) or (arg_farm == "00000000-0000-0000-0000-000000000000")
@@ -2871,26 +2681,6 @@ async def check_and_prompt_missing_tool_params(
                 default_f = next((f for f in catalog if f.get("stations")), catalog[0])
                 tool_args["farm_id"] = default_f["farm_id"]
         return None
-
-    if tool_name == "device.get_detail":
-        arg_farm = tool_args.get("farm_id") or farm_id
-        arg_dev = tool_args.get("device_id")
-        is_zero_farm = (not arg_farm) or (arg_farm == "00000000-0000-0000-0000-000000000000")
-        if is_zero_farm or not arg_dev:
-            catalog = await _get_farms_and_stations_catalog(None if is_zero_farm else arg_farm)
-            if catalog:
-                default_f = next((f for f in catalog if f.get("stations")), catalog[0])
-                if is_zero_farm:
-                    tool_args["farm_id"] = default_f["farm_id"]
-                if not arg_dev and default_f.get("stations"):
-                    tool_args["device_id"] = default_f["stations"][0].get("device_id") or default_f["stations"][0].get("tb_id")
-                    return None
-                return _build_telemetry_selector_prompt(
-                    catalog=catalog,
-                    hours=int(tool_args.get("hours") or 6),
-                    preselected_farm_id=None if is_zero_farm else arg_farm,
-                    raw_query=user_message,
-                )
 
     # 2. Tools requiring `farm_id`
     FARM_SCOPED_TOOLS = {
@@ -2904,7 +2694,6 @@ async def check_and_prompt_missing_tool_params(
         "irrigation.estimate_schedule": ("Lập Lịch Tưới Khuyến Nghị", False),
         "weather.get_current": ("Xem Thời Tiết Hiện Tại", False),
         "weather.get_forecast": ("Xem Dự Báo Thời Tiết", False),
-        "forecast.predict_environment": ("Dự Báo Vi Khí Hậu Nhà Màng", False),
         "forecast.predict_yield": ("Dự Báo Năng Suất Cây Trồng", False),
         "vietgap.get_form": ("Xem Biểu Mẫu Nhật Ký VietGAP", False),
         "vietgap.query_records": ("Tra Cứu Hồ Sơ Nhật Ký VietGAP", False),

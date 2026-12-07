@@ -31,11 +31,15 @@ def create_access_token(
 ) -> str:
     """Create a JWT access token."""
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (
+    now = datetime.now(timezone.utc)
+    session_exp = min(int(data.get("session_exp") or (now + timedelta(minutes=settings.jwt_session_expire_minutes)).timestamp()),
+                      int((now + timedelta(minutes=settings.jwt_session_expire_minutes)).timestamp()))
+    expire = now + (
         expires_delta
         or timedelta(minutes=settings.jwt_access_token_expire_minutes)
     )
-    to_encode.update({"exp": expire, "type": "access"})
+    to_encode.update({"exp": min(int(expire.timestamp()), session_exp), "iat": int(now.timestamp()),
+                      "session_exp": session_exp, "type": "access"})
     return jwt.encode(
         to_encode,
         settings.effective_jwt_secret,
@@ -49,11 +53,15 @@ def create_refresh_token(
 ) -> str:
     """Create a JWT refresh token."""
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (
+    now = datetime.now(timezone.utc)
+    session_exp = min(int(data.get("session_exp") or (now + timedelta(minutes=settings.jwt_session_expire_minutes)).timestamp()),
+                      int((now + timedelta(minutes=settings.jwt_session_expire_minutes)).timestamp()))
+    expire = now + (
         expires_delta
         or timedelta(days=settings.jwt_refresh_token_expire_days)
     )
-    to_encode.update({"exp": expire, "type": "refresh"})
+    to_encode.update({"exp": min(int(expire.timestamp()), session_exp), "iat": int(now.timestamp()),
+                      "session_exp": session_exp, "type": "refresh"})
     return jwt.encode(
         to_encode,
         settings.effective_jwt_secret,
@@ -74,6 +82,9 @@ def decode_token(token: str) -> dict[str, Any]:
             settings.effective_jwt_secret,
             algorithms=[settings.jwt_algorithm],
         )
+        session_exp = payload.get("session_exp")
+        if not isinstance(session_exp, (int, float)) or session_exp <= datetime.now(timezone.utc).timestamp():
+            raise JWTError("Login session expired; please sign in again")
         return payload
     except JWTError:
         raise

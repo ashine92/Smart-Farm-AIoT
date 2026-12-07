@@ -231,6 +231,37 @@ async def get_weather_forecast(
     longitude: Optional[float] = None,
     days: int = 5,
     farm_id: Optional[str] = None,
+    granularity: str = "daily",
+    hours_ahead: int = 24,
+) -> MCPToolResult:
+    """Single forecast tool: daily weather or hourly temperature/humidity at farm GPS."""
+    import json
+    if granularity not in ("daily", "hourly"):
+        return MCPToolResult.error("granularity phải là 'daily' hoặc 'hourly'.")
+    if granularity == "hourly":
+        from app.mcp.tools.forecast_tool import predict_environment
+        result = await predict_environment(farm_id=farm_id, hours_ahead=hours_ahead)
+    else:
+        result = await _get_daily_weather_forecast(latitude, longitude, days, farm_id)
+    if result.isError:
+        return result
+    payload = json.loads(result.content[0]["text"])
+    payload["granularity"] = granularity
+    if granularity == "hourly":
+        payload["source"] = "open-meteo"
+        payload["forecast"] = [
+            {"datetime": item["forecast_time"], "temperature": item["predicted_temperature"],
+             "humidity": item["predicted_humidity"], "condition": item["condition_evaluation"]}
+            for item in payload.get("predictions", [])
+        ]
+    return MCPToolResult.json_result(payload)
+
+
+async def _get_daily_weather_forecast(
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
+    days: int = 5,
+    farm_id: Optional[str] = None,
 ) -> MCPToolResult:
     """Get weather forecast exclusively from Open-Meteo (live API or farm database cache)."""
     # 1. Check local database cache first
@@ -379,7 +410,7 @@ def register_weather_tools() -> None:
     )
     tool_registry.register(
         name="weather.get_forecast",
-        description="Lấy dự báo thời tiết nhiều ngày tới tại vị trí nông trại từ dịch vụ khí tượng Open-Meteo API",
+        description="Dự báo thời tiết từ Open-Meteo theo ngày (1-7 ngày: nhiệt độ, mưa, ETo) hoặc theo giờ (1-72 giờ: nhiệt độ, độ ẩm, cảnh báo). Không phải mô hình dự báo riêng trong nhà màng.",
         handler=get_weather_forecast,
         input_schema=ToolInputSchema(
             properties={
@@ -387,6 +418,8 @@ def register_weather_tools() -> None:
                 "latitude": {"type": "number", "description": "Vĩ độ (latitude)"},
                 "longitude": {"type": "number", "description": "Kinh độ (longitude)"},
                 "days": {"type": "integer", "description": "Số ngày dự báo (1-7)", "default": 5},
+                "granularity": {"type": "string", "enum": ["daily", "hourly"], "default": "daily", "description": "daily: theo ngày; hourly: theo giờ, cần farm_id có tọa độ GPS"},
+                "hours_ahead": {"type": "integer", "minimum": 1, "maximum": 72, "default": 24, "description": "Số giờ dự báo khi granularity=hourly"},
             },
         ),
     )

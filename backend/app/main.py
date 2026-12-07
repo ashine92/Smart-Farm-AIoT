@@ -47,6 +47,8 @@ async def lifespan(app: FastAPI):
     
     try:
         async with get_session_context() as db:
+            from app.services.legacy_configuration_cleanup import retire_legacy_configuration
+            await retire_legacy_configuration(db)
             service = McpToolService(db)
             tools_data = []
             for t in tool_registry.list_tools():
@@ -90,10 +92,52 @@ async def lifespan(app: FastAPI):
             emb_service = EmbeddingService.get_instance()
             await emb_service.encode_single_query("Xin chào, đây là câu lệnh warm-up hệ thống.")
             wlog.info("BGE-M3 model warm-up complete. Model is now in RAM.")
+            from app.mcp.search import tool_search_service
+            await tool_search_service.warmup(tool_registry.list_tools())
+            wlog.info("Tool search embedding cache warm-up complete.")
         except Exception as e:
             wlog.error(f"Warm-up failed: {e}")
+
+    async def warmup_ollama():
+        wlog = logging.getLogger("app.warmup")
+        # Preload independently: cold embeddings must not delay model warm-up.
+        try:
+            import httpx
+            ollama_model = (getattr(settings, "ollama_model", "") or "").strip() or "qwen2.5:1.5b"
+            ollama_url = f"{settings.ollama_host.rstrip('/')}/api/chat"
+            wlog.info("Warming up Ollama model '%s' at %s...", ollama_model, ollama_url)
+            async with httpx.AsyncClient(timeout=90.0) as client:
+                resp = await client.post(
+                    ollama_url,
+                    json={
+                        "model": ollama_model,
+                        "messages": [{"role": "user", "content": "ok"}],
+                        "stream": False,
+                        "keep_alive": -1,
+                        "options": {"num_predict": 1, "num_ctx": 4096, "temperature": 0.0},
+                    },
+                )
+                if resp.status_code == 200:
+                    wlog.info("Ollama model '%s' warm-up complete and pinned in RAM.", ollama_model)
+                else:
+                    wlog.warning("Ollama warm-up returned HTTP %s", resp.status_code)
+        except Exception as ollama_err:
+            wlog.debug("Ollama warm-up skipped: %s", ollama_err)
             
     asyncio.create_task(warmup_embedding())
+    asyncio.create_task(warmup_ollama())
+
+    async def refresh_tool_embeddings():
+        # Refresh fingerprints outside chat requests, including catalog changes.
+        from app.mcp.search import tool_search_service
+        while True:
+            await asyncio.sleep(30)
+            try:
+                await tool_search_service.warmup(tool_registry.list_tools())
+            except Exception as exc:
+                logging.getLogger("app.warmup").debug("Tool index refresh: %s", type(exc).__name__)
+
+    asyncio.create_task(refresh_tool_embeddings())
 
     # Automatically resume any uploaded documents interrupted in PENDING / PROCESSING state on container restart
     async def resume_interrupted_document_extractions():

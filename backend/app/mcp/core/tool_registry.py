@@ -3,6 +3,7 @@ MCP Tool registry for managing and executing tools.
 """
 
 import asyncio
+import json
 import logging
 from typing import Any, Callable, Coroutine, Dict, List, Optional
 
@@ -14,7 +15,7 @@ from app.mcp.core.types import MCPTool, MCPToolResult, ToolInputSchema
 logger = logging.getLogger(__name__)
 
 ToolHandler = Callable[..., Coroutine[Any, Any, MCPToolResult]]
-DEFAULT_TOOL_TIMEOUT_SECONDS = 15.0
+DEFAULT_TOOL_TIMEOUT_SECONDS = 30.0
 
 
 class ToolRegistry:
@@ -73,9 +74,15 @@ class ToolRegistry:
     }
 
     def resolve_name(self, name: str) -> str:
-        """Resolve alias to canonical tool name."""
+        """Resolve alias or external naming variant to canonical tool name."""
         resolved = self.DEPRECATED_NOTION_MAPPINGS.get(name, name)
-        return self._aliases.get(resolved, resolved)
+        if resolved in self._aliases:
+            return self._aliases[resolved]
+        if resolved in self._tools:
+            return resolved
+        from app.mcp.core.catalog import normalize_external_or_internal_name
+        norm = normalize_external_or_internal_name(resolved)
+        return self._aliases.get(norm, norm)
 
     def get_tool(self, name: str) -> Optional[MCPTool]:
         """Get a tool definition by name or alias."""
@@ -83,30 +90,24 @@ class ToolRegistry:
         return self._tools.get(canonical)
 
     def list_tools(self) -> List[MCPTool]:
-        """List all registered tools."""
+        """List all registered internal tools."""
         return list(self._tools.values())
 
-    async def get_active_tools(self) -> List[MCPTool]:
-        """Get all tools that are enabled in the database."""
-        from app.core.database import get_session_context
-        from app.models.mcp_tool import McpTool
-        from sqlalchemy import select
-        
+    async def get_catalog_snapshot(self, context: Any = None):
+        """Return full UnifiedToolCatalog snapshot distinguishing DB, enabled, visible, and usable tools."""
+        from app.mcp.core.catalog import unified_tool_catalog
+        from app.mcp.core.context import current_tool_context
+        eff_ctx = context if context is not None else current_tool_context.get()
+        return await unified_tool_catalog.build_snapshot(context=eff_ctx, registry=self)
+
+    async def get_active_tools(self, context: Any = None) -> List[MCPTool]:
+        """Get unified Internal + External tools that are enabled, permitted, and connected."""
         try:
-            import os
-            if os.environ.get("SKIP_DB_LOGGING") == "1":
-                return self.list_tools()
-            async with asyncio.timeout(0.5):
-                async with get_session_context() as db:
-                    stmt = select(McpTool).where(McpTool.enabled == True)
-                    result = await db.execute(stmt)
-                    db_tools = result.scalars().all()
-                    active_names = {t.name for t in db_tools}
-                    return [t for t in self.list_tools() if t.name in active_names]
+            snapshot = await self.get_catalog_snapshot(context=context)
+            return snapshot.get_usable_tools(include_system_search=False)
         except Exception as e:
-            logger.error(f"Error fetching active tools from DB: {e}")
-            # Fallback to returning all tools if DB fails
-            return self.list_tools()
+            logger.error(f"Error building unified active tool catalog: {e}")
+            return []
 
     def _validate_and_sanitize(self, tool: MCPTool, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """Validate required arguments and sanitize types according to schema."""
@@ -150,6 +151,7 @@ class ToolRegistry:
         from sqlalchemy import select
         import traceback
         
+        name = self.resolve_name(name)
         exec_id = str(uuid.uuid4())
         start_time = time.time()
         
@@ -159,86 +161,121 @@ class ToolRegistry:
         c_user = str(exec_context.user_id) if exec_context else (str(context.get("user_id")) if (context and context.get("user_id")) else None)
         c_farm = str(exec_context.active_farm_id) if (exec_context and exec_context.active_farm_id) else (str(context.get("farm_id")) if (context and context.get("farm_id")) else None)
         
-        try:
-            import os
-            if os.environ.get("SKIP_DB_LOGGING") == "1":
+        import os
+        if os.environ.get("SKIP_DB_LOGGING") == "1":
+            try:
                 return await self._execute_internal(name, arguments, timeout, context, exec_context)
+            except (asyncio.TimeoutError, TimeoutError):
+                return MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
+            except Exception as e:
+                err_detail = str(e).strip() or type(e).__name__
+                return MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {err_detail}")
 
-            async with asyncio.timeout(0.5):
+        safe_args = self._redact_sensitive(arguments)
+        tool_id = None
+        blocked_message = None
+        conversation_id = getattr(exec_context, "conversation_id", None)
+
+        # Verify configuration separately from audit writes: audit failure must not bypass a disabled tool.
+        try:
+            async with asyncio.timeout(3):
                 async with get_session_context() as db:
-                    # Check DB status
                     stmt = select(McpTool).where(McpTool.name == name)
                     db_tool = (await db.execute(stmt)).scalar_one_or_none()
                     if db_tool and not db_tool.enabled:
-                        return MCPToolResult.error(f"Công cụ '{name}' đã bị vô hiệu hóa.")
-                    
-                    tool_id = str(db_tool.id) if db_tool else None
-                    
-                    # Redact sensitive arguments
-                    safe_args = self._redact_sensitive(arguments)
-                    
-                    # Log pending execution
-                    execution = ToolExecution(
-                        execution_id=exec_id,
-                        tool_id=tool_id,
-                        tool_name=name,
-                        status="RUNNING",
-                        started_at=start_time,
-                        input_data=safe_args,
-                        user_id=c_user,
-                        farm_id=c_farm
-                    )
-                    db.add(execution)
-                    await db.commit()
-                    
-                    # Execute
-                    try:
-                        result = await self._execute_internal(name, arguments, timeout, context, exec_context)
-                        
-                        # Update success
-                        execution.status = "SUCCESS" if not result.isError else "FAILED"
-                        execution.completed_at = time.time()
-                        execution.duration_ms = int((execution.completed_at - start_time) * 1000)
-                        
-                        # Extract text for logging output
-                        out_text = "\n".join([item.get("text", "") for item in result.content if item.get("type") == "text"])
-                        if len(out_text) > 2000:
-                            out_text = out_text[:2000] + "...(truncated)"
-                        execution.output_data = {"result": out_text}
-                        
-                        if result.isError:
-                            execution.error_message = out_text
-                            
-                    except asyncio.TimeoutError:
-                        execution.status = "TIMEOUT"
-                        execution.completed_at = time.time()
-                        execution.duration_ms = int((execution.completed_at - start_time) * 1000)
-                        execution.error_message = f"Timeout ({timeout}s)"
-                        result = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
-                        
-                    except Exception as e:
-                        execution.status = "FAILED"
-                        execution.completed_at = time.time()
-                        execution.duration_ms = int((execution.completed_at - start_time) * 1000)
-                        execution.error_message = str(e)
-                        logger.error(f"Execution error for {name}: {traceback.format_exc()}")
-                        result = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(e)}")
-                        
-                    finally:
-                        db.add(execution)
-                        await db.commit()
-                        
-                    return result
+                        blocked_message = f"Công cụ '{name}' đã bị vô hiệu hóa."
+                    tool_id = db_tool.id if db_tool else None
         except Exception as db_err:
-            logger.warning(f"Database logging unavailable for tool '{name}' ({db_err}); executing directly.")
+            blocked_message = f"Không thể xác minh trạng thái công cụ '{name}'. Vui lòng thử lại."
+            logger.error("Tool configuration lookup failed for %s: %s", name, db_err)
+
+        async def write_audit(status, **fields):
+            async with asyncio.timeout(3):
+                async with get_session_context() as db:
+                    existing = (await db.execute(select(ToolExecution).where(
+                        ToolExecution.execution_id == exec_id
+                    ))).scalar_one_or_none()
+                    if existing is None:
+                        existing = ToolExecution(
+                            execution_id=exec_id, tool_id=tool_id, tool_name=name,
+                            started_at=start_time, input_data=safe_args,
+                            user_id=c_user, farm_id=c_farm, conversation_id=conversation_id,
+                            status=status,
+                        )
+                        db.add(existing)
+                    existing.status = status
+                    for key, value in fields.items():
+                        setattr(existing, key, value)
+                    await db.commit()
+
+        try:
+            await write_audit("RUNNING")
+        except Exception as db_err:
+            logger.warning("Initial audit write failed for %s; will retry with final result: %s", name, db_err)
+
+        # 2. Execute tool ONCE outside the 0.5s DB timeout
+        exec_status = "SUCCESS"
+        out_text = ""
+        err_message: Optional[str] = None
+        cancelled = False
+        try:
+            if blocked_message:
+                result = MCPToolResult.error(blocked_message)
+            else:
+                result = await asyncio.wait_for(
+                    self._execute_internal(name, arguments, timeout, context, exec_context), timeout=timeout
+                )
+            exec_status = "SUCCESS" if not result.isError else "FAILED"
+            out_text = "\n".join(
+                [item.get("text", "") for item in result.content if isinstance(item, dict) and item.get("type") == "text"]
+            )
             try:
-                return await self._execute_internal(name, arguments, timeout, context, exec_context)
-            except Exception as inner_err:
-                return MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {str(inner_err)}")
+                out_text = json.dumps(self._redact_sensitive(json.loads(out_text)), ensure_ascii=False)
+            except (ValueError, TypeError):
+                pass
+            if len(out_text) > 2000:
+                out_text = out_text[:2000] + "...(truncated)"
+            if result.isError:
+                err_message = out_text
+        except (asyncio.TimeoutError, TimeoutError):
+            exec_status = "TIMEOUT"
+            err_message = f"Timeout ({timeout}s)"
+            result = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
+        except asyncio.CancelledError:
+            cancelled = True
+            exec_status = "FAILED"
+            err_message = "Execution cancelled before completion"
+            result = MCPToolResult.error(err_message)
+        except Exception as e:
+            exec_status = "FAILED"
+            err_detail = str(e).strip() or type(e).__name__
+            err_message = err_detail
+            logger.error(f"Execution error for {name}: {traceback.format_exc()}")
+            result = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {err_detail}")
+
+        # Final upsert also covers a missing RUNNING row. Never retry the tool itself.
+        completed_at = time.time()
+        duration_ms = int((completed_at - start_time) * 1000)
+        for attempt in range(3):
+            try:
+                await write_audit(
+                    exec_status, completed_at=completed_at, duration_ms=duration_ms,
+                    output_data={"result": out_text} if out_text else None,
+                    error_message=err_message,
+                )
+                break
+            except Exception as post_db_err:
+                logger.error("Final audit write failed for %s (attempt %d): %s", name, attempt + 1, post_db_err)
+                if attempt < 2:
+                    await asyncio.sleep(0.1 * (attempt + 1))
+
+        if cancelled:
+            raise asyncio.CancelledError
+        return result
 
     def _redact_sensitive(self, args: Any) -> Any:
         """Redact sensitive keys from tool arguments."""
-        sensitive = {"password", "token", "access_token", "refresh_token", "api_key", "apikey", "authorization", "secret", "client_secret"}
+        sensitive = {"password", "token", "access_token", "refresh_token", "api_key", "apikey", "authorization", "secret", "client_secret", "action_id", "arguments_hash", "image_data", "image_url"}
         
         if isinstance(args, dict):
             safe_args = {}
@@ -297,6 +334,9 @@ class ToolRegistry:
             logger.warning(f"Database lookup failed for tool '{name}': {e}; falling back to internal handler.")
             db_tool = None
 
+        if db_tool and not db_tool.enabled:
+            return MCPToolResult.error(f"Công cụ '{name}' đã bị vô hiệu hóa.")
+
         if db_tool and db_tool.source_type == "EXTERNAL":
             return await self._execute_external(db_tool, arguments, timeout, context, exec_context, requested_name=original_name)
 
@@ -339,6 +379,9 @@ class ToolRegistry:
         if not exec_context:
             return MCPToolResult.error("Security Error: ToolExecutionContext is missing. Cannot execute tool.")
         if tool.required_permission and tool.required_permission not in exec_context.permissions:
+            if name in ('device.control','farm_location_update','pump.get_history','irrigation.analyze_need'):
+                from app.mcp.core.operational_policy import public_error
+                return public_error('FORBIDDEN_PERMISSION', 'Bạn không có quyền thực hiện thao tác này.')
             return MCPToolResult.error(f"Authorization Error: User lacks permission '{tool.required_permission}' to execute tool '{name}'.")
 
         # Validate and sanitize inputs
@@ -366,38 +409,48 @@ class ToolRegistry:
                 )
                 sanitized_args = {k: v for k, v in sanitized_args.items() if k in sig.parameters}
 
-        # Pre-Confirmation Agronomic Safety Interlock check for hardware actuation (device.control)
-        # Ensures unsafe commands (e.g. soil_moisture >= 38%, forecast_rain >= 15mm, duration > 60m)
-        # are blocked IMMEDIATELY before generating a HITL confirmation dialog.
-        if name == "device.control":
-            from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
-            action_norm = str(sanitized_args.get("action") or "").strip().lower()
-            is_turning_on = action_norm in ("on", "start", "bật", "mở", "turn_on", "turn-on", "activate", "open")
-            dur_val = sanitized_args.get("duration_minutes")
-            if dur_val is not None:
+        operational_display = None
+        if name in ('farm_location_update', 'device.control', 'pump.get_history', 'irrigation.analyze_need'):
+            from app.mcp.core.operational_policy import load_target, public_error, current_safety, current_rain, approval_display
+            try:
+                farm, device = await load_target(name, sanitized_args, exec_context)
+            except ValueError as error:
+                return public_error(str(error))
+            except Exception:
+                return public_error('TARGET_SERVICE_UNAVAILABLE', 'Chưa thể xác minh trang trại hoặc bơm. Vui lòng thử lại sau.')
+            sanitized_args['farm_id'] = str(farm.id)
+            if name == 'farm_location_update':
+                import math
+                lat, lon = sanitized_args.get('latitude'), sanitized_args.get('longitude')
+                if not all(isinstance(value, (int, float)) and math.isfinite(value) for value in (lat, lon)) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    return public_error('INVALID_COORDINATES', 'Tọa độ chưa hợp lệ. Vĩ độ phải từ -90 đến 90 và kinh độ từ -180 đến 180.')
+            if name in ('farm_location_update', 'device.control'):
+                operational_display = approval_display(name, sanitized_args, farm, device)
+                if context and context.get('is_confirmed'):
+                    from app.core.action_confirmation import has_execution_grant
+                    if not has_execution_grant(name, sanitized_args):
+                        return public_error('APPROVAL_REQUIRED')
+            if name == 'device.control':
+                from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
+                import math
+                duration = sanitized_args.get('duration_minutes')
+                if duration is not None and (not isinstance(duration, (int, float)) or not math.isfinite(duration) or not 0 < duration <= IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES):
+                    return public_error('MAX_DURATION_EXCEEDED')
                 try:
-                    if float(dur_val) <= 0 or float(dur_val) > IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES:
-                        return MCPToolResult.error(
-                            f"KHÓA AN TOÀN NÔNG HỌC (MAX_DURATION_EXCEEDED): Thời lượng yêu cầu ({dur_val} phút) "
-                            f"vượt quá giới hạn an toàn tối đa ({IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES} phút)."
-                        )
-                except (ValueError, TypeError):
-                    return MCPToolResult.error(f"KHÓA AN TOÀN: Thời lượng tưới không hợp lệ ({dur_val}).")
-
-            eval_pre = IoTSafetyInterlock.evaluate_control_request(
-                device_id=str(sanitized_args.get("device_id") or "unknown"),
-                device_type="pump",
-                action="on" if is_turning_on else "off",
-                soil_moisture_pct=sanitized_args.get("soil_moisture_pct"),
-                forecast_rain_mm=sanitized_args.get("forecast_rain_mm"),
-                user_role=str(exec_context.user_role) if exec_context else "VIEWER",
-                is_confirmed=True,
-            )
-            if not eval_pre.get("allowed", False):
-                return MCPToolResult.error(
-                    f"{eval_pre.get('status', 'BLOCKED_INTERLOCK')}: {eval_pre.get('reason', 'Blocked by safety interlock')} "
-                    f"[interlocks={eval_pre.get('interlocks_triggered', [])}]"
+                    moisture = await current_safety(farm.id)
+                    rain = await current_rain(farm.id)
+                except Exception:
+                    moisture = None
+                    rain = None
+                check = IoTSafetyInterlock.evaluate_control_request(
+                    device_id=str(device.id), device_type='pump', action=sanitized_args.get('action', ''),
+                    soil_moisture_pct=moisture, forecast_rain_mm=rain, user_role=exec_context.user_role, is_confirmed=True,
                 )
+                if not check.get('allowed'):
+                    return public_error(next(iter(check.get('interlocks_triggered') or []), 'SAFETY_BLOCKED'))
+                # Safety input is always server-owned and refreshed on confirmation.
+                sanitized_args.pop('soil_moisture_pct', None)
+                sanitized_args.pop('forecast_rain_mm', None)
 
         # Check confirmation if required (Interceptor Pattern)
         if tool.requires_confirmation:
@@ -410,7 +463,7 @@ class ToolRegistry:
                 )
                 
                 c_user = str(exec_context.user_id) if exec_context else None
-                c_farm = str(exec_context.active_farm_id) if exec_context and exec_context.active_farm_id else None
+                c_farm = str(sanitized_args.get("farm_id") or exec_context.active_farm_id) if exec_context else None
                 c_session = str(exec_context.conversation_id) if exec_context else None
                 risk = classify_risk_level(name, sanitized_args)
                 target_str = str(sanitized_args.get("device_id") or sanitized_args.get("target") or f"Thiết bị trạm nông nghiệp (Farm {c_farm or 'nội bộ'})")
@@ -430,8 +483,21 @@ class ToolRegistry:
                     impact=impact_str,
                     explanation=explanation_obj,
                 )
+                pending = get_pending_action(action_id)
+                if operational_display:
+                    pending.interaction = {**operational_display, 'action_id':action_id, 'status':pending.status, 'expires_at':pending.expires_at.isoformat(), 'farm_id':c_farm, 'session_id':c_session}
+                if pending.status != 'PENDING':
+                    return MCPToolResult.json_result({'status':'already_processed','message':'Yêu cầu này đã được xử lý hoặc hủy. Không thực hiện lại.', 'interaction':getattr(pending,'interaction',None)})
                 return MCPToolResult.json_result({
+                    "interaction": getattr(pending, 'interaction', None),
                     "status": "pending_confirmation",
+                    "execution_state": "REQUESTED_PENDING_CONFIRMATION",
+                    "state_lifecycle": {
+                        "requested": True,
+                        "acknowledged": False,
+                        "observed": False,
+                    },
+                    "hardware_actuated": False,
                     "type": "action_confirmation",
                     "action_id": action_id,
                     "tool": name,
@@ -593,6 +659,8 @@ class ToolRegistry:
                     return MCPToolResult(content=contents, isError=res.isError)
                 except Exception as e:
                     logger.error(f"Notion tool execution failed for {db_tool.remote_tool_name}: {e}")
+                    if isinstance(e, TimeoutError):
+                        raise
                     return MCPToolResult.error(f"Lỗi thực thi công cụ Notion: {str(e)}")
                 finally:
                     await notion_client.disconnect()
@@ -674,9 +742,39 @@ class ToolRegistry:
                     return MCPToolResult.error(f"Google Drive MCP Developer Preview Required (HTTP 403): {str(pe)}")
                 except Exception as e:
                     logger.error(f"Google Drive tool execution failed for {db_tool.remote_tool_name}: {e}")
+                    if isinstance(e, TimeoutError):
+                        raise
                     return MCPToolResult.error(f"Lỗi thực thi công cụ Google Drive: {str(e)}")
 
-        # Generic External Tool execution
+        # Generic External Tool execution: verify server is registered & active in catalog first
+        try:
+            from app.core.database import get_session_context
+            from app.models.mcp_server import McpServer
+            from sqlalchemy import select
+
+            server_ready = False
+            async with asyncio.timeout(1.5):
+                async with get_session_context() as db:
+                    srv_stmt = select(McpServer).where(
+                        (McpServer.name == db_tool.server_id)
+                        | (McpServer.id.cast(McpServer.name.type) == str(db_tool.server_id))
+                    )
+                    srv_obj = (await db.execute(srv_stmt)).scalars().first()
+                    if srv_obj and srv_obj.enabled and str(srv_obj.connection_status or "").upper() in ("CONNECTED", "READY", "ACTIVE"):
+                        server_ready = True
+            if not server_ready:
+                return MCPToolResult.error(
+                    f"EXTERNAL_TOOL_NOT_IN_ACTIVE_CATALOG: Công cụ ngoại vi '{db_tool.name}' "
+                    f"(server='{db_tool.server_id}') có trong CSDL nhưng máy chủ MCP chưa được đăng ký "
+                    f"hoặc chưa kết nối sẵn sàng trong catalog hoạt động."
+                )
+        except Exception as srv_check_err:
+            logger.debug("External server catalog check failed (%s); rejecting unverified external call.", srv_check_err)
+            return MCPToolResult.error(
+                f"EXTERNAL_TOOL_NOT_IN_ACTIVE_CATALOG: Không thể xác minh trạng thái kết nối máy chủ MCP "
+                f"cho công cụ ngoại vi '{db_tool.name}' (server='{db_tool.server_id}')."
+            )
+
         try:
             result = await mcp_client_manager.call_tool(
                 server_id=db_tool.server_id,
@@ -695,6 +793,8 @@ class ToolRegistry:
                 isError=result.isError
             )
             
+        except TimeoutError:
+            raise
         except ValueError as e:
             return MCPToolResult.error(str(e))
         except Exception as e:
@@ -729,22 +829,42 @@ class ToolRegistry:
             })
             
         if action == "confirm":
-            # Check if permission or farm scope was revoked before confirm
+            if getattr(pending, 'interaction', {}).get('kind') == 'selection':
+                return MCPToolResult.error('Vui lòng chọn đối tượng để tiếp tục yêu cầu.')
+            # Re-verify tool existence, enabled status, and RBAC permission before confirming
             tool = self._tools.get(pending.tool_name)
             if not tool:
-                return MCPToolResult.error("Tool no longer exists.")
+                snapshot = await self.get_catalog_snapshot(context=ctx)
+                entry = snapshot.resolve(pending.tool_name)
+                if entry and entry.enabled and entry.in_active_catalog:
+                    tool = entry.tool
+            if not tool:
+                return MCPToolResult.error("Tool no longer exists or is not active in catalog.")
+
+            role_low = str(getattr(ctx, "user_role", "") or "").lower()
+            is_admin = role_low in ("admin", "userrole.admin") and bool(getattr(ctx, "permissions", None))
+            if tool.required_permission and not is_admin and tool.required_permission not in ctx.permissions:
+                from app.mcp.core.operational_policy import public_error
+                return public_error('FORBIDDEN_PERMISSION', 'Bạn không còn quyền thực hiện thao tác này.')
                 
-            if tool.required_permission and tool.required_permission not in ctx.permissions:
-                return MCPToolResult.error("Authorization Error: Permission revoked before confirmation.")
-                
-            # If the tool has farm_id, we need to enforce farm scope. 
-            # We already know the context is active, so execute will check it again.
-            
+            import hashlib, json
+            from uuid import UUID
+            digest = hashlib.sha256(json.dumps(pending.arguments, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+            if digest != pending.param_hash:
+                return MCPToolResult.error('Tham số đã thay đổi. Vui lòng tạo yêu cầu xác nhận mới.')
+            if pending.farm_id and (UUID(pending.farm_id) not in (ctx.allowed_farm_ids or set())):
+                from app.mcp.core.operational_policy import public_error
+                return public_error('FORBIDDEN_SCOPE', 'Bạn không còn quyền truy cập trang trại này.')
+            if pending.session_id and ctx.conversation_id != pending.session_id:
+                return MCPToolResult.error('Yêu cầu không thuộc cuộc trò chuyện hiện tại.')
+
             # Atomic transition to prevent duplicate execution
             if not update_action_status(action_id, "EXECUTING"):
                 return MCPToolResult.error("Action is already being executed or no longer pending.")
                 
             # Actually execute the tool, passing is_confirmed=True so it bypasses interception
+            from app.core.action_confirmation import approved_execution
+            grant = approved_execution.set(pending)
             try:
                 result = await self.execute(
                     name=pending.tool_name,
@@ -758,7 +878,9 @@ class ToolRegistry:
                 return result
             except Exception as e:
                 update_action_status(action_id, "FAILED")
-                return MCPToolResult.error(f"Execution failed: {str(e)}")
+                return MCPToolResult.error('Chưa thể thực hiện yêu cầu. Vui lòng thử lại sau.')
+            finally:
+                approved_execution.reset(grant)
                 
         return MCPToolResult.error("Invalid action.")
 
