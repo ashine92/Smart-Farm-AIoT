@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 def tool_search_text(tool: MCPTool) -> str:
     return "\n".join(filter(None, [
-        tool.name, tool.description,
+        tool.name, tool.description, tool.operation_kind,
         tool.category, " ".join(tool.aliases), " ".join(tool.tags), tool.additional_search_text,
         json.dumps(tool.inputSchema.model_dump(), sort_keys=True, ensure_ascii=False), tool.version,
     ]))

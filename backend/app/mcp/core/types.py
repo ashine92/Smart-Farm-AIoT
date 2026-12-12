@@ -46,6 +46,7 @@ class MCPTool(BaseModel):
     server_id: Optional[str] = None
     remote_tool_name: Optional[str] = None
     availability_status: str = "READY"
+    operation_kind: Optional[str] = None
 
 
 class MCPToolResult(BaseModel):
@@ -53,6 +54,8 @@ class MCPToolResult(BaseModel):
 
     content: List[Dict[str, Any]] = Field(default_factory=list)
     isError: bool = False
+    # Out-of-band metadata: never appended to tool text or invented by the LLM.
+    provenance: Optional[Dict[str, Any]] = None
 
     @classmethod
     def text(cls, text: str) -> "MCPToolResult":

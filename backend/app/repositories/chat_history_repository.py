@@ -147,8 +147,18 @@ class ChatHistoryRepository:
         trace_data=None,
         metrics=None,
         token_count=0,
+        message_id=None,
     ):
         import uuid
+        # Legacy/Azure agent paths also write directly through this repository.
+        # Give those assistant replies the same owner metadata as SSE, while
+        # leaving ordinary user/history writes unchanged.
+        if role == "assistant" and not message_id:
+            from app.mcp.core.context import current_tool_context
+            ctx = current_tool_context.get()
+            if ctx and ctx.request_id and str(ctx.conversation_id) == str(session_id):
+                from app.services.chat_interaction_history import persist_assistant
+                return await persist_assistant(self, session_id, user_id, content, trace_data, metrics or {}, token_count)
         if isinstance(session_id, str):
             session_id = uuid.UUID(session_id)
         if isinstance(user_id, str):
@@ -165,6 +175,7 @@ class ChatHistoryRepository:
             await self.db.commit()
             
         new_msg = ChatMessage(
+            **({"id": uuid.UUID(str(message_id))} if message_id else {}),
             session_id=session_id,
             role=role,
             content=content,

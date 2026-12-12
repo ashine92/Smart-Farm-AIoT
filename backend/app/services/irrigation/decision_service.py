@@ -87,6 +87,7 @@ class SensorObservationInput:
     sensor_depth_cm: Optional[float] = None
     sensor_status: str = "ONLINE"  # ONLINE, OFFLINE, ANOMALOUS
     observed_at: Optional[datetime] = None
+    device_id: Optional[str] = None
 
 
 @dataclass
@@ -246,11 +247,24 @@ class IrrigationDecisionService:
         depletion_fraction = latest.depletion_fraction.value
         calib_status = fao56_output.parameter_calibration_status
 
+        if fao56_output.irrigation_history_complete is False:
+            return IrrigationRecommendation(
+                decision_status=DecisionStatus.INSUFFICIENT_DATA, urgency=UrgencyLevel.NONE,
+                rationale_vi='Chưa đủ lịch sử lượng tưới hoặc hiệu suất áp dụng. Cân bằng nước đang là kịch bản phần dữ liệu đã xác định; chưa thể kết luận cần hay không cần tưới.',
+                rationale_en='Incomplete irrigation history: known-portion scenario only; no definitive irrigation recommendation.',
+                target_date=target_date, root_zone_depletion_mm=dr, readily_available_water_mm=raw,
+                total_available_water_mm=taw, depletion_fraction=depletion_fraction, water_stress_coefficient_ks=ks,
+                calibration_status=calib_status, data_quality_score=fao56_output.data_quality_score,
+                warnings=warnings, action_items=['Kiểm tra mapping khu tưới, lưu lượng hiệu chuẩn, hiệu suất và khoảng mất telemetry.'])
+
         # 1. Sensor check & conflict detection
         sensor_conflict = False
         sensor_notes: Optional[str] = None
-        if sensor is not None and sensor.soil_moisture_vwc_pct is not None:
-            if sensor.sensor_status == "OFFLINE":
+        if sensor is not None and (sensor.soil_moisture_vwc_pct is not None or sensor.sensor_status in {'OFFLINE','ANOMALOUS','UNIT_UNVERIFIED'}):
+            if sensor.sensor_status == 'UNIT_UNVERIFIED':
+                warnings.append('Chưa có hiệu chuẩn độ ẩm cảm biến sang VWC; không so sánh trực tiếp với trữ lượng vùng rễ.')
+                sensor_notes='Raw soil moisture; calibration/VWC basis unverified; excluded from model conflict calculation.'
+            elif sensor.sensor_status == "OFFLINE":
                 warnings.append("Cảm biến độ ẩm đất đang ngoại tuyến; quyết định dựa hoàn toàn vào mô hình FAO-56.")
                 sensor_notes = "Sensor OFFLINE; relying exclusively on water balance model."
             elif sensor.sensor_status == "ANOMALOUS":
@@ -384,6 +398,8 @@ class IrrigationDecisionService:
             )
 
         # 4. Irrigation Quantity Calculation
+        if rain_postpone_applied and forecast and 'dự báo' not in rat_vi.lower():
+            rat_vi+=f' Dự báo mô hình có {forecast_rain_mm:.1f} mm trong {forecast.forecast_days} ngày; đây là thông tin dự báo để theo dõi/hoãn tưới, chưa phải lượng mưa đã quan trắc tại ruộng.'
         irrigation_quantity: Optional[IrrigationQuantity] = None
         if status in [DecisionStatus.IRRIGATION_RECOMMENDED, DecisionStatus.POSSIBLE_WATER_STRESS]:
             eff = system_params.efficiency.value
@@ -424,6 +440,8 @@ class IrrigationDecisionService:
                 duration_calculation_note=duration_note,
             )
 
+        if calib_status not in {'CALIBRATED','VALIDATED','FIELD_MEASURED'}:
+            rat_vi='Theo mô hình với tham số chưa hiệu chuẩn thực địa: '+rat_vi+' Đây chưa phải xác nhận tình trạng cây/đất thực tế.'
         return IrrigationRecommendation(
             decision_status=status,
             urgency=urgency,

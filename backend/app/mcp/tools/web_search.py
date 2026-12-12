@@ -21,6 +21,12 @@ from app.citations.web_sources import normalize_web_payload, valid_source_url
 
 logger = logging.getLogger(__name__)
 VIETNAM_TZ = timezone(timedelta(hours=7))
+_provider_job = None
+_provider_key = None
+# DDGS auto includes encyclopedia engines that interpret wt-wt as language
+# "wt" and construct wt.wikipedia.org. Use global-capable Web engines only;
+# source trust and publisher policy remain independent of search providers.
+WEB_SEARCH_BACKENDS = ('duckduckgo', 'mojeek', 'yahoo')
 
 # High-risk agronomic keywords that must NEVER be resolved via open web search
 HIGH_RISK_AGRONOMIC_PATTERNS = [
@@ -67,7 +73,52 @@ def _extract_clean_domain(url: str) -> str:
 
 def _search_provider(query: str, max_results: int):
     with DDGS(timeout=10) as ddgs:
-        return list(ddgs.text(query, max_results=max(max_results * 2, 8), region="vn-vi"))
+        # The request may be Vietnamese while its authoritative source is not.
+        # A Vietnamese country/language restriction silently excludes those
+        # results; source-host/publisher validation below still enforces policy.
+        return list(ddgs.text(query, max_results=max(max_results * 2, 8), region="wt-wt",
+                              backend=','.join(WEB_SEARCH_BACKENDS)))
+
+
+async def _query_provider(query, max_results):
+    """Retain one provider job after cancellation instead of spawning retries."""
+    global _provider_job, _provider_key
+    key=(query,max_results)
+    if _provider_job is not None and not _provider_job.done():
+        if key!=_provider_key:raise RuntimeError('WEB_SEARCH_WORKER_BUSY')
+    else:
+        _provider_key=key
+        _provider_job=asyncio.create_task(asyncio.to_thread(_search_provider,query,max_results))
+        _provider_job.add_done_callback(lambda task:None if task.cancelled() else task.exception())
+    return await asyncio.shield(_provider_job)
+
+async def verify_publisher(source, *, client=None):
+    """A domain prior alone is not proof. Record the fetched page's issuer claim."""
+    from app.core.http_client import background_http_client
+    from html.parser import HTMLParser
+    class Metadata(HTMLParser):
+        issuer=None
+        def handle_starttag(self,tag,attrs):
+            values=dict(attrs)
+            if tag=='meta' and values.get('property')=='og:site_name':self.issuer=(values.get('content') or '').strip()[:300]
+    if not source['is_trusted_source']:return None
+    try:
+        if client is None:
+            async with background_http_client(timeout=3,follow_redirects=False) as owned:
+                return await verify_publisher(source,client=owned)
+        import codecs
+        parser=Metadata();decoder=codecs.getincrementaldecoder('utf-8')(errors='replace');read=0
+        async with client.stream('GET',source['url']) as response:
+            response.raise_for_status()
+            if 'text/html' not in response.headers.get('content-type',''):return None
+            async for chunk in response.aiter_bytes():
+                part=chunk[:max(0,100000-read)];read+=len(part)
+                parser.feed(decoder.decode(part))
+                if parser.issuer:
+                    return {'name':parser.issuer,'source_url':source['url'],'basis':'issuer claimed in fetched og:site_name + institutional domain prior; not independent accreditation'}
+                if read>=100000:break
+    except Exception:pass
+    return None
 
 
 async def search_web(
@@ -75,10 +126,11 @@ async def search_web(
     max_results: int = 5,
     limit: Optional[int] = None,
     farm_id: Optional[str] = None,
+    official_only: bool = False,
     **_extra_kwargs,
 ) -> MCPToolResult:
     """
-    Search the internet using DuckDuckGo under Controlled Web Search policy.
+    Search the internet using DDGS Web engines under Controlled Web Search policy.
     Ensures safe, verifiable, and relevant results with exact retrieval provenance.
     """
     if limit is not None and isinstance(limit, int) and limit > 0:
@@ -114,7 +166,8 @@ async def search_web(
     # 2. Execute search with DuckDuckGo
     try:
         raw_results = []
-        provider_results = await asyncio.to_thread(_search_provider, clean_query, max_results)
+        search_query=clean_query+(' (site:fao.org OR site:gov.vn OR site:edu.vn)' if official_only else '')
+        provider_results = await _query_provider(search_query, max_results)
         for r in provider_results:
             url = (r.get("href") or r.get("url") or "").strip()
             if not valid_source_url(url):
@@ -147,17 +200,29 @@ async def search_web(
 
         # Sort trusted sources (.gov.vn, .edu.vn, fao.org) first
         sorted_results = sorted(raw_results, key=lambda x: x["is_trusted_source"], reverse=True)
+        if official_only:
+            inspected=[source for source in sorted_results if source['is_trusted_source']][:max_results]
+            from app.core.http_client import background_http_client
+            claims=[]
+            if inspected:
+                async with background_http_client(timeout=3,follow_redirects=False) as client:
+                    claims=await asyncio.gather(*(verify_publisher(source,client=client) for source in inspected))
+            sorted_results=[{**source,'publisher':claim['name'],'publisher_provenance':claim} for source,claim in zip(inspected,claims) if claim]
         final_results = sorted_results[:max_results]
 
         return MCPToolResult.json_result(normalize_web_payload({
-            "status": "success",
+            "status": "success" if final_results else "no_results",
             "results": final_results,
             "count": len(final_results),
+            "official_only":official_only,
+            "source_assessment":'Institutional host and fetched publisher claim; snippet only, not full-text verification' if official_only else 'Search results; official status not established',
+            "warnings":['Chưa xác minh được nguồn chính thức phù hợp; không nâng nguồn thương mại thành chính thức.'] if official_only and not final_results else [],
             "query": clean_query,
             "retrieved_at": retrieved_at_str,
             "retrieved_at_iso": retrieved_at_iso,
             "provenance": {
-                "engine": "DuckDuckGo",
+                "engine": "DDGS (explicit Web backend pool)",
+                "configured_backends": list(WEB_SEARCH_BACKENDS),
                 "policy": "CONTROLLED_WEB_SEARCH",
                 "trusted_count": sum(1 for r in final_results if r["is_trusted_source"]),
                 "retrieved_at": retrieved_at_str,
@@ -165,9 +230,11 @@ async def search_web(
         }))
     except Exception as e:
         logger.error(f"Web search error: {e}")
+        from ddgs.exceptions import DDGSException
+        empty=isinstance(e,DDGSException) and str(e).strip().casefold().rstrip('.')=='no results found'
         return MCPToolResult.json_result({
-            "status": "error",
-            "message": f"Tìm kiếm web thất bại hoặc bị gián đoạn: {str(e)}",
+            "status": "no_results" if empty else "error",
+            "message": "Lượt tìm kiếm này chưa tìm thấy nguồn phù hợp; không chứng minh thông tin không tồn tại." if empty else f"Tìm kiếm web thất bại hoặc bị gián đoạn: {str(e)}",
             "results": [],
             "query": clean_query,
             "retrieved_at": retrieved_at_str,
@@ -180,6 +247,7 @@ def register_web_search_tools() -> None:
         name="web.search",
         description=(
             "Tìm kiếm thông tin động trên Internet (giá cả thị trường nông sản, thời tiết, văn bản quy định mới). "
+            "Bổ sung nguồn công khai cho phần câu hỏi mà knowledge.search chưa có đủ bằng chứng, nếu chính sách cho phép. "
             "CHÍNH SÁCH: Ưu tiên knowledge.search cho mọi kỹ thuật canh tác dứa MD2 VietGAP. "
             "KHÔNG sử dụng để tìm kiếm liều lượng phân bón, thuốc bảo vệ thực vật hoặc phác đồ xử lý bệnh."
         ),
@@ -188,9 +256,10 @@ def register_web_search_tools() -> None:
             properties={
                 "query": {
                     "type": "string",
-                    "description": "Từ khóa tìm kiếm (ví dụ: 'giá dứa MD2 Tiền Giang tuần này', 'quy định nhập khẩu dứa EU 2026')",
+                    "description": "Từ khóa cho thông tin người dùng đang hỏi hoặc phần dữ liệu còn thiếu; giữ đúng đối tượng, đại lượng và thời gian của yêu cầu.",
                 },
                 "max_results": {"type": "integer", "description": "Số lượng kết quả tối đa (mặc định 5)", "default": 5},
+                "official_only":{"type":"boolean","default":True,"description":"Chỉ nguồn tổ chức có provenance cơ quan phát hành; không đủ nguồn thì trả ít hơn và cảnh báo."},
             },
             required=["query"],
         ),

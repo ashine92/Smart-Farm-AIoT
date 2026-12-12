@@ -4,7 +4,7 @@ Complies with TCVN 12850:2019 and Circular 02/2024/TT-BKHCN on traceability stan
 """
 
 from typing import List, Optional, Dict, Any
-from datetime import datetime
+from datetime import datetime,date
 import uuid
 from pydantic import BaseModel, Field, model_validator
 
@@ -85,19 +85,29 @@ class FarmBatchOut(FarmBatchBase):
 
 # --- Public Consumer Verification Schema ---
 
+class PublicTimelineEvent(BaseModel):
+    id:uuid.UUID
+    step_name:str
+    event_date:date
+    is_completed:bool=True
+    icon_type:Optional[str]=None
+
 class PublicTraceabilityOut(BaseModel):
-    """Consumer-facing traceability profile meeting TCVN 12850:2019 standards."""
+    """Explicitly published consumer data; no automatic legal certification."""
     batch_code: str
-    product_name: str = "Dứa MD2 Thương Phẩm Xuất Khẩu"
-    variety: str = "Dứa MD2 (Pineapple MD2)"
+    product_name: str
+    variety: Optional[str] = None
     producer_name: str
     farm_location: str
     cultivation_area_m2: Optional[float] = None
     status: str
     seed_date: Optional[datetime] = None
     harvest_date: Optional[datetime] = None
-    certifications: List[str] = ["VietGAP Trồng trọt", "TCVN 12850:2019"]
-    packaging_facility: str
+    certifications: List[str] = []
+    packaging_facility: Optional[str] = None
     verification_url: str
     provenance_seal: str
-    timeline: List[TimelineEventOut] = []
+    simulated: bool = False
+    published_at: Optional[str] = None
+    disclaimer: str = 'Không phải chứng nhận hoặc kết luận tuân thủ pháp lý.'
+    timeline: List[PublicTimelineEvent] = []

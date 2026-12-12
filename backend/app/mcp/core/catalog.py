@@ -29,8 +29,17 @@ from app.mcp.core.types import MCPTool, RiskLevel, ToolInputSchema
 
 logger = logging.getLogger(__name__)
 
+
+class CatalogUnavailableError(RuntimeError):
+    """Availability cannot be verified; never advertise a permissive fallback."""
+
 # Internal meta-tools never advertised directly as general LLM callable functions
-HIDDEN_SYSTEM_TOOLS: Set[str] = {"system.request_tool_creation"}
+HIDDEN_SYSTEM_TOOLS: Set[str] = {
+    "system.request_tool_creation",
+    # Continuation-only: exact preview + execution grant are supplied by the
+    # authenticated approval endpoint, never invented by a model decision.
+    "vietgap.confirm_record",
+}
 
 # Secret/credential field patterns stripped from any external DB schema before advertising to LLMs
 SECRET_SCHEMA_KEYS: Set[str] = {
@@ -246,6 +255,8 @@ class UnifiedToolCatalog:
         db_tools_override: Optional[List[Any]] = None,
         connected_servers_override: Optional[Set[str]] = None,
         oauth_state_override: Optional[Dict[str, bool]] = None,
+        db_session: Optional[Any] = None,
+        include_schemas: bool = True,
     ) -> CatalogSnapshot:
         from app.mcp.core.tool_registry import tool_registry as default_registry
 
@@ -267,7 +278,10 @@ class UnifiedToolCatalog:
         if db_tools_override is None or (
             connected_servers_override is None and oauth_state_override is None
         ):
-            db_loaded, srv_loaded, oauth_loaded = await self._load_runtime_db_state(context)
+            db_loaded, srv_loaded, oauth_loaded = await (
+                self._load_runtime_db_state(context, db_session=db_session, include_schemas=include_schemas)
+                if db_session is not None or not include_schemas else self._load_runtime_db_state(context, runtime_names=set(internal_tools))
+            )
             if db_tools_override is None:
                 db_rows = db_loaded
             if connected_servers_override is None:
@@ -445,7 +459,9 @@ class UnifiedToolCatalog:
         return snapshot
 
     async def _load_runtime_db_state(
-        self, context: Optional[ToolExecutionContext]
+        self, context: Optional[ToolExecutionContext], db_session: Optional[Any] = None,
+        include_schemas: bool = True,
+        runtime_names: Optional[Set[str]] = None,
     ) -> Tuple[List[Any], Set[str], Dict[str, bool]]:
         import asyncio
         import os
@@ -453,7 +469,10 @@ class UnifiedToolCatalog:
         if os.environ.get("SKIP_DB_LOGGING") == "1":
             return [], set(), {"notion": False, "google_drive": False}
 
-        from sqlalchemy import select
+        from contextlib import nullcontext
+        from sqlalchemy import select, or_, func, literal, true, case
+        from types import SimpleNamespace
+        from time import perf_counter
         from app.core.database import get_session_context
         from app.models.mcp_tool import McpTool
         from app.models.mcp_server import McpServer
@@ -464,48 +483,65 @@ class UnifiedToolCatalog:
         connected_servers: Set[str] = set()
         oauth_ready: Dict[str, bool] = {"notion": False, "google_drive": False}
 
+        started=perf_counter()
+        phase='tools_oauth'
         try:
             async with asyncio.timeout(1.5):
-                async with get_session_context() as db:
-                    tools_res = await db.execute(select(McpTool))
-                    db_rows = list(tools_res.scalars().all())
-
-                    srv_res = await db.execute(select(McpServer).where(McpServer.enabled == True))
-                    for srv in srv_res.scalars().all():
-                        status_up = str(getattr(srv, "connection_status", "") or "").upper()
-                        if status_up in ("CONNECTED", "READY", "ACTIVE"):
-                            connected_servers.add(str(srv.id))
-                            if getattr(srv, "name", None):
-                                connected_servers.add(str(srv.name).lower())
-
+                async with (nullcontext(db_session) if db_session is not None else get_session_context()) as db:
                     uid: Optional[UUID] = getattr(context, "user_id", None) if context else None
+                    n_ready=g_ready=literal(False)
                     if uid:
                         now = datetime.now(timezone.utc)
-                        n_res = await db.execute(
-                            select(UserNotionConnection).where(UserNotionConnection.user_id == uid)
-                        )
-                        n_conn = n_res.scalar_one_or_none()
-                        if n_conn and str(n_conn.connection_status or "").upper() == "CONNECTED":
-                            exp = n_conn.token_expires_at
-                            if not exp or exp > now or bool(n_conn.encrypted_refresh_token):
-                                oauth_ready["notion"] = True
-
-                        g_res = await db.execute(
-                            select(UserGoogleConnection).where(UserGoogleConnection.user_id == uid)
-                        )
-                        g_conn = g_res.scalar_one_or_none()
-                        if (
-                            g_conn
-                            and bool(g_conn.has_drive_access)
-                            and str(g_conn.drive_status or "").upper() == "CONNECTED"
-                        ):
-                            exp = g_conn.token_expires_at
-                            if not exp or exp > now or bool(g_conn.encrypted_refresh_token):
-                                oauth_ready["google_drive"] = True
+                        # Only two readiness booleans are needed. Full ORM
+                        # connection loads eagerly joined users (incl. hashes)
+                        # and selected encrypted credentials on every refresh.
+                        n_ready = select(UserNotionConnection.id).where(
+                            UserNotionConnection.user_id == uid,
+                            func.upper(UserNotionConnection.connection_status) == 'CONNECTED',
+                            or_(UserNotionConnection.token_expires_at.is_(None),
+                                UserNotionConnection.token_expires_at > now,
+                                func.length(UserNotionConnection.encrypted_refresh_token) > 0),
+                        ).exists()
+                        g_ready = select(UserGoogleConnection.id).where(
+                            UserGoogleConnection.user_id == uid,
+                            UserGoogleConnection.has_drive_access.is_(True),
+                            func.upper(UserGoogleConnection.drive_status) == 'CONNECTED',
+                            or_(UserGoogleConnection.token_expires_at.is_(None),
+                                UserGoogleConnection.token_expires_at > now,
+                                func.length(UserGoogleConnection.encrypted_refresh_token) > 0),
+                        ).exists()
+                    # Chat's selector needs metadata, not schemas/output blobs.
+                    # Agent callers retain complete input schemas by default.
+                    columns=[McpTool.name,McpTool.description,McpTool.enabled,McpTool.source_type,
+                             McpTool.server_id,McpTool.remote_tool_name,McpTool.category]
+                    if include_schemas:
+                        # Registered handlers own their live schemas. DB schemas
+                        # are needed only for DB-only/external catalog entries;
+                        # still read every enabled flag freshly on each build.
+                        columns.append(case((McpTool.name.in_(runtime_names), None),
+                            else_=McpTool.input_schema).label('input_schema') if runtime_names else McpTool.input_schema)
+                    seed=select(literal(1).label('anchor')).subquery()
+                    query=select(*columns,n_ready.label('_notion_ready'),g_ready.label('_google_ready')).select_from(seed.outerjoin(McpTool,true()))
+                    for row in (await db.execute(query)).mappings().all():
+                        oauth_ready.update(notion=bool(row['_notion_ready']),google_drive=bool(row['_google_ready']))
+                        if row['name'] is not None:
+                            db_rows.append(SimpleNamespace(**{key:value for key,value in row.items() if not key.startswith('_')}))
+                    phase='servers'
+                    srv_res = await db.execute(select(McpServer.id, McpServer.name, McpServer.connection_status).where(McpServer.enabled == True))
+                    for srv in srv_res.all():
+                        if str(srv.connection_status or '').upper() in ('CONNECTED','READY','ACTIVE'):
+                            connected_servers.add(str(srv.id))
+                            if srv.name:connected_servers.add(str(srv.name).lower())
         except Exception as exc:
-            logger.error("Cannot verify MCP tool availability: %s", exc)
-            raise
+            from app.core.turn_trace import emit
+            emit('catalog',status='failed',stage=phase,error_type=type(exc).__name__,
+                 duration_ms=round((perf_counter()-started)*1000,3))
+            logger.warning("Cannot verify MCP tool availability: %s phase=%s elapsed_ms=%.1f", type(exc).__name__,phase,(perf_counter()-started)*1000)
+            raise CatalogUnavailableError('CATALOG_UNAVAILABLE') from exc
 
+        from app.core.turn_trace import emit
+        emit('catalog',status='completed',stage='availability',tool_count=len(db_rows),
+             duration_ms=round((perf_counter()-started)*1000,3))
         return db_rows, connected_servers, oauth_ready
 
 

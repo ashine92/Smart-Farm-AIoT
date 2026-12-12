@@ -131,6 +131,12 @@ async def query_table(
     Executes deterministic Table QA on Structured Table JSON without LLM hallucination.
     """
     try:
+        from uuid import UUID
+        try:
+            doc_ids=[UUID(str(value)) for value in doc_ids] if doc_ids else None
+            project_ids=[UUID(str(value)) for value in project_ids] if project_ids else None
+        except (ValueError,TypeError):
+            return MCPToolResult.error('INVALID_ENTITY_ID: Cần UUID tài liệu/project thật trước khi truy vấn bảng.')
         from app.core.database import get_session_context
         from sqlalchemy import select
         from app.models.knowledge import KnowledgeDocument
@@ -239,6 +245,15 @@ async def query_table(
                 logger.warning(f"Cell evidence validation warning: {err}")
 
         qa_result["evidence"] = validated_evidence
+        from app.citations.provenance import record_source, record_reference, capture, public_value
+        record_source('table_cells','Ô/hàng/cột bảng đã qua TableCitationManager',state='derived',
+            scope={'document_id':matched_doc_id},fields=[{'parameter':'evidence','value':validated_evidence}])
+        record_reference({'document_id':matched_doc_id,'title':eligible_docs.get(matched_doc_id),
+            'verification':'retrieved','supports':'Phép tính '+operation+' trên các ô được kiểm tra trong evidence; không xác nhận toàn bộ tài liệu.'})
+        if capture.get() is not None:
+            capture.get().setdefault('transformations',[]).append({'method':'TableQAEngine.'+operation,
+                'inputs':public_value(validated_evidence),'outputs':public_value(qa_result),
+                'limitations':['Chỉ các ô trong evidence đã qua kiểm tra cấu trúc.']})
         qa_result["has_sufficient_evidence"] = bool(validated_evidence)
         qa_result["document_id"] = matched_doc_id
         qa_result["document_title"] = eligible_docs.get(matched_doc_id, "Tài liệu kỹ thuật")
@@ -250,7 +265,7 @@ async def query_table(
 
     except Exception as e:
         logger.error(f"Table QA tool error: {e}", exc_info=True)
-        return MCPToolResult.error(f"Table QA query failed: {str(e)}")
+        return MCPToolResult.error('TABLE_QUERY_FAILED: Chưa đọc được cấu trúc bảng. Chi tiết kỹ thuật được giữ trong nhật ký backend.')
 
 
 def register_table_tools() -> None:

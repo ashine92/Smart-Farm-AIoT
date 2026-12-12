@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Save, Server, Radio, MapPin, CheckCircle2, AlertTriangle, RefreshCw, Activity } from 'lucide-react';
 import api from '../../lib/api';
 import toast from 'react-hot-toast';
+import { deviceMetadataForSave, deviceControlProfile } from '../../lib/deviceControlConfig';
 
 export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, farms = [], currentFarmId = '' }) {
   const [formData, setFormData] = useState({
@@ -23,6 +24,8 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
     error: null,
   });
   const [validationError, setValidationError] = useState('');
+  const [controlProfile, setControlProfile] = useState('keep');
+  const [saving, setSaving] = useState(false);
 
   // Fetch or set available farms
   useEffect(() => {
@@ -43,6 +46,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
   // Sync initialData or set defaults
   useEffect(() => {
     setValidationError('');
+    setControlProfile(deviceControlProfile(initialData?.metadata));
     setTbStatus({
       checked: false,
       loading: false,
@@ -79,7 +83,11 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
         thingsboard_access_token: '',
       });
     }
-  }, [initialData, isOpen, currentFarmId, availableFarms]);
+  }, [initialData, isOpen, currentFarmId]);
+
+  useEffect(() => {
+    if (isOpen && availableFarms.length) setFormData(previous => previous.farm_id ? previous : {...previous,farm_id:currentFarmId || availableFarms[0].id});
+  }, [availableFarms,isOpen,currentFarmId]);
 
   if (!isOpen) return null;
 
@@ -104,6 +112,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
 
       setTbStatus({
         checked: true,
+        verified: true,
         loading: false,
         online: isOnline,
         lastSeen: tbData?.last_seen || null,
@@ -125,6 +134,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
   };
 
   const handleSubmit = async () => {
+    if (saving) return;
     setValidationError('');
 
     // Bắt buộc nhập tên hiển thị thủ công từ đầu
@@ -160,18 +170,23 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
       is_active: Boolean(tbStatus.online),
       thingsboard_id: formData.thingsboard_id.trim(),
       thingsboard_access_token: formData.thingsboard_access_token.trim(),
-      metadata: {
+      metadata: deviceMetadataForSave(initialData?.metadata, {
         protocol: formData.protocol,
         farm_id: formData.farm_id,
         thingsboard_id: formData.thingsboard_id.trim(),
         thingsboard_access_token: formData.thingsboard_access_token.trim(),
         thingsboard_online: tbStatus.online,
         last_seen: tbStatus.lastSeen,
-      },
+      }, controlProfile),
     };
 
-    onSave(payload, tbStatus);
-    onClose();
+    setSaving(true);
+    try {
+      await onSave(payload, tbStatus);
+      onClose();
+    } catch (error) {
+      setValidationError(error?.response?.data?.detail || error.message || 'Không lưu được thiết bị.');
+    } finally { setSaving(false); }
   };
 
   return (
@@ -275,6 +290,15 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
               </div>
             </div>
 
+            <div className="space-y-2 pt-4 border-t border-border/50">
+              <label htmlFor="pump-control-profile" className="block text-sm font-semibold">Điều khiển bơm</label>
+              <select id="pump-control-profile" value={controlProfile} onChange={e => setControlProfile(e.target.value)} className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm">
+                <option value="keep">Giữ cấu hình điều khiển hiện tại</option>
+                <option value="stm32_pump_boolean_v1">Đã xác minh trạm dùng contract bơm STM32 boolean v1</option>
+                <option value="none">Gỡ khai báo điều khiển bơm (giữ telemetry)</option>
+              </select>
+              <p className="text-xs text-muted-foreground">Chỉ chọn sau khi xác minh đúng trạm, ThingsBoard ID và firmware. Profile này hỗ trợ bật/tắt, chưa bảo đảm tự dừng theo phút. Có telemetry không đồng nghĩa có điều khiển. Lưu cấu hình không gửi lệnh.</p>
+            </div>
             {/* Communication & ThingsBoard Section */}
             <div className="space-y-4 pt-4 border-t border-border/50">
               <div className="flex items-center justify-between">
@@ -341,7 +365,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
                       <span>{tbStatus.error}</span>
                     ) : (
                       <span>
-                        Xác thực Access Token thành công! Trạng thái cảm biến: <strong>{tbStatus.online ? 'Online' : 'Offline'}</strong>.
+                        {tbStatus.verified ? 'Xác thực Access Token thành công! ' : 'Trạng thái đã lưu; chưa kiểm tra token trong lần mở này. '}Trạng thái cảm biến: <strong>{tbStatus.online ? 'Online' : 'Offline'}</strong>.
                       </span>
                     )}
                   </div>
@@ -384,6 +408,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
           </div>
           
           {/* Footer */}
+          {validationError && formData.name.trim() && <p role="alert" className="px-6 py-2 text-sm text-danger border-t border-danger/20">{validationError}</p>}
           <div className="p-4 px-6 bg-slate-50 dark:bg-slate-800/50 border-t border-border flex justify-end gap-3 mt-auto">
             <button 
               type="button" 
@@ -396,7 +421,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
               type="button"
               className="px-5 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-xl hover:bg-primary/90 flex items-center gap-2 transition-colors shadow-md shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={handleSubmit}
-              disabled={!formData.name.trim() || !formData.thingsboard_id.trim() || !formData.thingsboard_access_token.trim()}
+              disabled={saving || !formData.name.trim() || !formData.thingsboard_id.trim() || !formData.thingsboard_access_token.trim()}
             >
               <Save size={16} /> Lưu Thiết Bị
             </button>

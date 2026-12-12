@@ -28,9 +28,9 @@ logger = logging.getLogger(__name__)
 
 # Map English class names to Vietnamese display names & agronomic context
 CLASS_VIETNAMESE_NAMES = {
-    "Fusarium": "Bệnh thối nõn / thối quả do nấm Fusarium (Fusarium guttiforme)",
-    "Healthy": "Cây dứa khỏe mạnh (Không phát hiện bệnh hại nguy hiểm)",
-    "Leaf Blight": "Bệnh cháy lá / đốm lá (Leaf Blight / Curvularia eragrostidis)",
+    "Fusarium": "Nhãn Fusarium — cần kiểm tra thực địa, chưa xác định tác nhân bằng xét nghiệm",
+    "Healthy": "Nhãn Healthy — model nhận dạng khỏe, không loại trừ bệnh ngoài phạm vi mô hình",
+    "Leaf Blight": "Nhãn Leaf Blight — biểu hiện cháy lá/đốm lá, chưa xác định loài tác nhân",
     "Mealybug Wilt": "Bệnh héo đỏ đầu lá dứa do rệp sáp (Pineapple Mealybug Wilt - PMWaV)",
 }
 
@@ -119,6 +119,14 @@ async def classify_pineapple_disease(
 
     try:
         image_bytes, filename = await _resolve_image_bytes(image_id, image_url, image_data)
+        import hashlib
+        from app.citations.provenance import record_source
+        from app.mcp.core.context import current_tool_context
+        record_source('input_attachment','Ảnh đầu vào của lượt thực thi',state='input',
+            scope={'request_id':getattr(current_tool_context.get(),'request_id',None)},
+            fields=[{'parameter':'sha256','value':hashlib.sha256(image_bytes).hexdigest()},
+                    {'parameter':'size_bytes','value':len(image_bytes)}],
+            limitations=['Chỉ lưu dấu vân tay dữ liệu; không công khai ảnh hoặc URL ảnh.'])
         classification = await client.classify_image(image_bytes=image_bytes, filename=filename)
 
         predicted_vi = CLASS_VIETNAMESE_NAMES.get(classification.predicted_class, classification.predicted_class)

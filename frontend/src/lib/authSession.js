@@ -1,3 +1,4 @@
+import { clearChatWorkspaces } from './chatWorkspace.js';
 const AUTH_KEYS = ['accessToken', 'refreshToken', 'farmId', 'username', 'userRole', 'sessionExpiresAt'];
 const SESSION_MS = 3 * 60 * 60 * 1000;
 const CHANGE_EVENT = 'auth-session-change';
@@ -33,9 +34,17 @@ export function getAuthSession() {
 
 export const hasActiveSession = () => !!getAuthSession();
 
+// Identity and interaction requests must use the same store as the active token.
+// Never mix stale localStorage identity with a session-only login.
+export function getAuthValue(key) {
+  if (!AUTH_KEYS.includes(key)) return null;
+  return getAuthSession()?.storage.getItem(key) ?? null;
+}
+
 export function clearAuthSession() {
   const hadAuth = hasStoredAuth();
   for (const storage of [localStorage, sessionStorage]) AUTH_KEYS.forEach((key) => storage.removeItem(key));
+  clearChatWorkspaces(sessionStorage);
   if (hadAuth) window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 

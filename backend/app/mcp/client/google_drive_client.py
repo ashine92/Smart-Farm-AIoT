@@ -279,7 +279,6 @@ class GoogleDriveMcpClient:
         return {
             "Authorization": f"Bearer {t}" if t else "",
             "Accept": "application/json, text/event-stream",
-            "MCP-Protocol-Version": "2026-07-28",
             "User-Agent": "SmartFarm-GoogleDriveMCP/1.0",
         }
 
@@ -332,9 +331,9 @@ class GoogleDriveMcpClient:
                 await self._cleanup()
                 status_code = hse.response.status_code
                 if status_code == 403:
-                    logger.warning(f"Google Drive MCP Developer Preview blocked (403): {hse.response.text}")
+                    logger.warning("Google Drive MCP authorization denied (403)")
                     raise PermissionError(
-                        "Dự án Google Cloud của bạn chưa được cấp quyền tham gia Google Workspace Developer Preview Program "
+                        "Google từ chối quyền truy cập. Kiểm tra OAuth scopes, API và chính sách quản trị "
                         "hoặc OAuth Client chưa bật cờ 'Use this client for an AI-powered agent' (HTTP 403)."
                     )
                 elif status_code == 401:
@@ -347,7 +346,7 @@ class GoogleDriveMcpClient:
                 err_str = str(e)
                 if "403" in err_str or "Developer Preview" in err_str:
                     raise PermissionError(
-                        "Dự án chưa được cấp quyền Developer Preview cho Google Drive MCP API (drivemcp.googleapis.com)."
+                        "Google Drive MCP từ chối quyền (HTTP 403); kiểm tra scopes/API và chính sách quản trị."
                     )
                 logger.error(f"Failed to connect to Google Drive MCP Server: {e}")
                 raise ConnectionError(f"Không thể kết nối Google Drive MCP Server: {err_str}")

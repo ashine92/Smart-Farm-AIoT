@@ -185,7 +185,7 @@ function Navbar() {
    ================================================================ */
 function Hero() {
   return (
-    <section className="relative min-h-[100dvh] bg-slate-950 overflow-hidden flex items-center">
+    <section className="agri-hero relative min-h-[100dvh] overflow-hidden flex items-center">
       {/* Background ambient glow */}
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute top-[20%] left-[10%] w-[500px] h-[500px] bg-emerald-500/8 rounded-full blur-[120px]" />
@@ -281,7 +281,8 @@ function Hero() {
             transition={{ duration: 1, ease, delay: 0.3 }}
             className="hidden lg:block relative"
           >
-            <div className="relative p-1.5 rounded-[1.5rem] bg-white/[0.04] border border-white/[0.06]">
+            <div className="agri-product-preview relative p-1.5 rounded-[1.5rem] bg-white/[0.04] border border-white/[0.06]">
+              <p className="text-xs text-muted-foreground mb-3 px-2">Giao diện minh họa · Số liệu mô phỏng</p>
               <div className="rounded-[calc(1.5rem-6px)] bg-slate-900 border border-white/[0.04] p-6 shadow-sm">
                 {/* Mock Dashboard Header */}
                 <div className="flex items-center justify-between mb-6">
@@ -976,7 +977,7 @@ function ProductPreview() {
    ================================================================ */
 function FinalCTA() {
   return (
-    <section className="relative py-20 md:py-28 bg-slate-950 overflow-hidden">
+    <section className="agri-final-cta relative py-20 md:py-28 overflow-hidden">
       {/* Ambient glow */}
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-emerald-500/[0.06] rounded-full blur-[100px]" />
@@ -1020,7 +1021,7 @@ function FinalCTA() {
    ================================================================ */
 function Footer() {
   return (
-    <footer className="py-16 bg-slate-950 border-t border-white/[0.04]" role="contentinfo">
+    <footer className="agri-footer py-16 border-t border-border" role="contentinfo">
       <div className="max-w-7xl mx-auto px-6">
         <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-10 mb-12">
           {/* Brand */}
@@ -1085,12 +1086,11 @@ function Footer() {
    ================================================================ */
 export default function Landing() {
   useEffect(() => {
-    document.documentElement.classList.add('dark');
     window.scrollTo(0, 0);
   }, []);
 
   return (
-    <div className="min-h-screen">
+    <div className="agri-public agri-landing min-h-screen">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:bg-white focus:px-4 focus:py-2 focus:rounded-md focus:text-sm focus:font-medium focus:shadow-lg">
         Skip to content
       </a>

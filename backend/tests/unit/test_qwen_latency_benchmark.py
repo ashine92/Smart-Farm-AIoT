@@ -1,4 +1,12 @@
-from scripts.benchmark_qwen_chat_latency import stats,summarize
+from scripts.benchmark_qwen_chat_latency import stats,summarize,timing_trace
+
+
+def test_timing_report_excludes_business_data_and_unexpected_provider_fields():
+    event = {'phase':'execution', 'tool':'farm.list', 'duration_ms':13,
+             'output_data':{'private':'farm record'}, 'arguments':{'token':'secret'},
+             'provider_metrics':{'eval_count':19, 'debug':'private'}}
+    assert timing_trace([event]) == [{'phase':'execution', 'tool':'farm.list',
+        'duration_ms':13, 'provider_metrics':{'eval_count':19}}]
 
 
 def test_latency_percentiles_use_nearest_rank_and_keep_maximum():
@@ -6,6 +14,22 @@ def test_latency_percentiles_use_nearest_rank_and_keep_maximum():
     assert result=={'n':10,'min':1,'p50':5.5,'p90':9,'p95':10,'max':10,'mean':5.5}
     assert stats([None,0,2])['n']==2
     assert stats([]) is None
+
+
+def test_decision_total_includes_model_when_trace_separates_postprocessing():
+    result=summarize([{'iteration':1,'correct_result':True,'total_s':3,'trace':[
+        {'phase':'decision','latency_ms':2,'total_decision_ms':2002}]}])
+    assert result['decision_s']['p50']==2.002
+
+
+def test_unmeasured_renderer_completion_is_not_a_zero_duration_model_decision():
+    result = summarize([{"iteration": 1, "correct_result": True, "total_s": 2,
+                         "model_calls": [], "trace": [
+                             {"phase": "decision", "latency_ms": 1200},
+                             {"phase": "decision", "reason": "GOAL_SATISFIED_STRUCTURED_RENDERER"},
+                         ]}])
+    assert result["decision_s"]["n"] == 1
+    assert result["decision_s"]["min"] == 1.2
 
 
 def test_failed_requests_and_unknown_ttft_are_not_reported_as_fast_successes():

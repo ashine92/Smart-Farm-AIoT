@@ -9,15 +9,108 @@ Verifies the zero-trust command pipeline:
 """
 
 import sys
+import asyncio
 import uuid
 import pytest
 from unittest.mock import AsyncMock, patch
 from types import SimpleNamespace
+from contextlib import asynccontextmanager
 
 from app.models.user import User, UserRole
 from app.schemas.device import PumpControlRequest, PumpControlResponse
 from app.services.device_command_service import DeviceCommandService
 from app.core.action_confirmation import _pending_actions, _lock
+
+
+def simulated_mapped_service(moisture=25.):
+    device = SimpleNamespace(id='test-station-1', farm_id=uuid.uuid4(), name='Simulator', device_type='sensor_node',
+        metadata_={'thingsboard_id':str(uuid.uuid4()),'pump_control':{'rpc_method':'setValue','channel_id':'pump','supports_timed_control':False}})
+    db = AsyncMock()
+    db.execute.return_value = SimpleNamespace(scalars=lambda:SimpleNamespace(all=lambda:[device]))
+    service = DeviceCommandService(db=db)
+    service.fixture_device = device
+    service._get_latest_telemetry_for_interlock = AsyncMock(return_value=(moisture,0.))
+    return service
+
+
+@pytest.mark.asyncio
+async def test_dashboard_manual_missing_reading_still_requires_approval_and_replay_is_blocked():
+    service=simulated_mapped_service(moisture=None)
+    service._dispatch_rpc=AsyncMock(return_value={'status':'transport_accepted'})
+    user=User(id=uuid.uuid4(),role='ADMIN',is_active=True,farm_id=service.fixture_device.farm_id)
+    command=PumpControlRequest(enabled=True,device_id='test-station-1',channel_id='pump',session_id='manual-simulator')
+    preview=await service.execute_pump_command(command,current_user=user)
+    assert preview.status=='pending_confirmation' and preview.confirmation_details['warnings']
+    service._dispatch_rpc.assert_not_awaited()
+    command.action_id=preview.action_id
+    result=await service.execute_pump_command(command,current_user=user)
+    assert result.acknowledged and result.observed is None
+    assert service._dispatch_rpc.call_args.kwargs['duration_minutes'] is None
+    with pytest.raises(Exception):await service.execute_pump_command(command,current_user=user)
+    service._dispatch_rpc.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_dashboard_weather_failure_preserves_known_soil_lock(monkeypatch):
+    service=DeviceCommandService()
+    monkeypatch.setattr('app.mcp.core.operational_policy.current_safety',AsyncMock(return_value=90))
+    monkeypatch.setattr('app.mcp.core.operational_policy.current_rain',AsyncMock(side_effect=RuntimeError('simulated outage')))
+    assert await service._get_latest_telemetry_for_interlock(str(uuid.uuid4()))==(90,None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('enabled',[True,False])
+async def test_data_control_only_rpc_no_extra_telemetry_variable(enabled,monkeypatch):
+    service=simulated_mapped_service()
+    device=service.fixture_device
+    target=device.metadata_['thingsboard_id']
+    client=AsyncMock()
+    client.post.return_value=SimpleNamespace(status_code=200)
+    client.__aenter__.return_value=client
+    monkeypatch.setattr('app.services.device_command_service.get_tb_token',AsyncMock(return_value='simulator-token'))
+    monkeypatch.setattr('app.services.device_command_service.httpx.AsyncClient',lambda **kwargs:client)
+    monkeypatch.setattr('app.websocket.manager.ws_manager.broadcast_all',AsyncMock())
+    result=await service._dispatch_rpc(target,enabled,db_device=device,channel_id='pump')
+    client.post.assert_awaited_once()
+    assert '/api/plugins/rpc/oneway/' in client.post.call_args.args[0]
+    assert client.post.call_args.kwargs['json']=={'method':'setValue','params':enabled}
+    assert result['raw']['pump']==int(enabled)
+    assert result['raw']['telemetry_updated'] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('initial',[True,False])
+async def test_full_service_approved_cycle_reaches_inverse_via_service_and_single_rpc_each_leg(initial,monkeypatch):
+    from app.services.pump_cycles import pump_cycle_worker
+    service=simulated_mapped_service()
+    device=service.fixture_device;device.id=uuid.uuid4()
+    user=SimpleNamespace(id=uuid.uuid4(),role='ADMIN',is_active=True,farm_id=device.farm_id)
+    async def execute(statement):
+        entity=statement.column_descriptions[0]['entity']
+        value=user if entity is User else device
+        return SimpleNamespace(scalars=lambda:SimpleNamespace(one=lambda:value,all=lambda:[value]))
+    service.db.execute=execute
+    @asynccontextmanager
+    async def session():yield service.db
+    monkeypatch.setattr('app.core.database.get_session_context',session)
+    monkeypatch.setattr(DeviceCommandService,'_get_latest_telemetry_for_interlock',AsyncMock(return_value=(25,0)))
+    rpc=AsyncMock(return_value={'status':'transport_accepted','is_simulated':True})
+    monkeypatch.setattr(DeviceCommandService,'_dispatch_rpc',rpc)
+    await pump_cycle_worker.start()
+    try:
+        command=PumpControlRequest(enabled=initial,device_id=str(device.id),channel_id='pump',duration_minutes=1/60,session_id='simulator-two-legs')
+        preview=await service.execute_pump_command(command,current_user=user)
+        assert preview.status=='pending_confirmation'
+        rpc.assert_not_awaited()
+        command.action_id=preview.action_id
+        result=await service.execute_pump_command(command,current_user=user)
+        assert result.cycle and result.cycle['execution_mode']=='backend_timer'
+        assert rpc.await_count==1
+        await asyncio.sleep(1.6)
+        assert pump_cycle_worker.store.get(result.cycle['cycle_id'])['status']=='COMPLETED'
+        assert [call.kwargs.get('enabled',call.args[1] if len(call.args)>1 else None) for call in rpc.await_args_list]==[initial,not initial]
+        assert all(call.kwargs['duration_minutes'] is None for call in rpc.await_args_list)
+    finally:await pump_cycle_worker.stop()
 
 
 def _run_sync(coro):
@@ -56,7 +149,9 @@ def _run_sync(coro):
 
 
 @pytest.fixture(autouse=True)
-def clean_pending_actions():
+def clean_pending_actions(monkeypatch,tmp_path):
+    from app.services.pump_cycles import PumpCycleWorker
+    monkeypatch.setattr('app.services.pump_cycles.pump_cycle_worker',PumpCycleWorker(tmp_path/'simulator-cycles.db'))
     with _lock:
         _pending_actions.clear()
     yield
@@ -81,8 +176,9 @@ def test_pump_control_requires_authentication_and_permission():
     assert "401" in str(exc_info.value) or "Xác thực" in str(exc_info.value)
 
 
-def test_pump_control_two_step_confirmation_lifecycle():
-    service = DeviceCommandService(db=None)
+@pytest.mark.asyncio
+async def test_pump_control_two_step_confirmation_lifecycle():
+    service = simulated_mapped_service()
     admin_user = User(
         id=uuid.uuid4(),
         role=UserRole.ADMIN.value,
@@ -96,7 +192,7 @@ def test_pump_control_two_step_confirmation_lifecycle():
         device_id="test-station-1",
         soil_moisture_pct=25.0,
     )
-    res_step1 = _run_sync(service.execute_pump_command(req_step1, current_user=admin_user))
+    res_step1 = await service.execute_pump_command(req_step1, current_user=admin_user)
 
     assert res_step1.status == "pending_confirmation"
     assert res_step1.execution_state == "pending_confirmation"
@@ -119,9 +215,10 @@ def test_pump_control_two_step_confirmation_lifecycle():
             enabled=True,
             device_id="test-station-1",
             action_id=res_step1.action_id,
+            session_id=res_step1.session_id,
             soil_moisture_pct=25.0,
         )
-        res_step2 = _run_sync(service.execute_pump_command(req_step2, current_user=admin_user))
+        res_step2 = await service.execute_pump_command(req_step2, current_user=admin_user)
 
         assert res_step2.status in ("transport_accepted", "acknowledged")
         assert res_step2.execution_state == "acknowledged"
@@ -132,7 +229,7 @@ def test_pump_control_two_step_confirmation_lifecycle():
 
 
 def test_pump_control_safety_interlock_blocks_over_irrigation():
-    service = DeviceCommandService(db=None)
+    service = simulated_mapped_service(moisture=25.)
     admin_user = User(
         id=uuid.uuid4(),
         role=UserRole.ADMIN.value,
@@ -148,12 +245,14 @@ def test_pump_control_safety_interlock_blocks_over_irrigation():
     )
     res1 = _run_sync(service.execute_pump_command(req1, current_user=admin_user))
     assert res1.action_id is not None
+    service._get_latest_telemetry_for_interlock.return_value=(85.,0.)
 
     # Step 2: Confirmation attempt with high soil moisture must be BLOCKED by safety interlock
     req2 = PumpControlRequest(
         enabled=True,
         device_id="test-station-1",
         action_id=res1.action_id,
+        session_id=res1.session_id,
         soil_moisture_pct=85.0,
         manual_override=False,
     )
@@ -162,8 +261,8 @@ def test_pump_control_safety_interlock_blocks_over_irrigation():
     assert "409" in str(exc_info.value) or "interlock" in str(exc_info.value).lower() or "ẩm" in str(exc_info.value).lower()
 
 
-def test_pump_control_manual_override_bypasses_high_moisture_interlock():
-    service = DeviceCommandService(db=None)
+def test_pump_control_manual_override_cannot_bypass_high_moisture_interlock():
+    service = simulated_mapped_service(moisture=25.)
     admin_user = User(
         id=uuid.uuid4(),
         role=UserRole.ADMIN.value,
@@ -174,14 +273,15 @@ def test_pump_control_manual_override_bypasses_high_moisture_interlock():
     req1 = PumpControlRequest(
         enabled=True,
         device_id="None",
-        tb_device_id="tb-live-station-01",
+        tb_device_id=service.fixture_device.metadata_['thingsboard_id'],
         soil_moisture_pct=55.0,
         manual_override=True,
     )
     res1 = _run_sync(service.execute_pump_command(req1, current_user=admin_user))
     assert res1.status == "pending_confirmation"
-    assert res1.tb_device_id == "tb-live-station-01"
-    assert res1.device_id == "tb-live-station-01"
+    assert res1.tb_device_id == service.fixture_device.metadata_['thingsboard_id']
+    assert res1.device_id == service.fixture_device.id
+    service._get_latest_telemetry_for_interlock.return_value=(55.,0.)
 
     with patch("app.services.device_command_service.get_tb_token", return_value="mock_jwt_token"), \
          patch("httpx.AsyncClient") as mock_client:
@@ -194,20 +294,22 @@ def test_pump_control_manual_override_bypasses_high_moisture_interlock():
         req2 = PumpControlRequest(
             enabled=True,
             device_id="None",
-            tb_device_id="tb-live-station-01",
+            tb_device_id=service.fixture_device.metadata_['thingsboard_id'],
             action_id=res1.action_id,
+            session_id=res1.session_id,
             soil_moisture_pct=55.0,
             manual_override=True,
         )
-        res2 = _run_sync(service.execute_pump_command(req2, current_user=admin_user))
-        assert res2.enabled is True
-        assert res2.tb_device_id == "tb-live-station-01"
-        assert res2.status == "transport_accepted"
+        with pytest.raises(Exception) as blocked:
+            _run_sync(service.execute_pump_command(req2, current_user=admin_user))
+        assert '409' in str(blocked.value)
+        mock_inst.post.assert_not_called()
 
 
-def test_pump_control_raises_502_when_thingsboard_rejects_all_transports():
+@pytest.mark.asyncio
+async def test_pump_control_raises_502_when_thingsboard_rejects_all_transports():
     from fastapi import HTTPException
-    service = DeviceCommandService(db=None)
+    service = simulated_mapped_service()
     admin_user = User(
         id=uuid.uuid4(),
         role=UserRole.ADMIN.value,
@@ -223,9 +325,9 @@ def test_pump_control_raises_502_when_thingsboard_rejects_all_transports():
         mock_inst.__aexit__.return_value = None
         mock_client.return_value = mock_inst
 
-        req_off = PumpControlRequest(enabled=False, tb_device_id="missing-tb-device")
+        req_off = PumpControlRequest(enabled=False, tb_device_id=service.fixture_device.metadata_['thingsboard_id'])
         with pytest.raises(HTTPException) as exc_info:
-            _run_sync(service.execute_pump_command(req_off, current_user=admin_user))
+            await service.execute_pump_command(req_off, current_user=admin_user)
         assert exc_info.value.status_code == 502
 
 

@@ -36,6 +36,17 @@ report_service = ReportService()
 catalog_service = ReportCatalogService()
 
 
+@router.get('/download/{filename}')
+async def download_chat_report(filename: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.chat_report_artifacts import load_owned_report
+    from fastapi.responses import FileResponse
+    try: path,meta=load_owned_report(filename,current_user.id)
+    except PermissionError:raise HTTPException(status_code=403,detail='Không có quyền xem báo cáo này.') from None
+    except (OSError,ValueError,KeyError):raise HTTPException(status_code=404,detail='Báo cáo không tồn tại hoặc không còn hợp lệ.') from None
+    await require_farm_access(uuid.UUID(meta['farm_id']),current_user,db)
+    return FileResponse(path,media_type='application/pdf' if path.suffix == '.pdf' else 'text/markdown; charset=utf-8',filename=filename)
+
+
 # ── EXISTING REPORT EXPORT (PDF, EXCEL, CSV) ─────────────────────────────────
 
 @router.post("/export")

@@ -63,7 +63,7 @@ export default function Administration() {
   return (
     <div className="space-y-6">
       {/* Header & Breadcrumb */}
-      <div className="bg-card/70 backdrop-blur-md border border-border/60 rounded-2xl p-5 shadow-sm">
+      <div className="agri-page-heading">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             {/* Breadcrumb */}

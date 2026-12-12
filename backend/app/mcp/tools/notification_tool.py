@@ -35,6 +35,11 @@ async def _send_email(
     message: str,
 ) -> MCPToolResult:
     """Send email notification."""
+    from app.services.email_test_guard import reserve_email, finish_email, EmailTestBlocked
+    try:
+        receipt = reserve_email(recipient, subject, message)
+    except EmailTestBlocked as exc:
+        return MCPToolResult.error(str(exc))
     try:
         import aiosmtplib
         from email.mime.text import MIMEText
@@ -67,18 +72,24 @@ async def _send_email(
             password=smtp_pass,
             start_tls=True,
         )
+        finish_email(receipt, "smtp_accepted")
+        from app.citations.provenance import record_source
+        record_source('email_transport','Biên nhận SMTP',provider=smtp_host,state='accepted',
+            scope={'channel':'email','recipient_scope':'resolved_by_backend'},limitations=['Máy chủ SMTP đã tiếp nhận; chưa có bằng chứng thư đã được giao.'])
 
         return MCPToolResult.json_result({
-            "status": "sent",
+            "status": "smtp_accepted",
             "type": "email",
             "recipient": recipient,
         })
     except ImportError:
+        finish_email(receipt, "failed")
         return MCPToolResult.json_result({
             "status": "skipped",
             "reason": "aiosmtplib not installed",
         })
     except Exception as e:
+        finish_email(receipt, "failed")
         return MCPToolResult.error(f"Email failed: {str(e)}")
 
 
@@ -107,6 +118,11 @@ async def _send_webhook(
             )
             response.raise_for_status()
 
+        from app.citations.provenance import record_source
+        from urllib.parse import urlsplit
+        record_source('webhook_transport','Biên nhận webhook',provider=urlsplit(webhook_url).hostname,state='accepted',
+            limitations=['Chỉ xác nhận HTTP đã tiếp nhận; không phải xác nhận người nhận đã đọc.'])
+
         return MCPToolResult.json_result({
             "status": "sent",
             "type": "webhook",
@@ -132,7 +148,7 @@ async def list_notifications(
             import uuid
             from app.models.enums import UserRole
             req_uuid = uuid.UUID(str(farm_id))
-            if ctx.user_role not in ("ADMIN", UserRole.ADMIN) and ctx.allowed_farm_ids and req_uuid not in ctx.allowed_farm_ids:
+            if ctx.user_role not in ("ADMIN", UserRole.ADMIN) and req_uuid not in (ctx.allowed_farm_ids or set()):
                 return MCPToolResult.error(
                     f"FORBIDDEN_FARM_SCOPE: Bạn không có quyền xem thông báo của nông trại {farm_id}."
                 )
@@ -145,6 +161,9 @@ async def list_notifications(
         from app.services.notification_service import NotificationService
 
         target_farm_uuid = uuid.UUID(farm_id) if farm_id else ctx.active_farm_id
+        if not target_farm_uuid:return MCPToolResult.json_result({'status':'clarification_required','message':'Cần chọn trang trại để đọc thông báo đúng phạm vi.'})
+        if str(getattr(ctx.user_role,'value',ctx.user_role)).upper()!='ADMIN' and target_farm_uuid not in (ctx.allowed_farm_ids or set()):return MCPToolResult.error('FORBIDDEN_FARM_SCOPE: Bạn không có quyền với trang trại đã chọn.')
+        if not isinstance(limit,int) or isinstance(limit,bool) or not 1<=limit<=100:return MCPToolResult.error('INVALID_LIMIT: Số thông báo phải từ 1 đến 100.')
 
         async with get_session_context() as db:
             service = NotificationService()
@@ -170,7 +189,8 @@ async def list_notifications(
             ]
 
             return MCPToolResult.json_result({
-                "total": len(results),
+                "returned_count": len(results),
+                "farm_id":str(target_farm_uuid) if target_farm_uuid else None,
                 "unread_only": unread_only,
                 "notifications": results,
             })
@@ -178,12 +198,20 @@ async def list_notifications(
         return MCPToolResult.error(f"Lỗi truy vấn thông báo: {str(e)}")
 
 
-async def mark_notification_read(notification_id: str) -> MCPToolResult:
+async def mark_notification_read(notification_id: Optional[str] = None) -> MCPToolResult:
     """Mark a notification as read."""
     from app.mcp.core.context import current_tool_context
     ctx = current_tool_context.get()
     if not ctx:
         return MCPToolResult.error("Security Error: Missing ToolExecutionContext")
+
+    if not notification_id:
+        return MCPToolResult.json_result({'status':'clarification_required','message':'Bạn muốn đánh dấu thông báo nào? Hãy chọn ID từ danh sách thật; không tự đánh dấu tất cả.'})
+    import uuid
+    try: notif_uuid=uuid.UUID(notification_id)
+    except (ValueError,TypeError):return MCPToolResult.error('INVALID_ENTITY_ID: ID thông báo không hợp lệ. Hãy chọn từ danh sách thật.')
+    if not ctx.active_farm_id:return MCPToolResult.json_result({'status':'clarification_required','message':'Cần chọn trang trại trước khi đánh dấu thông báo.'})
+    if str(getattr(ctx.user_role,'value',ctx.user_role)).upper()!='ADMIN' and ctx.active_farm_id not in (ctx.allowed_farm_ids or set()):return MCPToolResult.error('FORBIDDEN_FARM_SCOPE')
 
     try:
         import uuid
@@ -198,6 +226,7 @@ async def mark_notification_read(notification_id: str) -> MCPToolResult:
                 db=db,
                 notification_id=notif_uuid,
                 user_id=ctx.user_id,
+                farm_id=ctx.active_farm_id,
             )
             if not updated:
                 return MCPToolResult.error(f"Không tìm thấy thông báo ID {notification_id} hoặc không có quyền.")
@@ -216,7 +245,8 @@ def register_notification_tools() -> None:
     """Register notification tools."""
     tool_registry.register(
         name="notification.send",
-        description="Send a notification via email or webhook",
+        operation_kind="email_send",
+        description="Đề xuất gửi email (type=email) tới email/tài khoản được phép, giữ nguyên subject/message; giải quyết người nhận trước approval. Khác notification.list đọc hộp thư. Không suy ra đã giao từ trạng thái đã gửi.",
         handler=send_notification,
         input_schema=ToolInputSchema(
             properties={
@@ -233,6 +263,7 @@ def register_notification_tools() -> None:
     )
     tool_registry.register(
         name="notification.list",
+        operation_kind="notification_list",
         description="Tra cứu danh sách thông báo và cảnh báo sự cố gửi cho người dùng hiện tại.",
         handler=list_notifications,
         input_schema=ToolInputSchema(
@@ -250,13 +281,14 @@ def register_notification_tools() -> None:
     )
     tool_registry.register(
         name="notification.mark_read",
+        operation_kind="notification_mark_read",
         description="Đánh dấu một thông báo trong hệ thống là đã đọc.",
         handler=mark_notification_read,
         input_schema=ToolInputSchema(
             properties={
-                "notification_id": {"type": "string", "description": "UUID của thông báo"},
+                "notification_id": {"type": "string", "format":"uuid", "x-entity-collection":"notifications", "description": "UUID của thông báo"},
             },
-            required=["notification_id"],
+            required=[],
         ),
         required_permission="alarm.view",
         side_effect=True,

@@ -91,6 +91,8 @@ class WeatherDatasetResult:
     source: str
     fetched_at: datetime = field(default_factory=datetime.utcnow)
     warnings: List[str] = field(default_factory=list)
+    data_version: Optional[str] = None
+    request_provenance: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -99,6 +101,8 @@ class WeatherDatasetResult:
             "source": self.source,
             "fetched_at": self.fetched_at.isoformat(),
             "warnings": self.warnings,
+            "data_version":self.data_version,
+            "request_provenance":self.request_provenance,
         }
 
 

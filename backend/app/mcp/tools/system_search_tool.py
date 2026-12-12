@@ -32,6 +32,9 @@ async def search_tools_handler(
         context=ctx,
         top_k=top_k,
     )
+    from app.citations.provenance import record_source
+    record_source('tool_catalog','Registry/catalog đã lọc availability và quyền',provider='UnifiedToolCatalog',state='configured',
+        fields=[{'parameter':'retrieval_metadata','value':meta}],limitations=['Mô tả tool không phải tài liệu chuyên môn đã kiểm chứng.'])
 
     results = []
     for t in matched_tools:

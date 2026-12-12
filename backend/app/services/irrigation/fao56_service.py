@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 import pyfao56
+from importlib.metadata import version as package_version
 
 from app.services.irrigation.crop_parameters import (
     CalibrationStatus,
@@ -67,6 +68,10 @@ class DailyWeatherRecord:
     solar_radiation_mj_m2: Optional[float] = None  # Srad
     rain_mm: float = 0.0
     irrigation_mm: float = 0.0
+    irrigation_source: DataSourceType = DataSourceType.ASSUMED
+    # Gross depth; pyfao56 applies this fraction once via Irrigation.ieff (%).
+    irrigation_efficiency: float = 1.0
+    rain_source: DataSourceType = DataSourceType.ASSUMED
     srad_source: DataSourceType = DataSourceType.API
     source_notes: str = ""
 
@@ -79,6 +84,8 @@ class WeatherInputDataset:
     wind_height_m: float = 2.0
     reference_crop: str = "S"  # 'S' = Short (grass, FAO-56 standard)
     records: List[DailyWeatherRecord] = field(default_factory=list)
+    provenance: Dict[str, Any] = field(default_factory=dict)
+    irrigation_history: Optional[Dict[str, Any]] = None
 
 
 @dataclass
@@ -118,6 +125,7 @@ class FAO56DailyResult:
     irrigation_mm: ValueWithProvenance
     deep_percolation_mm: ValueWithProvenance
     root_depth_m: ValueWithProvenance
+    irrigation_net_mm: Optional[ValueWithProvenance] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -136,6 +144,7 @@ class FAO56DailyResult:
             "irrigation_mm": self.irrigation_mm.to_dict(),
             "deep_percolation_mm": self.deep_percolation_mm.to_dict(),
             "root_depth_m": self.root_depth_m.to_dict(),
+            "irrigation_net_mm": self.irrigation_net_mm.to_dict() if self.irrigation_net_mm else None,
         }
 
 
@@ -146,13 +155,14 @@ class FAO56CalculationOutput:
     crop_name: str
     cultivar: str
     parameter_calibration_status: str
-    model_version: str = "pyfao56-1.4.3"
+    model_version: str = field(default_factory=lambda:'pyfao56-'+package_version('pyfao56'))
     calculation_timestamp: str = field(default_factory=lambda: datetime.utcnow().isoformat())
     daily_results: List[FAO56DailyResult] = field(default_factory=list)
     latest_result: Optional[FAO56DailyResult] = None
     assumptions: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     data_quality_score: float = 1.0  # 0.0 - 1.0 scale
+    irrigation_history_complete: Optional[bool] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -167,6 +177,7 @@ class FAO56CalculationOutput:
             "assumptions": self.assumptions,
             "warnings": self.warnings,
             "data_quality_score": round(self.data_quality_score, 2),
+            "irrigation_history_complete": self.irrigation_history_complete,
         }
 
 
@@ -355,6 +366,19 @@ class FAO56IrrigationService:
 
         # Sort records by date
         sorted_records = sorted(weather_dataset.records, key=lambda r: r.date)
+        if len({r.date for r in sorted_records})!=len(sorted_records):raise InsufficientWeatherDataError('Duplicate daily weather records')
+        for rec in sorted_records:
+            if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in (rec.rain_mm,rec.irrigation_mm)):
+                raise InsufficientWeatherDataError('Invalid rain/irrigation units or values')
+            if isinstance(rec.irrigation_efficiency, bool) or not math.isfinite(rec.irrigation_efficiency) or not 0 < rec.irrigation_efficiency <= 1:
+                raise InsufficientWeatherDataError('Invalid irrigation application efficiency')
+        history = weather_dataset.irrigation_history
+        if history is not None and not history.get('complete'):
+            assumptions.append('KNOWN_PORTION_ONLY_SCENARIO: Only supported irrigation portions are simulated; omitted unknown irrigation is not observed zero.')
+            warnings.append('IRRIGATION_HISTORY_INCOMPLETE: Chưa đủ lịch sử lượng tưới; Dr/RAW/Ks thuộc kịch bản, chưa đủ căn cứ kết luận cần hoặc không cần tưới.')
+            quality_penalties += .25
+        elif history is None and any(r.irrigation_source == DataSourceType.ASSUMED for r in sorted_records):
+            assumptions.append('Legacy irrigation inputs are assumed (including default zero), not verified irrigation history.')
         start_date = sorted_records[0].date
         end_date = sorted_records[-1].date
 
@@ -479,17 +503,18 @@ class FAO56IrrigationService:
 
             record_provenances[idx_key] = {
                 "srad": srad_src,
-                "rain": DataSourceType.MEASURED if rec.rain_mm > 0 else DataSourceType.API,
+                "rain": rec.rain_source,
             }
 
         wth.wdata = pd.DataFrame(wdata_rows, index=index_keys)
 
         # Compute ETref for each day via pyfao56 refet
         has_etref_fallback = False
+        etref_fallback_days=set()
         for idx in index_keys:
             try:
                 et_val = wth.compute_etref(idx)
-                if math.isnan(et_val) or et_val <= 0.0:
+                if not math.isfinite(et_val) or et_val < 0.0:
                     # Fallback ETref calculation
                     row = wth.wdata.loc[idx]
                     doy = int(idx[-3:])
@@ -503,6 +528,7 @@ class FAO56IrrigationService:
                     )
                     assumptions.append(f"Used simplified Penman-Monteith ET0 fallback on {idx}.")
                     has_etref_fallback = True
+                    etref_fallback_days.add(idx)
                 wth.wdata.loc[idx, "ETref"] = et_val
             except Exception as e:
                 logger.warning("pyfao56 compute_etref failed on %s: %s; using fallback", idx, e)
@@ -518,6 +544,7 @@ class FAO56IrrigationService:
                 )
                 assumptions.append(f"pyfao56 compute_etref failed on {idx}; used estimated fallback reference ET0.")
                 has_etref_fallback = True
+                etref_fallback_days.add(idx)
                 wth.wdata.loc[idx, "ETref"] = et_val
 
         # AUDIT-007: Supply daily irrigation input to pyfao56 Model
@@ -528,7 +555,7 @@ class FAO56IrrigationService:
             for i, rec in enumerate(sorted_records):
                 if rec.irrigation_mm is not None and rec.irrigation_mm > 0:
                     idx_key = index_keys[i]
-                    irr_obj.idata.loc[idx_key] = [float(rec.irrigation_mm), 1.0, 100.0]
+                    irr_obj.idata.loc[idx_key] = [float(rec.irrigation_mm), system_params.fw.value, rec.irrigation_efficiency * 100.0]
 
         # 5. Build and run pyfao56 Model
         start_idx = index_keys[0]
@@ -577,8 +604,8 @@ class FAO56IrrigationService:
                 year=year,
                 doy=doy,
                 et0_mm_day=ValueWithProvenance(
-                    value=et0, unit="mm/day", source_type=calc_source,
-                    description="Reference crop evapotranspiration (ASCE Short Grass)"
+                    value=et0, unit="mm/day", source_type=DataSourceType.ESTIMATED if idx_key in etref_fallback_days else calc_source,
+                    description="Estimated Penman-Monteith fallback" if idx_key in etref_fallback_days else 'pyfao56 Weather.compute_etref / ASCE short grass'
                 ),
                 etc_mm_day=ValueWithProvenance(
                     value=etc, unit="mm/day", source_type=calc_source,
@@ -613,8 +640,13 @@ class FAO56IrrigationService:
                     description="Daily rainfall depth"
                 ),
                 irrigation_mm=ValueWithProvenance(
-                    value=irrig_val, unit="mm", source_type=DataSourceType.MEASURED,
-                    description="Daily applied irrigation depth"
+                    value=irrig_val, unit="mm", source_type=rec.irrigation_source,
+                    description="Gross daily applied irrigation depth; pyfao56 applies record-specific efficiency once"
+                ),
+                irrigation_net_mm=ValueWithProvenance(
+                    value=irrig_val - float(row.get('IrrLoss', irrig_val * (1 - rec.irrigation_efficiency))),
+                    unit='mm', source_type=DataSourceType.COMPUTED,
+                    description='Effective irrigation consumed by pyfao56 (Irrig - IrrLoss)'
                 ),
                 deep_percolation_mm=ValueWithProvenance(
                     value=dp, unit="mm", source_type=DataSourceType.COMPUTED,
@@ -630,7 +662,7 @@ class FAO56IrrigationService:
         # 7. Quality score
         final_quality = max(0.2, min(1.0, 1.0 - quality_penalties))
         status = "SUCCESS"
-        if has_etref_fallback or any("estimated" in a.lower() or "fallback" in a.lower() for a in assumptions):
+        if (history is not None and not history.get('complete')) or has_etref_fallback or any("estimated" in a.lower() or "fallback" in a.lower() for a in assumptions):
             status = "PARTIAL_ESTIMATED"
 
         latest = daily_results[-1] if daily_results else None
@@ -640,6 +672,7 @@ class FAO56IrrigationService:
             crop_name=crop_params.crop_name,
             cultivar=crop_params.cultivar,
             parameter_calibration_status=crop_params.get_overall_calibration_status(),
+            irrigation_history_complete=history.get('complete') if history is not None else None,
             daily_results=daily_results,
             latest_result=latest,
             assumptions=assumptions,

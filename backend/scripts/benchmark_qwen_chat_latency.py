@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import math
+import os
 from pathlib import Path
 import statistics
 import time
@@ -26,8 +27,36 @@ import app.models
 from app.models.user import User
 from app.models.chat_history import ChatMessage, ChatSession
 
-QUERY="Liệt kê các trang trại tôi được phép truy cập, tối đa 10 trang trại."
+QUERY=os.getenv("BENCHMARK_QUERY","Liệt kê các trang trại tôi được phép truy cập, tối đa 10 trang trại.")
+EXPECTED_TOOL=os.getenv("BENCHMARK_TOOL","farm.list")
 REPORTS=Path(__file__).resolve().parents[1]/"reports"
+
+def timing_trace(events):
+    """Persist timing/counters, never business records, arbitrary arguments or credentials."""
+    allowed = {
+        'phase', 'request_id', 'event_id', 'model_call_id', 'tool_call_id', 'tool',
+        'rag_phase', 'remaining_ms', 'error_type',
+        'status', 'step', 'duration_ms', 'latency_ms', 'offset_ms', 'ttft_ms',
+        'tool_attempts', 'discoveries', 'query_count', 'prompt_tokens',
+        'user_payload_bytes', 'system_bytes', 'completed', 'stop_reason',
+        'section_bytes', 'grammar_bytes', 'purpose', 'reason_code', 'source_indices_by_part', 'generated_chars',
+        'retrieval_method', 'semantic_fallback', 'catalog_latency_ms', 'search_latency_ms',
+        'started_offset_ms', 'total_decision_ms', 'first_token_monotonic_ns',
+    }
+    metrics = {'load_duration','prompt_eval_duration','eval_duration','total_duration',
+               'prompt_eval_count','eval_count'}
+    output = []
+    for event in events:
+        row = {key: value for key, value in event.items() if key in allowed}
+        if 'provider_metrics' in event:
+            row['provider_metrics'] = {key: value for key,value in event['provider_metrics'].items()
+                                       if key in metrics and type(value) in (int, float)}
+        if 'http_offsets_ms' in event:
+            row['http_offsets_ms'] = {key:value for key,value in event['http_offsets_ms'].items()
+                                      if key in ('connect_start_ms','connect_end_ms','sent_ms','headers_ms')
+                                      and type(value) in (int,float)}
+        output.append(row)
+    return output
 
 
 def stats(values):
@@ -50,7 +79,9 @@ def summarize(records):
             "successful_total_s":stats([r["total_s"] for r in successful]),
             "warm_successful_total_s":stats([r["total_s"] for r in successful if r["iteration"]>1]),
             "model_call_s":stats([m["latency_ms"]/1000 for m in model if m.get("completed")]),
-            "decision_s":stats([t["latency_ms"]/1000 for r in records for t in r.get("trace",[]) if t.get("phase")=="decision"]),
+            "decision_s":stats([t.get("total_decision_ms", t["latency_ms"])/1000 for r in records for t in r.get("trace",[])
+                                if t.get("phase")=="decision" and isinstance(t.get("latency_ms"),(int,float))
+                                and not isinstance(t["latency_ms"],bool)]),
             "model_ttft_s":stats([m["ttft_ms"]/1000 for m in model if m.get("ttft_ms") is not None]),
             "warm_model_ttft_s":stats([m['ttft_ms']/1000 for r in records if r['iteration']>1 for m in r.get('model_calls',[]) if m.get('ttft_ms') is not None]),
             "request_first_model_token_s":stats([r.get("first_model_token_s") for r in records]),
@@ -134,7 +165,7 @@ async def one_request(client,headers,index,farm_id):
     created=await client.post('/api/v1/chat/sessions',headers=headers,json={"title":f"[Qwen latency benchmark] {index:02d}"})
     created.raise_for_status()
     sid=created.json()['data']['id']
-    record={"iteration":index,"model_calls":[],"trace":[],"correct_result":False}
+    record={"iteration":index,"model_calls":[],"trace":[],"citations":[],"correct_result":False}
     started_ns=time.monotonic_ns()
     started=started_ns/1_000_000_000
     chunks=[]
@@ -162,13 +193,20 @@ async def one_request(client,headers,index,farm_id):
                         record['unexpected_interaction']=data['interaction'].get('kind')
                         # Never approve any action during a read-only benchmark.
                     if data.get('error'):
-                        record['server_error']=str(data['error'])[:160]
+                        record['server_error']=True
+                    if isinstance(data.get('citations'), list):
+                        record['citations']=data['citations']
+                    if isinstance(data.get('trace_event'),dict):
+                        record['trace'].append(data['trace_event'])
                     content=data.get('content')
                     if not isinstance(content,str) or not content:
                         continue
-                    if content.startswith('[AGENT_TRACE]') and content.endswith('[/AGENT_TRACE]'):
-                        record['trace']=json.loads(content[len('[AGENT_TRACE]'):-len('[/AGENT_TRACE]')])
-                    elif not content.startswith('[AGENT_') and not content.startswith('[CHAT_'):
+                    marker_content=content.strip()
+                    if marker_content.startswith('[AGENT_TRACE]') and marker_content.endswith('[/AGENT_TRACE]'):
+                        record['trace']=json.loads(marker_content[len('[AGENT_TRACE]'):-len('[/AGENT_TRACE]')])
+                    elif marker_content.startswith('[AGENT_CITATIONS]') and marker_content.endswith('[/AGENT_CITATIONS]'):
+                        record['citations']=json.loads(marker_content[len('[AGENT_CITATIONS]'):-len('[/AGENT_CITATIONS]')])
+                    elif not marker_content.startswith('[AGENT_') and not marker_content.startswith('[CHAT_'):
                         record.setdefault('first_answer_s',round(elapsed,6))
                         chunks.append(content)
         record['total_s']=round(time.monotonic()-started,6)
@@ -183,9 +221,28 @@ async def one_request(client,headers,index,farm_id):
         ids=[line.strip()[3:].strip() for line in answer.splitlines() if line.strip().startswith('ID:')]
         record['unique_displayed_farm_count']=len(set(ids))
         record['duplicate_farm_rows']=len(ids)!=len(set(ids))
-        record['correct_result']=(record['stop_reason']=='ANSWER' and record.get('done_event') is True
+        record['correct_result']=(EXPECTED_TOOL=='farm.list' and record['stop_reason']=='ANSWER' and record.get('done_event') is True
             and any(t.get('tool')=='farm.list' and t.get('arguments',{}).get('limit')==10 for t in validations)
             and record['displayed_farm_count']<=10 and not record['duplicate_farm_rows'] and not record.get('unexpected_interaction'))
+        if EXPECTED_TOOL!='farm.list':
+            record['correct_result']=None  # Coverage/citation correctness requires evidence review.
+            # Knowledge receipts contain approved source excerpts only. Keep
+            # the fields required to compare citations after session cleanup.
+            record['knowledge_results']=[
+                {'tool_call_id':t.get('tool_call_id'),
+                 'data':{key:(t.get('output_data') or {}).get(key)
+                         for key in ('status','documents','evidence','retrieval_metadata')},
+                 'references':(t.get('provenance') or {}).get('references',[])}
+                for t in record['trace'] if t.get('phase')=='execution'
+                and t.get('tool')=='knowledge.search' and isinstance(t.get('output_data'),dict)]
+            record['completion_decisions']=[
+                {key:t.get(key) for key in ('action','coverage','reason','stop_reason')}
+                for t in record['trace'] if t.get('phase')=='decision' and t.get('action')=='answer']
+            record['expected_tool_executed']=any(t.get('tool')==EXPECTED_TOOL for t in validations)
+            record['completed_with_evidence']=record['stop_reason']=='ANSWER' and bool(record.get('done_event')) and any(
+                t.get('phase')=='evidence' and t.get('tool')==EXPECTED_TOOL and t.get('status')=='success'
+                for t in record['trace'])
+            record['answer_for_evidence_review']=answer
         # Both client and server run in the same Linux container and share
         # CLOCK_MONOTONIC; include context/prompt preparation in request TTFT.
         if record['model_calls']:
@@ -197,11 +254,27 @@ async def one_request(client,headers,index,farm_id):
         record['error_type']=type(exc).__name__
         record['total_s']=round(time.monotonic()-started,6)
     finally:
+        if EXPECTED_TOOL == 'knowledge.search' and record.get('done_event'):
+            try:
+                restored = await client.get(f'/api/v1/chat/sessions/{sid}', headers=headers)
+                messages = (restored.json().get('data') or {}).get('messages', []) if restored.status_code == 200 else []
+                saved = next((m for m in reversed(messages) if m.get('role') == 'assistant'), {})
+                record['history_citations_match'] = bool(saved) and saved.get('citations') == record.get('citations')
+            except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+                record['history_citations_match'] = False
         # Delete only the session whose ID this function just created.
-        cleanup=await client.delete(f'/api/v1/chat/sessions/{sid}',headers=headers)
-        record['diagnostic_session_cleaned']=cleanup.status_code==204
+        try:
+            cleanup=await client.delete(f'/api/v1/chat/sessions/{sid}',headers=headers)
+            record['diagnostic_session_cleaned']=cleanup.status_code==204
+        except httpx.HTTPError as error:
+            record['diagnostic_session_cleaned']=False
+            record['cleanup_error_type']=type(error).__name__
     # No farm names/content/credentials are necessary for a timing report.
-    record['trace']=[{k:v for k,v in t.items() if k not in {'query','query_tokens','retrieval_query'}} for t in record['trace']]
+    record['trace']=timing_trace(record['trace'])
+    record['model_calls']=timing_trace(record['model_calls'])
+    for call in record.get('tool_calls', []):
+        args=call.get('arguments') or {}
+        call['arguments']={key:args[key] for key in ('limit', 'offset') if type(args.get(key)) is int}
     return record
 
 
@@ -226,6 +299,21 @@ async def main(count,output):
             await asyncio.sleep(.5)
         else:
             raise RuntimeError('Backend did not become healthy within 60 seconds')
+        # Readiness is measured outside the three user requests. It never
+        # changes query deadlines or counts an unavailable catalog as a fast RAG result.
+        ready_started=time.monotonic()
+        auth={"Authorization":"Bearer "+create_access_token({"sub":str(uid),"role":role})}
+        for attempt in range(12):
+            try:
+                ready=await client.get('/api/v1/chat/tools',headers=auth,timeout=15)
+                if ready.status_code==200:
+                    break
+            except httpx.HTTPError:
+                pass
+            await asyncio.sleep(2)
+        else:
+            raise RuntimeError("Tool catalog not ready; no benchmark query submitted")
+        report["catalog_readiness_s"]=round(time.monotonic()-ready_started,6)
         async with httpx.AsyncClient(timeout=5) as ollama:
             ps=(await ollama.get(settings.ollama_host.rstrip('/')+'/api/ps')).json()
             report['model_residency_before_run']=[{k:m.get(k) for k in ('name','size','size_vram','context_length')} for m in ps.get('models',[])]

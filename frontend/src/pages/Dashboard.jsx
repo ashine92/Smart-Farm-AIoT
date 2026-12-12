@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import api from '../lib/api';
+import {requestPumpControl} from '../lib/pumpControl';
+import PumpCycleStatus from '../components/PumpCycleStatus';
 import { useTelemetryWebSocket } from '../hooks/useTelemetry';
 import useStore from '../store/useStore';
 import toast from 'react-hot-toast';
@@ -252,9 +254,11 @@ export default function Dashboard() {
   const formatValue = (value, unit = '') => value == null ? '--' : `${Number(value).toFixed(1)}${unit}`;
   const pumpIsOn = current.pump == null ? null : Number(current.pump) === 1;
   const [pumpCommandPending, setPumpCommandPending] = useState(false);
+  const pumpControlLock=useRef(false);
 
   const handlePumpControl = async (targetState) => {
-    if (pumpCommandPending) return;
+    if (pumpControlLock.current) return;
+    pumpControlLock.current=true;
     setPumpCommandPending(true);
 
     const targetTbId = selectedDevice?.metadata?.thingsboard_id || selectedDevice?.metadata?.thingsboard_device_id;
@@ -266,27 +270,10 @@ export default function Dashboard() {
         enabled: Boolean(targetState),
         device_id: targetDevId,
         tb_device_id: targetTbId,
-        soil_moisture_pct: current.soil != null ? Number(current.soil) : 25.0,
-        manual_override: true,
       };
 
-      let response = await api.post('/devices/pump', payload);
-
-      // Nếu hệ thống kích hoạt yêu cầu xác nhận 2 bước, tự động gửi bước xác nhận hoàn tất thao tác UI
-      if (response?.data?.data?.status === 'pending_confirmation' && response?.data?.data?.action_id) {
-        const confirmPayload = { ...payload, action_id: response.data.data.action_id };
-        response = await api.post('/devices/pump', confirmPayload);
-      } else if (response?.data?.status === 'pending_confirmation' && response?.data?.action_id) {
-        const confirmPayload = { ...payload, action_id: response.data.action_id };
-        response = await api.post('/devices/pump', confirmPayload);
-      }
-
-      const enabled = response?.data?.data?.enabled ?? response?.data?.enabled ?? targetState;
-      const numVal = enabled ? 1 : 0;
-
-      // Cập nhật state cục bộ cho trạm ngay lập tức
-      useStore.getState().updateTelemetry({ ...useStore.getState().telemetry, pump: numVal });
-      setHistoryLatest(prev => ({ ...(prev || {}), pump: numVal }));
+      const response=await requestPumpControl(api,payload);
+      if(response.status==='declined'){toast.info('Đã từ chối; chưa gửi lệnh bật bơm.');return;}
 
       useStore.getState().addActivity({
         message: `Đã gửi lệnh ${targetState ? 'BẬT' : 'TẮT'} máy bơm tới ${stationName} qua ThingsBoard`,
@@ -294,11 +281,12 @@ export default function Dashboard() {
       });
       toast.success(`Lệnh ${targetState ? 'BẬT' : 'TẮT'} máy bơm (${stationName}) đã được ThingsBoard tiếp nhận.`);
     } catch (error) {
-      console.error('Không thể điều khiển máy bơm:', error);
+      console.error('Không thể điều khiển máy bơm:', error?.response?.status || 'request_failed');
       const errMsg = error.response?.data?.detail || error.message || 'Lỗi kết nối';
       toast.error(`Không thể gửi lệnh máy bơm cho ${stationName}: ${errMsg}`);
     } finally {
       setPumpCommandPending(false);
+      pumpControlLock.current=false;
     }
   };
 
@@ -638,14 +626,14 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="agri-dashboard space-y-6 pb-12">
 
       {/* ─── 1. TOP HEADER SECTION ────────────────────────────────────────── */}
       <motion.div
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 25 }}
-        className="flex flex-col md:flex-row md:items-end justify-between gap-4"
+        className="agri-page-heading flex flex-col md:flex-row md:items-end justify-between gap-4"
       >
         <div className="flex-1">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-1">
@@ -745,7 +733,7 @@ export default function Dashboard() {
 
       {/* ── UNIFIED MODULE TABS (Bảng điều khiển - Quản lý thiết bị) ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/80 pb-4">
-        <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-border shadow-inner">
+        <div className="agri-tabs inline-flex">
           <button
             type="button"
             onClick={() => handleMainTabChange('monitoring')}
@@ -801,6 +789,7 @@ export default function Dashboard() {
         <DeviceManagement embedded={true} farmId={farmId} onSwitchTab={handleMainTabChange} />
       )}
 
+      {activeMainTab === 'monitoring' && <PumpCycleStatus farmId={farmId}/>}
       {/* ── FARM LOCATION & LEAFLET MAP MODAL ──────────────────────────────── */}
       <FarmLocationModal
         isOpen={isLocationModalOpen}

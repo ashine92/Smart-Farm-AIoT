@@ -257,7 +257,7 @@ export default function KnowledgeBase() {
         </div>
 
         {parserQuota && (
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-indigo-500/10 border border-emerald-500/20 flex flex-col justify-between gap-2.5">
+          <div className="agri-insight-panel p-4 rounded-2xl flex flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">

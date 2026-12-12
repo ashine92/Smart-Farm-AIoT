@@ -30,6 +30,25 @@ from app.schemas.batch import (
 )
 
 router = APIRouter(prefix="/batches", tags=["traceability"])
+from pydantic import BaseModel,Field
+
+class BatchPublicationRequest(BaseModel):
+    enabled:bool
+    c3_record_ids:List[uuid.UUID]=Field(default_factory=list,max_length=100)
+    simulated:bool=False
+
+@router.post('/{batch_id}/publication')
+async def set_batch_publication(batch_id:uuid.UUID,body:BatchPublicationRequest,db:AsyncSession=Depends(get_db),current_user:User=Depends(get_current_user)):
+    from app.core.permissions import has_permission
+    if not has_permission(current_user.role,'farm_log.create'):raise HTTPException(403,'Không có quyền công khai hồ sơ.')
+    batch=await db.get(FarmBatch,batch_id)
+    if not batch:raise HTTPException(404,'Không tìm thấy lô.')
+    await require_farm_access(batch.farm_id,current_user,db)
+    farm=await db.get(Farm,batch.farm_id)
+    if not farm:raise HTTPException(409,'Thiếu trang trại nguồn.')
+    from app.services.traceability_publication import publish,public_url
+    await publish(db,batch,farm,current_user.id,body.c3_record_ids,body.enabled,body.simulated)
+    return {'status':'PUBLISHED' if body.enabled else 'REVOKED','url':public_url(batch.batch_code) if body.enabled else None}
 
 
 @router.get("/", response_model=List[FarmBatchOut])
@@ -85,6 +104,7 @@ async def create_batch(
 async def get_batch_by_code(
     batch_code: str,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Get a batch by code (authenticated or public scan)."""
     result = await db.execute(
@@ -95,6 +115,7 @@ async def get_batch_by_code(
     batch = result.scalars().first()
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
+    await require_farm_access(batch.farm_id,current_user,db)
     return batch
 
 
@@ -109,7 +130,9 @@ async def generate_batch_qr(
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
 
-    public_url = f"https://smartfarm.vn/traceability/{batch_code}"
+    from app.services.traceability_publication import public_url,read_public
+    await read_public(db,batch)
+    public_url = public_url(batch_code)
 
     qr = qrcode.QRCode(
         version=1,
@@ -153,34 +176,8 @@ async def get_public_traceability(
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy mã lô truy xuất nguồn gốc")
 
-    # Fetch Farm metadata
-    farm_res = await db.execute(select(Farm).filter(Farm.id == batch.farm_id))
-    farm = farm_res.scalars().first()
-    farm_name = farm.name if farm else "Trang Trại Dứa MD2"
-    farm_loc = farm.location if farm else "Tiền Giang, Việt Nam"
-    farm_area = farm.area_m2 if farm else 50000.0
-
-    verification_url = f"https://smartfarm.vn/traceability/{batch_code}"
-    # Cryptographic integrity seal: SHA-256 over batch code + farm + creation timestamp
-    seal_input = f"{batch.batch_code}:{batch.farm_id}:{batch.created_at.isoformat()}"
-    provenance_seal = hashlib.sha256(seal_input.encode()).hexdigest()
-
-    return PublicTraceabilityOut(
-        batch_code=batch.batch_code,
-        product_name="Dứa MD2 Thương Phẩm Xuất Khẩu",
-        variety="Dứa MD2 (Pineapple MD2)",
-        producer_name=farm_name,
-        farm_location=farm_loc,
-        cultivation_area_m2=farm_area,
-        status=batch.status,
-        seed_date=batch.seed_date,
-        harvest_date=batch.harvest_date,
-        certifications=["VietGAP Trồng trọt", "TCVN 12850:2019", "GlobalGAP Compliant"],
-        packaging_facility=f"Nhà máy Đóng gói Nông sản Xuất khẩu — {farm_loc}",
-        verification_url=verification_url,
-        provenance_seal=f"SF-AUTH-{provenance_seal[:16].upper()}",
-        timeline=batch.timeline_events,
-    )
+    from app.services.traceability_publication import read_public
+    return await read_public(db,batch)
 
 
 @router.post("/{batch_id}/timeline", response_model=TimelineEventOut, status_code=status.HTTP_201_CREATED)

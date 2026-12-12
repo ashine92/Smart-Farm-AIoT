@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.core.dependencies import get_current_user
+from app.core.permissions import require_permission
 from app.models.user import User
 
 router = APIRouter(prefix="/llm", tags=["LLM"])
@@ -57,14 +58,12 @@ async def switch_llm_provider(
 
 
 @router.get("/debug")
-async def debug_env():
+async def debug_env(current_user: User = Depends(require_permission("user.manage"))):
     """Debug environment variables inside FastAPI worker."""
-    import os
     from app.core.config import get_settings
     settings = get_settings()
     
     return {
-        "env_keys": {k: v for k, v in os.environ.items() if "AZURE" in k or "DEFAULT_LLM" in k},
         "settings_azure_key": bool(settings.azure_openai_api_key),
         "settings_azure_endpoint": bool(settings.azure_openai_endpoint),
         "settings_default_provider": settings.default_llm_provider,

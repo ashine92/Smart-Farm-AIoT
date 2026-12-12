@@ -1,11 +1,11 @@
 import asyncio
-import httpx
 import logging
 import time
 from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.database import get_session_context
+from app.core.http_client import background_http_client
 from app.core.tb_auth import get_tb_token
 from app.models.device import Device
 from app.services.telemetry_service import _metadata_value
@@ -142,7 +142,7 @@ async def fetch_and_broadcast_live_data():
             start_ts = end_ts - 120000
             latest_by_key = {}
 
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with background_http_client(timeout=10.0) as client:
                 for device_id in device_ids:
                     url = (
                         f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
@@ -220,7 +220,7 @@ async def monitor_pump_state_rapidly():
     last_db_refresh: float = 0.0
     logger.info("Khởi động rapid pump monitor worker đa trạm (chu kỳ 6s, keep-alive)")
 
-    async with httpx.AsyncClient(timeout=4.0) as client:
+    async with background_http_client(timeout=4.0) as client:
         while True:
             try:
                 now = time.time()

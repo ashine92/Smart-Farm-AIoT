@@ -105,7 +105,9 @@ class SessionSummarizer:
         from semantic_kernel.contents.chat_history import ChatHistory
         from semantic_kernel.connectors.ai.open_ai.prompt_execution_settings.open_ai_prompt_execution_settings import OpenAIPromptExecutionSettings
 
+        from app.core.evaluation_clients import azure_task_client
         service = AzureChatCompletion(
+            async_client=azure_task_client(self.settings),
             deployment_name=self.settings.azure_openai_model,
             endpoint=self.settings.azure_openai_endpoint,
             api_key=self.settings.azure_openai_api_key,

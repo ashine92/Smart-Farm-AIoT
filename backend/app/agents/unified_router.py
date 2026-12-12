@@ -68,6 +68,11 @@ class DeviceInventoryRecord:
     device_type: str = "sensor_node"
     tb_id: Optional[str] = None
     status: str = "online"
+    pump_channels: tuple = ()
+    pump_resolution_error: Optional[str] = None
+    control_channels: tuple = ()
+    aliases: tuple = ()
+    control_mapping_errors: tuple = ()
 
 
 @dataclass
@@ -251,11 +256,10 @@ class EntityVerifier:
                     d_rows = (await db.execute(select(Device))).scalars().all()
                     for d in d_rows:
                         meta = getattr(d, "metadata_", None) or {}
-                        tb_id = (
-                            meta.get("thingsboard_id")
-                            or meta.get("thingsboard_device_id")
-                            or meta.get("tb_device_id")
-                        ) if isinstance(meta, dict) else None
+                        from app.services.telemetry_service import thingsboard_device_id
+                        from app.services.pump_sources import configured_channels
+                        from app.services.pump_control_mapping import control_bindings, mapping_issues
+                        tb_id = thingsboard_device_id(d)
                         devices.append(
                             DeviceInventoryRecord(
                                 id=d.id,
@@ -264,6 +268,10 @@ class EntityVerifier:
                                 device_type=str(d.device_type or "sensor_node"),
                                 tb_id=str(tb_id) if tb_id else None,
                                 status=str(d.status or "offline"),
+                                pump_channels=tuple(configured_channels(d)),
+                                control_channels=tuple(control_bindings(d)),
+                                control_mapping_errors=tuple(mapping_issues(d)),
+                                aliases=tuple(meta.get('aliases', [])) if isinstance(meta.get('aliases'), list) else (),
                             )
                         )
         except Exception as exc:
@@ -543,6 +551,9 @@ class SharedPreLLMRouter:
         from app.agents.operational_requests import operation_for_query, plan_operation
         if operation_for_query(q, image_data):
             inventory = await EntityVerifier.load_inventory(inventory_override)
+            if operation_for_query(q, image_data) == 'pump.get_history':
+                from app.services.pump_sources import prepare_history_inventory
+                await prepare_history_inventory(inventory, context)
             return plan_operation(q, context, inventory, snapshot, image_data, selected_tools)
 
         if base_route.intent == Intent.BOUNDARY_ABSTENTION:

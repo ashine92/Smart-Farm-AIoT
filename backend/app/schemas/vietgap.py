@@ -141,6 +141,7 @@ class C3RecordBase(BaseModel):
 
 
 class C3RecordCreate(C3RecordBase):
+    provenance: Optional[dict] = None  # Confirmed payload provenance, not certification.
     farm_id: Optional[uuid.UUID] = None
     batch_id: Optional[uuid.UUID] = None
     product_name_variety: str = "Dứa MD2"
@@ -170,10 +171,10 @@ class C3RecordResponse(C3RecordBase):
 
 
 class C3HeaderInfo(BaseModel):
-    product_name_variety: str = "Dứa MD2"
-    plot_reference: str = "Lô D01"
-    area_m2: float = 10000.0
-    area_ha: float = 1.0
+    product_name_variety: Optional[str] = None
+    plot_reference: Optional[str] = None
+    area_m2: Optional[float] = None
+    area_ha: Optional[float] = None
     planting_date: Optional[date] = None
 
 
@@ -274,7 +275,7 @@ class VietGAPCompletenessItem(BaseModel):
     required_leaf_columns: int
     total_records: int
     missing_fields_count: int
-    completeness_score: float  # 0.0 to 1.0
+    completeness_score: Optional[float]  # null when applicability is unknown
     status: str  # COMPLETE, INCOMPLETE, EMPTY
     recommendations: List[str]
 
@@ -282,6 +283,7 @@ class VietGAPCompletenessItem(BaseModel):
 class VietGAPCompletenessSummary(BaseModel):
     farm_id: uuid.UUID
     farm_name: str
-    overall_compliance: float
+    overall_compliance: Optional[float]
+    assessment_scope: str = 'Existing record field completeness; not certification or legal compliance'
     forms: List[VietGAPCompletenessItem]
 

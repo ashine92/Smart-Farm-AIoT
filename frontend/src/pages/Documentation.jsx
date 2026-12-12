@@ -46,7 +46,7 @@ export default function Documentation() {
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-6"
+        className="agri-page-heading flex flex-col md:flex-row md:items-center justify-between gap-4"
       >
         <div>
           <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-primary to-emerald-600 bg-clip-text text-transparent flex items-center gap-3">
@@ -65,7 +65,7 @@ export default function Documentation() {
       </motion.div>
 
       {/* Main Tab Navigation */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
+      <div className="agri-tabs flex flex-wrap items-center gap-2">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;

@@ -28,7 +28,7 @@ def answer(refs, parts=2):
 @pytest.fixture
 def env(monkeypatch):
     farm, other, device = uuid4(), uuid4(), uuid4()
-    ctx = ToolExecutionContext(user_id=uuid4(), user_role="ADMIN", permissions={"farm.view", "device.control"},
+    ctx = ToolExecutionContext(user_id=uuid4(), user_role="ADMIN", permissions={"farm.view", "device.control", "device.view", "telemetry.view"},
                                allowed_farm_ids={farm, other}, active_farm_id=farm, conversation_id=str(uuid4()), request_id=str(uuid4()))
     token = current_tool_context.set(ctx)
     inventory = FarmDeviceInventory(farms=[FarmInventoryRecord(farm, "Vườn A"), FarmInventoryRecord(other, "Vườn B")],
@@ -60,8 +60,22 @@ def env(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_unlimited_turn_completes_and_stop_still_works(env):
+    env.agent.settings.qwen_turn_timeout = 0
+    turn = env.turn([proposal("check.a"), answer(["e1"], parts=1)], query="Kiểm tra A")
+    turn.charge_elapsed(3600)
+    await turn.run()
+    assert turn.state.reason == "ANSWER" and turn.state.remaining is None
+    stopped = env.turn([])
+    stopped.stop.set()
+    await stopped.run()
+    assert stopped.state.reason == "USER_STOP"
+    assert env.calls == [("check.a", {})]
+
+
+@pytest.mark.asyncio
 async def test_one_step_stops_without_extra_execution(env):
-    turn = env.turn([proposal("check.a"), answer(["e1"])])
+    turn = env.turn([proposal("check.a"), answer(["e1"],parts=1)],query='Kiểm tra A')
     text = await turn.run()
     assert env.calls == [("check.a", {})]
     assert turn.state.reason == "ANSWER" and "check.a" in text
@@ -79,7 +93,7 @@ async def test_a_b_c_results_feed_subsequent_decisions_and_final(env,names):
     assert all(n in text for n in names)
     assert turn.state.reason == "ANSWER"
     sent = env.service.get_chat_message_content.call_args_list[2].kwargs["chat_history"].messages[-1].content
-    assert '"id": "e1"' in sent and '"id": "e2"' in sent
+    assert {"e1", "e2"} <= {obs["id"] for obs in json.loads(sent)["observations"]}
     if len(names) == 2:
         path=Path(__file__).resolve().parents[2]/"reports/qwen_multistep_simulator_trace.json"
         path.write_text(json.dumps({"source":"pytest: scripted model decisions, actual registry/simulator handlers",
@@ -98,11 +112,25 @@ async def test_invalid_proposals_bound_recovery_and_never_execute(env, bad):
 
 
 @pytest.mark.asyncio
+async def test_unchanged_failed_call_stops_after_one_redecision(env):
+    failed = AsyncMock(return_value=MCPToolResult.error("INVALID_ARGUMENT"))
+    env.registry._handlers["check.a"] = failed
+    turn = env.turn([proposal("check.a")] * 5)
+    await turn.run()
+    failed.assert_awaited_once()
+    assert turn.state.reason == "ANSWER_PARTIAL"
+    assert turn.state.model_calls == 2
+    assert any(t.get("error_code") == "REPEATED_FAILED_CALL" for t in turn.state.trace)
+
+
+@pytest.mark.asyncio
 async def test_duplicate_no_retry_and_budget(env):
     turn = env.turn([proposal("check.a")]*5)
     await turn.run()
     assert len(env.calls) == 1
-    assert turn.state.reason == "INVALID_DECISION_LIMIT"
+    assert turn.state.reason == "ANSWER_PARTIAL"
+    assert turn.state.trace[-1]['acquisition_stop']=='DUPLICATE_CALL'
+    assert turn.state.consecutive_duplicates == 1
     env.calls.clear()
     env.agent.settings.qwen_max_tool_calls = 1
     turn = env.turn([proposal("check.a"), proposal("check.b")])
@@ -132,7 +160,7 @@ async def test_discovery_retrieves_new_candidates_and_is_bounded(env):
         return ([env.registry.get_tool("check.b")] if "capability_B" in query else [env.registry.get_tool("check.a")]), {}
     qwen_loop.tool_shortlist_builder.get_hybrid_shortlist.side_effect = retrieve
     turn = env.turn([{"action": "discover", "missing": "capability_B"},
-                     proposal("check.b"), answer(["e1"])])
+                     proposal("check.b"), answer(["e1"],parts=1)],query='Kiểm tra capability_B')
     await turn.run()
     assert env.calls[0][0] == "check.b" and turn.state.discoveries == 1
     assert len([t for t in turn.state.trace if t["phase"] == "retrieval"]) == 3
@@ -204,7 +232,7 @@ async def test_selection_preserves_days_and_continuation_once(env, monkeypatch):
         env.calls.append(("pump.get_history", kwargs))
         return MCPToolResult.json_result({"history":[], "days_queried":kwargs["days"]})
     env.registry.register("pump.get_history", "Lịch sử bơm", history,
-        ToolInputSchema(properties={"farm_id":{"type":"string"}, "device_id":{"type":"string"}, "days":{"type":"integer"}}, required=["days"]))
+        ToolInputSchema(properties={"farm_id":{"type":"string"}, "device_id":{"type":"string"}, "days":{"type":"integer"}, "start_ts":{"type":"integer"}, "end_ts":{"type":"integer"}, "channel_id":{"type":"string"}}, required=["days"]))
     # Two pumps require selection, not a mutation approval.
     env.inventory.devices.append(DeviceInventoryRecord(uuid4(), env.farm, "Bơm phụ", "pump"))
     turn = env.turn([proposal("check.a"), proposal("pump.get_history")], query="Lịch sử bơm 7 ngày", selected_tools=["check.a", "pump.get_history"])
@@ -295,7 +323,7 @@ async def test_selection_endpoint_resumes_a_then_history_once(env, monkeypatch):
         env.calls.append(("pump.get_history",args))
         return MCPToolResult.json_result({"history":[],"days_queried":args["days"]})
     env.registry.register("pump.get_history","History",history,ToolInputSchema(properties={
-        "farm_id":{"type":"string"},"device_id":{"type":"string"},"days":{"type":"integer"}}))
+        "farm_id":{"type":"string"},"device_id":{"type":"string"},"days":{"type":"integer"},"start_ts":{"type":"integer"},"end_ts":{"type":"integer"},"channel_id":{"type":"string"}}))
     env.inventory.devices.append(DeviceInventoryRecord(uuid4(),env.farm,"Bơm phụ","pump"))
     turn = env.turn([proposal("check.a"),proposal("pump.get_history")],query="Lịch sử bơm 7 ngày", selected_tools=["check.a","pump.get_history"])
     await turn.run()
@@ -318,7 +346,9 @@ async def test_selection_endpoint_resumes_a_then_history_once(env, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_confirmation_endpoint_resumes_a_then_write_once(env, monkeypatch):
+@pytest.mark.parametrize("turn_timeout", [300, 0])
+async def test_confirmation_endpoint_resumes_a_then_write_once(env, monkeypatch, turn_timeout):
+    env.agent.settings.qwen_turn_timeout = turn_timeout
     from app.api.v1.chat import confirm_action, ActionConfirmRequest
     from app.models.enums import UserRole
     from fastapi import HTTPException
@@ -345,14 +375,14 @@ async def test_confirmation_endpoint_resumes_a_then_write_once(env, monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_chat_entry_streams_progress_and_never_reaches_legacy_router(env, monkeypatch):
+async def test_chat_entry_streams_progress_and_never_reaches_legacy_router(env, monkeypatch, provider='ollama'):
     from contextlib import asynccontextmanager
     from app.agents.farm_agent import FarmAgent
     from app.citations.manager import unpack_stream_chunk
     agent=FarmAgent.__new__(FarmAgent)
     agent.settings=env.agent.settings
     agent.settings.ollama_model="qwen2.5:1.5b"
-    agent.active_provider="ollama"
+    agent.active_provider=provider
     agent.kernel=MagicMock()
     agent.kernel.get_service.return_value=env.service
     agent._stop_events={}
@@ -396,7 +426,7 @@ async def test_exhausted_or_stopped_budget_does_not_start_operation():
 
 @pytest.mark.asyncio
 async def test_argument_repair_exposes_exact_selected_schema_without_execution_retry(env):
-    turn=env.turn([])
+    turn=env.turn([],query='Kiểm tra B')
     count=0
     async def model(**kwargs):
         nonlocal count
@@ -408,7 +438,7 @@ async def test_argument_repair_exposes_exact_selected_schema_without_execution_r
             assert schema["properties"]["tool_name"]["enum"] == ["check.b"]
             assert schema["properties"]["arguments"]["properties"] == {}
             return NS(content=json.dumps(proposal("check.b")))
-        return NS(content=json.dumps(answer(["e1"])))
+        return NS(content=json.dumps(answer(["e1"],parts=1)))
     env.service.get_chat_message_content.side_effect=model
     await turn.run()
     assert env.calls == [("check.b",{})] and turn.state.reason == "ANSWER"
@@ -427,7 +457,9 @@ async def test_listing_cannot_finish_with_only_a_detail_record(env):
     assert [n for n,_ in env.calls] == ["check.a","check.b"]
     rejected_format=env.service.get_chat_message_content.call_args_list[1].kwargs["settings"].format
     assert "answer" not in rejected_format["properties"]["action"]["enum"]
-    assert rejected_format["properties"]["coverage"]["required"] == ["r1"]
+    # Incomplete detail evidence cannot be offered as a possible final coverage.
+    # Backend still rejects the scripted premature answer above independently.
+    assert "coverage" not in rejected_format["properties"]
     final_format=env.service.get_chat_message_content.call_args_list[-1].kwargs["settings"].format
     assert final_format["properties"]["coverage"]["properties"]["r1"]["items"]["enum"] == ["e2"]
 
@@ -439,14 +471,82 @@ def test_evidence_keeps_pagination_but_redacts_credentials_and_approval_tokens()
     assert data == {"next_page_token":"page-2","has_more":True,"unit":"mm","farm_id":"real-id","warnings":["Dữ liệu chưa chắc chắn"]}
 
 
-def test_single_pump_is_not_a_trusted_selection(env):
-    tool=farm_tool("pump.get_history",device_id={"type":"string"},days={"type":"integer"})
+def test_single_valid_pump_history_resolves_without_mutation_approval(env):
+    tool=farm_tool("pump.get_history",device_id={"type":"string"},days={"type":"integer"},
+                   channel_id={"type":"string"},start_ts={"type":"integer"},end_ts={"type":"integer"})
     turn=env.turn([],query="Xem lịch sử bơm trong 7 ngày")
-    assert turn.arguments(tool,{}) is None
-    assert turn.interaction["kind"] == "selection" and turn.interaction["field"] == "device_id"
-    assert len(turn.interaction["choices"]) == 1
-    assert get_pending_action(turn.interaction["action_id"]).arguments["days"] == 7
-    assert not env.calls
+    args=turn.arguments(tool,{})
+    assert args["device_id"] == str(env.device) and args["channel_id"] == "pump"
+    assert args["end_ts"]-args["start_ts"] == 7*86400000
+    assert not turn.interaction and not env.calls
+
+
+@pytest.mark.asyncio
+async def test_context_capability_failure_is_terminal_not_three_schema_repairs(env):
+    from dataclasses import replace
+    env.inventory.devices[0]=replace(env.inventory.devices[0],device_type='sensor_node',pump_channels=({'id':'pump','label':'Bơm','keys':['pump']},))
+    env.ctx.selected_device_id=str(env.device)
+    handler=AsyncMock()
+    env.registry.register('device.control','Bật bơm',handler,ToolInputSchema(properties={
+        'farm_id':{'type':'string'},'device_id':{'type':'string'},'action':{'type':'string'},
+        'duration_minutes':{'type':'number'},'channel_id':{'type':'string'},'control_binding_hash':{'type':'string'}}))
+    turn=env.turn([proposal('device.control',{'action':'on'})]*3,query='Bật bơm test trong 5 phút',selected_tools=['device.control'])
+    text=await turn.run()
+    assert turn.state.reason=='TARGET_BLOCKED' and turn.state.model_calls==1
+    assert turn.state.invalid==0 and turn.repair_tool is None
+    assert 'mapping điều khiển' in text and 'Đề xuất' not in text
+    handler.assert_not_awaited()
+    assert any(t.get('error_code')=='CONTROL_MAPPING_MISSING' and t.get('repairable') is False for t in turn.state.trace)
+    assert not any(t.get('phase')=='model_request' and t.get('status')=='started' for t in turn.state.trace)
+
+
+def test_explicit_thingsboard_id_accepts_canonical_internal_id_proposal(env):
+    from dataclasses import replace
+    tb_id=str(uuid4())
+    env.inventory.devices[0]=replace(env.inventory.devices[0],tb_id=tb_id)
+    tool=farm_tool('pump.get_history',device_id={'type':'string'},days={'type':'integer'},
+                   start_ts={'type':'integer'},end_ts={'type':'integer'},channel_id={'type':'string'})
+    turn=env.turn([],query=f'Xem lịch sử bơm 7 ngày device_id={tb_id}')
+    args=turn.arguments(tool,{'device_id':str(env.device)})
+    assert args['device_id']==str(env.device) and not turn.interaction
+    env.ctx.selected_device_id=tb_id
+    inherited=env.turn([],query='Xem lịch sử bơm 7 ngày')
+    assert inherited.arguments(tool,{'device_id':str(env.device)})['device_id']==str(env.device)
+
+
+@pytest.mark.asyncio
+async def test_other_station_selection_resumes_only_b_for_new_30_day_window(env,monkeypatch):
+    from app.api.v1.chat import select_chat_target,SelectionRequest
+    from app.models.enums import UserRole
+    b=uuid4()
+    env.inventory.devices.append(DeviceInventoryRecord(b,env.farm,'Bơm B','pump',str(uuid4())))
+    env.ctx._previous_target={'farm_id':str(env.farm),'device_id':str(env.device),'channel_id':'pump','source':'verified_session_execution'}
+    env.ctx.selected_device_id=str(env.device)
+    async def history(**args):
+        env.calls.append(('pump.get_history',args))
+        return MCPToolResult.json_result({'history':[],'days_queried':30,'provenance':{'data_origin':'OBSERVED_TELEMETRY'},
+                                         'sample_count':0,'status':'NO_HISTORY'})
+    env.registry.register('pump.get_history','Lịch sử bơm',history,ToolInputSchema(properties={
+        'farm_id':{'type':'string'},'device_id':{'type':'string'},'days':{'type':'integer'},
+        'start_ts':{'type':'integer'},'end_ts':{'type':'integer'},'channel_id':{'type':'string'}}))
+    turn=env.turn([proposal('pump.get_history',{'device_id':str(env.device)})],
+                  query='Xem lịch sử bật tắt của bơm ở trạm khác trong 30 ngày qua.',selected_tools=['pump.get_history'])
+    await turn.run()
+    assert not env.calls and [c['id'] for c in turn.interaction['choices']]==[str(b)]
+    pending=get_pending_action(turn.interaction['action_id']); frozen=pending.arguments.copy()
+    monkeypatch.setattr('app.mcp.core.tool_registry.tool_registry',env.registry)
+    monkeypatch.setattr('app.agents.unified_router.EntityVerifier.load_inventory',AsyncMock(return_value=env.inventory))
+    monkeypatch.setattr('app.mcp.core.operational_policy.load_target',AsyncMock(return_value=(NS(id=env.farm,name='Vườn A'),NS(id=b,farm_id=env.farm))))
+    monkeypatch.setattr('app.agents.shared_orchestrator._persist_turn_message',AsyncMock())
+    env.service.get_chat_message_content.side_effect=[NS(content=json.dumps(answer(['e1'],parts=1)))]
+    db=NS(execute=AsyncMock(return_value=NS(scalars=lambda:NS(all=lambda:[env.farm,env.other]))))
+    response=await select_chat_target(SelectionRequest(action_id=pending.action_id,choice_id=str(b),session_id=env.ctx.conversation_id),
+                                     NS(id=env.ctx.user_id,role=UserRole.ADMIN,farm_id=env.farm),db)
+    assert response['status']=='EXECUTED'
+    assert len(env.calls)==1 and env.calls[0][1]['device_id']==str(b)
+    actual=env.calls[0][1]
+    assert actual['end_ts']-actual['start_ts']==30*86400000
+    assert actual['start_ts']==frozen['start_ts'] and actual['end_ts']==frozen['end_ts']
 
 
 def test_truncated_collection_keeps_its_shape_and_pagination_metadata():
@@ -458,9 +558,13 @@ def test_truncated_collection_keeps_its_shape_and_pagination_metadata():
 
 @pytest.mark.asyncio
 async def test_ttft_ignores_empty_stream_chunks_and_keeps_partial_json_private(env,monkeypatch):
+    from app.agents.ollama_timing import decision_clock, trace_request
     clock={'ns':1_000_000_000}
     monkeypatch.setattr('app.agents.qwen_loop.time.monotonic_ns',lambda:clock['ns'])
     async def stream(**kwargs):
+        request=NS(extensions={})
+        await trace_request(request)
+        await request.extensions["trace"]("http11.send_request_body.complete", {"secret":"private"})
         yield [NS(content="",inner_content={})]
         clock['ns']+=2_000_000
         yield [NS(content='{"action":',inner_content={})]
@@ -475,6 +579,7 @@ async def test_ttft_ignores_empty_stream_chunks_and_keeps_partial_json_private(e
     assert model['ttft_ms']==2 and model['latency_ms']==5
     assert model['first_token_monotonic_ns']>=model['started_monotonic_ns']
     assert model['provider_metrics']['eval_count']==12
+    assert model['http_offsets_ms']=={'sent_ms':0} and decision_clock.get() is None
     assert turn.state.reason=='CANNOT_COMPLETE' and not env.calls
     env.service.get_chat_message_content.assert_not_awaited()
 

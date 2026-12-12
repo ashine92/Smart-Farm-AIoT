@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from app.mcp.core.tool_registry import tool_registry
 from app.mcp.core.types import MCPToolResult, ToolInputSchema
 from app.core.config import get_settings
+from app.models.enums import AlarmSeverity
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +194,8 @@ async def query_sensors(
         # 2. Direct PostgreSQL `public.telemetry` fallback (window first, then latest historical records if window empty)
         conn = await asyncpg.connect(db_url, timeout=1.5)
         rows = await conn.fetch(query, target_farm_id)
+        _database_receipt('Telemetry trong cửa sổ truy vấn',target_farm_id,count=len(rows),
+                          filters={'hours':hours,'device_id':device_id})
         if not rows:
             fallback_sql = """
                 SELECT t.id, t.device_id, d.name AS station_name, t.farm_id, t.temperature, t.humidity,
@@ -205,6 +208,8 @@ async def query_sensors(
                 LIMIT 100
             """
             rows = await conn.fetch(fallback_sql, target_farm_id)
+            _database_receipt('Telemetry lịch sử gần nhất — fallback ngoài cửa sổ',target_farm_id,count=len(rows),
+                              filters={'device_id':device_id,'limit':100,'outside_requested_window':True})
         await conn.close()
 
         results = [dict(row) for row in rows]
@@ -263,6 +268,16 @@ async def query_sensors(
         return MCPToolResult.error(f"Database query failed: {str(e)}")
 
 
+def _database_receipt(entity, farm_id, *, count=None, filters=None, unavailable=False):
+    """Receipt beside an actual asyncpg query; ORM engine hooks cannot see it."""
+    from app.citations.provenance import record_source
+    record_source('database',entity,provider='PostgreSQL · asyncpg',
+        state='unavailable' if unavailable else 'queried',
+        scope={'farm_id':farm_id,'filters':filters or {}},
+        fields=[] if count is None else [{'parameter':'returned_count','value':count}],
+        limitations=['Thời điểm truy xuất không phải thời điểm cập nhật từng bản ghi.'])
+
+
 async def get_devices(
     farm_id: Optional[str] = None,
     status: Optional[str] = None,
@@ -313,6 +328,7 @@ async def get_devices(
         query += " ORDER BY d.name"
 
         rows = await conn.fetch(query, *params)
+        _database_receipt('Danh sách thiết bị',target_farm_id,count=len(rows),filters={'status':status})
         await conn.close()
         
         def _serialize(obj):
@@ -339,6 +355,7 @@ async def get_devices(
             results.append(item)
         return MCPToolResult.json_result(results)
     except Exception as e:
+        _database_receipt('Danh sách thiết bị',target_farm_id,filters={'status':status},unavailable=True)
         return MCPToolResult.error(f"Database query failed: {str(e)}")
 
 
@@ -347,6 +364,11 @@ async def get_alarms(
     severity: Optional[str] = None,
 ) -> MCPToolResult:
     """Get active alarms from PostgreSQL."""
+    if severity:
+        severity=severity.lower()
+        if severity=='all':severity=None
+        elif severity not in {s.value for s in AlarmSeverity}:
+            return MCPToolResult.error('INVALID_ALARM_SEVERITY: Mức cảnh báo không hợp lệ; chưa truy vấn.')
     from app.mcp.core.context import current_tool_context
     ctx = current_tool_context.get()
     is_all_farms = str(farm_id or "").strip().upper() == "ALL"
@@ -392,6 +414,7 @@ async def get_alarms(
         query += " ORDER BY a.triggered_at DESC"
 
         rows = await conn.fetch(query, *params)
+        _database_receipt('Cảnh báo chưa giải quyết',target_farm_id,count=len(rows),filters={'severity':severity,'resolved':False})
         await conn.close()
         
         def _serialize(obj):
@@ -405,6 +428,7 @@ async def get_alarms(
         results = [{k: _serialize(v) for k, v in dict(r).items()} for r in rows]
         return MCPToolResult.json_result(results)
     except Exception as e:
+        _database_receipt('Cảnh báo chưa giải quyết',target_farm_id,filters={'severity':severity,'resolved':False},unavailable=True)
         return MCPToolResult.error(f"Database query failed: {str(e)}")
 
 
@@ -416,6 +440,8 @@ async def control_device(
     forecast_rain_mm: Optional[float] = None,
     duration_minutes: Optional[float] = None,
     context: Optional[Dict[str, Any]] = None,
+    channel_id: Optional[str] = None,
+    control_binding_hash: Optional[str] = None,
 ) -> MCPToolResult:
     """
     Control a physical IoT device (turn on/off) with mandatory
@@ -450,16 +476,22 @@ async def control_device(
     from app.core.action_confirmation import has_execution_grant
     from app.mcp.core.operational_policy import public_error, load_target, current_safety, current_rain
     bound_args = dict(device_id=device_id, action=action, farm_id=target_farm_id, duration_minutes=duration_minutes)
+    if channel_id is not None: bound_args['channel_id'] = channel_id
+    if control_binding_hash is not None: bound_args['control_binding_hash'] = control_binding_hash
     if not has_execution_grant('device.control', bound_args):
         return public_error('APPROVAL_REQUIRED')
     try:
         farm, db_device = await load_target('device.control', bound_args, ctx)
-        soil_moisture_pct = await current_safety(target_farm_id)
-        forecast_rain_mm = await current_rain(target_farm_id)
     except ValueError as error:
         return public_error(str(error))
+    try:
+        soil_moisture_pct = await current_safety(target_farm_id,db_device.id)
     except Exception:
-        return public_error('MISSING_CRITICAL_SENSOR_DATA')
+        soil_moisture_pct = None
+    try:
+        forecast_rain_mm = await current_rain(target_farm_id)
+    except Exception:
+        forecast_rain_mm = None
 
     # 3. Evaluate IoTSafetyInterlock
     eval_res = IoTSafetyInterlock.evaluate_control_request(
@@ -470,6 +502,7 @@ async def control_device(
         forecast_rain_mm=forecast_rain_mm,
         user_role=user_role,
         is_confirmed=True,
+        manual_request=True,
     )
     if not eval_res.get('allowed', False):
         return public_error(next(iter(eval_res.get('interlocks_triggered') or []), 'SAFETY_BLOCKED'))
@@ -480,11 +513,20 @@ async def control_device(
         from app.services.device_command_service import DeviceCommandService
         svc = DeviceCommandService()
         meta = db_device.metadata_ or {}
-        target_tb_id = meta.get('thingsboard_id') or meta.get('thingsboard_device_id') or meta.get('tb_device_id')
+        from app.services.pump_control_mapping import control_binding
+        binding = control_binding(db_device, channel_id)
+        target_tb_id = binding['tb_device_id'] if binding else None
         if not target_tb_id:
             return public_error('DEVICE_TRANSPORT_UNCONFIGURED', 'Bơm này chưa được cấu hình kết nối điều khiển.')
-        tb_res = await svc._dispatch_rpc(device_id=target_tb_id, enabled=is_turning_on, db_device=db_device, duration_minutes=duration_minutes)
+        from app.core.action_confirmation import approved_execution
+        grant=approved_execution.get()
+        tb_res = await svc._dispatch_control(device_id=target_tb_id,enabled=is_turning_on,db_device=db_device,
+            duration_minutes=duration_minutes,channel_id=channel_id,user_id=str(ctx.user_id),
+            approval_id=getattr(grant,'action_id',None),session_id=ctx.conversation_id)
         telemetry_observed = bool(tb_res.get("observed", False))
+        if grant and tb_res.get('cycle') and getattr(grant,'interaction',None):
+            grant.interaction['cycle']=tb_res['cycle']
+            grant.interaction['rpc_accepted_at']=tb_res['cycle']['rpc_accepted_at']
         observed_state_val = tb_res.get("observed_state") or (
             ("on" if is_turning_on else "off") if telemetry_observed else "UNVERIFIED_AWAITING_TELEMETRY"
         )
@@ -501,143 +543,52 @@ async def control_device(
             "device_id": device_id,
             "action": "on" if is_turning_on else "off",
             "duration_minutes": duration_minutes,
+            "cycle":tb_res.get('cycle'),
             "farm_id": target_farm_id,
             "soil_moisture_verified_pct": soil_moisture_pct,
             "interlock_evaluation": eval_res,
             "transport_response": tb_res,
             "provenance": {
-                "data_origin": "THINGSBOARD_LIVE_RPC",
+                "data_origin": "SIMULATOR" if tb_res.get('is_simulated') else "THINGSBOARD_LIVE_RPC",
                 "service": "DeviceCommandService",
-                "is_simulated": False,
+                "is_simulated": bool(tb_res.get('is_simulated', False)),
                 "is_realtime": True,
                 "executed_at": now_iso,
             },
             "message": tb_res.get("message", f"Đã gửi lệnh {action} tới thiết bị {device_id} qua ThingsBoard."),
         })
-    except ValueError:
-        return public_error('TIMED_CONTROL_UNSUPPORTED', 'Bơm này chưa được cấu hình tự tắt theo thời lượng; không gửi lệnh bật không giới hạn. Vui lòng kiểm tra cấu hình thiết bị.')
+    except ValueError as exc:
+        return public_error(str(exc))
     except Exception:
         return public_error('TRANSPORT_DISPATCH_FAILED', 'Chưa gửi được lệnh điều khiển tới bơm. Bạn hãy kiểm tra kết nối thiết bị rồi thử lại.')
 
 
 async def get_pump_history(
-    farm_id: Optional[str] = None,
-    device_id: Optional[str] = None,
-    days: int = 7,
-    hours: Optional[int] = None,
+    farm_id: Optional[str] = None, device_id: Optional[str] = None,
+    days: int = 7, hours: Optional[int] = None, channel_id: Optional[str] = None,
+    start_ts: Optional[int] = None, end_ts: Optional[int] = None,
 ) -> MCPToolResult:
-    """
-    Retrieve operational pump runs and irrigation execution history.
-    Queries real `tool_executions` (tool_name='device.control') in PostgreSQL.
-    """
-    try:
-        target_farm_id = _enforce_farm_scope(farm_id)
-    except ValueError as e:
-        return MCPToolResult.error(str(e))
-
+    """Read observed pump state from the station's verified telemetry channel."""
     from app.mcp.core.operational_policy import load_target, public_error
     from app.mcp.core.context import current_tool_context
+    from app.services.pump_history import observed_pump_history
     try:
-        farm, device = await load_target('pump.get_history', {'farm_id':target_farm_id, 'device_id':device_id}, current_tool_context.get())
+        args = {"farm_id": farm_id, "device_id": device_id, "days": days,
+                "hours": hours, "channel_id": channel_id, "start_ts": start_ts, "end_ts": end_ts}
+        farm, device = await load_target('pump.get_history', args, current_tool_context.get())
+        return MCPToolResult.json_result(await observed_pump_history(farm, device, args))
     except ValueError as error:
         return public_error(str(error))
     except Exception:
-        return public_error('TARGET_SERVICE_UNAVAILABLE')
-
-    from datetime import datetime, timezone, timedelta
-    now = datetime.now(timezone.utc)
-
-    # Production DB query against tool_executions (device.control audit log)
-    try:
-        import asyncpg
-        if hours is not None:
-            cutoff_ts = (now - timedelta(hours=max(int(hours), 1))).timestamp()
-            effective_hours = max(int(hours), 1)
-            effective_days = round(effective_hours / 24.0, 2)
-        else:
-            effective_days = max(int(days), 1)
-            effective_hours = effective_days * 24
-            cutoff_ts = (now - timedelta(days=effective_days)).timestamp()
-        db_url = get_settings().async_database_url.replace("+asyncpg", "")
-        conn = await asyncpg.connect(db_url, timeout=2.0)
-        rows = await conn.fetch(
-            """
-            SELECT execution_id, tool_name, status, started_at, duration_ms, input_data, output_data, user_id, farm_id
-            FROM tool_executions
-            WHERE tool_name = 'device.control'
-              AND farm_id = $1
-              AND started_at >= $2
-            ORDER BY started_at DESC
-            LIMIT 50
-            """,
-            str(target_farm_id),
-            cutoff_ts,
-        )
-        await conn.close()
-
-        real_records = []
-        for r in rows:
-            inp = r['input_data']
-            if isinstance(inp, str):
-                try:
-                    inp = json.loads(inp)
-                except (ValueError, TypeError):
-                    inp = {}
-            inp = inp if isinstance(inp, dict) else {}
-            req_dev = inp.get("device_id")
-            if device_id and str(req_dev) != str(device_id):
-                continue
-            output = r['output_data'] or {}
-            if isinstance(output, str):
-                try:
-                    output = json.loads(output)
-                except (ValueError, TypeError):
-                    output = {}
-            if isinstance(output, dict) and isinstance(output.get('result'), str):
-                try:
-                    output = json.loads(output['result'])
-                except (ValueError, TypeError):
-                    output = {}
-            output = output if isinstance(output, dict) else {}
-            real_records.append({
-                "id": str(r["execution_id"]),
-                "device_id": req_dev or device_id or "unknown",
-                "farm_id": str(r["farm_id"] or target_farm_id),
-                "action": inp.get("action", "unknown"),
-                "duration_minutes": inp.get("duration_minutes"),
-                "executed_at": datetime.fromtimestamp(float(r["started_at"]), tz=timezone.utc).isoformat() if r["started_at"] else None,
-                "status": r["status"],
-                "triggered_by_user_id": str(r["user_id"]) if r["user_id"] else None,
-                "state_lifecycle": output.get('state_lifecycle', {}),
-                "is_simulated": False,
-            })
-
-        return MCPToolResult.json_result({
-            "farm_id": target_farm_id,
-            "device_id": device_id,
-            "farm_name": farm.name,
-            "device_name": device.name if device else None,
-            "days_queried": effective_days,
-            "hours_queried": effective_hours,
-            "total_records": len(real_records),
-            "history": real_records,
-            "provenance": {
-                "source": "postgresql.tool_executions",
-                "data_origin": "PRODUCTION_DB",
-                "is_simulated": False,
-                "is_realtime": True,
-                "queried_at": now.isoformat(),
-                "note": "Truy vấn từ bảng lịch sử thực thi lệnh điều khiển (tool_executions).",
-            },
-        })
-    except Exception as e:
-        return MCPToolResult.error(f"Database query failed for pump.get_history: {str(e)}")
+        logger.exception('pump_history service failure')
+        return public_error('TELEMETRY_SERVICE_UNAVAILABLE')
 
 
 def register_database_tools() -> None:
     """Register database tools with the MCP tool registry."""
     tool_registry.register(
         name="database.query_sensors",
+        operation_kind="sensor_read",
         description=(
             "Query actual current or historical ThingsBoard sensor readings for a farm. "
             "Not for recommended cultivation conditions, suitable soil pH, slope, or ideal "
@@ -655,13 +606,14 @@ def register_database_tools() -> None:
         ),
         required_permission="telemetry.view",
         aliases=["sensor_tool.get_latest_telemetry", "sensor_tool.get_telemetry_history"],
-        additional_search_text="độ ẩm đất cảm biến nhiệt độ soil moisture telemetry ThingsBoard lịch sử sensor đo đạc vwc trạm đo",
+        additional_search_text="độ ẩm đất độ ẩm không khí nhiệt độ pH EC mới nhất cảm biến soil moisture air humidity temperature acidity conductivity latest actual readings telemetry ThingsBoard lịch sử sensor đo đạc vwc trạm đo",
         tags=["telemetry", "sensor", "soil_moisture", "iot"],
         pin=True,
     )
     tool_registry.register(
         name="database.get_devices",
-        description="Get device list and status from the database",
+        operation_kind="device_inventory",
+        description="Liệt kê thiết bị và trạng thái ONLINE/OFFLINE đã lưu của trang trại. List devices filtered by status; database status is not a fresh ThingsBoard connectivity probe.",
         handler=get_devices,
         input_schema=ToolInputSchema(
             properties={
@@ -671,35 +623,40 @@ def register_database_tools() -> None:
             required=[],
         ),
         required_permission="device.view",
-        additional_search_text="danh sách thiết bị mã sensor controller trạm quan trắc ThingsBoard devices",
+        additional_search_text="danh sách thiết bị trạng thái đang offline online mất kết nối ngoại tuyến device inventory status disconnected sensor controller trạm quan trắc ThingsBoard devices",
         tags=["devices", "hardware", "iot"],
     )
     tool_registry.register(
         name="pump.get_history",
-        description="Truy xuất lịch sử vận hành bật/tắt của máy bơm tưới, thời gian chạy và lưu lượng nước đã tưới.",
+        operation_kind="history_read",
+        description="Đọc lịch sử trạng thái bật/tắt bơm quan sát từ telemetry ThingsBoard của thiết bị bơm hoặc kênh bơm trên trạm đa chức năng. Không gửi lệnh và không dùng nhật ký lệnh thay lịch sử trạng thái.",
         handler=get_pump_history,
         input_schema=ToolInputSchema(
             properties={
                 "farm_id": {"type": "string", "description": "Farm UUID (tùy chọn)"},
-                "device_id": {"type": "string", "description": "Mã thiết bị bơm (tùy chọn)"},
+                "device_id": {"type": "string", "description": "UUID thiết bị vật lý mang telemetry bơm (có thể là sensor_node)"},
+                "channel_id": {"type": "string", "description": "Kênh bơm đã xác minh trong thiết bị"},
+                "start_ts": {"type": "integer", "description": "Mốc bắt đầu epoch ms cố định do backend xác định"},
+                "end_ts": {"type": "integer", "description": "Mốc kết thúc epoch ms cố định do backend xác định"},
                 "days": {"type": "integer", "description": "Số ngày lịch sử cần truy vấn (mặc định 7)", "default": 7},
                 "hours": {"type": "integer", "description": "Số giờ lịch sử cần truy vấn (tùy chọn, ưu tiên hơn days nếu được cung cấp)"},
             },
             required=[],
         ),
-        required_permission="device.view",
+        required_permission="telemetry.view",
         aliases=["irrigation.pump_history", "database.get_pump_history"],
         additional_search_text="lịch sử bơm nhật ký tưới thời gian tưới lưu lượng nước pump history irrigation logs",
         tags=["pump", "irrigation", "telemetry", "history"],
     )
     tool_registry.register(
         name="database.get_alarms",
+        operation_kind="alarm_read",
         description="Get active alarms from the database",
         handler=get_alarms,
         input_schema=ToolInputSchema(
             properties={
                 "farm_id": {"type": "string", "description": "Farm UUID (optional, inferred from context)"},
-                "severity": {"type": "string", "description": "Optional severity filter"},
+                "severity": {"type": "string", "description": "Lọc mức cảnh báo; bỏ trống hoặc all để lấy mọi mức.", "enum": [s.value for s in AlarmSeverity]+["all"]},
             },
             required=[],
         ),
@@ -709,7 +666,8 @@ def register_database_tools() -> None:
     )
     tool_registry.register(
         name="device.control",
-        description="Control a device by turning it on or off. State-changing action.",
+        operation_kind="pump_control",
+        description="Bật/tắt bơm hoặc thiết bị theo yêu cầu điều khiển, ví dụ bật bơm trong 1 phút. duration_minutes là thời lượng vận hành, không phải cửa sổ lịch sử. Backend giải quyết đối tượng, kiểm tra mapping/tự dừng và yêu cầu xác nhận trước RPC. Không đọc lịch sử hoặc tự quyết định có cần tưới.",
         handler=control_device,
         input_schema=ToolInputSchema(
             properties={
@@ -719,6 +677,8 @@ def register_database_tools() -> None:
                 "soil_moisture_pct": {"type": "number", "description": "Optional current soil moisture (% VWC) for safety interlock validation"},
                 "forecast_rain_mm": {"type": "number", "description": "Optional forecast rainfall (mm) for safety interlock validation"},
                 "duration_minutes": {"type": "number", "description": "Optional pump runtime duration in minutes (max 60)"},
+                "channel_id": {"type": "string", "description": "Backend-validated pump control channel"},
+                "control_binding_hash": {"type": "string", "description": "Backend-owned approval binding fingerprint"},
             },
             required=["device_id", "action"],
         ),

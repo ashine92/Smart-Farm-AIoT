@@ -37,6 +37,7 @@ def _enforce_admin_manage_permission() -> Dict[str, Any]:
 async def list_users(
     search: Optional[str] = None,
     role: Optional[str] = None,
+    role_filter: Optional[str] = None,
     is_active: Optional[bool] = None,
     page: int = 1,
     page_size: int = 20,
@@ -49,7 +50,9 @@ async def list_users(
     except (ValueError, PermissionError) as e:
         return MCPToolResult.error(str(e))
 
-    effective_page_size = int(limit) if limit is not None else int(page_size or 20)
+    if role and role_filter and role.upper()!=role_filter.upper():return MCPToolResult.error('AMBIGUOUS_ROLE_FILTER')
+    role=role_filter if role_filter is not None else role
+    effective_page_size = max(1,min(100,int(limit) if limit is not None else int(page_size or 20)))
 
     async with get_session_context() as session:
         service = UserService(session)
@@ -58,7 +61,7 @@ async def list_users(
             try:
                 user_role_enum = UserRole(role.upper())
             except ValueError:
-                pass
+                return MCPToolResult.error('INVALID_ROLE: Vai trò tài khoản không hợp lệ; chưa truy vấn.')
 
         users, total = await service.list_users(
             page=page,
@@ -69,6 +72,7 @@ async def list_users(
         )
 
         result_data = {
+            "applied_filters": {"search":search,"role":role.upper() if role else None,"is_active":is_active},
             "total": total,
             "page": page,
             "page_size": effective_page_size,
@@ -89,19 +93,33 @@ async def list_users(
         return MCPToolResult.json_result(result_data)
 
 
-async def get_user(user_id: str) -> MCPToolResult:
+async def get_user(user_id: Optional[str] = None, username: Optional[str] = None, target_user_id: Optional[str] = None) -> MCPToolResult:
     """Get profile details of a specific user."""
     try:
         _enforce_admin_manage_permission()
     except (ValueError, PermissionError) as e:
         return MCPToolResult.error(str(e))
 
+    if user_id and target_user_id and user_id!=target_user_id:return MCPToolResult.error('AMBIGUOUS_USER_TARGET')
+    user_id=target_user_id or user_id
+    if user_id:
+        try: user_id=str(uuid.UUID(user_id))
+        except (ValueError,TypeError): return MCPToolResult.error('INVALID_ENTITY_ID: UUID tài khoản không hợp lệ; hãy tra username thật.')
+    elif not username:
+        return MCPToolResult.json_result({'status':'clarification_required','message':'Cần username hoặc UUID tài khoản.'})
     async with get_session_context() as session:
         service = UserService(session)
-        try:
-            user = await service.get_user(user_id)
-        except Exception as e:
-            return MCPToolResult.error(f"Không tìm thấy người dùng: {str(e)}")
+        if not user_id:
+            from sqlalchemy import select
+            from app.models.user import User
+            user=(await session.execute(select(User).where(User.username==username))).scalar_one_or_none()
+            if user is None: return MCPToolResult.error('USER_NOT_FOUND: Không tìm thấy username này.')
+        else:
+            try:user = await service.get_user(uuid.UUID(user_id))
+            except Exception:
+                return MCPToolResult.error('USER_LOOKUP_FAILED: Không lấy được tài khoản đích; chưa thay bằng tài khoản khác.')
+        if username and user.username!=username:
+            return MCPToolResult.error('USER_TARGET_MISMATCH: UUID và username không cùng tài khoản; chưa thay bằng tài khoản khác.')
 
         return MCPToolResult.json_result({
             "id": str(user.id),
@@ -161,12 +179,13 @@ def register_user_tools() -> None:
     """Register User Administration tools into the MCP registry."""
     tool_registry.register(
         name="user.list",
+        operation_kind="user_list",
         description="Liệt kê danh sách tài khoản người dùng, nhân sự hoặc nông dân trong hệ thống.",
         handler=list_users,
         input_schema=ToolInputSchema(
             properties={
                 "search": {"type": "string", "description": "Từ khóa tìm kiếm theo tên, username, email"},
-                "role": {"type": "string", "description": "Lọc theo vai trò: ADMIN, FARM_MANAGER, FARMER, AGRICULTURAL_EXPERT"},
+                "role_filter": {"type": "string", "enum":["ADMIN","FARM_MANAGER","FARMER","AGRICULTURAL_EXPERT"], "description": "Bộ lọc vai trò tài khoản đích; không đổi vai trò người gọi."},
                 "is_active": {"type": "boolean", "description": "Lọc theo trạng thái hoạt động (true/false)"},
                 "page": {"type": "integer", "description": "Số trang (mặc định 1)"},
                 "page_size": {"type": "integer", "description": "Số lượng bản ghi mỗi trang (mặc định 20)"},
@@ -182,13 +201,15 @@ def register_user_tools() -> None:
 
     tool_registry.register(
         name="user.get",
-        description="Xem chi tiết hồ sơ tài khoản người dùng theo user_id.",
+        operation_kind="user_detail",
+        description="Xem chi tiết đúng tài khoản ứng dụng theo username chính xác hoặc user_id thật; khác với danh sách và tài khoản Notion.",
         handler=get_user,
         input_schema=ToolInputSchema(
             properties={
-                "user_id": {"type": "string", "description": "UUID của người dùng cần tra cứu"},
+                "target_user_id": {"type": "string", "format":"uuid", "x-entity-collection":"users", "description": "UUID tài khoản đích cần tra cứu; không phải identity người gọi."},
+                "username": {"type":"string","description":"Username chính xác trong ứng dụng, dùng nếu chưa biết UUID."},
             },
-            required=["user_id"],
+            required=[],
         ),
         required_permission="user.manage",
         category="user",

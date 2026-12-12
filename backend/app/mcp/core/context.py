@@ -1,9 +1,18 @@
 import contextvars
 from typing import Set, Optional
 from uuid import UUID
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr
 
 class ToolExecutionContext(BaseModel):
+    _pump_source_cache: dict = PrivateAttr(default_factory=dict)
+    _previous_target: dict = PrivateAttr(default_factory=dict)
+    _target_request: dict = PrivateAttr(default_factory=dict)
+    _original_request: str = PrivateAttr(default='')
+    _turn_provenance: dict = PrivateAttr(default_factory=dict)
+    _report_source_execution_ids: list = PrivateAttr(default_factory=list)
+    # Set only by trusted evaluation runners, never by normal chat input.
+    # Paid API accounting stays enforced independently by BudgetTransport.
+    _evaluation_case_key: Optional[str] = PrivateAttr(default=None)
     user_id: UUID
     user_role: str
     permissions: Set[str]
@@ -22,4 +31,5 @@ class ToolExecutionContext(BaseModel):
 
 # Context variable for tool execution
 current_tool_context = contextvars.ContextVar("current_tool_context", default=None)
+current_tool_call_id = contextvars.ContextVar("current_tool_call_id", default=None)
 ToolContext = ToolExecutionContext

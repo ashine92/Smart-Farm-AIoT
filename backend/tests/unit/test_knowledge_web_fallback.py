@@ -133,14 +133,15 @@ def test_native_and_generic_bridges_run_same_fallback_and_trace(native):
         current_native_tool_traces.reset(token)
 
 
-def test_web_tool_preserves_provider_url_and_does_not_trust_domain_in_path():
+@pytest.mark.asyncio
+async def test_web_tool_preserves_provider_url_and_does_not_trust_domain_in_path():
     from app.mcp.tools.web_search import search_web
 
     provider = [{"href": WEB_URL, "title": "Pineapple planting", "body": "Healthy pineapple shoots."},
                 {"href": "https://untrusted.example/fao.org/article", "title": "Other", "body": "Another snippet."},
                 {"href": "https://", "title": "Invalid", "body": "No usable source."}]
     with patch("app.mcp.tools.web_search.asyncio.to_thread", new_callable=AsyncMock, return_value=provider):
-        payload = parse_tool_result(complete(search_web("pineapple planting")))[1]
+        payload = parse_tool_result(await search_web("pineapple planting"))[1]
     assert payload["results"][0]["url"] == WEB_URL
     assert payload["results"][0]["is_trusted_source"] is True
     assert payload["results"][1]["is_trusted_source"] is False

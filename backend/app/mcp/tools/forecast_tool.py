@@ -95,6 +95,8 @@ async def predict_environment(
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             data = resp.json()
+            from app.citations.provenance import weather_receipt
+            weather_receipt('Open-Meteo', url, params, data)
     except Exception as e:
         logger.error(f"Open-Meteo hourly forecast fetch error for farm {f_uuid}: {e}")
         return MCPToolResult.error(

@@ -901,6 +901,9 @@ def is_conversational_greeting(query: str) -> bool:
     }
     if clean in greetings:
         return True
+    if clean in {'chào bạn bạn có thể giúp gì cho tôi', 'bạn có thể giúp gì cho tôi',
+                 'bạn có thể làm gì', 'hello what can you help me with', 'what can you do'}:
+        return True
     if len(words) == 1 and words[0] in greetings:
         return True
 

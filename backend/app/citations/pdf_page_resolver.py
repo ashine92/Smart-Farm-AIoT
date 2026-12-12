@@ -153,7 +153,7 @@ def resolve_chunk_pdf_pages(
     phys = existing_physical_page
     printed = existing_printed_page
 
-    if phys is not None and pdf_path is None:
+    if phys is not None:
         if printed is not None and str(printed).strip() == str(phys):
             printed = None
         return {"physical_page": int(phys), "printed_page": printed}
@@ -248,3 +248,26 @@ def resolve_chunk_pdf_pages(
         return {"physical_page": p_num, "printed_page": p_printed}
 
     return {"physical_page": None, "printed_page": None}
+
+_pending_page_resolution = None
+
+async def resolve_chunk_pdf_pages_async(**kwargs):
+    """Keep expensive PDF indexing off the event loop, with one bounded worker."""
+    import asyncio
+    from app.rag.timing import remaining
+    global _pending_page_resolution
+    # Ingestion metadata already supplies a physical page. Respect it directly.
+    if kwargs.get("existing_physical_page") is not None or not kwargs.get("pdf_path"):
+        return resolve_chunk_pdf_pages(**kwargs)
+    budget=remaining()
+    if _pending_page_resolution is not None and not _pending_page_resolution.done():
+        return {"physical_page":None,"printed_page":kwargs.get("existing_printed_page"),"resolution_status":"worker_busy"}
+    if budget is not None and budget<=0:
+        return {"physical_page":None,"printed_page":kwargs.get("existing_printed_page"),"resolution_status":"budget_exhausted"}
+    _pending_page_resolution=asyncio.create_task(asyncio.to_thread(resolve_chunk_pdf_pages,**kwargs))
+    _pending_page_resolution.add_done_callback(lambda task:None if task.cancelled() else task.exception())
+    try:
+        return await asyncio.wait_for(asyncio.shield(_pending_page_resolution),
+                                      timeout=budget*.5 if budget is not None else None)
+    except TimeoutError:
+        return {"physical_page":None,"printed_page":kwargs.get("existing_printed_page"),"resolution_status":"timeout"}

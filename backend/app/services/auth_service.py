@@ -196,12 +196,21 @@ def _send_smtp_email_sync(
         logger.warning("SMTP credentials not configured; email recorded in sandbox only", recipient=recipient_email)
         return
 
-    with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
-        server.ehlo()
-        server.starttls()
-        server.ehlo()
-        server.login(smtp_user, smtp_pass)
-        server.sendmail(from_email, [recipient_email], msg.as_string())
+    from app.services.email_test_guard import reserve_email, finish_email
+    receipt = reserve_email(recipient_email, subject, html_body)
+    try:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(smtp_user, smtp_pass)
+            refused = server.sendmail(from_email, [recipient_email], msg.as_string())
+            if refused:
+                raise RuntimeError("SMTP recipient refused")
+        finish_email(receipt, "smtp_accepted")
+    except Exception:
+        finish_email(receipt, "failed")
+        raise
 
 
 class AuthService:

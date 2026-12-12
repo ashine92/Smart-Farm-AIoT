@@ -58,20 +58,28 @@ router = APIRouter(prefix="/irrigation", tags=["Irrigation Decision Support"])
 async def analyze_irrigation(
     req: IrrigationAnalyzeRequest,
     current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """Analyze current irrigation need and root-zone water balance for a farm/plot."""
     farm_id_str = str(req.farm_id) if req.farm_id else (str(current_user.farm_id) if current_user.farm_id else None)
-    target_date_str = str(req.target_date) if req.target_date else str(date.today())
-
-    tool_res = await analyze_irrigation_need(
-        farm_id=farm_id_str,
-        plot_id=req.plot_id or "MD2_ZONE_01",
-        date=target_date_str,
-        include_forecast=req.include_forecast,
-        irrigated_area_m2=req.irrigated_area_m2,
-        flow_rate_m3_h=req.flow_rate_m3_h,
-        simulated_days=req.simulation_days,
-    )
+    from app.core.permissions import has_permission, ROLE_PERMISSIONS
+    from app.mcp.core.context import ToolExecutionContext, current_tool_context
+    if not has_permission(current_user.role, 'irrigation.view'):
+        raise HTTPException(403, 'Bạn không có quyền phân tích tưới.')
+    if not farm_id_str:
+        raise HTTPException(400, 'Vui lòng chọn trang trại.')
+    await require_farm_access(UUID(farm_id_str), current_user, db)
+    token = current_tool_context.set(ToolExecutionContext(user_id=current_user.id,
+        user_role=current_user.role, permissions=ROLE_PERMISSIONS.get(current_user.role, set()),
+        allowed_farm_ids={UUID(farm_id_str)}, active_farm_id=UUID(farm_id_str)))
+    try:
+        tool_res = await analyze_irrigation_need(
+            farm_id=farm_id_str, plot_id=req.plot_id, zone_id=req.zone_id,
+            date=str(req.target_date) if req.target_date else None,
+            include_forecast=req.include_forecast, irrigated_area_m2=req.irrigated_area_m2,
+            flow_rate_m3_h=req.flow_rate_m3_h, simulated_days=req.simulation_days)
+    finally:
+        current_tool_context.reset(token)
 
     if tool_res.isError:
         raise HTTPException(
@@ -85,7 +93,7 @@ async def analyze_irrigation(
     return IrrigationAnalysisResponse(
         plot_id=data["plot_id"],
         farm_id=data.get("farm_id"),
-        status="SUCCESS",
+        status="SUCCESS" if data.get('irrigation_history', {}).get('complete') else "PARTIAL_ESTIMATED",
         recommendation=data["recommendation"],
         latest_daily_result=data.get("latest_daily_water_balance"),
         assumptions=data.get("assumptions", []),
@@ -94,6 +102,10 @@ async def analyze_irrigation(
         calibration_status=data.get("calibration_status", "UNCALIBRATED"),
         model_version=data.get("model_version", "pyfao56-1.4.3"),
         timestamp=datetime.utcnow().isoformat(),
+        zone_id=data.get('zone_id'), irrigation_history=data.get('irrigation_history'),
+        daily_water_balance=data.get('daily_water_balance', []),
+        timezone=data.get('timezone'), analysis_as_of=data.get('analysis_as_of'),
+        input_provenance=data.get('input_provenance', []), weather_data_source=data.get('weather_data_source'),
     )
 
 
@@ -115,7 +127,7 @@ async def simulate_custom_sequence(
             rhmax_pct=r.rhmax_pct,
             rhmin_pct=r.rhmin_pct,
             rhmean_pct=r.rhmean_pct,
-            wind_speed_m_s=r.wind_speed_m_s or 2.0,
+            wind_speed_m_s=r.wind_speed_m_s if r.wind_speed_m_s is not None else 2.0,
             solar_radiation_mj_m2=r.solar_radiation_mj_m2,
             rain_mm=r.rain_mm,
             irrigation_mm=r.irrigation_mm,

@@ -1,0 +1,254 @@
+{
+  "configured_enabled": false,
+  "model": "BAAI/bge-m3",
+  "device": "cpu",
+  "request_timeout_seconds": 3.0,
+  "mock_vectors_allowed": false,
+  "production_configuration_modified": false,
+  "business_tools_executed": false,
+  "cases": [
+    {
+      "query": "Cho tôi thông tin trang trại gồm diện tích, địa chỉ và tọa độ GPS.",
+      "cold": {
+        "method": "hybrid_rrf",
+        "names": [
+          "farm.get",
+          "farm_location_update",
+          "notification.list"
+        ],
+        "semantic_scores": {
+          "farm.get": 0.7215,
+          "farm_location_update": 0.678,
+          "farm.list": 0.5904
+        },
+        "fallback_reason": null,
+        "latency_ms": 1463.37
+      },
+      "semantic_top5": [
+        {
+          "tool": "farm.get",
+          "score": 0.72155
+        },
+        {
+          "tool": "farm_location_update",
+          "score": 0.678017
+        },
+        {
+          "tool": "farm.list",
+          "score": 0.590362
+        },
+        {
+          "tool": "weather.get_current",
+          "score": 0.564085
+        },
+        {
+          "tool": "database.get_devices",
+          "score": 0.545126
+        }
+      ],
+      "ready": {
+        "method": "hybrid_rrf",
+        "names": [
+          "farm.get",
+          "farm_location_update",
+          "notification.list"
+        ],
+        "semantic_scores": {
+          "farm.get": 0.7215,
+          "farm_location_update": 0.678,
+          "farm.list": 0.5904
+        },
+        "fallback_reason": null,
+        "latency_ms": 3.6
+      },
+      "wait_for_same_embedding_job_ms": 6.56
+    },
+    {
+      "query": "Liệt kê các thiết bị đang OFFLINE trong trang trại hiện tại.",
+      "cold": {
+        "method": "hybrid_rrf",
+        "names": [
+          "database.get_devices",
+          "farm.list",
+          "notification.list"
+        ],
+        "semantic_scores": {
+          "database.get_devices": 0.7509,
+          "farm.list": 0.652,
+          "notification.list": 0.5632
+        },
+        "fallback_reason": null,
+        "latency_ms": 722.3
+      },
+      "semantic_top5": [
+        {
+          "tool": "database.get_devices",
+          "score": 0.750888
+        },
+        {
+          "tool": "farm.list",
+          "score": 0.65202
+        },
+        {
+          "tool": "notification.list",
+          "score": 0.56319
+        },
+        {
+          "tool": "database.query_sensors",
+          "score": 0.537349
+        },
+        {
+          "tool": "farm_location_update",
+          "score": 0.534576
+        }
+      ],
+      "ready": {
+        "method": "hybrid_rrf",
+        "names": [
+          "database.get_devices",
+          "farm.list",
+          "notification.list"
+        ],
+        "semantic_scores": {
+          "database.get_devices": 0.7509,
+          "farm.list": 0.652,
+          "notification.list": 0.5632
+        },
+        "fallback_reason": null,
+        "latency_ms": 16.24
+      },
+      "wait_for_same_embedding_job_ms": 34.423
+    },
+    {
+      "query": "Cho tôi nhiệt độ, độ ẩm không khí, độ ẩm đất, pH và EC mới nhất.",
+      "cold": {
+        "method": "hybrid_rrf",
+        "names": [
+          "database.query_sensors",
+          "weather.get_forecast",
+          "weather.get_current"
+        ],
+        "semantic_scores": {
+          "database.query_sensors": 0.6235,
+          "weather.get_current": 0.5693,
+          "weather.get_forecast": 0.5669
+        },
+        "fallback_reason": null,
+        "latency_ms": 954.98
+      },
+      "semantic_top5": [
+        {
+          "tool": "database.query_sensors",
+          "score": 0.623455
+        },
+        {
+          "tool": "weather.get_current",
+          "score": 0.569269
+        },
+        {
+          "tool": "weather.get_forecast",
+          "score": 0.56687
+        },
+        {
+          "tool": "farm_location_update",
+          "score": 0.547241
+        },
+        {
+          "tool": "irrigation.analyze_need",
+          "score": 0.501628
+        }
+      ],
+      "ready": {
+        "method": "hybrid_rrf",
+        "names": [
+          "database.query_sensors",
+          "weather.get_forecast",
+          "weather.get_current"
+        ],
+        "semantic_scores": {
+          "database.query_sensors": 0.6235,
+          "weather.get_current": 0.5693,
+          "weather.get_forecast": 0.5669
+        },
+        "fallback_reason": null,
+        "latency_ms": 13.3
+      },
+      "wait_for_same_embedding_job_ms": 17.093
+    },
+    {
+      "query": "How deep should I dig the furrow to put fertilizer when basal dressing before planting?",
+      "cold": {
+        "method": "hybrid_rrf",
+        "names": [
+          "knowledge.search",
+          "irrigation.analyze_need",
+          "database.query_sensors"
+        ],
+        "semantic_scores": {
+          "knowledge.search": 0.4748,
+          "irrigation.analyze_need": 0.4509,
+          "database.query_sensors": 0.3504
+        },
+        "fallback_reason": null,
+        "latency_ms": 1067.84
+      },
+      "semantic_top5": [
+        {
+          "tool": "knowledge.search",
+          "score": 0.474774
+        },
+        {
+          "tool": "irrigation.analyze_need",
+          "score": 0.450942
+        },
+        {
+          "tool": "database.query_sensors",
+          "score": 0.350431
+        },
+        {
+          "tool": "weather.get_forecast",
+          "score": 0.346033
+        },
+        {
+          "tool": "table.query",
+          "score": 0.344591
+        }
+      ],
+      "ready": {
+        "method": "hybrid_rrf",
+        "names": [
+          "knowledge.search",
+          "irrigation.analyze_need",
+          "database.query_sensors"
+        ],
+        "semantic_scores": {
+          "knowledge.search": 0.4748,
+          "irrigation.analyze_need": 0.4509,
+          "database.query_sensors": 0.3504
+        },
+        "fallback_reason": null,
+        "latency_ms": 5.5
+      },
+      "wait_for_same_embedding_job_ms": 10.043
+    }
+  ],
+  "authorized_tool_count": 27,
+  "subject_resolution": "most_recent_owner_of_exact_query",
+  "configured_baseline": {
+    "method": "bm25",
+    "names": [
+      "farm.get",
+      "farm_location_update",
+      "notification.list"
+    ],
+    "semantic_fallback_reason": null
+  },
+  "probe_override": "enabled only inside this process; no persistent changes",
+  "warmup_seconds": 276.593,
+  "real_model_loaded": true,
+  "model_class": "M3Embedder",
+  "vector_dimensions": [
+    1024
+  ],
+  "cached_tool_count": 27
+}

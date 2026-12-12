@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { documentSourceUrl } from '../lib/sourceProvenance';
 import { motion } from 'framer-motion';
 import {
   X, BookOpen, FileText, Layers, ShieldCheck, Sparkles, Search,
@@ -66,6 +67,7 @@ export default function DocumentDetailModal({
   const [docData, setDocData] = useState(initialDoc);
   const [chunks, setChunks] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [sourceError, setSourceError] = useState(null);
   const [expandedChunks, setExpandedChunks] = useState(new Set());
   const [copiedId, setCopiedId] = useState(null);
 
@@ -91,6 +93,7 @@ export default function DocumentDetailModal({
     let isMounted = true;
     const fetchDocAndChunks = async () => {
       setIsLoading(true);
+      setSourceError(null);
       setDocSearchTerm('');
       setChunkSearchTerm('');
       setFilterOnlyMatching(false);
@@ -117,13 +120,27 @@ export default function DocumentDetailModal({
         }
 
         if (resolvedId) {
-          const needContent = !currentDoc || !currentDoc.content;
+          if(!documentSourceUrl(resolvedId,'content',citationMeta||{})) {
+            if(isMounted)setSourceError('Định danh tài liệu chưa hợp lệ; chưa gửi truy vấn mở nguồn.');
+            return;
+          }
+          const needContent = !currentDoc || !currentDoc.content || citationMeta?.content_hash || citationMeta?.version;
           const [contentRes, chunkRes] = await Promise.all([
             needContent
-              ? fetch(`/api/v1/knowledge/documents/${resolvedId}/content`, { headers }).catch(() => null)
+              ? fetch(documentSourceUrl(resolvedId,'content',citationMeta||{}), { headers }).catch(() => null)
               : Promise.resolve(null),
-            fetch(`/api/v1/knowledge/documents/${resolvedId}/chunks`, { headers }).catch(() => null),
+            fetch(documentSourceUrl(resolvedId,'chunks',citationMeta||{}), { headers }).catch(() => null),
           ]);
+
+          if ([contentRes,chunkRes].some(response=>response&&[403,404,409].includes(response.status))) {
+            if(isMounted) {
+              setDocData(null);setChunks([]);
+              setSourceError([contentRes,chunkRes].some(response=>response?.status===409)
+                ? 'Tài liệu đã đổi phiên bản so với nguồn trích. Đoạn đã lưu trong hội thoại vẫn giữ nguyên; cần truy xuất lại để xem phiên bản mới.'
+                : 'Không còn quyền mở nguồn hoặc tài liệu không còn khả dụng. Không dùng nội dung tài liệu khác để thay thế.');
+            }
+            return;
+          }
 
           if (contentRes && contentRes.ok) {
             const data = await contentRes.json();
@@ -196,10 +213,8 @@ export default function DocumentDetailModal({
       setPdfError(null);
       try {
         const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
-        const pdfEndpoint =
-          docData?.pdf_url ||
-          citationMeta?.pdf_url ||
-          `/api/v1/knowledge/documents/${resolvedDocId}/pdf`;
+        const pdfEndpoint = documentSourceUrl(resolvedDocId,'pdf',citationMeta||{});
+        if(!pdfEndpoint)throw new Error('Định danh nguồn tài liệu chưa hợp lệ.');
         const res = await fetch(pdfEndpoint, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
@@ -461,6 +476,7 @@ export default function DocumentDetailModal({
           </div>
         </div>
 
+        {sourceError && <p role="alert" className="px-6 py-3 text-sm text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30">{sourceError}</p>}
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-4 custom-scrollbar text-sm flex-1 min-h-[400px]">
           {isLoading ? (

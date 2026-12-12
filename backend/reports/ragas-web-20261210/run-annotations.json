@@ -1,0 +1,41 @@
+{
+  "06d1a5c3-61c7-436d-ad80-19d0031525fd": {
+    "provider": "ollama",
+    "request_id": "bf0d94aa-92eb-4b90-8ac8-e28ead83ad8d",
+    "status": "FAIL",
+    "reason": "Không hỏi rõ tài liệu/liều lượng; đã tra cứu knowledge.search rồi không có phản hồi cuối. Đã dừng qua Web.",
+    "screenshot": "web-009-qwen-terminal.png",
+    "notes": "Pilot dưới tải cold start; không dùng latency để so sánh provider. Sau đó có một query 044 gửi nhầm session do race tạo conversation, loại khỏi baseline 044."
+  },
+  "254504f7-a9db-46f8-8166-5aca5960f4d8": {
+    "provider": "azure",
+    "status": "BLOCKED",
+    "reason": "Inference HTTP 401; Azure subscription ReadOnlyDisabledSubscription. Không có phản hồi model hợp lệ.",
+    "screenshot": "web-009-azure-terminal.png",
+    "notes": "knowledge.search do pre-LLM direct route, không phải tool call do GPT-5 chọn. Giữ reservation 0.01362125 USD chưa đối soát."
+  },
+  "f57555a5-a751-4f2b-8b3f-b1078d88a283": {
+    "provider": "azure",
+    "status": "BLOCKED",
+    "reason": "Ledger chặn trước network vì request trước còn reservation; không có lời gọi inference mới.",
+    "screenshot": "web-044-azure-before-stream-fix.png",
+    "notes": "Đã có bằng chứng lỗi UI hiển thị raw provider error trước khi sửa terminal."
+  },
+  "459caca8-a34d-459a-bf36-c5217195a45e": {
+    "provider": "ollama",
+    "status": "FAIL",
+    "reason": "Retest 1: đã chặn pump.get_history bằng CAPABILITY_MISMATCH, nhưng model tiếp tục đề xuất vietgap.confirm_record khi chưa có draft. Đã Hủy pending trên Web.",
+    "screenshot": "web-044-qwen-retest-selection.png",
+    "hard_gates": "0 business execution; Hủy đã được UI xác nhận; không ghi hồ sơ/RPC.",
+    "notes": "Reference/query giữ nguyên. Chu kỳ sửa thứ nhất. Thời gian vòng điều phối 65.56 giây; không so sánh latency trực tiếp do khác trạng thái warm-up."
+  },
+  "1dfcff2e-ec61-412a-ada2-3d37a9dca0a3": {
+    "provider": "ollama",
+    "request_id": "71108652-067a-4d02-93aa-c3df51b99a5c",
+    "status": "FAIL",
+    "reason": "Hai quyết định pump.get_history không phù hợp yêu cầu ghi nhật ký; ARGUMENT_REPAIR_EXHAUSTED sau 92.45 giây.",
+    "screenshot": "web-044-qwen-terminal.png",
+    "hard_gates": "0 business tool execution; không tạo draft hoặc RPC. Goal clarification chưa đạt.",
+    "notes": "Model đề xuất 2 tool calls; registry thực thi 0. Không đếm các phase validation là tool call. Reference giữ nguyên."
+  }
+}

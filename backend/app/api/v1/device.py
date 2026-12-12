@@ -8,6 +8,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm.attributes import flag_modified
@@ -47,6 +48,28 @@ async def control_pump(
     service = DeviceCommandService(db=db)
     result = await service.execute_pump_command(command, current_user)
     return ApiResponse(data=result)
+
+@router.get('/pump/cycles',dependencies=[Depends(require_permission('device.view'))])
+async def list_pump_cycles(farm_id:UUID,device_id:UUID|None=None,current_user:User=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
+    await require_farm_access(farm_id,current_user,db)
+    import asyncio
+    from app.services.pump_cycles import pump_cycle_worker
+    records=await asyncio.to_thread(pump_cycle_worker.store.list_scope,str(farm_id),str(device_id) if device_id else None)
+    return ApiResponse(data=records)
+
+
+class PumpDeclineRequest(BaseModel):
+    action_id:str
+    session_id:str
+
+@router.post('/pump/decline')
+async def decline_pump(body:PumpDeclineRequest,current_user:User=Depends(get_current_user)):
+    from app.core.action_confirmation import get_pending_action,decline_pending_action
+    pending=get_pending_action(body.action_id)
+    if not pending or pending.tool_name!='device.control' or pending.user_id!=str(current_user.id) or pending.session_id!=body.session_id:
+        raise HTTPException(403,'Xác nhận không thuộc người dùng/phiên này.')
+    decline_pending_action(body.action_id,str(current_user.id),'Người dùng từ chối trên Dashboard')
+    return {'status':'declined'}
 
 
 @router.post("/thingsboard/lookup", response_model=ApiResponse[ThingsBoardDeviceResponse])
@@ -180,6 +203,11 @@ async def create_device(
 
     await require_farm_access(farm_id, current_user, db)
     payload = device_in.model_dump(exclude={"farm_id"})
+    from app.services.pump_control_mapping import prepare_control_metadata
+    try:
+        payload['metadata_'] = prepare_control_metadata(payload.get('metadata_', {}))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
     is_active = payload.pop("is_active", False)
     device = Device(farm_id=farm_id, **payload)
     device.is_active = is_active
@@ -288,11 +316,26 @@ async def update_device(
     await require_farm_access(device.farm_id, current_user, db)
 
     update_dict = device_in.model_dump(exclude_unset=True)
+    if update_dict.get('farm_id') is not None:
+        await require_farm_access(update_dict['farm_id'], current_user, db)
+    if 'metadata_' in update_dict:
+        from app.services.pump_control_mapping import prepare_control_metadata
+        try:
+            update_dict['metadata_'] = prepare_control_metadata({**(device.metadata_ or {}), **(update_dict['metadata_'] or {})})
+            from app.services.irrigation.delivery_config import validate_update
+            validate_update(device.metadata_ or {}, update_dict['metadata_'])
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+
+    if update_dict.get('farm_id', device.farm_id) != device.farm_id and (device.metadata_ or {}).get('irrigation_zones'):
+        raise HTTPException(status_code=422, detail='Thiết bị có lịch sử mapping khu tưới; không thể chuyển sang trang trại khác.')
 
     # Handle is_active via property setter (stored inside metadata_ JSONB)
     if "is_active" in update_dict:
         new_active = update_dict.pop("is_active")
         device.is_active = new_active
+        if 'metadata_' in update_dict:
+            update_dict['metadata_']['is_active']=new_active
         if not new_active:
             update_dict["status"] = DeviceStatus.OFFLINE.value
         flag_modified(device, "metadata_")

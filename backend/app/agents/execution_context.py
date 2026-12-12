@@ -411,6 +411,10 @@ def extract_conversation_entities(
             for step in reversed(trace_data):
                 if not isinstance(step, dict):
                     continue
+                if step.get("phase") and step.get("phase") != "execution":
+                    continue
+                if str(step.get("status") or "").lower() in {"error", "failed", "rejected", "timeout"}:
+                    continue
                 t_name = step.get("tool") or step.get("tool_name")
                 if t_name and t_name not in seen_tools:
                     seen_tools.append(str(t_name))
@@ -694,11 +698,10 @@ class ExecutionContextBuilder:
                             d_rows = (await db.execute(select(Device))).scalars().all()
                             for d in d_rows:
                                 meta = getattr(d, "metadata_", None) or {}
-                                tb_id = (
-                                    meta.get("thingsboard_id")
-                                    or meta.get("thingsboard_device_id")
-                                    or meta.get("tb_device_id")
-                                ) if isinstance(meta, dict) else None
+                                from app.services.telemetry_service import thingsboard_device_id
+                                from app.services.pump_sources import configured_channels
+                                from app.services.pump_control_mapping import control_bindings, mapping_issues
+                                tb_id = thingsboard_device_id(d)
                                 device_records.append(
                                     DeviceInventoryRecord(
                                         id=d.id,
@@ -707,6 +710,10 @@ class ExecutionContextBuilder:
                                         device_type=str(d.device_type or "sensor_node"),
                                         tb_id=str(tb_id) if tb_id else None,
                                         status=str(d.status or "offline"),
+                                        pump_channels=tuple(configured_channels(d)),
+                                        control_channels=tuple(control_bindings(d)),
+                                        control_mapping_errors=tuple(mapping_issues(d)),
+                                        aliases=tuple(meta.get('aliases', [])) if isinstance(meta.get('aliases'), list) else (),
                                     )
                                 )
 

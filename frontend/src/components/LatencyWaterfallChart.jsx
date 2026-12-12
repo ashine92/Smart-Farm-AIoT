@@ -7,9 +7,18 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { TOOL_DOCS } from '../lib/toolDocs';
+import {
+  buildPhaseDisplayTitle,
+  extractDurationMs,
+  formatDurationMs,
+  isErrorStatus,
+  isRunningStatus,
+  partitionTraceForDisplay,
+} from '../lib/chatTrace';
 import './LatencyWaterfallChart.css';
 
 const CATEGORY_LABELS = {
+  farm: 'Quản trị trang trại',
   knowledge: 'Tra cứu tri thức RAG',
   vision: 'Thị giác máy tính',
   irrigation: 'Thủy lực và thiết bị',
@@ -22,8 +31,9 @@ const CATEGORY_LABELS = {
 };
 
 function getToolCategory(toolName = '') {
-  const name = toolName.toLowerCase();
-  if (name.includes('knowledge') || name.includes('rag') || name.includes('search_doc') || name.includes('vector') || name.includes('toc') || name.includes('document')) return 'knowledge';
+  const name = String(toolName || '').toLowerCase();
+  if (name.startsWith('farm.') || name.startsWith('farm_') || name.startsWith('user.')) return 'farm';
+  if (name.includes('knowledge') || name.includes('rag') || name.includes('search_doc') || name.includes('vector') || name.includes('toc') || name.includes('document') || name.includes('table.query')) return 'knowledge';
   if (name.includes('classify') || name.includes('vision') || name.includes('disease') || name.includes('image')) return 'vision';
   if (name.includes('irrigation') || name.includes('device') || name.includes('pump') || name.includes('actuat')) return 'irrigation';
   if (name.includes('database') || name.includes('sensor') || name.includes('telemetry') || name.includes('alarm')) return 'database';
@@ -40,19 +50,11 @@ function stripLeadingEmoji(text = '') {
     .trim();
 }
 
-function formatMs(ms) {
-  if (ms === undefined || ms === null || Number.isNaN(ms)) return '0ms';
-  if (ms >= 1000) {
-    return `${(ms / 1000).toFixed(2)}s`;
-  }
-  return `${Math.round(ms)}ms`;
-}
-
 export default function LatencyWaterfallChart({
   traceData = [],
   totalDurationMs = null,
-  title = 'Tiến trình thực thi công cụ MCP',
-  subtitle = 'Độ trễ và dữ liệu trao đổi từng bước gọi công cụ',
+  title = 'Thực thi công cụ MCP',
+  subtitle = 'Độ trễ và dữ liệu trao đổi từng lần thực thi công cụ nghiệp vụ',
   className = '',
   compact = false,
   showControls = true,
@@ -71,64 +73,95 @@ export default function LatencyWaterfallChart({
   const [copyErrorIndex, setCopyErrorIndex] = useState(null);
   const [viewMode, setViewMode] = useState('waterfall'); // 'waterfall' | 'list'
 
-  const { normalizedSteps, calculatedTotalMs, slowestStep, avgStepMs } = useMemo(() => {
+  const {
+    normalizedSteps,
+    scaleMaxMs,
+    displayTotalText,
+    slowestStep,
+    avgStepText,
+  } = useMemo(() => {
     if (!traceData || !Array.isArray(traceData) || traceData.length === 0) {
-      return { normalizedSteps: [], calculatedTotalMs: 0, slowestStep: null, avgStepMs: 0 };
+      return {
+        normalizedSteps: [],
+        scaleMaxMs: 0,
+        displayTotalText: 'Chưa có dữ liệu',
+        slowestStep: null,
+        avgStepText: 'Chưa có dữ liệu',
+      };
+    }
+
+    // Extract & idempotently deduplicate business MCP executions by stable `tool_call_id`
+    const { mcpExecutions } = partitionTraceForDisplay(traceData);
+    if (!mcpExecutions || mcpExecutions.length === 0) {
+      return {
+        normalizedSteps: [],
+        scaleMaxMs: 0,
+        displayTotalText: 'Chưa có dữ liệu',
+        slowestStep: null,
+        avgStepText: 'Chưa có dữ liệu',
+      };
     }
 
     let runningOffsetMs = 0;
-    const hasTimestamps = traceData.some((t) => t.started_at);
+    const hasTimestamps = mcpExecutions.some((t) => typeof t.started_at === 'number' && Number.isFinite(t.started_at));
     let minTimestampMs = Infinity;
 
     if (hasTimestamps) {
-      traceData.forEach((t) => {
-        if (t.started_at) {
+      mcpExecutions.forEach((t) => {
+        if (typeof t.started_at === 'number' && Number.isFinite(t.started_at)) {
           const ts = t.started_at > 1e11 ? t.started_at : t.started_at * 1000;
           if (ts < minTimestampMs) minTimestampMs = ts;
         }
       });
     }
 
-    const steps = traceData.map((item, idx) => {
-      const name = item.tool || item.tool_name || item.name || `step_${idx + 1}`;
-
-      let durMs = 0;
-      if (item.duration_ms !== undefined && item.duration_ms !== null) {
-        durMs = Number(item.duration_ms);
-      } else if (typeof item.duration === 'number') {
-        durMs = item.duration < 15 ? item.duration * 1000 : item.duration;
-      } else if (typeof item.duration === 'string') {
-        durMs = parseFloat(item.duration) || 0;
-      }
+    const steps = mcpExecutions.map((item, idx) => {
+      const canonicalTool = item.tool || item.tool_name || item.name || '';
+      const name = canonicalTool || buildPhaseDisplayTitle(item, idx + 1);
+      const durMs = extractDurationMs(item);
+      const numericDurForLayout = durMs !== null ? durMs : 0;
 
       let startOffsetMs = 0;
-      if (item.start_offset_ms !== undefined) {
-        startOffsetMs = Number(item.start_offset_ms);
-      } else if (hasTimestamps && item.started_at && Number.isFinite(minTimestampMs)) {
+      if (typeof item.start_offset_ms === 'number' && Number.isFinite(item.start_offset_ms)) {
+        startOffsetMs = Math.max(0, item.start_offset_ms);
+      } else if (typeof item.started_offset_ms === 'number' && Number.isFinite(item.started_offset_ms)) {
+        startOffsetMs = Math.max(0, item.started_offset_ms);
+      } else if (hasTimestamps && typeof item.started_at === 'number' && Number.isFinite(minTimestampMs)) {
         const ts = item.started_at > 1e11 ? item.started_at : item.started_at * 1000;
         startOffsetMs = Math.max(0, ts - minTimestampMs);
       } else {
         startOffsetMs = runningOffsetMs;
-        runningOffsetMs += durMs;
       }
+      runningOffsetMs = Math.max(runningOffsetMs, startOffsetMs + numericDurForLayout);
 
       const categoryKey = getToolCategory(name);
       const categoryLabel = CATEGORY_LABELS[categoryKey] || CATEGORY_LABELS.default;
-      const statusUpper = String(item.status || 'success').toUpperCase();
-      const isError =
-        Boolean(item.is_error) ||
-        Boolean(item.error) ||
-        Boolean(item.error_message) ||
-        statusUpper === 'ERROR' ||
-        statusUpper === 'FAIL' ||
-        statusUpper === 'FAILED' ||
-        statusUpper === 'TIMEOUT';
+
+      const running = isRunningStatus(item.status);
+      const isPendingConfirm = String(item.status || '').toLowerCase() === 'pending_confirmation';
+      const isError = !running && !isPendingConfirm && isErrorStatus(item);
+
+      const status = running
+        ? 'running'
+        : isError
+        ? 'error'
+        : isPendingConfirm
+        ? 'pending_confirmation'
+        : 'success';
+
+      const statusLabel = String(item.status || '').toLowerCase() === 'blocked' ? 'Bị chặn' : running
+        ? 'Đang xử lý'
+        : isError
+        ? 'Lỗi thực thi'
+        : isPendingConfirm
+        ? 'Chờ xác nhận'
+        : 'Hoàn tất';
 
       const doc = TOOL_DOCS[name];
       const rawFriendly = doc?.name ? stripLeadingEmoji(doc.name) : name;
       const friendlyName = rawFriendly || name;
 
-      const rawArgs = item.args || item.arguments || item.input_data || item.parameters || {};
+      const rawArgs = item.arguments || item.args || item.input_data || item.parameters || {};
       let rawResult =
         item.response !== undefined && item.response !== null
           ? item.response
@@ -142,7 +175,10 @@ export default function LatencyWaterfallChart({
 
       if (typeof rawResult === 'string') {
         const trimmed = rawResult.trim();
-        if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+        if (
+          (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+          (trimmed.startsWith('[') && trimmed.endsWith(']'))
+        ) {
           try {
             rawResult = JSON.parse(trimmed);
           } catch {
@@ -151,18 +187,26 @@ export default function LatencyWaterfallChart({
         }
       }
 
+      const stableId = item.tool_call_id || item.execution_id || item.id || `exec-${idx + 1}`;
+
       return {
-        id: item.id || item.execution_id || `step-${idx}`,
+        id: String(stableId),
+        toolCallId: item.tool_call_id || item.execution_id || null,
+        evidenceId: item.evidence_id || null,
+        retryAttempt: item.retry_attempt || null,
+        retryReason: item.retry_reason || null,
         index: idx + 1,
         stepCode: String(idx + 1).padStart(2, '0'),
         name,
         friendlyName,
         dataSource: item.data_source || 'Smart Farm Core',
-        durationMs: Math.max(0, durMs),
+        durationMs: durMs, // `null` when unavailable/running, `0` when genuine 0ms, `>0` otherwise
+        durationText: formatDurationMs(durMs, status),
+        hasMeasuredDuration: durMs !== null,
         startOffsetMs: Math.max(0, startOffsetMs),
-        endOffsetMs: Math.max(0, startOffsetMs + durMs),
-        status: isError ? 'error' : 'success',
-        statusLabel: isError ? 'Lỗi thực thi' : 'Hoàn tất',
+        endOffsetMs: Math.max(0, startOffsetMs + numericDurForLayout),
+        status,
+        statusLabel,
         categoryKey,
         categoryLabel,
         args: rawArgs,
@@ -172,31 +216,53 @@ export default function LatencyWaterfallChart({
       };
     });
 
+    const measuredSteps = steps.filter((s) => s.hasMeasuredDuration);
+    const anyRunning = steps.some((s) => s.status === 'running');
+    const sumMeasuredMs = measuredSteps.reduce((acc, s) => acc + s.durationMs, 0);
     const maxEndMs = steps.reduce((max, s) => Math.max(max, s.endOffsetMs), 0);
-    const finalTotalMs =
-      totalDurationMs && totalDurationMs > maxEndMs
-        ? totalDurationMs
-        : maxEndMs > 0
-        ? maxEndMs
-        : 100;
+
+    const hasExplicitTotal =
+      typeof totalDurationMs === 'number' && Number.isFinite(totalDurationMs) && totalDurationMs >= 0;
+
+    let effectiveTotalMs = null;
+    if (hasExplicitTotal) {
+      effectiveTotalMs = Math.max(totalDurationMs, sumMeasuredMs);
+    } else if (measuredSteps.length > 0) {
+      effectiveTotalMs = Math.max(maxEndMs, sumMeasuredMs);
+    }
+
+    const totalText =
+      effectiveTotalMs !== null
+        ? formatDurationMs(effectiveTotalMs, anyRunning ? 'running' : 'success')
+        : anyRunning
+        ? 'Đang xử lý'
+        : 'Chưa có dữ liệu';
+
+    const avgText =
+      measuredSteps.length > 0
+        ? formatDurationMs(sumMeasuredMs / measuredSteps.length, 'success')
+        : anyRunning
+        ? 'Đang xử lý'
+        : 'Chưa có dữ liệu';
 
     let slowest = null;
-    if (steps.length > 1) {
-      steps.forEach((s) => {
+    if (measuredSteps.length > 1) {
+      measuredSteps.forEach((s) => {
         if (!slowest || s.durationMs > slowest.durationMs) {
           slowest = s;
         }
       });
     }
 
-    const totalCalculated = steps.reduce((acc, s) => acc + s.durationMs, 0);
-    const avgMs = steps.length > 0 ? totalCalculated / steps.length : 0;
+    const axisScaleMs =
+      effectiveTotalMs !== null && effectiveTotalMs > 0 ? effectiveTotalMs : 0;
 
     return {
       normalizedSteps: steps,
-      calculatedTotalMs: finalTotalMs,
+      scaleMaxMs: axisScaleMs,
+      displayTotalText: totalText,
       slowestStep: slowest,
-      avgStepMs: avgMs,
+      avgStepText: avgText,
     };
   }, [traceData, totalDurationMs]);
 
@@ -240,16 +306,19 @@ export default function LatencyWaterfallChart({
   if (!normalizedSteps || normalizedSteps.length === 0) {
     return (
       <div className={`wf-empty not-prose ${className}`.trim()}>
-        Chưa ghi nhận bước gọi công cụ MCP trong lượt phản hồi này.
+        Chưa ghi nhận lần thực thi công cụ MCP nghiệp vụ trong lượt phản hồi này.
       </div>
     );
   }
 
-  const ticks = [0, 0.25, 0.5, 0.75, 1.0].map((ratio) => ({
-    ratio,
-    label: formatMs(calculatedTotalMs * ratio),
-    pct: ratio * 100,
-  }));
+  const ticks =
+    scaleMaxMs > 0
+      ? [0, 0.25, 0.5, 0.75, 1.0].map((ratio) => ({
+          ratio,
+          label: formatDurationMs(scaleMaxMs * ratio, 'success'),
+          pct: ratio * 100,
+        }))
+      : [];
 
   const gridLines = [25, 50, 75];
   const waterfallTabId = `${instanceId}-tab-waterfall`;
@@ -258,7 +327,9 @@ export default function LatencyWaterfallChart({
 
   const renderInspector = (step, idx) => {
     const ratioPct =
-      calculatedTotalMs > 0 ? ((step.durationMs / calculatedTotalMs) * 100).toFixed(1) : '0.0';
+      step.hasMeasuredDuration && scaleMaxMs > 0
+        ? ((step.durationMs / scaleMaxMs) * 100).toFixed(1)
+        : null;
     const isArgsCopied = copiedIndex === `args-${idx}`;
     const isArgsErr = copyErrorIndex === `args-${idx}`;
     const isResCopied = copiedIndex === `res-${idx}`;
@@ -269,9 +340,15 @@ export default function LatencyWaterfallChart({
         id={`${instanceId}-detail-${idx}`}
         className="wf-inspector"
         role="region"
-        aria-label={`Chi tiết bước ${step.index}: ${step.name}`}
+        aria-label={`Chi tiết thực thi ${step.index}: ${step.name}`}
       >
         <dl className="wf-meta-dl">
+          {step.toolCallId && (
+            <div className="wf-meta-pair">
+              <dt>Mã thực thi:</dt>
+              <dd className="is-mono">{step.toolCallId}</dd>
+            </div>
+          )}
           <div className="wf-meta-pair">
             <dt>Nguồn dữ liệu:</dt>
             <dd>{step.dataSource}</dd>
@@ -282,13 +359,28 @@ export default function LatencyWaterfallChart({
           </div>
           <div className="wf-meta-pair">
             <dt>Khởi chạy:</dt>
-            <dd className="is-mono">+{formatMs(step.startOffsetMs)}</dd>
+            <dd className="is-mono">+{formatDurationMs(step.startOffsetMs, 'success')}</dd>
           </div>
           <div className="wf-meta-pair">
             <dt>Thời lượng:</dt>
-            <dd className="is-mono">{formatMs(step.durationMs)}</dd>
+            <dd className="is-mono">{step.durationText}</dd>
           </div>
-          {normalizedSteps.length > 1 && (
+          {step.evidenceId && (
+            <div className="wf-meta-pair">
+              <dt>Bằng chứng:</dt>
+              <dd className="is-mono">{step.evidenceId}</dd>
+            </div>
+          )}
+          {step.retryAttempt && (
+            <div className="wf-meta-pair">
+              <dt>Thử lại:</dt>
+              <dd className="is-mono">
+                Lần #{step.retryAttempt}
+                {step.retryReason ? ` (${step.retryReason})` : ''}
+              </dd>
+            </div>
+          )}
+          {normalizedSteps.length > 1 && ratioPct !== null && (
             <div className="wf-meta-pair">
               <dt>Tỷ trọng:</dt>
               <dd className="is-mono">{ratioPct}%</dd>
@@ -383,18 +475,18 @@ export default function LatencyWaterfallChart({
           <dl className="wf-stats">
             <div className="wf-stat">
               <dt className="wf-stat__label">Tổng:</dt>
-              <dd className="wf-stat__value">{formatMs(calculatedTotalMs)}</dd>
+              <dd className="wf-stat__value">{displayTotalText}</dd>
             </div>
 
             <div className="wf-stat">
-              <dt className="wf-stat__label">Số bước:</dt>
+              <dt className="wf-stat__label">Lần thực thi:</dt>
               <dd className="wf-stat__value">{normalizedSteps.length}</dd>
             </div>
 
             {normalizedSteps.length > 1 && (
               <div className="wf-stat">
                 <dt className="wf-stat__label">Trung bình:</dt>
-                <dd className="wf-stat__value">{formatMs(avgStepMs)}</dd>
+                <dd className="wf-stat__value">{avgStepText}</dd>
               </div>
             )}
 
@@ -405,7 +497,7 @@ export default function LatencyWaterfallChart({
                   <span className="wf-stat__code" title={slowestStep.name}>
                     {slowestStep.name}
                   </span>{' '}
-                  ({formatMs(slowestStep.durationMs)})
+                  ({slowestStep.durationText})
                 </dd>
               </div>
             )}
@@ -482,22 +574,34 @@ export default function LatencyWaterfallChart({
                   const isExpanded = expandedIndex === idx;
                   const isDominantSlow =
                     normalizedSteps.length > 1 &&
+                    step.hasMeasuredDuration &&
+                    scaleMaxMs > 0 &&
                     slowestStep?.id === step.id &&
-                    step.durationMs >= calculatedTotalMs * 0.55 &&
+                    step.durationMs >= scaleMaxMs * 0.55 &&
                     step.durationMs > 250;
 
-                  const leftPercent = Math.min(
-                    98,
-                    Math.max(0, (step.startOffsetMs / calculatedTotalMs) * 100)
-                  );
-                  const widthPercent = Math.min(
-                    100 - leftPercent,
-                    Math.max(1.5, (step.durationMs / calculatedTotalMs) * 100)
-                  );
+                  const leftPercent =
+                    scaleMaxMs > 0
+                      ? Math.min(98, Math.max(0, (step.startOffsetMs / scaleMaxMs) * 100))
+                      : 0;
+                  const widthPercent = !step.hasMeasuredDuration
+                    ? step.status === 'running'
+                      ? Math.min(100 - leftPercent, 22)
+                      : 2
+                    : scaleMaxMs > 0
+                    ? Math.min(
+                        100 - leftPercent,
+                        Math.max(1.5, (step.durationMs / scaleMaxMs) * 100)
+                      )
+                    : 2;
 
                   let barVariant = '';
                   if (step.status === 'error') {
                     barVariant = 'wf-bar--error';
+                  } else if (step.status === 'running') {
+                    barVariant = 'wf-bar--running';
+                  } else if (!step.hasMeasuredDuration) {
+                    barVariant = 'wf-bar--nodata';
                   } else if (isDominantSlow) {
                     barVariant = 'wf-bar--slow';
                   } else if (idx % 3 === 1) {
@@ -507,7 +611,7 @@ export default function LatencyWaterfallChart({
                   }
 
                   return (
-                    <div key={step.id} className="wf-item">
+                    <div key={step.id} className="wf-item" data-tool-call-id={step.id}>
                       <button
                         type="button"
                         aria-expanded={isExpanded}
@@ -536,9 +640,10 @@ export default function LatencyWaterfallChart({
                         <div
                           className="wf-lane"
                           role="img"
-                          aria-label={`Bước ${step.index} ${step.name}: bắt đầu tại +${formatMs(
-                            step.startOffsetMs
-                          )}, kéo dài ${formatMs(step.durationMs)}`}
+                          aria-label={`Thực thi ${step.index} ${step.name}: bắt đầu tại +${formatDurationMs(
+                            step.startOffsetMs,
+                            'success'
+                          )}, thời lượng ${step.durationText}`}
                         >
                           <div className="wf-lane__grid" aria-hidden="true">
                             {gridLines.map((pct) => (
@@ -561,15 +666,17 @@ export default function LatencyWaterfallChart({
                         </div>
 
                         <div className="wf-readout">
-                          <span className="wf-readout__dur">{formatMs(step.durationMs)}</span>
+                          <span className="wf-readout__dur">{step.durationText}</span>
                           {step.status === 'error' ? (
                             <span className="wf-readout__err">
                               <AlertCircle size={11} aria-hidden="true" />
                               <span>Lỗi</span>
                             </span>
+                          ) : step.status === 'running' ? (
+                            <span className="wf-readout__offset">Đang chạy</span>
                           ) : (
                             <span className="wf-readout__offset">
-                              +{formatMs(step.startOffsetMs)}
+                              +{formatDurationMs(step.startOffsetMs, 'success')}
                             </span>
                           )}
                         </div>
@@ -598,9 +705,16 @@ export default function LatencyWaterfallChart({
               <tbody>
                 {normalizedSteps.map((step, idx) => {
                   const isExpanded = expandedIndex === idx;
+                  const chipClass =
+                    step.status === 'error'
+                      ? 'wf-state-chip--err'
+                      : step.status === 'running'
+                      ? 'wf-state-chip--running'
+                      : 'wf-state-chip--ok';
                   return (
                     <React.Fragment key={step.id}>
                       <tr
+                        data-tool-call-id={step.id}
                         tabIndex={0}
                         aria-expanded={isExpanded}
                         onClick={() => setExpandedIndex(isExpanded ? null : idx)}
@@ -623,15 +737,11 @@ export default function LatencyWaterfallChart({
                         </td>
                         <td className="is-optional">{step.categoryLabel}</td>
                         <td className="is-num is-optional wf-num-cell wf-num-cell--muted">
-                          +{formatMs(step.startOffsetMs)}
+                          +{formatDurationMs(step.startOffsetMs, 'success')}
                         </td>
-                        <td className="is-num wf-num-cell">{formatMs(step.durationMs)}</td>
+                        <td className="is-num wf-num-cell">{step.durationText}</td>
                         <td className="is-num">
-                          <span
-                            className={`wf-state-chip ${
-                              step.status === 'error' ? 'wf-state-chip--err' : 'wf-state-chip--ok'
-                            }`}
-                          >
+                          <span className={`wf-state-chip ${chipClass}`}>
                             {step.status === 'error' && <AlertCircle size={12} aria-hidden="true" />}
                             <span>{step.statusLabel}</span>
                           </span>

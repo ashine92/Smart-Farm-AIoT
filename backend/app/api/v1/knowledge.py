@@ -471,8 +471,14 @@ async def list_document_chunks(
     document_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("kb.view")),
+    expected_hash: Optional[str] = None,
+    expected_version: Optional[str] = None,
 ) -> Any:
     """List granular chunks and headings for a specific document with dual-source fallback."""
+    doc_for_scope = await db.get(KnowledgeDocument, document_id)
+    if not doc_for_scope:raise HTTPException(status_code=404,detail='Document not found')
+    _require_document_source_access(doc_for_scope,current_user)
+    _require_document_source_version(doc_for_scope,expected_hash,expected_version)
     # 1. Primary source: PostgreSQL knowledge_chunks
     stmt = select(KnowledgeChunk).where(KnowledgeChunk.document_id == document_id).order_by(KnowledgeChunk.chunk_index)
     result = await db.execute(stmt)
@@ -738,16 +744,37 @@ async def resolve_document(
     raise HTTPException(status_code=404, detail=f"Document '{name}' not found")
 
 
+def _require_document_source_access(doc, user):
+    """Source links do not turn a private/draft document into a public one."""
+    role=getattr(user.role,'value',user.role)
+    if role in {'ADMIN','AGRICULTURAL_EXPERT'} or (getattr(doc,'uploaded_by_user_id',None) is not None and str(doc.uploaded_by_user_id)==str(user.id)):
+        return
+    if (not doc.is_active or getattr(doc,'is_superseded',False)
+        or str(getattr(doc.approval_status,'value',doc.approval_status))!='APPROVED'
+        or str(getattr(doc.publication_status,'value',doc.publication_status))!='PUBLISHED'):
+        raise HTTPException(status_code=404,detail='Document not found')
+
+
+def _require_document_source_version(doc, expected_hash=None, expected_version=None):
+    if (expected_hash is not None and doc.content_hash!=expected_hash) or (expected_version is not None and doc.version!=expected_version):
+        raise HTTPException(status_code=409,detail='Tài liệu đã thay đổi so với nguồn trích. Đoạn đã lưu trong hội thoại vẫn là snapshot tại thời điểm truy xuất; cần truy xuất lại để xem phiên bản mới.')
+
+
 @router.get("/documents/{document_id}/content")
 async def get_document_content(
     document_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("kb.view")),
+    expected_hash: Optional[str] = None,
+    expected_version: Optional[str] = None,
 ) -> Any:
     """Get readable markdown content for viewing the original RAG document."""
     doc = await db.get(KnowledgeDocument, document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
+
+    _require_document_source_access(doc, current_user)
+    _require_document_source_version(doc,expected_hash,expected_version)
 
     content = _read_safe_markdown_content(doc)
 
@@ -788,6 +815,8 @@ async def view_document_pdf(
     document_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("kb.view")),
+    expected_hash: Optional[str] = None,
+    expected_version: Optional[str] = None,
 ) -> Any:
     """
     Serve the original PDF inline (`Content-Disposition: inline`) for authorized users (`kb.view`)
@@ -799,6 +828,9 @@ async def view_document_pdf(
     doc = await db.get(KnowledgeDocument, document_id)
     if not doc or not doc.is_active:
         raise HTTPException(status_code=404, detail="Document not found")
+
+    _require_document_source_access(doc, current_user)
+    _require_document_source_version(doc,expected_hash,expected_version)
 
     pdf_file = locate_document_pdf_path(
         doc_id=str(doc.id),
@@ -826,6 +858,7 @@ async def get_document(
     doc = await db.get(KnowledgeDocument, document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
+    _require_document_source_access(doc,current_user)
     return doc
 
 
@@ -1657,6 +1690,16 @@ async def update_document(
         # Merge dict
         doc.metadata_ = {**doc.metadata_, **body.metadata_}
 
+    # Administrative metadata edits cannot preserve an expert's approval of a
+    # different title, issuer, cultivar, version, applicability or trust tier.
+    from app.models.enums import PublicationStatus,ApprovalStatus
+    from app.services.governance import audit
+    if doc.approval_status==ApprovalStatus.APPROVED:
+        doc.approval_status=ApprovalStatus.PENDING_APPROVAL
+        doc.publication_status=PublicationStatus.DRAFT
+        doc.metadata_={**(doc.metadata_ or {}),'approved_content_hash':None}
+        audit(db,'knowledge',doc.id,'EDIT_METADATA',current_user.id,{'version':doc.version,'hash':doc.content_hash})
+
     await db.commit()
     await db.refresh(doc)
 
@@ -1750,6 +1793,7 @@ from datetime import datetime
 class ApprovalRequest(BaseModel):
     decision: str  # "APPROVE", "DENY"
     note: Optional[str] = None
+    expected_hash: Optional[str] = None
 
 
 async def _run_publishing_phase_2(document_id: uuid.UUID):
@@ -1775,7 +1819,16 @@ async def approve_document(
     doc = await db.get(KnowledgeDocument, document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-        
+    from app.models.enums import UserRole
+    from app.services.governance import audit
+    if str(getattr(current_user.role,'value',current_user.role))!=UserRole.AGRICULTURAL_EXPERT.value:
+        raise HTTPException(403,'Chỉ chuyên gia nông nghiệp được thẩm định nội dung.')
+    if doc.uploaded_by_user_id==current_user.id:
+        raise HTTPException(403,'SoD: người tải lên không tự duyệt cùng tài liệu.')
+    if request.decision=='APPROVE':
+        if not doc.normalized_markdown_path or not Path(doc.normalized_markdown_path).is_file():raise HTTPException(409,'Chưa có nội dung trích xuất để duyệt.')
+        reviewed_bytes=Path(doc.normalized_markdown_path).read_bytes()
+        if not request.expected_hash or request.expected_hash!=hashlib.md5(reviewed_bytes).hexdigest():raise HTTPException(409,'Nội dung đã thay đổi hoặc chưa được mở để kiểm tra. Hãy tải lại trước khi duyệt.')
     doc.reviewed_by_user_id = current_user.id
     doc.reviewed_at = datetime.utcnow()
     doc.review_note = request.note
@@ -1784,10 +1837,12 @@ async def approve_document(
         from sqlalchemy import func
         from app.models.enums import TrustTier
         doc.approval_status = ApprovalStatus.APPROVED
-        doc.publication_status = PublicationStatus.PUBLISHED
+        doc.publication_status = PublicationStatus.DRAFT
         doc.trust_tier = TrustTier.GOLD_VERIFIED.value
         doc.published_at = datetime.utcnow()
         meta = dict(doc.metadata_ or {})
+        meta['approved_content_hash']=hashlib.sha256(reviewed_bytes).hexdigest()
+        meta['approved_version']=doc.version
         meta["trust_tier"] = TrustTier.GOLD_VERIFIED.value
         doc.metadata_ = meta
 
@@ -1802,11 +1857,12 @@ async def approve_document(
             doc.error_code = None
             doc.error_message = None
 
+        audit(db,'knowledge',doc.id,'APPROVE',current_user.id,{'sha256':meta['approved_content_hash'],'version':doc.version,'note':request.note})
         await db.commit()
         background_tasks.add_task(_run_publishing_phase_2, doc.id)
         return {
             "status": "success",
-            "message": "Document approved by Expert and immediately published.",
+            "message": "Đã duyệt đúng nội dung; đang lập chỉ mục. Chỉ truy hồi sau khi xuất bản thành công.",
             "document_id": str(doc.id),
             "approval_status": doc.approval_status.value,
             "publication_status": doc.publication_status.value,
@@ -1817,18 +1873,11 @@ async def approve_document(
     elif request.decision == "DENY":
         if not request.note:
             raise HTTPException(status_code=400, detail="Review note is required when denying a document.")
-        deleted_doc_id = str(doc.id)
-        deleted_title = doc.title
-        from app.services.knowledge_pipeline import KnowledgePipelineService
-        pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
-        await pipeline_svc.hard_delete_document(db, doc.id)
-        return {
-            "status": "success",
-            "action": "HARD_DELETED",
-            "document_id": deleted_doc_id,
-            "title": deleted_title,
-            "message": "Document denied by Expert and permanently deleted (including all files, chunks, vectors, and metadata).",
-        }
+        audit(db,'knowledge',doc.id,'DENY',current_user.id,{'version':doc.version,'hash':doc.content_hash,'note':request.note})
+        doc.approval_status=ApprovalStatus.REJECTED
+        doc.publication_status=PublicationStatus.DRAFT
+        await db.commit()
+        return {'status':'success','action':'REJECTED','document_id':str(doc.id),'message':'Đã từ chối; giữ audit, loại khỏi truy hồi nghiệp vụ.'}
         
     else:
         raise HTTPException(status_code=400, detail="Invalid decision. Use APPROVE or DENY.")
@@ -1875,7 +1924,7 @@ async def get_normalized_content(
         
     return {
         "content": content,
-        "content_hash": doc.content_hash,
+        "content_hash": hashlib.md5(content.encode('utf-8')).hexdigest(),
         "updated_at": doc.updated_at.isoformat() if doc.updated_at else None
     }
 
@@ -1944,8 +1993,11 @@ async def update_normalized_content(
     # If the document was previously verified, editing it moves it back to PENDING_APPROVAL
     if doc.approval_status == ApprovalStatus.APPROVED:
         doc.approval_status = ApprovalStatus.PENDING_APPROVAL
-        # Note: We keep the old generation active in Qdrant until reverified, 
-        # so we don't necessarily need to touch embedding_status here unless we want to mark it stale
+    from app.models.enums import PublicationStatus
+    from app.services.governance import audit
+    doc.publication_status=PublicationStatus.DRAFT
+    doc.metadata_={**(doc.metadata_ or {}),'approved_content_hash':None}
+    audit(db,'knowledge',doc.id,'EDIT_CONTENT',current_user.id,{'hash':doc.content_hash,'version':doc.version})
         
     await db.commit()
     

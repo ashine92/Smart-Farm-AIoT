@@ -20,6 +20,26 @@ logger = logging.getLogger(__name__)
 class QueryProcessor:
     """Analyzes and conditionally decomposes user agronomy queries."""
 
+    CROP_ALIASES = {"pineapple": ("dứa", "pineapple", "ananas"),
+                    "lettuce": ("xà lách", "lettuce")}
+
+    @classmethod
+    def explicit_crops(cls, text):
+        return [crop for crop,aliases in cls.CROP_ALIASES.items()
+                if any(re.search(r"(?<!\w)"+re.escape(alias)+r"(?!\w)",text,re.I) for alias in aliases)]
+
+    @classmethod
+    def supports_explicit_crop(cls, query, passage):
+        expected=cls.explicit_crops(query)
+        if not expected:
+            return True
+        # A crop used incidentally as an erosion barrier does not identify the
+        # subject of a soil recommendation in a mixed-crop manual.
+        return any(re.search(
+            r"(?:(?<!\w)(?:cây|trồng|giống|crop|growing|planting)\s+|(?:^|[.!?\n])\s*(?:#{1,6}\s*)?)"
+            +re.escape(alias)+r"(?!\w)",passage,re.I)
+            for crop in expected for alias in cls.CROP_ALIASES[crop])
+
     COMPLEX_INDICATORS = [
         " và ", " đồng thời ", " kết hợp ", " so sánh ", " khác gì ",
         " nếu ", " thì ", " giai đoạn ", " quy trình ", " ngoài ra "
@@ -54,7 +74,7 @@ class QueryProcessor:
         cultivar = "MD2" if "md2" in q_lower or "md-2" in q_lower else ("Queen" if "queen" in q_lower else None)
         
         # Crop
-        crop = "lettuce" if "xà lách" in q_lower or "lettuce" in q_lower else "pineapple"
+        crop = next(iter(self.explicit_crops(query)), "pineapple")
 
         # Growth stage
         growth_stage = None

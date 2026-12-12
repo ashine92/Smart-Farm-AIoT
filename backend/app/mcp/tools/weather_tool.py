@@ -81,6 +81,22 @@ async def _fetch_weather_cache_for_farm(farm_id: Optional[str]) -> Optional[Dict
         if isinstance(raw, str):
             raw = json.loads(raw)
         if isinstance(raw, dict):
+            from app.citations.provenance import record_source
+            from app.services.weather.service import WeatherService
+            from datetime import datetime,timezone
+            fetched=row['fetched_at'];fetched=fetched.replace(tzinfo=timezone.utc) if fetched.tzinfo is None else fetched
+            age=max(0,(datetime.now(timezone.utc)-fetched).total_seconds())
+            current=raw.get('current') or {}
+            # Units come from WeatherObservation.to_dict's typed contract, not
+            # a model-generated interpretation of cached values.
+            units={'temperature_c':'°C','humidity_pct':'%','wind_speed_10m_ms':'m/s',
+                   'wind_speed_2m_ms':'m/s','rain_mm':'mm','pressure_hpa':'hPa'}
+            record_source('weather_cache','Cache thời tiết của trang trại',provider=row['source'],state='forecast_model',
+                scope={'farm_id':str(farm_id),'latitude':row['latitude'],'longitude':row['longitude'],'cache_fetched_at':str(row['fetched_at']),
+                       'cache_age_seconds':round(age,3),'cache_freshness_limit_seconds':WeatherService.CACHE_TTL_MINUTES*60},
+                data_time=(raw.get('request_provenance') or {}).get('response_current_time'),
+                fields=[{'parameter':key,'value':current[key],'unit':unit} for key,unit in units.items() if key in current],
+                limitations=['Cache không phải số đo tại ruộng; thời điểm lưu cache khác thời điểm dữ liệu.'])
             raw["_farm_name"] = row["farm_name"]
             raw["_location"] = row["location"]
             raw["_lat"] = row["latitude"]
@@ -136,7 +152,7 @@ async def get_current_weather(
             "pressure": cur.get("pressure_hpa"),
             "condition": cur.get("condition") or cur.get("description") or "Có mây",
             "description": cur.get("description") or cur.get("condition") or "",
-            "observed_at": cur.get("observed_at") or cached.get("fetched_at"),
+            "observed_at": (cached.get('request_provenance') or {}).get('response_current_time'),
             "source": cached.get("source", "open-meteo"),
             "coord": {"lat": cached.get("_lat"), "lon": cached.get("_lon")},
         })
@@ -162,6 +178,7 @@ async def get_current_weather(
     params = {
         "latitude": lat,
         "longitude": lon,
+        "wind_speed_unit": "ms",
         "current": "temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,precipitation,weather_code",
         "timezone": "Asia/Ho_Chi_Minh",
     }
@@ -171,6 +188,8 @@ async def get_current_weather(
             response = await client.get(OPEN_METEO_BASE_URL, params=params)
             response.raise_for_status()
             data = response.json()
+            from app.citations.provenance import weather_receipt
+            weather_receipt('Open-Meteo', OPEN_METEO_BASE_URL, params, data)
 
         curr = data.get("current", {})
         wmo_code = curr.get("weather_code", 0)
@@ -315,6 +334,7 @@ async def _get_daily_weather_forecast(
     params = {
         "latitude": lat,
         "longitude": lon,
+        "wind_speed_unit": "ms",
         "daily": (
             "temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean,"
             "wind_speed_10m_max,precipitation_sum,precipitation_probability_max,"
@@ -329,6 +349,8 @@ async def _get_daily_weather_forecast(
             response = await client.get(OPEN_METEO_BASE_URL, params=params)
             response.raise_for_status()
             data = response.json()
+            from app.citations.provenance import weather_receipt
+            weather_receipt('Open-Meteo', OPEN_METEO_BASE_URL, params, data)
 
         daily_data = data.get("daily", {})
         dates = daily_data.get("time", [])
@@ -398,6 +420,7 @@ def register_weather_tools() -> None:
     """Register weather tools with Open-Meteo provider."""
     tool_registry.register(
         name="weather.get_current",
+        operation_kind="weather_current",
         description="Lấy dữ liệu thời tiết thực tế hiện tại tại vị trí nông trại từ dịch vụ khí tượng Open-Meteo API",
         handler=get_current_weather,
         input_schema=ToolInputSchema(
@@ -410,6 +433,7 @@ def register_weather_tools() -> None:
     )
     tool_registry.register(
         name="weather.get_forecast",
+        operation_kind="weather_forecast",
         description="Dự báo thời tiết từ Open-Meteo theo ngày (1-7 ngày: nhiệt độ, mưa, ETo) hoặc theo giờ (1-72 giờ: nhiệt độ, độ ẩm, cảnh báo). Không phải mô hình dự báo riêng trong nhà màng.",
         handler=get_weather_forecast,
         input_schema=ToolInputSchema(

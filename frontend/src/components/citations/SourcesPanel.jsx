@@ -15,6 +15,8 @@ import {
   Layers,
 } from 'lucide-react';
 import './SourcesPanel.css';
+import ExecutionSources from './ExecutionSources';
+import { safeSourceUrl } from '../../lib/sourceProvenance';
 
 const GROUP_META = {
   rag: {
@@ -79,7 +81,7 @@ function normalizeLegacyCitation(rawItem, idx) {
 }
 
 async function openAuthenticatedPdfAtPage(pdfUrl, physicalPage = null) {
-  if (!pdfUrl) return false;
+  if (!safeSourceUrl(pdfUrl) || !pdfUrl.startsWith('/api/v1/knowledge/documents/')) return false;
   try {
     const token =
       localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
@@ -162,7 +164,7 @@ function SourceItemCard({
     }
   } else if (citation.source_type === 'web_search') {
     if (citation.domain) headerPills.push(citation.domain);
-    if (citation.is_trusted_source) headerPills.push('Nguồn tin cậy');
+    if (citation.is_trusted_source) headerPills.push('Miền ưu tiên tìm kiếm; chưa xác minh cơ quan phát hành');
   } else if (citation.data_source) {
     headerPills.push(citation.data_source);
   }
@@ -496,7 +498,7 @@ function SourceItemCard({
 
             {citation.source_type === 'web_search' && citation.url && (
               <a
-                href={citation.url}
+                href={safeSourceUrl(citation.url) || undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="ag-source-action-btn ag-source-action-btn--primary"
@@ -514,6 +516,7 @@ function SourceItemCard({
 
 export default function SourcesPanel({
   citations = [],
+  provenance = [],
   messageId = 'msg',
   activeCitationIndex = null,
   onOpenDocument = null,
@@ -528,6 +531,7 @@ export default function SourcesPanel({
 
   // Expand & highlight when user clicks an inline [1], [2] citation in the message body
   useEffect(() => {
+    if (provenance.length>0) return;
     if (!activeCitationIndex) return;
     const idxNum = Number(activeCitationIndex.index ?? activeCitationIndex);
     if (!idxNum) return;
@@ -550,9 +554,10 @@ export default function SourcesPanel({
 
     const timer = window.setTimeout(() => setHighlightedIdx(null), 2400);
     return () => window.clearTimeout(timer);
-  }, [activeCitationIndex, messageId]);
+  }, [activeCitationIndex, messageId, provenance.length]);
 
   // Rule 2.1 & Section 4: NEVER render Sources panel when citations list is empty
+  if (provenance.length > 0) return <ExecutionSources receipts={provenance} citations={normalizedCitations} onOpenDocument={onOpenDocument} messageId={messageId} activeCitationIndex={activeCitationIndex}/>;
   if (normalizedCitations.length === 0) {
     return null;
   }

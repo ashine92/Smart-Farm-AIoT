@@ -3,7 +3,7 @@ Chat API routes for AI conversations.
 """
 
 import logging
-from typing import List, Optional
+from typing import List, Optional, Literal
 from uuid import UUID
 import json
 import uuid as uuid_mod
@@ -11,7 +11,7 @@ import uuid as uuid_mod
 from fastapi import APIRouter, Depends, Request, HTTPException
 from sse_starlette.sse import EventSourceResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.dependencies import get_current_user, get_db, require_farm_access
 from app.core.permissions import require_permission
@@ -24,6 +24,7 @@ from app.schemas.chat import (
     ChatSessionDetailResponse,
 )
 from app.repositories.chat_history_repository import ChatHistoryRepository
+from app.services.chat_interaction_history import hydrate_messages, record_action_response
 from app.agents.farm_agent import FarmAgent
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,16 @@ async def send_message_stream(
     )
     tool_context = execution_context.to_tool_context()
     tool_context.selected_device_id = request.selected_device_id
+    # Browser selection is a hint, validated against inventory; prior reference
+    # comes only from this user's persisted backend execution metadata.
+    try:
+        prior = await ChatHistoryRepository(db).get_session_history(session_id_str, user_id=current_user.id)
+    except ValueError:
+        raise HTTPException(403, 'Cuộc trò chuyện không thuộc người dùng này.') from None
+    from app.agents.target_resolution import verified_previous_target, reference_intent
+    tool_context._previous_target = verified_previous_target(prior, execution_context.farm_context.inventory,
+        allowed_farms, tool_context.active_farm_id) or {}
+    tool_context._target_request = reference_intent(raw_user_text)
     resolved_farm_str = (
         str(execution_context.farm_context.active_farm_id)
         if execution_context.farm_context.active_farm_id
@@ -101,15 +112,29 @@ async def send_message_stream(
     from app.citations.manager import unpack_stream_chunk
 
     async def event_generator():
+        sequence = 0
+        stream_provider = getattr(agent, "active_provider", "unknown")
+        captured_trace = []
+
+        def sse(payload, phase):
+            nonlocal sequence
+            sequence += 1
+            event_id = f"{execution_context.identity.request_id}:sse:{sequence}"
+            trace = payload.get("trace_event") or payload.get("tool_event") or payload.get("progress") or {}
+            from app.core.action_confirmation import turn_owner
+            envelope = {**turn_owner(session_id_str, execution_context.identity.request_id),
+                        "request_id": execution_context.identity.request_id,
+                        "event_id": event_id, "phase": phase, **payload}
+            logger.info("chat_sse %s", json.dumps({
+                "request_id": execution_context.identity.request_id, "phase": phase,
+                "event_id": event_id, "source_event_id": trace.get("event_id"),
+                "tool_call_id": trace.get("tool_call_id"),
+            }))
+            return {"id": event_id, "event": "message", "data": json.dumps(envelope, ensure_ascii=False)}
+
         try:
             # Emit pre-agent verified 7-layer Execution Context immediately on stream open
-            yield {
-                "event": "message",
-                "data": json.dumps(
-                    {"execution_context": execution_context.to_public_ui_summary()},
-                    ensure_ascii=False,
-                ),
-            }
+            yield sse({"execution_context": execution_context.to_public_ui_summary()}, "context")
             async for chunk in agent.chat(
                 user_message=raw_user_text,
                 session_id=session_id_str,
@@ -123,25 +148,38 @@ async def send_message_stream(
             ):
                 if await req.is_disconnected():
                     # Handle graceful disconnect
-                    agent.request_stop(str(request.session_id))
+                    agent.request_stop(session_id_str, execution_context.identity.request_id)
                     break
                 sse_payload = unpack_stream_chunk(chunk)
                 if not sse_payload:
                     continue
-                yield {
-                    "event": "message",
-                    "data": json.dumps(sse_payload, ensure_ascii=False)
-                }
+                source = sse_payload.get("trace_event") or sse_payload.get("tool_event") or sse_payload.get("progress") or {}
+                if source:
+                    captured_trace.append(source)
+                content = sse_payload.get("content", "")
+                phase = source.get("phase") or ("trace_snapshot" if content.startswith("[AGENT_TRACE]") else "answer")
+                yield sse(sse_payload, phase)
+            done_id = f"{execution_context.identity.request_id}:sse:{sequence + 1}"
+            logger.info("chat_sse %s", json.dumps({"request_id": execution_context.identity.request_id,
+                        "phase": "completed", "event_id": done_id}))
             yield {
+                "id": done_id,
                 "event": "message",
                 "data": "[DONE]"
             }
         except Exception as e:
-            logger.error(f"Chat stream error: {e}", exc_info=True)
-            yield {
-                "event": "error",
-                "data": json.dumps({'error': str(e)})
-            }
+            from app.services.chat_stream_failure import failure_receipt, persist_failure
+            receipt = failure_receipt(e, provider=stream_provider, session_id=session_id_str,
+                                      request_id=execution_context.identity.request_id)
+            logger.error("Chat stream failed code=%s request_id=%s type=%s", receipt["error_code"], execution_context.identity.request_id, type(e).__name__)
+            try:
+                await persist_failure(receipt, user_id=current_user.id,
+                    execution_context=execution_context.to_public_ui_summary(), trace=captured_trace)
+            except Exception as save_error:
+                logger.error("Chat failure receipt persistence failed type=%s request_id=%s", type(save_error).__name__, execution_context.identity.request_id)
+            packet = sse(receipt, "error")
+            packet["event"] = "error"
+            yield packet
 
     return EventSourceResponse(event_generator())
 
@@ -149,15 +187,24 @@ async def send_message_stream(
 # ---------- Stop Generation ----------
 class StopRequest(BaseModel):
     session_id: str
+    request_id: Optional[str] = None
 
 
 @router.post("/stop")
 async def stop_generation(
     request: StopRequest,
     current_user: User = Depends(require_permission("ai.assistant.use")),
+    db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Stop the AI from generating further response for a session."""
-    agent.request_stop(request.session_id)
+    try:
+        session_uuid = UUID(request.session_id)
+    except ValueError:
+        raise HTTPException(400, "Mã cuộc trò chuyện không hợp lệ.")
+    session = await ChatHistoryRepository(db).session_repo.get_by_id(session_uuid)
+    if not session or session.user_id != current_user.id:
+        raise HTTPException(403, "Session does not belong to the user")
+    agent.request_stop(request.session_id, request.request_id)
     return {"status": "stopped", "session_id": request.session_id}
 
 
@@ -213,7 +260,11 @@ async def get_session(
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    messages = await repo.get_session_history(str(session_id))
+    if session.user_id != current_user.id:
+        raise HTTPException(403, "Session does not belong to the user")
+    messages = await repo.get_session_history(str(session_id), user_id=current_user.id)
+    hydrate_messages(messages, current_user.id, session_id)
+    await db.commit()
 
     return ApiResponse(data=ChatSessionDetailResponse(
         id=session.id,
@@ -281,9 +332,12 @@ class SelectionRequest(BaseModel):
     choice_id: str
     session_id: str
     selected_farm_id: Optional[str] = None
+    pump_action: Optional[Literal['on','off']] = None
+    duration_seconds: Optional[float] = Field(default=None, ge=1, le=3600, allow_inf_nan=False)
 
 
 @router.post("/actions/select")
+@record_action_response
 async def select_chat_target(request: SelectionRequest, current_user: User = Depends(require_permission("ai.assistant.use")), db: AsyncSession = Depends(get_db)):
     from app.core.action_confirmation import get_pending_action, update_action_status
     from app.agents.operational_requests import resolve_target
@@ -319,18 +373,33 @@ async def select_chat_target(request: SelectionRequest, current_user: User = Dep
     origin_farm = getattr(pending, 'origin_farm_id', None)
     if origin_farm and UUID(origin_farm) not in allowed:
         raise HTTPException(403, 'Bạn không còn quyền truy cập ngữ cảnh trang trại ban đầu.')
-    ctx = ToolExecutionContext(user_id=current_user.id, user_role=current_user.role, permissions=ROLE_PERMISSIONS.get(current_user.role,set()), allowed_farm_ids=allowed, active_farm_id=UUID(origin_farm) if origin_farm else None, conversation_id=pending.session_id, request_id=str(uuid_mod.uuid4()))
+    ctx = ToolExecutionContext(user_id=current_user.id, user_role=current_user.role, permissions=ROLE_PERMISSIONS.get(current_user.role,set()), allowed_farm_ids=allowed, active_farm_id=UUID(origin_farm) if origin_farm else None, conversation_id=pending.session_id, request_id=getattr(pending, 'request_key', None) or str(uuid_mod.uuid4()))
     args = dict(pending.arguments)
+    ctx._evaluation_case_key = getattr(pending,'evaluation_case_key',None)
     args[interaction['field']] = choice['id']
+    if request.pump_action is not None or request.duration_seconds is not None:
+        if pending.tool_name != 'device.control': raise HTTPException(422, 'Lựa chọn đọc không nhận tham số điều khiển.')
+        args['action'] = request.pump_action or args.get('action')
+        if request.duration_seconds is not None: args['duration_minutes'] = request.duration_seconds / 60
+        else: args.pop('duration_minutes',None)
     inventory = await EntityVerifier.load_inventory()
     selection_context = current_tool_context.set(ctx)
     try:
+        ctx._previous_target = dict(getattr(pending, 'previous_target', {}) or {})
+        ctx._target_request = {**dict(getattr(pending, 'target_resolution', {}) or {}),
+                               'selection_resolved': interaction.get('field') in {'device_id', 'channel_id'}}
+        if pending.tool_name == 'pump.get_history':
+            from app.services.pump_sources import prepare_history_inventory
+            await prepare_history_inventory(inventory, ctx)
         args, next_selection, error = resolve_target(pending.tool_name, args, ctx, inventory,
                                                     require_selection=bool(getattr(pending,'qwen_turn',None)))
     finally:
         current_tool_context.reset(selection_context)
     if error:
-        raise HTTPException(403, error)
+        code = getattr(error, 'code', 'TARGET_RESOLUTION_FAILED')
+        failure = HTTPException(403 if code in {'FORBIDDEN_SCOPE','FORBIDDEN_PERMISSION','DEVICE_FARM_MISMATCH'} else 503 if code.startswith('TELEMETRY_') else 409, str(error))
+        failure.error_code = code
+        raise failure
     import hashlib
     if hashlib.sha256(json.dumps(pending.arguments,sort_keys=True,default=str).encode()).hexdigest() != pending.param_hash:
         raise HTTPException(409, 'Tham số đã thay đổi. Vui lòng tạo yêu cầu mới.')
@@ -352,7 +421,7 @@ async def select_chat_target(request: SelectionRequest, current_user: User = Dep
             update_action_status(pending.action_id, 'FAILED')
             raise HTTPException(409, str(error))
         from app.agents.qwen_loop import execute_pending_call
-        result = await execute_pending_call(pending, tool_registry.execute(pending.tool_name, args))
+        result = await execute_pending_call(pending, tool_registry.execute(pending.tool_name, args), args=args)
         _, payload = parse_tool_result(result)
         update_action_status(pending.action_id, 'FAILED' if result.isError else 'EXECUTED')
         from app.agents.qwen_loop import continue_pending
@@ -371,8 +440,12 @@ class ActionConfirmRequest(BaseModel):
     reason: Optional[str] = None
     session_id: Optional[str] = None
     selected_farm_id: Optional[str] = None
+    pump_preview: bool = False
+    pump_action: Optional[Literal['on', 'off']] = None
+    duration_seconds: Optional[float] = Field(default=None, ge=1, le=3600, allow_inf_nan=False)
 
 @router.post("/actions/confirm")
+@record_action_response
 async def confirm_action(
     request: ActionConfirmRequest,
     current_user: User = Depends(require_permission("ai.assistant.use")),
@@ -429,14 +502,50 @@ async def confirm_action(
         active_farm_id=uuid_mod.UUID(action.farm_id) if action.farm_id else None,
         allowed_farm_ids=allowed_farms,
         conversation_id=action.session_id,
-        request_id=str(uuid_mod.uuid4()),
+        request_id=getattr(action, 'request_key', None) or str(uuid_mod.uuid4()),
     )
+    ctx._evaluation_case_key = getattr(action,'evaluation_case_key',None)
     
     token = current_tool_context.set(ctx)
     try:
+        if request.pump_preview:
+            from app.core.action_confirmation import update_action_status
+            from app.agents.knowledge_fallback import parse_tool_result
+            from app.agents.qwen_loop import continue_pending, execute_pending_call
+            if action.tool_name != 'device.control' or not request.pump_action:
+                raise HTTPException(422, 'Chỉ sửa hành động và thời lượng của bản xem trước bơm.')
+            if getattr(action,'preview_in_progress',False):
+                raise HTTPException(409, 'Đang tạo bản xác nhận mới cho yêu cầu này.')
+            revised = {k:v for k,v in action.arguments.items() if k not in {'control_binding_hash','soil_moisture_pct','forecast_rain_mm'}}
+            revised['action'] = request.pump_action
+            if request.duration_seconds is not None: revised['duration_minutes'] = request.duration_seconds / 60
+            else: revised.pop('duration_minutes', None)
+            # A fresh registry proposal always rebuilds mapping/interlock and a
+            # new approval hash. It never consumes the old approval or sends RPC.
+            action.preview_in_progress=True
+            try:
+                result = await execute_pending_call(action,tool_registry.execute(action.tool_name, revised),args=revised)
+            finally:
+                action.preview_in_progress=False
+            _, parsed = parse_tool_result(result)
+            if not isinstance(parsed,dict) or parsed.get('status') != 'pending_confirmation':
+                message=parsed.get('message') if isinstance(parsed,dict) else None
+                return {'status':action.status,'action':{'action_id':action.action_id,'status':action.status},
+                        'message':message or 'Chưa tạo được bản xác nhận mới; bản cũ vẫn giữ nguyên và chưa gửi lệnh.', 'result':result.model_dump()}
+            replacement=parsed.get('action_id')
+            if replacement==action.action_id:
+                return {'status':action.status,'interaction':parsed.get('interaction'),'message':'Tham số không đổi. Hãy xác nhận bản hiện tại.'}
+            if not update_action_status(action.action_id, 'CANCELLED'):
+                if replacement:update_action_status(replacement,'CANCELLED')
+                raise HTTPException(409,'Bản cũ đã được xử lý; bản mới đã hủy, chưa gửi lệnh.')
+            continuation = await continue_pending(action, result=result, args=revised)
+            return {'status':'CANCELLED', **(continuation or {'message':'Tham số đã đổi. Hãy xác nhận bản xem trước mới.', 'interaction':parsed.get('interaction')})}
+        if request.pump_action is not None or request.duration_seconds is not None:
+            raise HTTPException(409, 'Tham số thay đổi phải tạo bản xem trước và xác nhận mới.')
         qwen_turn = getattr(action, 'qwen_turn', None)
         if qwen_turn:
-            if getattr(action, 'qwen_resume_claimed', False) or qwen_turn.stop.is_set() or qwen_turn.state.remaining <= 0:
+            remaining = qwen_turn.state.remaining
+            if getattr(action, 'qwen_resume_claimed', False) or qwen_turn.stop.is_set() or (remaining is not None and remaining <= 0):
                 raise HTTPException(409, 'Lượt xử lý đã được tiếp tục hoặc đã dừng. Vui lòng tạo yêu cầu mới.')
             action.qwen_resume_claimed = True
         from app.agents.qwen_loop import execute_pending_call
@@ -444,21 +553,23 @@ async def confirm_action(
         if qwen_turn and result.isError and action.status == 'PENDING':
             from app.core.action_confirmation import update_action_status
             update_action_status(action.action_id, 'CANCELLED')
-        from app.agents.operational_results import render_operation
+        from app.agents.operational_results import render_operation, control_receipt
         from app.agents.knowledge_fallback import parse_tool_result
         _, parsed = parse_tool_result(result)
         from app.agents.qwen_loop import continue_pending
         continuation = await continue_pending(action, result=result)
         if continuation:
             return {"status": "FAILED" if result.isError else "EXECUTED", **continuation}
-        return {"status": "FAILED" if result.isError else "EXECUTED", "message":render_operation(action.tool_name, result) or 'Yêu cầu đã được xử lý.', "debug":{'request_id':ctx.request_id,'error_code':parsed.get('error_code') if isinstance(parsed, dict) else None}, "result":result.model_dump()}
+        return {"status": "FAILED" if result.isError else "EXECUTED", "message":render_operation(action.tool_name, result) or 'Yêu cầu đã được xử lý.', 'control_result':control_receipt(result) if action.tool_name=='device.control' else None, "debug":{'request_id':ctx.request_id,'error_code':parsed.get('error_code') if isinstance(parsed, dict) else None}, "result":result.model_dump()}
     finally:
         current_tool_context.reset(token)
 
 @router.post("/actions/reject")
+@record_action_response
 async def reject_action(
     request: ActionConfirmRequest,
     current_user: User = Depends(require_permission("ai.assistant.use")),
+    db: AsyncSession = Depends(get_db),
 ):
     from app.mcp.core.tool_registry import tool_registry
     from app.mcp.core.context import ToolExecutionContext, current_tool_context
@@ -470,6 +581,8 @@ async def reject_action(
         
     if str(current_user.id) != action.user_id:
         raise HTTPException(status_code=403, detail="Not authorized to reject this action")
+    if request.session_id and request.session_id != action.session_id:
+        raise HTTPException(409, "Yêu cầu không thuộc cuộc trò chuyện này.")
         
     ctx = ToolExecutionContext(
         user_id=current_user.id,
@@ -477,8 +590,8 @@ async def reject_action(
         permissions=set(),
         active_farm_id=None,
         allowed_farm_ids=[],
-        conversation_id=str(uuid_mod.uuid4()),
-        request_id=str(uuid_mod.uuid4()),
+        conversation_id=action.session_id,
+        request_id=getattr(action, 'request_key', None) or str(uuid_mod.uuid4()),
     )
     
     token = current_tool_context.set(ctx)
@@ -550,12 +663,11 @@ async def list_tools(
 ) -> ApiResponse[List[dict]]:
     """List enabled, authorized, and connected tools in the unified catalog for the logged-in user's role."""
     from app.agents.execution_context import ROLE_LABELS_VI
-    from app.mcp.core.catalog import unified_tool_catalog
+    from app.mcp.core.catalog import unified_tool_catalog, CatalogUnavailableError
     from app.mcp.core.context import ToolExecutionContext
     from app.core.permissions import ROLE_PERMISSIONS
-    from app.services.mcp_tool_service import McpToolService
-
-    await McpToolService(db).sync_registered_tools()
+    # Registry sync already runs at startup and on management refresh. A chat
+    # listing is read-only, avoiding repeated schema writes/commits on focus.
 
     role_str = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
     ctx = ToolExecutionContext(
@@ -565,7 +677,13 @@ async def list_tools(
         active_farm_id=current_user.farm_id,
         allowed_farm_ids={current_user.farm_id} if current_user.farm_id else set(),
     )
-    snap = await unified_tool_catalog.build_snapshot(context=ctx)
+    try:
+        snap = await unified_tool_catalog.build_snapshot(context=ctx, db_session=db, include_schemas=False)
+    except CatalogUnavailableError:
+        raise HTTPException(status_code=503, detail={
+            'code':'CATALOG_UNAVAILABLE',
+            'message':'Tạm thời chưa xác minh được danh mục công cụ. Vui lòng thử lại sau.',
+        }, headers={'Retry-After':'1'})
     tools = snap.get_usable_tools(include_system_search=False)
     role_label = ROLE_LABELS_VI.get(role_str, role_str)
 
@@ -574,6 +692,7 @@ async def list_tools(
             "name": t.name,
             "description": t.description,
             "source_type": getattr(t, "source_type", "INTERNAL"),
+            "server_id": getattr(t,"server_id",None),
             "category": t.category,
             "requires_confirmation": bool(getattr(t, "requires_confirmation", False)),
             "side_effect": bool(getattr(t, "side_effect", False)),

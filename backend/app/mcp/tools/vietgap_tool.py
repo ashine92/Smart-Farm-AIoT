@@ -28,13 +28,10 @@ def _get_target_farm_id(farm_id_arg: Optional[str]) -> uuid.UUID:
     """Retrieve and validate authorized farm_id from context."""
     ctx = current_tool_context.get()
     f_str = farm_id_arg or (str(ctx.active_farm_id) if ctx and ctx.active_farm_id else None)
-    if not f_str or f_str == "00000000-0000-0000-0000-000000000000":
-        if ctx and ctx.allowed_farm_ids:
-            f_str = str(next(iter(ctx.allowed_farm_ids)))
     if not f_str:
         raise ValueError("farm_id is required for VietGAP operations")
     t_uuid = uuid.UUID(f_str)
-    if ctx and ctx.allowed_farm_ids and t_uuid not in ctx.allowed_farm_ids:
+    if not ctx or t_uuid not in (ctx.allowed_farm_ids or set()):
         raise ValueError(f"FORBIDDEN_FARM_SCOPE: Not authorized for farm {f_str}")
     return t_uuid
 
@@ -68,7 +65,7 @@ async def vietgap_get_form(
             else:
                 return MCPToolResult.error(f"Mã biểu mẫu không hợp lệ: '{form_code}'. Chỉ chấp nhận C1, C2, C3, C4.")
 
-            return MCPToolResult.json_result(proj.model_dump(mode="json"))
+            return MCPToolResult.json_result({**proj.model_dump(mode="json"),'form_code':code,'farm_id':str(t_farm_id)})
 
     except Exception as e:
         logger.error(f"Error in vietgap_get_form: {e}")
@@ -90,7 +87,7 @@ async def vietgap_create_draft(
         missing_fields = []
 
         draft_id = str(uuid.uuid4())
-        conf_token = f"CONFIRM_VIETGAP_{code}_{draft_id[:8]}"
+        conf_token = str(uuid.uuid4())
 
         if code == "C1":
             if not data.get("indicator"):
@@ -98,7 +95,7 @@ async def vietgap_create_draft(
             if not data.get("result_pass") and not data.get("result_fail"):
                 missing_fields.append("result_pass hoặc result_fail (Kết quả Đạt hoặc Không đạt)")
             preview = {
-                "evaluation_date": data.get("evaluation_date", str(date.today())),
+                "evaluation_date": data.get("evaluation_date"),
                 "target_type": data.get("target_type", "SOIL"),
                 "indicator": data.get("indicator"),
                 "result_pass": bool(data.get("result_pass", False)),
@@ -117,7 +114,7 @@ async def vietgap_create_draft(
             if not is_self and not data.get("supplier_name_address"):
                 missing_fields.append("supplier_name_address (Tên, địa chỉ nơi mua)")
             preview = {
-                "purchase_or_production_date": data.get("purchase_or_production_date", str(date.today())),
+                "purchase_or_production_date": data.get("purchase_or_production_date"),
                 "material_name": data.get("material_name"),
                 "quantity": data.get("quantity"),
                 "supplier_name_address": data.get("supplier_name_address"),
@@ -140,9 +137,9 @@ async def vietgap_create_draft(
             if not has_act:
                 missing_fields.append("Ít nhất một hoạt động: bón phân, BVTV, thu hoạch, hoặc bán hàng")
             preview = {
-                "activity_date": data.get("activity_date", str(date.today())),
-                "product_name_variety": data.get("product_name_variety", "Dứa MD2"),
-                "plot_reference": data.get("plot_reference", "Lô D01"),
+                "activity_date": data.get("activity_date"),
+                "product_name_variety": data.get("product_name_variety"),
+                "plot_reference": data.get("plot_reference"),
                 "fertilizer_name": data.get("fertilizer_name"),
                 "fertilizer_quantity": data.get("fertilizer_quantity"),
                 "pesticide_name_and_active_ingredient": data.get("pesticide_name_and_active_ingredient"),
@@ -160,14 +157,14 @@ async def vietgap_create_draft(
                 missing_fields.append("product_name (Tên sản phẩm)")
             if not data.get("plot_reference"):
                 missing_fields.append("plot_reference (Mã lô/thửa)")
-            if not data.get("sold_quantity_kg"):
+            if data.get("sold_quantity_kg") is None:
                 missing_fields.append("sold_quantity_kg (Khối lượng đã bán)")
             preview = {
-                "product_name": data.get("product_name", "Dứa quả tươi MD2"),
-                "plot_reference": data.get("plot_reference", "Lô D01"),
-                "sale_date": data.get("sale_date", str(date.today())),
+                "product_name": data.get("product_name"),
+                "plot_reference": data.get("plot_reference"),
+                "sale_date": data.get("sale_date"),
                 "sold_quantity_kg": float(data.get("sold_quantity_kg", 0.0)),
-                "contamination_detected_date": data.get("contamination_detected_date", str(date.today())),
+                "contamination_detected_date": data.get("contamination_detected_date"),
                 "buyer_notification_date": data.get("buyer_notification_date"),
                 "recall_date": data.get("recall_date"),
                 "recalled_quantity_kg": data.get("recalled_quantity_kg"),
@@ -177,6 +174,9 @@ async def vietgap_create_draft(
         else:
             return MCPToolResult.error(f"Mã biểu mẫu không hợp lệ: '{form_code}'")
 
+        required_dates={'C1':['evaluation_date'],'C2':['purchase_or_production_date'],'C3':['activity_date','product_name_variety','area_m2'],'C4':['sale_date','contamination_detected_date']}
+        missing_fields.extend(k for k in required_dates[code] if data.get(k) is None)
+        preview={k:v for k,v in preview.items() if k in data}
         res_payload = {
             "status": "DRAFT_READY" if not missing_fields else "MISSING_FIELDS",
             "form_code": code,
@@ -193,6 +193,15 @@ async def vietgap_create_draft(
                 else f"Cần bổ sung các trường còn thiếu sau trước khi ghi nhận: {', '.join(missing_fields)}"
             ),
         }
+        if not missing_fields:
+            from app.core.action_confirmation import create_pending_action,get_pending_action,public_interaction
+            ctx=current_tool_context.get()
+            arguments={'form_code':code,'draft_data':dict(data),'confirmation_token':conf_token,'farm_id':str(t_farm_id)}
+            action_id=create_pending_action('vietgap.confirm_record',arguments,str(ctx.user_id),farm_id=str(t_farm_id),session_id=ctx.conversation_id)
+            pending=get_pending_action(action_id)
+            pending.interaction={'kind':'approval','title':f'Xác nhận ghi hồ sơ {code}', 'arguments':{'form_code':code,'farm_id':str(t_farm_id),'draft_data':dict(data)},
+                'action_id':action_id,'status':'PENDING','expires_at':pending.expires_at.isoformat(),'confirm_label':'Xác nhận thông tin và ghi hồ sơ'}
+            res_payload.update(status='pending_confirmation',draft_ready=True,action_id=action_id,interaction=public_interaction(pending))
         return MCPToolResult.json_result(res_payload)
 
     except Exception as e:
@@ -211,8 +220,10 @@ async def vietgap_confirm_record(
         t_farm_id = _get_target_farm_id(farm_id)
         code = form_code.upper().strip()
 
-        if not confirmation_token.startswith(f"CONFIRM_VIETGAP_{code}"):
-            return MCPToolResult.error(f"Mã xác nhận (confirmation token) không hợp lệ cho biểu mẫu {code}.")
+        from app.core.action_confirmation import has_execution_grant
+        bound={'form_code':code,'draft_data':draft_data,'confirmation_token':confirmation_token,'farm_id':str(t_farm_id)}
+        if not has_execution_grant('vietgap.confirm_record',bound):
+            return MCPToolResult.error('APPROVAL_REQUIRED: Cần xác nhận bản nháp chính xác trong phiên hiện tại; không ghi bằng token tự tạo.')
 
         ctx = current_tool_context.get()
         user_id = ctx.user_id if ctx else None
@@ -252,10 +263,12 @@ async def vietgap_confirm_record(
                 disp_date = datetime.strptime(draft_data["product_dispatch_date"], "%Y-%m-%d").date() if draft_data.get("product_dispatch_date") else None
                 plant_date = datetime.strptime(draft_data["planting_date"], "%Y-%m-%d").date() if draft_data.get("planting_date") else None
                 dto = C3RecordCreate(
+                    provenance=draft_data.get('provenance'),
+                    batch_id=draft_data.get('batch_id'),
                     activity_date=act_date,
-                    product_name_variety=draft_data.get("product_name_variety", "Dứa MD2"),
-                    plot_reference=draft_data.get("plot_reference", "Lô D01"),
-                    area_m2=float(draft_data.get("area_m2", 10000.0)),
+                    product_name_variety=draft_data['product_name_variety'],
+                    plot_reference=draft_data['plot_reference'],
+                    area_m2=float(draft_data['area_m2']),
                     planting_date=plant_date,
                     fertilizer_name=draft_data.get("fertilizer_name"),
                     fertilizer_quantity=draft_data.get("fertilizer_quantity"),
@@ -322,6 +335,7 @@ def register_vietgap_tools() -> None:
     """Register VietGAP Annex C tools into MCP Tool Registry."""
     tool_registry.register(
         name="vietgap.get_form",
+        operation_kind="record_form",
         description=(
             "Lấy bảng dữ liệu biểu mẫu VietGAP theo TCVN 11892-1:2026 Phụ lục C (gồm C1, C2, C3, hoặc C4) "
             "với đầy đủ cấu trúc cột chuẩn, tiêu đề nhóm hai tầng, thông tin đầu bảng và chú thích."
@@ -363,6 +377,7 @@ def register_vietgap_tools() -> None:
 
     tool_registry.register(
         name="vietgap.create_draft",
+        operation_kind="draft_create",
         description=(
             "Trích xuất thông tin người dùng yêu cầu, kiểm tra dữ liệu bắt buộc theo TCVN 11892-1:2026, "
             "tạo bản ghi nháp (draft) cho biểu mẫu C1, C2, C3, hoặc C4 và trả về confirmation token để người dùng xác nhận."
@@ -394,6 +409,7 @@ def register_vietgap_tools() -> None:
 
     tool_registry.register(
         name="vietgap.confirm_record",
+        operation_kind='record_confirm',
         description=(
             "Xác nhận ghi chính thức bản ghi VietGAP đã được duyệt vào cơ sở dữ liệu sau khi người dùng phê duyệt."
         ),
@@ -432,6 +448,7 @@ def register_vietgap_tools() -> None:
 
     tool_registry.register(
         name="vietgap.check_completeness",
+        operation_kind="record_completeness",
         description=(
             "Kiểm tra mức độ đầy đủ của hồ sơ VietGAP trên toàn bộ 4 biểu mẫu C.1, C.2, C.3, C.4 theo TCVN 11892-1:2026."
         ),

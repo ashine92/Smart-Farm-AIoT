@@ -1,0 +1,434 @@
+ M .env.example
+ M .hallmark/preflight.json
+ M backend/app/agents/execution_context.py
+ M backend/app/agents/farm_agent.py
+ M backend/app/agents/knowledge_fallback.py
+ M backend/app/agents/operational_requests.py
+ M backend/app/agents/operational_results.py
+ M backend/app/agents/qwen_loop.py
+ M backend/app/agents/shared_orchestrator.py
+ M backend/app/agents/unified_router.py
+ M backend/app/api/v1/batch.py
+ M backend/app/api/v1/chat.py
+ M backend/app/api/v1/device.py
+ M backend/app/api/v1/google_drive_mcp.py
+ M backend/app/api/v1/irrigation.py
+ M backend/app/api/v1/knowledge.py
+ M backend/app/api/v1/reports.py
+ M backend/app/citations/manager.py
+ M backend/app/citations/models.py
+ M backend/app/citations/pdf_page_resolver.py
+ M backend/app/core/action_confirmation.py
+ M backend/app/core/config.py
+ M backend/app/core/exceptions.py
+ M backend/app/core/tb_auth.py
+ M backend/app/guardrails/citation_guardrail.py
+ M backend/app/guardrails/iot_safety_interlock.py
+ M backend/app/main.py
+ M backend/app/mcp/client/google_drive_client.py
+ M backend/app/mcp/core/catalog.py
+ M backend/app/mcp/core/context.py
+ M backend/app/mcp/core/operational_policy.py
+ M backend/app/mcp/core/tool_registry.py
+ M backend/app/mcp/core/types.py
+ M backend/app/mcp/search/indexer.py
+ M backend/app/mcp/search/semantic_index.py
+ M backend/app/mcp/tools/database_tool.py
+ M backend/app/mcp/tools/document_tool.py
+ M backend/app/mcp/tools/farm_tool.py
+ M backend/app/mcp/tools/filesystem_tool.py
+ M backend/app/mcp/tools/forecast_tool.py
+ M backend/app/mcp/tools/irrigation_tool.py
+ M backend/app/mcp/tools/notification_tool.py
+ M backend/app/mcp/tools/rag_tool.py
+ M backend/app/mcp/tools/system_search_tool.py
+ M backend/app/mcp/tools/table_tool.py
+ M backend/app/mcp/tools/toc_tool.py
+ M backend/app/mcp/tools/user_tool.py
+ M backend/app/mcp/tools/vietgap_tool.py
+ M backend/app/mcp/tools/vision_tool.py
+ M backend/app/mcp/tools/weather_tool.py
+ M backend/app/mcp/tools/web_search.py
+ M backend/app/models/__init__.py
+ M backend/app/rag/embeddings/bge_m3.py
+ M backend/app/rag/pipeline.py
+ M backend/app/rag/retrieval/query_processor.py
+ M backend/app/rag/retrieval/reranker.py
+ M backend/app/rag/retrieval/retriever.py
+ M backend/app/repositories/chat_history_repository.py
+ M backend/app/schemas/batch.py
+ M backend/app/schemas/device.py
+ M backend/app/schemas/irrigation.py
+ M backend/app/schemas/vietgap.py
+ M backend/app/services/device_command_service.py
+ M backend/app/services/edge_impulse_client.py
+ M backend/app/services/irrigation/decision_service.py
+ M backend/app/services/irrigation/fao56_service.py
+ M backend/app/services/knowledge_pipeline.py
+ M backend/app/services/telemetry_service.py
+ M backend/app/services/vietgap_service.py
+ M backend/app/services/weather/base.py
+ M backend/app/services/weather/open_meteo.py
+ M backend/app/services/weather/service.py
+ M backend/app/workers/sensor_workers.py
+ M backend/reports/chat-focus-ui/after-1280.png
+ M backend/reports/chat-focus-ui/after-1440.png
+ M backend/reports/chat-focus-ui/after-390.png
+ M backend/reports/chat-focus-ui/before-1280.png
+ M backend/reports/chat-focus-ui/before-1440.png
+ M backend/reports/chat-focus-ui/before-390.png
+ M backend/reports/chat-focus-ui/results.json
+ M backend/reports/chat-operational-ui/gps-1440.png
+ M backend/reports/chat-operational-ui/gps-390.png
+ M backend/reports/chat-operational-ui/pump-1440.png
+ M backend/reports/chat-operational-ui/pump-390.png
+ M backend/reports/qwen_multistep_simulator_trace.json
+ M backend/scripts/benchmark_qwen_chat_latency.py
+ M backend/tests/integration/test_pump_control_integration.py
+ M backend/tests/rag/test_pipeline_advanced.py
+ M backend/tests/test_google_workspace.py
+ M backend/tests/unit/test_chat_operational_flows.py
+ M backend/tests/unit/test_qwen_latency_benchmark.py
+ M backend/tests/unit/test_qwen_loop.py
+ M backend/tests/unit/test_standardized_tools.py
+ M backend/tests/unit/test_unified_shared_router.py
+ M docker-compose.yml
+ M docs/diagrams/smart-farm-architecture.png
+ M frontend/src/components/ChatInteractionCard.jsx
+ M frontend/src/components/DocumentDetailModal.jsx
+ M frontend/src/components/ExecutionContextPanel.css
+ M frontend/src/components/ExecutionContextPanel.jsx
+ M frontend/src/components/FarmMonitoringDashboard.jsx
+ M frontend/src/components/LatencyWaterfallChart.css
+ M frontend/src/components/LatencyWaterfallChart.jsx
+ M frontend/src/components/Layout.jsx
+ M frontend/src/components/citations/SourcesPanel.jsx
+ M frontend/src/components/ui/DeviceFormModal.jsx
+ M frontend/src/lib/api.js
+ M frontend/src/lib/authSession.js
+ M frontend/src/lib/chatInteraction.js
+ M frontend/src/main.jsx
+ M frontend/src/pages/Administration.jsx
+ M frontend/src/pages/Chat.jsx
+ M frontend/src/pages/CultivationRecords.jsx
+ M frontend/src/pages/Dashboard.jsx
+ M frontend/src/pages/DeviceManagement.jsx
+ M frontend/src/pages/Documentation.jsx
+ M frontend/src/pages/KnowledgeBase.jsx
+ M frontend/src/pages/Landing.jsx
+ M frontend/src/pages/Login.jsx
+ M frontend/src/pages/McpConnect.jsx
+ M frontend/src/pages/McpWorkspace.jsx
+ M frontend/src/pages/Notifications.jsx
+ M frontend/src/pages/PublicTraceability.jsx
+ M frontend/src/pages/ResetPassword.jsx
+ M frontend/src/pages/ReviewQueue.jsx
+ M frontend/src/pages/VietGAPRecords.jsx
+ M frontend/tests/authSession.test.mjs
+ M frontend/tests/chatFocus.e2e.mjs
+ M frontend/tests/chatInteraction.e2e.mjs
+ M frontend/tests/chatInteraction.test.mjs
+ M frontend/tests/chatInteractionRender.test.mjs
+?? backend/alembic/versions/f9a0b1c2d3e4_governance_events.py
+?? backend/app/agents/action_contract.py
+?? backend/app/agents/completion_contract.py
+?? backend/app/agents/irrigation_presentation.py
+?? backend/app/agents/knowledge_synthesis.py
+?? backend/app/agents/ollama_timing.py
+?? backend/app/agents/structured_results.py
+?? backend/app/agents/target_resolution.py
+?? backend/app/agents/turn_context.py
+?? backend/app/citations/provenance.py
+?? backend/app/core/http_client.py
+?? backend/app/core/turn_trace.py
+?? backend/app/mcp/client/health.py
+?? backend/app/mcp/tools/document_scope.py
+?? backend/app/mcp/tools/recipients.py
+?? backend/app/models/governance.py
+?? backend/app/rag/retrieval/approved_scope.py
+?? backend/app/rag/timing.py
+?? backend/app/services/chat_interaction_history.py
+?? backend/app/services/chat_report_artifacts.py
+?? backend/app/services/governance.py
+?? backend/app/services/irrigation/delivery_config.py
+?? backend/app/services/irrigation/delivery_history.py
+?? backend/app/services/pump_control_mapping.py
+?? backend/app/services/pump_history.py
+?? backend/app/services/pump_sources.py
+?? backend/app/services/safety_inputs.py
+?? backend/app/services/traceability_publication.py
+?? backend/reports/accumulated_context_final_tests.xml
+?? backend/reports/accumulated_context_projection_tests.xml
+?? backend/reports/accumulated_context_tests.xml
+?? backend/reports/accumulated_context_verification_summary.json
+?? backend/reports/accumulated_qwen_before_answer_gate.json
+?? backend/reports/accumulated_qwen_before_retrieval_completion.json
+?? backend/reports/accumulated_qwen_final_checks.json
+?? backend/reports/accumulated_qwen_final_retry.json
+?? backend/reports/accumulated_qwen_real.json
+?? backend/reports/accumulated_qwen_three_step_verified.json
+?? backend/reports/accumulated_resume_trace.json
+?? backend/reports/agritech-ui/
+?? backend/reports/auth_gateway_verification.json
+?? backend/reports/capability_failure_before.json
+?? backend/reports/capability_final_tests.xml
+?? backend/reports/capability_inventory_readonly.json
+?? backend/reports/capability_real_qwen_simulator.json
+?? backend/reports/capability_regression_tests.xml
+?? backend/reports/capability_simulator_before_channel_contract.json
+?? backend/reports/capability_simulator_partial_before_fixture_fix.json
+?? backend/reports/chat-action-ownership/
+?? backend/reports/chat-lifecycle/
+?? backend/reports/chat-reading/
+?? backend/reports/chat-tools-fix-tests.xml
+?? backend/reports/chat-tools-http.json
+?? backend/reports/chat-tools-web.json
+?? backend/reports/chat-tools-web.png
+?? backend/reports/chat_action_final_regression.xml
+?? backend/reports/chat_action_ownership_tests.xml
+?? backend/reports/chat_action_persistence_tests.xml
+?? backend/reports/core4/
+?? backend/reports/core4_behavior_tests.xml
+?? backend/reports/core4_initial_tests.xml
+?? backend/reports/core4_integration_initial.xml
+?? backend/reports/decision_prefill_after.json
+?? backend/reports/decision_prefill_approval.json
+?? backend/reports/decision_prefill_before.json
+?? backend/reports/decision_prefill_final.json
+?? backend/reports/decision_prefill_irrigation_checked.json
+?? backend/reports/decision_prefill_irrigation_retry.json
+?? backend/reports/decision_prefill_measurement.md
+?? backend/reports/decision_prefill_read_cases.json
+?? backend/reports/decision_prefill_scenarios.json
+?? backend/reports/farm_chat_before_offset_alignment.json
+?? backend/reports/farm_chat_real_3_runs.json
+?? backend/reports/farm_chat_real_3_runs_run_1.html
+?? backend/reports/farm_chat_real_3_runs_run_2.html
+?? backend/reports/farm_chat_real_3_runs_run_3.html
+?? backend/reports/farm_get_arguments_tests.xml
+?? backend/reports/farm_get_benchmark_regression.xml
+?? backend/reports/farm_get_context_real.json
+?? backend/reports/farm_get_schema_farm_list_regression.json
+?? backend/reports/farm_trace_history_redacted.json
+?? backend/reports/farm_trace_sse_regression.xml
+?? backend/reports/farm_trace_tests.xml
+?? backend/reports/farm_trace_timer_regression.xml
+?? backend/reports/inspect_knowledge_log.py
+?? backend/reports/irrigation-chat-ui/
+?? backend/reports/irrigation-delivery/
+?? backend/reports/knowledge_compound_10.json
+?? backend/reports/knowledge_compound_final_3.json
+?? backend/reports/knowledge_compound_release_3.json
+?? backend/reports/knowledge_compound_release_3_sources.json
+?? backend/reports/knowledge_compound_release_summary.json
+?? backend/reports/knowledge_compound_verified_3.json
+?? backend/reports/knowledge_frontend_build.txt
+?? backend/reports/knowledge_frontend_tests.txt
+?? backend/reports/knowledge_scope_revision_plan.txt
+?? backend/reports/knowledge_synthesis_compact_live.json
+?? backend/reports/knowledge_synthesis_live.json
+?? backend/reports/knowledge_synthesis_structured_3.json
+?? backend/reports/knowledge_synthesis_verified_3.json
+?? backend/reports/knowledge_timeout_investigation.md
+?? backend/reports/knowledge_tokenizer_benchmark.json
+?? backend/reports/login-enterprise/
+?? backend/reports/mapping_real_chat_block.json
+?? backend/reports/operational-17-chat/
+?? backend/reports/operational-17-sources/
+?? backend/reports/operational-17-ui/
+?? backend/reports/operational_17_after_live_fixes.xml
+?? backend/reports/operational_17_behaviour_tests.xml
+?? backend/reports/operational_17_checked_tests.xml
+?? backend/reports/operational_17_document_trace.json
+?? backend/reports/operational_17_evidence_summary.json
+?? backend/reports/operational_17_final_tests.xml
+?? backend/reports/operational_17_initial_tests.xml
+?? backend/reports/operational_17_irrigation_provenance.md
+?? backend/reports/operational_17_last_fixes.xml
+?? backend/reports/operational_17_qwen_corrected.json
+?? backend/reports/operational_17_qwen_final.json
+?? backend/reports/operational_17_qwen_last_verified.json
+?? backend/reports/operational_17_qwen_report_verified.json
+?? backend/reports/operational_17_qwen_retry.json
+?? backend/reports/operational_17_qwen_under_load.json
+?? backend/reports/operational_17_qwen_verified.json
+?? backend/reports/operational_17_real_qwen.json
+?? backend/reports/operational_17_real_readonly.json
+?? backend/reports/operational_17_real_sources.json
+?? backend/reports/operational_17_regression_tests.xml
+?? backend/reports/operational_17_renderer_source_final.xml
+?? backend/reports/operational_17_report_final.xml
+?? backend/reports/operational_17_report_trace.json
+?? backend/reports/operational_17_science_tests.xml
+?? backend/reports/operational_17_targeted_tests.xml
+?? backend/reports/operational_17_toc_science_final.xml
+?? backend/reports/pump-mapping-ui/
+?? backend/reports/pump_control_qwen_simulator_timeout.json
+?? backend/reports/pump_control_real_qwen_simulator.json
+?? backend/reports/pump_history_before_alias_expansion.json
+?? backend/reports/pump_history_final_contract_tests.xml
+?? backend/reports/pump_history_final_readonly.json
+?? backend/reports/pump_history_final_registry_readonly.json
+?? backend/reports/pump_history_real_readonly.json
+?? backend/reports/pump_mapping_final_tests.xml
+?? backend/reports/pump_mapping_log_checks.xml
+?? backend/reports/pump_mapping_real_qwen_simulator.json
+?? backend/reports/pump_mapping_regression_tests.xml
+?? backend/reports/pump_mapping_transport_checks.xml
+?? backend/reports/pump_one_minute_simulator_trace.json
+?? backend/reports/pump_target_behavior_tests.xml
+?? backend/reports/pump_target_final_tests.xml
+?? backend/reports/pump_target_initial_tests.xml
+?? backend/reports/pump_target_last_contract_tests.xml
+?? backend/reports/pump_target_real_readonly.json
+?? backend/reports/pump_target_real_readonly_first_run.json
+?? backend/reports/pump_target_regression_tests.xml
+?? backend/reports/pump_target_simulator_tests.xml
+?? backend/reports/pump_target_simulator_trace.json
+?? backend/reports/pump_telemetry_history_tests.xml
+?? backend/reports/ragas-web-20261210/
+?? backend/reports/tool-provenance/
+?? backend/scripts/audit_tool_provenance.py
+?? backend/scripts/cleanup_interrupted_synthesis_checks.py
+?? backend/scripts/core4_cases.py
+?? backend/scripts/export_irrigation_ui_fixture.py
+?? backend/scripts/inspect_capability_failure.py
+?? backend/scripts/inspect_farm_trace.py
+?? backend/scripts/inspect_operational_17_readonly.py
+?? backend/scripts/inspect_operational_sources_readonly.py
+?? backend/scripts/render_irrigation_provenance.py
+?? backend/scripts/summarize_operational_17_evidence.py
+?? backend/scripts/verify_accumulated_qwen.py
+?? backend/scripts/verify_capability_simulator.py
+?? backend/scripts/verify_farm_chat_trace.py
+?? backend/scripts/verify_farm_get_context.py
+?? backend/scripts/verify_knowledge_benchmark_sources.py
+?? backend/scripts/verify_mapping_chat_block.py
+?? backend/scripts/verify_operational_17_qwen.py
+?? backend/scripts/verify_provenance_readonly.py
+?? backend/scripts/verify_pump_control_simulator.py
+?? backend/scripts/verify_pump_history_readonly.py
+?? backend/scripts/verify_pump_registry_readonly.py
+?? backend/scripts/verify_pump_target_readonly.py
+?? backend/tests/fixtures/
+?? backend/tests/unit/test_accumulated_turn_context.py
+?? backend/tests/unit/test_action_capability_contract.py
+?? backend/tests/unit/test_background_http_client.py
+?? backend/tests/unit/test_chat_interaction_ownership.py
+?? backend/tests/unit/test_chat_sse_envelope.py
+?? backend/tests/unit/test_chat_tool_listing.py
+?? backend/tests/unit/test_four_core_flows.py
+?? backend/tests/unit/test_irrigation_delivery.py
+?? backend/tests/unit/test_irrigation_delivery_integration.py
+?? backend/tests/unit/test_irrigation_presentation.py
+?? backend/tests/unit/test_knowledge_deadline.py
+?? backend/tests/unit/test_knowledge_synthesis.py
+?? backend/tests/unit/test_operational_contracts_17.py
+?? backend/tests/unit/test_operational_persistence_science.py
+?? backend/tests/unit/test_post_tool_completion_and_timeout.py
+?? backend/tests/unit/test_provenance_demo_flows.py
+?? backend/tests/unit/test_pump_mapping_configuration.py
+?? backend/tests/unit/test_pump_target_resolution.py
+?? backend/tests/unit/test_pump_telemetry_history.py
+?? backend/tests/unit/test_qwen_trace_and_loop_guard.py
+?? backend/tests/unit/test_tool_provenance.py
+?? docs/agritech-ui-2026-12-09.md
+?? docs/chat-interaction-ownership-2026-12-07.md
+?? docs/chat-reading-ui-2026-12-09.md
+?? docs/chat-tab-lifecycle-2026-12-09.md
+?? docs/chat-tools-500-fix-2026-12-09.md
+?? docs/diagrams/agent-rag-detail-irrigation.png
+?? docs/diagrams/agent-rag-detail-knowledge.png
+?? docs/diagrams/agent-rag-detail-orchestration.png
+?? docs/diagrams/agent-rag-geometry-review.txt
+?? docs/diagrams/agent-rag-original-inventory.json
+?? docs/diagrams/agent-rag-original.png
+?? docs/diagrams/agent-rag-redesigned-inventory.json
+?? docs/diagrams/agent-rag-review.md
+?? docs/diagrams/agent-rag-style-review.txt
+?? docs/diagrams/agent-rag-validation.json
+?? docs/diagrams/ai-agent-architecture.html
+?? docs/diagrams/ai-agent-architecture.png
+?? docs/diagrams/ai-agent-flow.html
+?? docs/diagrams/ai-agent-flow.png
+?? docs/diagrams/deployment-architecture.html
+?? docs/diagrams/deployment-architecture.png
+?? docs/diagrams/detail-agent-execution.html
+?? docs/diagrams/detail-agent-execution.png
+?? docs/diagrams/detail-irrigation-decision.html
+?? docs/diagrams/detail-irrigation-decision.png
+?? docs/diagrams/detail-rag-pipeline.html
+?? docs/diagrams/detail-rag-pipeline.png
+?? docs/diagrams/redraw_agent_rag.py
+?? docs/diagrams/smart-farm-architecture.html
+?? docs/diagrams/smart-farm-blueprint-16x9.html
+?? docs/diagrams/smart-farm-blueprint-16x9.png
+?? docs/diagrams/smart-farm-five-layer-overview-20261207.png
+?? docs/diagrams/smart-farm-layered-colored.html
+?? docs/diagrams/smart-farm-layered-colored.png
+?? docs/diagrams/smart-farm-platform-overview.html
+?? docs/diagrams/smart-farm-platform-overview.png
+?? docs/diagrams/smartfarm-agent-rag-color.drawio
+?? docs/diagrams/smartfarm-agent-rag-color.drawio.svg
+?? docs/diagrams/smartfarm-agent-rag-color.png
+?? docs/diagrams/stm32-firmware-flowchart.html
+?? docs/diagrams/stm32-firmware-flowchart.png
+?? docs/diagrams/system-agent-rag-flow-redesign.html
+?? docs/diagrams/system-agent-rag-flow-redesign.png
+?? docs/diagrams/system-agent-rag-flow-v2.html
+?? docs/diagrams/system-agent-rag-flow-v2.png
+?? docs/diagrams/testing-evaluation.html
+?? docs/diagrams/testing-evaluation.png
+?? docs/diagrams/web-app-architecture.html
+?? docs/diagrams/web-app-architecture.png
+?? docs/farm-list-trace-investigation-2026-12-07.md
+?? docs/irrigation-chat-ui-2026-12-09.md
+?? docs/irrigation-delivery-fao56-2026-12-10.md
+?? docs/irrigation-provenance-2026-12-08.md
+?? docs/operational-17-fixes-2026-12-08.md
+?? docs/pump-capability-repair-2026-12-08.md
+?? docs/pump-control-mapping-2026-12-08.md
+?? docs/pump-target-resolution-2026-12-08.md
+?? docs/pump-telemetry-history-2026-12-07.md
+?? docs/qwen-accumulated-context-2026-12-08.md
+?? docs/tool-provenance-2026-12-09.md
+?? frontend/scripts/
+?? frontend/src/components/IrrigationAnalysisCard.css
+?? frontend/src/components/IrrigationAnalysisCard.jsx
+?? frontend/src/components/IrrigationDeliveryHistory.jsx
+?? frontend/src/components/ProcessingProgress.jsx
+?? frontend/src/components/citations/ExecutionSources.css
+?? frontend/src/components/citations/ExecutionSources.jsx
+?? frontend/src/components/ui/AgriAuthStory.jsx
+?? frontend/src/lib/chatTrace.js
+?? frontend/src/lib/chatWorkspace.js
+?? frontend/src/lib/deviceControlConfig.js
+?? frontend/src/lib/irrigationAnalysis.js
+?? frontend/src/lib/pumpControl.js
+?? frontend/src/lib/sourceProvenance.js
+?? frontend/src/lib/toolCatalog.js
+?? frontend/src/pages/ChatResponse.css
+?? frontend/src/pages/Login.css
+?? frontend/src/pages/LoginForm.jsx
+?? frontend/src/styles/
+?? frontend/tests/agritechPages.e2e.mjs
+?? frontend/tests/agritechRegression.mjs
+?? frontend/tests/chatInteractionOwnership.e2e.mjs
+?? frontend/tests/chatLifecycle.e2e.mjs
+?? frontend/tests/chatReading.e2e.mjs
+?? frontend/tests/chatToolsLive.e2e.mjs
+?? frontend/tests/chatTrace.test.mjs
+?? frontend/tests/chatTraceRender.test.mjs
+?? frontend/tests/chatWorkspace.test.mjs
+?? frontend/tests/deviceControlConfig.test.mjs
+?? frontend/tests/fixtures/
+?? frontend/tests/irrigationAnalysis.e2e.mjs
+?? frontend/tests/irrigationAnalysis.test.mjs
+?? frontend/tests/irrigationDelivery.e2e.mjs
+?? frontend/tests/loginEnterprise.e2e.mjs
+?? frontend/tests/operational17.e2e.mjs
+?? frontend/tests/pumpControl.test.mjs
+?? frontend/tests/pumpMapping.e2e.mjs
+?? frontend/tests/sourceProvenance.test.mjs
+?? frontend/tests/toolCatalog.test.mjs
+?? frontend/tests/toolProvenance.e2e.mjs

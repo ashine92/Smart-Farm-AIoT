@@ -521,6 +521,7 @@ async def execute_non_llm_or_deterministic_route(
                 "duration_ms": tool_dur_ms,
                 "status": "error" if getattr(tool_res, "isError", False) else "success",
                 "source": "shared_direct_tool",
+                "provenance": getattr(tool_res, 'provenance', None),
                 "farm_id_source": farm_target_source,
                 "result_preview": json.dumps(tool_registry._redact_sensitive(parsed_res), ensure_ascii=False)[:4000] if parsed_res is not None else evidence_text[:4000],
                 "response": tool_registry._redact_sensitive(parsed_res) if parsed_res is not None else evidence_text[:4000],
@@ -764,15 +765,8 @@ async def _persist_turn_message(
     try:
         async with get_session_context() as db_session:
             repo = ChatHistoryRepository(db_session)
-            await repo.add_message(
-                session_id=session_id,
-                user_id=user_id,
-                role="assistant",
-                content=content,
-                trace_data=tool_trace if tool_trace else None,
-                metrics=metrics,
-                token_count=token_count,
-            )
+            from app.services.chat_interaction_history import persist_assistant
+            await persist_assistant(repo, session_id, user_id, content, tool_trace, metrics, token_count)
             await db_session.commit()
     except Exception as save_err:
         logger.exception("Failed to persist assistant reply for session %s", session_id)

@@ -14,6 +14,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast, Toaster } from 'react-hot-toast';
 import api from '../lib/api';
+import AgriAuthStory from '../components/ui/AgriAuthStory';
 
 export default function ResetPassword() {
   const [searchParams] = useSearchParams();
@@ -65,20 +66,16 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-slate-950 font-inter relative overflow-hidden text-slate-100 p-4">
+    <div className="agri-public agri-auth w-full relative">
       <Toaster position="top-center" />
 
-      {/* Ambient Background Glow */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none select-none z-0">
-        <div className="absolute top-1/4 left-1/4 w-[35vw] h-[35vw] bg-emerald-500/15 rounded-full blur-[120px]" />
-        <div className="absolute bottom-1/4 right-1/4 w-[40vw] h-[40vw] bg-blue-500/15 rounded-full blur-[140px]" />
-      </div>
+      <AgriAuthStory />
 
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="relative z-10 w-full max-w-[360px] p-6 bg-slate-900/75 backdrop-blur-3xl border border-white/10 rounded-2xl shadow-2xl"
+        className="agri-auth-form relative z-10"
       >
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[70%] h-[2px] bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent rounded-t-full opacity-60" />
 

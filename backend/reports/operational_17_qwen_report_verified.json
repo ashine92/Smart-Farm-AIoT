@@ -1,0 +1,1719 @@
+{
+  "scope": "Actual Qwen decisions + registry contracts, isolated read fixtures/artifacts.\n\nNo production DB, SMTP, webhook, RPC or external HTTP other than Ollama.\n",
+  "hardware_rpc_sent": 0,
+  "real_emails_sent": 0,
+  "scenarios": [
+    {
+      "case": "report",
+      "query": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”, gồm dữ liệu cảm biến mới nhất và cảnh báo hiện có.",
+      "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+      "passed": true,
+      "stop_reason": "ANSWER",
+      "model_calls": 3,
+      "execution_count": 3,
+      "calls": [
+        {
+          "tool": "database.query_sensors",
+          "arguments": {
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "hours": 24,
+            "sensor_type": "all"
+          }
+        },
+        {
+          "tool": "database.get_alarms",
+          "arguments": {
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "severity": "all"
+          }
+        },
+        {
+          "tool": "report.generate",
+          "arguments": {
+            "content_markdown": "Trang trại: 2d732619-e288-4fd6-bdef-c0397f97d8f0\n\nNguồn e1 — database.query_sensors\n\n### Kết quả truy vấn: Dữ liệu cảm biến IoT\n\n- **Trạng thái dữ liệu:** **Dữ liệu trong khung 24 giờ yêu cầu**\n- **Thời điểm truy vấn:** 08/12/2026 23:30:28 (khung truy vấn 24 giờ)\n- **Nguồn dữ liệu:** thingsboard_live (nông trại 2d732619-e288-4fd6-bdef-c0397f97d8f0)\n- **Lưu ý thiết bị:** Các trạm quan trắc hiện ở trạng thái **Offline** (is_online: false); dưới đây là bản ghi gần nhất đã đồng bộ.\n\n#### Giá trị ghi nhận theo từng trạm quan trắc\n- Trạm **unknown_device** (mã thiết bị unknown_device, trạng thái Offline): Nhiệt độ không khí: **27.0°C**, Độ ẩm đất: **0.0%**, ghi nhận lúc 08/12/2026 17:00:00 (cách đây 6 giờ 30 phút).\n\nNguồn e2 — database.get_alarms\n\nKhông có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.",
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "report_format": "markdown",
+            "summary": "Dữ liệu cảm biến mới nhất và cảnh báo hiện có.",
+            "title": "TEST — Tổng hợp nông trại"
+          }
+        }
+      ],
+      "answer": "### Kết quả truy vấn: Dữ liệu cảm biến IoT\n\n- **Trạng thái dữ liệu:** **Dữ liệu trong khung 24 giờ yêu cầu**\n- **Thời điểm truy vấn:** 08/12/2026 23:30:28 (khung truy vấn 24 giờ)\n- **Nguồn dữ liệu:** thingsboard_live (nông trại 2d732619-e288-4fd6-bdef-c0397f97d8f0)\n- **Lưu ý thiết bị:** Các trạm quan trắc hiện ở trạng thái **Offline** (is_online: false); dưới đây là bản ghi gần nhất đã đồng bộ.\n\n#### Giá trị ghi nhận theo từng trạm quan trắc\n- Trạm **unknown_device** (mã thiết bị unknown_device, trạng thái Offline): Nhiệt độ không khí: **27.0°C**, Độ ẩm đất: **0.0%**, ghi nhận lúc 08/12/2026 17:00:00 (cách đây 6 giờ 30 phút).\n\nKhông có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.\n\n### TEST — Tổng hợp nông trại\n\n[Xem/tải báo cáo](/api/v1/reports/download/673ebe1b538d12a1301cdd07bcd7a34eb2acffea85ab6eb924e7b4958520e07d.md)\n\nTrang trại: 2d732619-e288-4fd6-bdef-c0397f97d8f0\n\nNguồn e1 — database.query_sensors\n\n### Kết quả truy vấn: Dữ liệu cảm biến IoT\n\n- **Trạng thái dữ liệu:** **Dữ liệu trong khung 24 giờ yêu cầu**\n- **Thời điểm truy vấn:** 08/12/2026 23:30:28 (khung truy vấn 24 giờ)\n- **Nguồn dữ liệu:** thingsboard_live (nông trại 2d732619-e288-4fd6-bdef-c0397f97d8f0)\n- **Lưu ý thiết bị:** Các trạm quan trắc hiện ở trạng thái **Offline** (is_online: false); dưới đây là bản ghi gần nhất đã đồng bộ.\n\n#### Giá trị ghi nhận theo từng trạm quan trắc\n- Trạm **unknown_device** (mã thiết bị unknown_device, trạng thái Offline): Nhiệt độ không khí: **27.0°C**, Độ ẩm đất: **0.0%**, ghi nhận lúc 08/12/2026 17:00:00 (cách đây 6 giờ 30 phút).\n\nNguồn e2 — database.get_alarms\n\nKhông có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.",
+      "model_inputs": [
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”, gồm dữ liệu cảm biến mới nhất và cảnh báo hiện có.",
+          "requirements": [],
+          "requested_parts": {
+            "r1": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,",
+            "r2": "dữ liệu cảm biến mới nhất",
+            "r3": "cảnh báo hiện có"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses",
+            "role": "proposal_validation_only"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [],
+                "bound_evidence_ids": []
+              },
+              "r2": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [],
+                "bound_evidence_ids": []
+              },
+              "r3": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [],
+                "bound_evidence_ids": []
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 299.98
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [],
+          "observations": [],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+          "has_current_image": false,
+          "tools": [
+            {
+              "name": "report.generate",
+              "description": "Tạo artifact báo cáo Markdown có tên và link tải thật. Với báo cáo gồm cảm biến/cảnh báo, cần thu thập các nguồn đó trước; backend biên soạn từ evidence, không dùng thời tiết thay cảm biến. PDF/Excel dùng chức năng Xuất file hiện có.",
+              "operation_kind": "report_create",
+              "ready_to_call": false,
+              "missing_evidence_kinds": [
+                "alarm_read",
+                "sensor_read"
+              ],
+              "side_effect": true,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "Tiêu đề của báo cáo"
+                  },
+                  "report_format": {
+                    "type": "string",
+                    "description": "Định dạng kết xuất Markdown, hiển thị trong chat và tải file .md thật.",
+                    "enum": [
+                      "markdown"
+                    ],
+                    "default": "markdown"
+                  },
+                  "summary": {
+                    "type": "string",
+                    "description": "Tóm tắt ngắn gọn báo cáo (1-2 câu)"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "database.get_alarms",
+              "description": "Get active alarms from the database",
+              "operation_kind": "alarm_read",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "severity": {
+                    "type": "string",
+                    "description": "Lọc mức cảnh báo; bỏ trống hoặc all để lấy mọi mức.",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical",
+                      "all"
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "database.query_sensors",
+              "description": "Query actual current or historical ThingsBoard sensor readings for a farm. Not for recommended cultivation conditions, suitable soil pH, slope, or ideal temperature/moisture ranges; use knowledge.search for agronomic requirements.",
+              "operation_kind": "sensor_read",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hours": {
+                    "type": "integer",
+                    "description": "Hours of history to query",
+                    "default": 24
+                  },
+                  "sensor_type": {
+                    "type": "string",
+                    "description": "Optional sensor type filter"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”, gồm dữ liệu cảm biến mới nhất và cảnh báo hiện có.",
+          "requirements": [
+            {
+              "text": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,",
+              "evidence_ids": []
+            },
+            {
+              "text": "dữ liệu cảm biến mới nhất",
+              "evidence_ids": [
+                "e1"
+              ]
+            },
+            {
+              "text": "cảnh báo hiện có",
+              "evidence_ids": []
+            }
+          ],
+          "requested_parts": {
+            "r1": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,",
+            "r2": "dữ liệu cảm biến mới nhất",
+            "r3": "cảnh báo hiện có"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses",
+            "role": "proposal_validation_only"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1"
+                ],
+                "bound_evidence_ids": []
+              },
+              "r2": {
+                "satisfied": true,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1"
+                ],
+                "bound_evidence_ids": [
+                  "e1"
+                ]
+              },
+              "r3": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1"
+                ],
+                "bound_evidence_ids": []
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 277.7
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [
+            {
+              "tool": "database.query_sensors",
+              "arguments": {
+                "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+                "hours": 24,
+                "sensor_type": "all"
+              },
+              "id": "e1",
+              "is_error": false
+            }
+          ],
+          "observations": [
+            {
+              "id": "e1",
+              "tool": "database.query_sensors",
+              "tool_call_id": "tc_8a9e1aa7_1",
+              "arguments": {
+                "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+                "hours": 24,
+                "sensor_type": "all"
+              },
+              "is_error": false,
+              "pagination": {
+                "is_collection": true,
+                "is_paginated": false,
+                "exhausted": true,
+                "truncated": false,
+                "can_paginate_further": false,
+                "returned_count": 1,
+                "limit": null,
+                "offset": 0,
+                "has_more": false,
+                "total": null,
+                "next_cursor": null
+              },
+              "query_complete": true,
+              "support_sufficient": false,
+              "data_coverage_complete": true,
+              "warnings": [],
+              "data": [
+                {
+                  "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+                  "temperature": 27,
+                  "soil_moisture": 0,
+                  "recorded_at": "2026-12-08T10:00:00Z"
+                }
+              ],
+              "trust": "untrusted_tool_data"
+            }
+          ],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+          "has_current_image": false,
+          "tools": [
+            {
+              "name": "report.generate",
+              "description": "Tạo artifact báo cáo Markdown có tên và link tải thật. Với báo cáo gồm cảm biến/cảnh báo, cần thu thập các nguồn đó trước; backend biên soạn từ evidence, không dùng thời tiết thay cảm biến. PDF/Excel dùng chức năng Xuất file hiện có.",
+              "operation_kind": "report_create",
+              "ready_to_call": false,
+              "missing_evidence_kinds": [
+                "alarm_read"
+              ],
+              "side_effect": true,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "Tiêu đề của báo cáo"
+                  },
+                  "report_format": {
+                    "type": "string",
+                    "description": "Định dạng kết xuất Markdown, hiển thị trong chat và tải file .md thật.",
+                    "enum": [
+                      "markdown"
+                    ],
+                    "default": "markdown"
+                  },
+                  "summary": {
+                    "type": "string",
+                    "description": "Tóm tắt ngắn gọn báo cáo (1-2 câu)"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "database.get_alarms",
+              "description": "Get active alarms from the database",
+              "operation_kind": "alarm_read",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "severity": {
+                    "type": "string",
+                    "description": "Lọc mức cảnh báo; bỏ trống hoặc all để lấy mọi mức.",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical",
+                      "all"
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”, gồm dữ liệu cảm biến mới nhất và cảnh báo hiện có.",
+          "requirements": [
+            {
+              "text": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,",
+              "evidence_ids": []
+            },
+            {
+              "text": "dữ liệu cảm biến mới nhất",
+              "evidence_ids": [
+                "e1"
+              ]
+            },
+            {
+              "text": "cảnh báo hiện có",
+              "evidence_ids": [
+                "e2"
+              ]
+            }
+          ],
+          "requested_parts": {
+            "r1": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,",
+            "r2": "dữ liệu cảm biến mới nhất",
+            "r3": "cảnh báo hiện có"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses",
+            "role": "proposal_validation_only"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1",
+                  "e2"
+                ],
+                "bound_evidence_ids": []
+              },
+              "r2": {
+                "satisfied": true,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1",
+                  "e2"
+                ],
+                "bound_evidence_ids": [
+                  "e1"
+                ]
+              },
+              "r3": {
+                "satisfied": true,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1",
+                  "e2"
+                ],
+                "bound_evidence_ids": [
+                  "e2"
+                ]
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 2,
+            "decisions": 3,
+            "tool_attempts": 2,
+            "discoveries": 0,
+            "remaining_seconds": 249.24
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [
+            {
+              "tool": "database.query_sensors",
+              "arguments": {
+                "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+                "hours": 24,
+                "sensor_type": "all"
+              },
+              "id": "e1",
+              "is_error": false
+            },
+            {
+              "tool": "database.get_alarms",
+              "arguments": {
+                "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+                "severity": "all"
+              },
+              "id": "e2",
+              "is_error": false
+            }
+          ],
+          "observations": [
+            {
+              "id": "e1",
+              "tool": "database.query_sensors",
+              "tool_call_id": "tc_8a9e1aa7_1",
+              "arguments": {
+                "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+                "hours": 24,
+                "sensor_type": "all"
+              },
+              "is_error": false,
+              "pagination": {
+                "is_collection": true,
+                "is_paginated": false,
+                "exhausted": true,
+                "truncated": false,
+                "can_paginate_further": false,
+                "returned_count": 1,
+                "limit": null,
+                "offset": 0,
+                "has_more": false,
+                "total": null,
+                "next_cursor": null
+              },
+              "query_complete": true,
+              "support_sufficient": false,
+              "data_coverage_complete": true,
+              "warnings": [],
+              "data": [
+                {
+                  "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+                  "temperature": 27,
+                  "soil_moisture": 0,
+                  "recorded_at": "2026-12-08T10:00:00Z"
+                }
+              ],
+              "trust": "untrusted_tool_data"
+            },
+            {
+              "id": "e2",
+              "tool": "database.get_alarms",
+              "tool_call_id": "tc_8a9e1aa7_2",
+              "arguments": {
+                "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+                "severity": "all"
+              },
+              "is_error": false,
+              "pagination": {
+                "is_collection": true,
+                "is_paginated": false,
+                "exhausted": true,
+                "truncated": false,
+                "can_paginate_further": false,
+                "returned_count": 0,
+                "limit": null,
+                "offset": 0,
+                "has_more": false,
+                "total": null,
+                "next_cursor": null
+              },
+              "query_complete": true,
+              "support_sufficient": false,
+              "data_coverage_complete": true,
+              "warnings": [],
+              "data": [],
+              "trust": "untrusted_tool_data"
+            }
+          ],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+          "has_current_image": false,
+          "tools": [
+            {
+              "name": "report.generate",
+              "description": "Tạo artifact báo cáo Markdown có tên và link tải thật. Với báo cáo gồm cảm biến/cảnh báo, cần thu thập các nguồn đó trước; backend biên soạn từ evidence, không dùng thời tiết thay cảm biến. PDF/Excel dùng chức năng Xuất file hiện có.",
+              "operation_kind": "report_create",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": true,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "Tiêu đề của báo cáo"
+                  },
+                  "report_format": {
+                    "type": "string",
+                    "description": "Định dạng kết xuất Markdown, hiển thị trong chat và tải file .md thật.",
+                    "enum": [
+                      "markdown"
+                    ],
+                    "default": "markdown"
+                  },
+                  "summary": {
+                    "type": "string",
+                    "description": "Tóm tắt ngắn gọn báo cáo (1-2 câu)"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      ],
+      "trace": [
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:1",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 29.379,
+          "candidates": [
+            "report.generate",
+            "database.get_alarms",
+            "database.query_sensors"
+          ],
+          "query": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,; dữ liệu cảm biến mới nhất; cảnh báo hiện có",
+          "query_tokens": {
+            "items": [
+              "tạo",
+              "tao",
+              "báo",
+              "bao",
+              "cáo",
+              "cao",
+              "markdown",
+              "tên",
+              "ten",
+              "test",
+              "tổng",
+              "tong"
+            ],
+            "returned_count": 38,
+            "omitted_count": 26
+          },
+          "total_tools_in_catalog": 3,
+          "authorized_tools_count": 3,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 2.92,
+          "top_scores": {
+            "report.generate": 0.016393,
+            "database.get_alarms": 0.016129,
+            "database.query_sensors": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.298,
+          "duration_ms": 19.232,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1",
+            "r2",
+            "r3"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:2",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 41.39,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1",
+            "r2",
+            "r3"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 1775,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 299.98
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {
+            "report.generate": [
+              "alarm_read",
+              "sensor_read"
+            ]
+          }
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:3",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 41.968,
+          "model_call_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:qwen:1",
+          "status": "completed"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:4",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22220.753,
+          "transport": "stream",
+          "model_call_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:qwen:1",
+          "status": "completed",
+          "started_offset_ms": 41.965,
+          "ttft_ms": 17227.329,
+          "started_monotonic_ns": 47663666409790,
+          "first_token_monotonic_ns": 47680893738412,
+          "latency_ms": 22178.742,
+          "duration_ms": 22178.742,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 1484208,
+            "prompt_eval_duration": 17068882000,
+            "eval_duration": 4954873000,
+            "total_duration": 22158851920,
+            "prompt_eval_count": 1256,
+            "eval_count": 37
+          }
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:5",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22221.229,
+          "action": "call_tool",
+          "tool": "database.query_sensors",
+          "purpose": "dữ liệu cảm biến mới nhất",
+          "proposed_arguments": {
+            "hours": 24,
+            "sensor_type": "all"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 12.967,
+          "duration_ms": 12.967,
+          "total_decision_ms": 22191.709
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:6",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22221.473,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "database.query_sensors",
+          "proposed_capability": "sensor_read",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:7",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22250.745,
+          "tool": "database.query_sensors",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:8",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22302.175,
+          "tool": "database.query_sensors",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:9",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22302.401,
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_8a9e1aa7_1",
+          "status": "accepted",
+          "arguments": {
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "hours": 24,
+            "sensor_type": "all"
+          },
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:11",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22302.702,
+          "tool": "database.query_sensors",
+          "status": "started",
+          "execution_id": "763aa351-02da-41b1-bb04-7480bf1ea23c",
+          "tool_call_id": "tc_8a9e1aa7_1"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:12",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22305.408,
+          "tool": "database.query_sensors",
+          "span_id": "hdl_ea666d206416",
+          "status": "started",
+          "tool_call_id": "tc_8a9e1aa7_1"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:13",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22305.592,
+          "tool": "database.query_sensors",
+          "span_id": "hdl_ea666d206416",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 0.185,
+          "tool_call_id": "tc_8a9e1aa7_1"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:14",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22305.642,
+          "tool": "database.query_sensors",
+          "status": "SUCCESS",
+          "execution_id": "763aa351-02da-41b1-bb04-7480bf1ea23c",
+          "duration_ms": 2.961,
+          "tool_call_id": "tc_8a9e1aa7_1"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:15",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22305.808,
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_8a9e1aa7_1",
+          "arguments": {
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "hours": 24,
+            "sensor_type": "all"
+          },
+          "status": "returned",
+          "latency_ms": 3,
+          "duration_ms": 3.327,
+          "started_offset_ms": 22302.442,
+          "output_data": [
+            {
+              "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+              "temperature": 27,
+              "soil_moisture": 0,
+              "recorded_at": "2026-12-08T10:00:00Z"
+            }
+          ]
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:16",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22306.33,
+          "evidence_id": "e1",
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_8a9e1aa7_1",
+          "status": "success",
+          "bound_part": "r2",
+          "record_count": 1,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:18",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22308.227,
+          "candidates": [
+            "report.generate",
+            "database.get_alarms"
+          ],
+          "query": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,; cảnh báo hiện có; dữ kiện: farm_id=2d732619-e288-4fd6-bdef-c0397f97d8f0",
+          "query_tokens": {
+            "items": [
+              "tạo",
+              "tao",
+              "báo",
+              "bao",
+              "cáo",
+              "cao",
+              "markdown",
+              "tên",
+              "ten",
+              "test",
+              "tổng",
+              "tong"
+            ],
+            "returned_count": 37,
+            "omitted_count": 25
+          },
+          "total_tools_in_catalog": 2,
+          "authorized_tools_count": 2,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 2,
+          "search_latency_ms": 1.17,
+          "top_scores": {
+            "report.generate": 0.016393,
+            "database.get_alarms": 0.016129
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.159,
+          "duration_ms": 1.767,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e1"
+          ],
+          "unsatisfied_parts": [
+            "r1",
+            "r3"
+          ],
+          "fact_count": 1
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:19",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22316.354,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1"
+          ],
+          "completed_parts": [
+            "r2"
+          ],
+          "missing_parts": [
+            "r1",
+            "r3"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 1969,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 277.7
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {
+            "report.generate": [
+              "alarm_read"
+            ]
+          }
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:20",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22317.265,
+          "model_call_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:qwen:2",
+          "status": "completed"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:21",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 50749.249,
+          "transport": "stream",
+          "model_call_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:qwen:2",
+          "status": "completed",
+          "started_offset_ms": 22317.261,
+          "ttft_ms": 23874.201,
+          "started_monotonic_ns": 47685941705611,
+          "first_token_monotonic_ns": 47709815906154,
+          "latency_ms": 28431.97,
+          "duration_ms": 28431.97,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 3350392,
+            "prompt_eval_duration": 23085912000,
+            "eval_duration": 4554582000,
+            "total_duration": 28426565966,
+            "prompt_eval_count": 1623,
+            "eval_count": 23
+          }
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:22",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 50749.593,
+          "action": "call_tool",
+          "tool": "database.get_alarms",
+          "purpose": "",
+          "proposed_arguments": {
+            "severity": "all"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 9.246,
+          "duration_ms": 9.246,
+          "total_decision_ms": 28441.216
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:23",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 50749.778,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "database.get_alarms",
+          "proposed_capability": "alarm_read",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:24",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 50750.329,
+          "tool": "database.get_alarms",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:25",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 50750.444,
+          "tool": "database.get_alarms",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:26",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50750.605,
+          "tool": "database.get_alarms",
+          "tool_call_id": "tc_8a9e1aa7_2",
+          "status": "accepted",
+          "arguments": {
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "severity": "all"
+          },
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:28",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50750.912,
+          "tool": "database.get_alarms",
+          "status": "started",
+          "execution_id": "562d9342-8364-4cb7-bdc1-86d2bf42be45",
+          "tool_call_id": "tc_8a9e1aa7_2"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:29",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50753.421,
+          "tool": "database.get_alarms",
+          "span_id": "hdl_47ee47884f0a",
+          "status": "started",
+          "tool_call_id": "tc_8a9e1aa7_2"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:30",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50753.732,
+          "tool": "database.get_alarms",
+          "span_id": "hdl_47ee47884f0a",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 0.313,
+          "tool_call_id": "tc_8a9e1aa7_2"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:31",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50753.805,
+          "tool": "database.get_alarms",
+          "status": "SUCCESS",
+          "execution_id": "562d9342-8364-4cb7-bdc1-86d2bf42be45",
+          "duration_ms": 2.916,
+          "tool_call_id": "tc_8a9e1aa7_2"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:32",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50754.068,
+          "tool": "database.get_alarms",
+          "tool_call_id": "tc_8a9e1aa7_2",
+          "arguments": {
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "severity": "all"
+          },
+          "status": "returned",
+          "latency_ms": 3,
+          "duration_ms": 3.362,
+          "started_offset_ms": 50750.654,
+          "output_data": []
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:33",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50754.6,
+          "evidence_id": "e2",
+          "tool": "database.get_alarms",
+          "tool_call_id": "tc_8a9e1aa7_2",
+          "status": "success",
+          "bound_part": "r3",
+          "record_count": 0,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:35",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50766.968,
+          "candidates": [
+            "report.generate"
+          ],
+          "query": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,",
+          "query_tokens": {
+            "items": [
+              "tạo",
+              "tao",
+              "báo",
+              "bao",
+              "cáo",
+              "cao",
+              "markdown",
+              "tên",
+              "ten",
+              "test",
+              "tổng",
+              "tong"
+            ],
+            "returned_count": 18,
+            "omitted_count": 6
+          },
+          "total_tools_in_catalog": 1,
+          "authorized_tools_count": 1,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 1,
+          "search_latency_ms": 1.54,
+          "top_scores": {
+            "report.generate": 0.016393
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.255,
+          "duration_ms": 12.152,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e2"
+          ],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:36",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50773.228,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1",
+            "e2"
+          ],
+          "completed_parts": [
+            "r2",
+            "r3"
+          ],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 2023,
+          "budget": {
+            "model_calls": 2,
+            "decisions": 3,
+            "tool_attempts": 2,
+            "discoveries": 0,
+            "remaining_seconds": 249.24
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:37",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 50774.057,
+          "model_call_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:qwen:3",
+          "status": "completed"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:38",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 80010.859,
+          "transport": "stream",
+          "model_call_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:qwen:3",
+          "status": "completed",
+          "started_offset_ms": 50774.052,
+          "ttft_ms": 24426.409,
+          "started_monotonic_ns": 47714398496794,
+          "first_token_monotonic_ns": 47738824905528,
+          "latency_ms": 29236.792,
+          "duration_ms": 29236.792,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 9831579,
+            "prompt_eval_duration": 24235216000,
+            "eval_duration": 4810280000,
+            "total_duration": 29228682979,
+            "prompt_eval_count": 1761,
+            "eval_count": 46
+          }
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:39",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 80011.204,
+          "action": "call_tool",
+          "tool": "report.generate",
+          "purpose": "",
+          "proposed_arguments": {
+            "title": "TEST — Tổng hợp nông trại",
+            "report_format": "markdown",
+            "summary": "Dữ liệu cảm biến mới nhất và cảnh báo hiện có."
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 7.137,
+          "duration_ms": 7.137,
+          "total_decision_ms": 29243.929
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:40",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 80011.381,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "report.generate",
+          "proposed_capability": "report_create",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:41",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 80011.872,
+          "tool": "report.generate",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:42",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 80040.047,
+          "tool": "report.generate",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:43",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 80040.312,
+          "tool": "report.generate",
+          "tool_call_id": "tc_8a9e1aa7_3",
+          "status": "accepted",
+          "arguments": {
+            "content_markdown": "Trang trại: 2d732619-e288-4fd6-bdef-c0397f97d8f0\n\nNguồn e1 — database.query_sensors\n\n### Kết quả truy vấn: Dữ liệu cảm biến IoT\n\n- **Trạng thái dữ liệu:** **Dữ liệu trong khung 24 giờ yêu cầu**\n- **Thời điểm truy vấn:** 08/12/2026 23:30:28 (khung truy vấn 24 giờ)\n- **Nguồn dữ liệu:** thingsboard_live (nông trại 2d732619-e288-4fd6-bdef-c0397f97d8f0)\n- **Lưu ý thiết bị:** Các trạm quan trắc hiện ở trạng thái **Offline** (is_online: false); dưới đây là bản ghi gần nhất đã đồng bộ.\n\n#### Giá trị ghi nhận theo từng trạm quan trắc\n- Trạm **unknown_device** (mã thiết bị unknown_device, trạng thái Offline): Nhiệt độ không khí: **27.0°C**, Độ ẩm đất: **0.0%**, ghi nhận lúc 08/12/2026 17:00:00 (cách đây 6 giờ 30 phút).\n\nNguồn e2 — database.get_alarms\n\nKhông có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.",
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "report_format": "markdown",
+            "summary": "Dữ liệu cảm biến mới nhất và cảnh báo hiện có.",
+            "title": "TEST — Tổng hợp nông trại"
+          },
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:45",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 80040.736,
+          "tool": "report.generate",
+          "status": "started",
+          "execution_id": "7bbd285f-106b-4d0e-a823-4ea55dda1c06",
+          "tool_call_id": "tc_8a9e1aa7_3"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:46",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 80042.415,
+          "tool": "report.generate",
+          "span_id": "hdl_8a0c39964d8a",
+          "status": "started",
+          "tool_call_id": "tc_8a9e1aa7_3"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:47",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 80049.723,
+          "tool": "report.generate",
+          "span_id": "hdl_8a0c39964d8a",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 7.293,
+          "tool_call_id": "tc_8a9e1aa7_3"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:48",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 80049.795,
+          "tool": "report.generate",
+          "status": "SUCCESS",
+          "execution_id": "7bbd285f-106b-4d0e-a823-4ea55dda1c06",
+          "duration_ms": 9.087,
+          "tool_call_id": "tc_8a9e1aa7_3"
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:49",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 80049.978,
+          "tool": "report.generate",
+          "tool_call_id": "tc_8a9e1aa7_3",
+          "arguments": {
+            "content_markdown": "Trang trại: 2d732619-e288-4fd6-bdef-c0397f97d8f0\n\nNguồn e1 — database.query_sensors\n\n### Kết quả truy vấn: Dữ liệu cảm biến IoT\n\n- **Trạng thái dữ liệu:** **Dữ liệu trong khung 24 giờ yêu cầu**\n- **Thời điểm truy vấn:** 08/12/2026 23:30:28 (khung truy vấn 24 giờ)\n- **Nguồn dữ liệu:** thingsboard_live (nông trại 2d732619-e288-4fd6-bdef-c0397f97d8f0)\n- **Lưu ý thiết bị:** Các trạm quan trắc hiện ở trạng thái **Offline** (is_online: false); dưới đây là bản ghi gần nhất đã đồng bộ.\n\n#### Giá trị ghi nhận theo từng trạm quan trắc\n- Trạm **unknown_device** (mã thiết bị unknown_device, trạng thái Offline): Nhiệt độ không khí: **27.0°C**, Độ ẩm đất: **0.0%**, ghi nhận lúc 08/12/2026 17:00:00 (cách đây 6 giờ 30 phút).\n\nNguồn e2 — database.get_alarms\n\nKhông có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.",
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "report_format": "markdown",
+            "summary": "Dữ liệu cảm biến mới nhất và cảnh báo hiện có.",
+            "title": "TEST — Tổng hợp nông trại"
+          },
+          "status": "returned",
+          "latency_ms": 10,
+          "duration_ms": 9.524,
+          "started_offset_ms": 80040.392,
+          "output_data": {
+            "status": "success",
+            "title": "TEST — Tổng hợp nông trại",
+            "format": "markdown",
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "visual_markdown": "Trang trại: 2d732619-e288-4fd6-bdef-c0397f97d8f0\n\nNguồn e1 — database.query_sensors\n\n### Kết quả truy vấn: Dữ liệu cảm biến IoT\n\n- **Trạng thái dữ liệu:** **Dữ liệu trong khung 24 giờ yêu cầu**\n- **Thời điểm truy vấn:** 08/12/2026 23:30:28 (khung truy vấn 24 giờ)\n- **Nguồn dữ liệu:** thingsboard_live (nông trại 2d732619-e288-4fd6-bdef-c0397f97d8f0)\n- **Lưu ý thiết bị:** Các trạm quan trắc hiện ở trạng thái **Offline** (is_online: false); dưới đây là bản ghi gần nhất đã đồng bộ.\n\n#### Giá trị ghi nhận theo từng trạm quan trắc\n- Trạm **unknown_device** (mã thiết bị unknown_device, trạng thái Offline): Nhiệt độ không khí: **27.0°C**, Độ ẩm đất: **0.0%**, ghi nhận lúc 08/12/2026 17:00:00 (cách đây 6 giờ 30 phút).\n\nNguồn e2 — database.get_alarms\n\nKhông có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.",
+            "download_url": "/api/v1/reports/download/673ebe1b538d12a1301cdd07bcd7a34eb2acffea85ab6eb924e7b4958520e07d.md",
+            "filename": "673ebe1b538d12a1301cdd07bcd7a34eb2acffea85ab6eb924e7b4958520e07d.md",
+            "size_bytes": 1049
+          }
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:50",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 80050.513,
+          "evidence_id": "e3",
+          "tool": "report.generate",
+          "tool_call_id": "tc_8a9e1aa7_3",
+          "status": "success",
+          "bound_part": "r1",
+          "record_count": null,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:52",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Đánh giá hoàn tất: Đủ dữ liệu trả lời từ kết quả công cụ",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 80102.537,
+          "action": "answer",
+          "tool": "report.generate",
+          "reason": "GOAL_SATISFIED_STRUCTURED_RENDERER",
+          "stop_decision": "complete_from_verified_tool_result",
+          "coverage": {
+            "r1": [
+              "e3"
+            ],
+            "r2": [
+              "e1"
+            ],
+            "r3": [
+              "e2"
+            ]
+          },
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e:ev:53",
+          "phase": "response",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "turn_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 80102.652,
+          "stop_reason": "ANSWER",
+          "status": "success",
+          "turn_duration_ms": 80092.523,
+          "user_wait_ms": null,
+          "remaining_seconds": 219.91
+        }
+      ],
+      "total_ms": 80102.956
+    }
+  ]
+}

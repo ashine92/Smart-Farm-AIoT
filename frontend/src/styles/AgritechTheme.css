@@ -1,0 +1,211 @@
+/* Agritech workspace: shared surfaces and controls, inspired by the supplied
+   monitoring reference. Business states, values and permission rules stay owned
+   by their existing components. */
+:root {
+  --agri-canvas: #f3f5f1;
+  --agri-surface: #ffffff;
+  --agri-wash: #f5f7f3;
+  --agri-rule: #e4e8df;
+  --agri-ink: #172014;
+  --agri-muted: #71796b;
+  --agri-leaf: #367d16;
+  --agri-leaf-bright: #59ad1b;
+  --agri-leaf-wash: #eaf3df;
+  --agri-charcoal: #20271d;
+  --agri-on-dark: #ffffff;
+  --agri-story: #c7e4a7;
+  --agri-story-ink: #203719;
+  --agri-shadow: 0 3px 18px rgb(30 48 21 / 4%);
+  --agri-focus: #4c8d25;
+  --agri-sidebar-size: 80px;
+  --agri-sidebar-expanded: 244px;
+  --agri-radius: 20px;
+  --background: 95 17% 95%;
+  --foreground: 103 23% 10%;
+  --card: 0 0% 100%;
+  --card-foreground: 103 23% 10%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 103 23% 10%;
+  --primary: 100 70% 29%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 96 29% 89%;
+  --secondary-foreground: 104 24% 18%;
+  --muted: 93 17% 94%;
+  --muted-foreground: 96 6% 44%;
+  --accent: 94 35% 91%;
+  --accent-foreground: 104 24% 18%;
+  --border: 93 16% 89%;
+  --input: 93 16% 87%;
+  --ring: 100 58% 35%;
+  --ledger-ink: var(--agri-ink);
+  --ledger-muted: var(--agri-muted);
+  --ledger-rule: var(--agri-rule);
+  --ledger-well: var(--agri-wash);
+  --ledger-surface: var(--agri-surface);
+  --ledger-surface-recessed: var(--agri-wash);
+  --ledger-sage-well: var(--agri-leaf-wash);
+  --ledger-sage-ink: var(--agri-leaf);
+  --ledger-focus: var(--agri-focus);
+}
+.dark {
+  --agri-canvas: #131a11;
+  --agri-surface: #1c2519;
+  --agri-wash: #232e1e;
+  --agri-rule: #35402f;
+  --agri-ink: #edf2e7;
+  --agri-muted: #acb6a3;
+  --agri-leaf: #a2d777;
+  --agri-leaf-bright: #89c94c;
+  --agri-leaf-wash: #2b3d22;
+  --agri-charcoal: #d7e9c6;
+  --agri-on-dark: #182312;
+  --agri-story: #324c20;
+  --agri-story-ink: #e4f0da;
+  --agri-focus: #a2d777;
+  --agri-shadow: 0 3px 18px rgb(0 0 0 / 10%);
+  --background: 108 21% 8%;
+  --foreground: 87 30% 93%;
+  --card: 108 19% 12%;
+  --card-foreground: 87 30% 93%;
+  --popover: 108 19% 12%;
+  --popover-foreground: 87 30% 93%;
+  --primary: 92 55% 65%;
+  --primary-foreground: 103 35% 10%;
+  --secondary: 99 29% 18%;
+  --secondary-foreground: 87 30% 93%;
+  --muted: 102 21% 15%;
+  --muted-foreground: 96 12% 68%;
+  --accent: 102 21% 17%;
+  --accent-foreground: 87 30% 93%;
+  --border: 101 15% 22%;
+  --input: 101 15% 25%;
+  --ring: 92 55% 65%;
+}
+body { background: var(--agri-canvas); color: var(--agri-ink); font-family: var(--font-body); }
+:is(button,a,input,select,textarea,summary):focus-visible { outline: 2px solid var(--agri-focus); outline-offset: 3px; }
+
+.agri-workspace { height: 100dvh; background: var(--agri-canvas); font-size: 14px; }
+.agri-workspace > .noise-overlay,.agri-public > .noise-overlay { display: none; }
+.agri-sidebar {
+  width: var(--agri-sidebar-size); min-width: var(--agri-sidebar-size);
+  border: 0; border-radius: 0; background: var(--agri-canvas); box-shadow: none;
+  margin: 0; height: 100%; overflow: hidden;
+}
+.agri-sidebar[data-expanded="true"] { width: var(--agri-sidebar-expanded); min-width: var(--agri-sidebar-expanded); }
+.agri-sidebar-brand { min-height: 84px; padding: 20px; border: 0; }
+.agri-brand-mark { background: var(--agri-leaf); color: var(--agri-surface); border-radius: 50%; box-shadow: none; }
+.dark .agri-brand-mark { color: var(--agri-canvas); }
+.agri-sidebar[data-expanded="false"] .agri-sidebar-label { display: none; }
+.agri-sidebar nav { padding: 8px 16px; }
+.agri-nav-item {
+  background: var(--agri-surface); color: var(--agri-ink); border: 1px solid var(--agri-rule);
+  min-height: 46px; border-radius: 12px; padding: 12px; gap: 12px; box-shadow: none;
+  transition: background-color 140ms, color 140ms, border-color 140ms;
+}
+.agri-nav-item:hover { background: var(--agri-leaf-wash); border-color: var(--agri-leaf); color: var(--agri-ink); }
+.agri-nav-item[aria-current="page"] { background: var(--agri-charcoal); color: var(--agri-on-dark); border-color: var(--agri-charcoal); box-shadow: none; }
+.agri-nav-item svg { flex-shrink: 0; }
+.agri-sidebar[data-expanded="false"] .agri-nav-item { justify-content: center; }
+.agri-sidebar-footer { padding: 12px 16px 20px; border: 0; }
+.agri-sidebar-user { border: 0; }
+.agri-sidebar[data-expanded="false"] .agri-sidebar-user { flex-direction: column; gap: 8px; }
+.agri-sidebar[data-expanded="false"] .agri-sidebar-user > div:first-child { width: 36px; height: 36px; font-size: 12px; }
+.agri-stage { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.agri-topbar { background: var(--agri-canvas); border: 0; backdrop-filter: none; min-height: 84px; padding-inline: 24px; }
+.agri-topbar h1 { font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -0.025em; }
+.agri-topbar-icon { background: var(--agri-surface); border: 1px solid var(--agri-rule); border-radius: 12px; }
+.agri-content { padding: 4px 24px 24px; }
+.agri-content:not([data-page="chat"]) > :first-child { max-width: 1560px; margin-inline: auto; }
+.agri-content :where(h1) { font-family: var(--font-display); font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: -0.025em; text-wrap: balance; min-width: 0; }
+.agri-content :where(h2,h3) { text-wrap: balance; }
+.agri-content :where(h1)[class*="bg-clip-text"] { background: none; color: var(--agri-ink); -webkit-text-fill-color: currentColor; }
+.agri-workspace :where(.glass-card) { background: var(--agri-surface); border: 1px solid var(--agri-rule); border-radius: var(--agri-radius); box-shadow: none; }
+.agri-workspace :where(.glass-card:hover) { transform: none; box-shadow: var(--agri-shadow); }
+.agri-content :where([class~="bg-card/70"],[class~="bg-card"],[class~="bg-white"]) { background-color: var(--agri-surface); }
+.agri-content :where([class~="border-slate-200"],[class~="border-gray-200"]) { border-color: var(--agri-rule); }
+.agri-content :where([class~="shadow-sm"],[class~="shadow-lg"]) { box-shadow: var(--agri-shadow); }
+.agri-content :where([class~="bg-emerald-600"]) { background-color: var(--agri-leaf); }
+.agri-content :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),select,textarea) {
+  background-color: var(--agri-surface); color: var(--agri-ink); border-color: var(--agri-rule); border-radius: 10px; font-family: var(--font-body);
+}
+.agri-content :where(button) { font-family: var(--font-body); }
+.agri-content :where(table) { font-size: 13px; font-variant-numeric: tabular-nums; }
+.agri-content :where(thead) { background: var(--agri-wash); color: var(--agri-muted); }
+.agri-content :where(th) { font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+.agri-content :where(tbody tr) { border-color: var(--agri-rule); }
+.agri-content :where(tbody tr:hover) { background-color: var(--agri-wash); }
+.agri-content .recharts-cartesian-grid line { stroke: var(--agri-rule); }
+.agri-content .recharts-text { fill: var(--agri-muted); font-family: var(--font-body); }
+.agri-content .recharts-default-tooltip { background: var(--agri-surface) !important; border-color: var(--agri-rule) !important; border-radius: 12px; color: var(--agri-ink); }
+.agri-page-heading { padding: 24px; background: var(--agri-surface); border: 1px solid var(--agri-rule); border-radius: var(--agri-radius); }
+.agri-tabs { background: var(--agri-wash); border: 1px solid var(--agri-rule); border-radius: 14px; padding: 6px; }
+.agri-tabs button { max-width: 100%; }
+.agri-tabs button svg { flex-shrink: 0; }
+.agri-insight-panel { background: var(--agri-leaf-wash); border: 1px solid var(--agri-rule); border-radius: var(--agri-radius); }
+.agri-content[data-page="chat"] { padding-top: 0; }
+.agri-content[data-page="chat"] .chat-focus-shell { background: var(--agri-canvas); }
+.agri-content[data-page="chat"] .chat-assistant-message { background: var(--agri-surface); border-color: var(--agri-rule); box-shadow: none; }
+
+/* Public pages share the same visual language without changing auth or QR scope. */
+.agri-public { background: var(--agri-canvas); color: var(--agri-ink); font-family: var(--font-body); }
+.agri-public :where(h1,h2,h3) { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.025em; }
+.agri-public :where(.glass-card) { background: var(--agri-surface); border-color: var(--agri-rule); box-shadow: var(--agri-shadow); }
+.agri-landing { background: var(--agri-canvas); }
+.agri-landing > main > section { background-color: var(--agri-canvas); }
+.agri-landing > main > section:nth-child(even) { background-color: var(--agri-surface); }
+.agri-landing .agri-hero { background: var(--agri-canvas); }
+.agri-hero > .pointer-events-none { display: none; }
+.agri-hero h1 { font-size: clamp(36px,4.5vw,64px); line-height: 1.12; color: var(--agri-ink); }
+.agri-hero h1 span { color: var(--agri-leaf); }
+.agri-hero a { border-radius: 12px; clip-path: none; }
+.agri-hero a[class*="bg-white/"] { color: var(--agri-ink); border-color: var(--agri-rule); background: var(--agri-surface); }
+.agri-landing .agri-final-cta { background: var(--agri-leaf-wash); }
+.agri-final-cta :where(h2,a[class*="bg-white/"]) { color: var(--agri-ink); }
+.agri-landing .agri-footer { background: var(--agri-surface); }
+.agri-footer :where(span.text-white) { color: var(--agri-ink); }
+.agri-public .clip-corner,.agri-public .clip-corner-sm { clip-path: none; border-radius: 16px; }
+.agri-auth { min-height: 100dvh; padding: 48px; gap: 48px; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; background: var(--agri-canvas); color: var(--agri-ink); }
+.agri-auth-story { position: relative; overflow: hidden; min-height: min(760px,calc(100dvh - 96px)); border-radius: 28px; background: var(--agri-story); color: var(--agri-story-ink); padding: clamp(32px,4vw,64px); display: flex; flex-direction: column; justify-content: space-between; }
+.agri-auth-story h1 { font-size: clamp(30px,3vw,48px); line-height: 1.16; max-width: 12ch; margin-block: 32px 20px; text-wrap: balance; }
+.agri-auth-story p { max-width: 38ch; line-height: 1.7; font-size: 14px; }
+.agri-auth-story-mark { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.agri-auth-botanical { align-self: center; width: min(70%,300px); height: auto; stroke-width: 0.7; opacity: 0.8; margin-block: 32px; }
+.agri-auth-story-footer { font-size: 12px; opacity: 0.8; }
+.agri-auth-form { width: 100%; max-width: 420px; margin-inline: auto; padding: 36px; background: var(--agri-surface); border: 1px solid var(--agri-rule); border-radius: 24px; box-shadow: var(--agri-shadow); backdrop-filter: none; }
+.agri-auth :where([class~="text-white"],[class~="text-slate-100"]) { color: var(--agri-ink); }
+.agri-auth :where([class~="text-slate-300"],[class~="text-slate-400"]) { color: var(--agri-muted); }
+.agri-auth :where([class~="bg-slate-900/70"],[class~="bg-slate-900/75"],[class~="bg-slate-950/70"],[class~="bg-slate-950/80"]) { background: var(--agri-surface); border-color: var(--agri-rule); }
+.agri-auth :where(input) { background: var(--agri-wash); border-color: var(--agri-rule); color: var(--agri-ink); border-radius: 10px; min-height: 44px; }
+.agri-auth :where(button[type="submit"]) { background: var(--agri-charcoal); color: var(--agri-on-dark); min-height: 44px; border-radius: 10px; }
+.agri-auth :where([class~="text-emerald-400"],[class~="text-emerald-300"]) { color: var(--agri-leaf); }
+.agri-auth-form > [class*="bg-gradient-to-r"] { display: none; }
+.agri-auth-form .bg-gradient-to-br { background: var(--agri-leaf-wash); box-shadow: none; }
+.agri-auth-form :where([class~="bg-slate-900/95"]) { background: var(--agri-surface); border-color: var(--agri-rule); }
+.agri-auth button:disabled { opacity: 0.55; }
+.agri-auth-dialog { background: var(--agri-surface); color: var(--agri-ink); border-color: var(--agri-rule); }
+.agri-auth button[class~="bg-slate-900/60"] { background: var(--agri-wash); color: var(--agri-ink); border-color: var(--agri-rule); }
+
+@media(min-width:1024px) {
+  .agri-sidebar[data-open="false"] { width: 0; min-width: 0; }
+}
+@media(max-width:1023px) {
+  .agri-sidebar { background: var(--agri-surface); width: 272px; min-width: 272px; border-right: 1px solid var(--agri-rule); }
+  .agri-sidebar[data-expanded="true"] { width: 272px; min-width: 272px; }
+  .agri-sidebar nav { padding: 8px 16px; }
+  .agri-topbar { min-height: 68px; padding-inline: 16px; }
+  .agri-content { padding-inline: 16px; }
+  .agri-auth { padding: 24px; gap: 24px; }
+  .agri-auth-story { min-height: 600px; padding: 32px; }
+}
+@media(max-width:767px) {
+  .agri-topbar h1 { font-size: 18px; }
+  .agri-content { padding-inline: 12px; padding-bottom: 16px; }
+  .agri-content :where(h1) { font-size: 22px; }
+  .agri-page-heading { padding: 20px; }
+  .agri-auth { grid-template-columns: minmax(0,1fr); padding: 72px 20px 24px; }
+  .agri-auth-story { display: none; }
+  .agri-auth-form { padding: 28px 24px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .agri-nav-item { transition: none; }
+}

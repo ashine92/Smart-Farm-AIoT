@@ -8,7 +8,7 @@ import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
 import { Toaster } from 'react-hot-toast';
 import api from '../lib/api';
-import { clearAuthSession } from '../lib/authSession.js';
+import { clearAuthSession, getAuthValue } from '../lib/authSession.js';
 import { ErrorBoundary } from './ErrorBoundary';
 
 const translations = {
@@ -100,8 +100,9 @@ const translations = {
 
 export default function Layout() {
   const { theme, setTheme, isDark } = useTheme();
-  const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 1024);
   const [sidebarOpen, setSidebarOpen] = useState(!isMobile);
+  const [sidebarExpanded, setSidebarExpanded] = useState(() => localStorage.getItem('agri_sidebar_expanded') === 'true');
   const [lang, setLang] = useState(() => localStorage.getItem('lang') || 'vi');
 
   // Dropdown States
@@ -136,7 +137,7 @@ export default function Layout() {
 
   const t = translations[lang];
 
-  const userRole = localStorage.getItem('userRole') || 'FARMER';
+  const userRole = getAuthValue('userRole') || 'FARMER';
   const isAdmin = userRole === 'ADMIN';
   const isManager = userRole === 'FARM_MANAGER';
   const isFarmer = userRole === 'FARMER';
@@ -229,6 +230,22 @@ export default function Layout() {
   }, [lang]);
 
   useEffect(() => {
+    localStorage.setItem('agri_sidebar_expanded', String(sidebarExpanded));
+  }, [sidebarExpanded]);
+
+  useEffect(() => {
+    if (!isMobile || !sidebarOpen) return;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+        document.getElementById('agri-menu-toggle')?.focus();
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [isMobile, sidebarOpen]);
+
+  useEffect(() => {
     fetchHeaderNotifications();
     const interval = setInterval(fetchHeaderNotifications, 30000);
     return () => clearInterval(interval);
@@ -271,7 +288,7 @@ export default function Layout() {
     document.addEventListener('mousedown', handleClickOutside);
 
     const handleResize = () => {
-      const mobile = window.innerWidth <= 1024;
+      const mobile = window.innerWidth < 1024;
       setIsMobile(mobile);
       if (!mobile) setSidebarOpen(true);
       else setSidebarOpen(false);
@@ -292,12 +309,12 @@ export default function Layout() {
     if (menu !== 'model') setShowModelMenu(false);
   };
 
-  const username = localStorage.getItem('username') || 'Admin';
+  const username = getAuthValue('username') || 'Tài khoản';
   const initials = username.slice(0, 2).toUpperCase();
-  const farmName = "Green Valley Farm";
+  const farmName = "Smart Farm AIoT";
 
   return (
-    <div className="flex h-screen bg-slate-50 dark:bg-background overflow-hidden relative">
+    <div className="agri-workspace flex bg-background overflow-hidden relative">
       {/* Premium subtle noise overlay */}
       <div className="noise-overlay" />
 
@@ -317,25 +334,28 @@ export default function Layout() {
       {/* Sidebar */}
       <motion.aside
         initial={false}
-        animate={{ x: sidebarOpen ? 0 : -320, width: sidebarOpen ? 280 : 0 }}
+        animate={{ x: sidebarOpen ? 0 : -280 }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className={cn(
-          "fixed lg:static top-0 left-0 h-full z-50 flex flex-col glass-card m-0 lg:m-4 lg:h-[calc(100vh-32px)] border-r lg:border border-border",
-          "w-[280px]"
-        )}
+        className="agri-sidebar fixed lg:static top-0 left-0 h-full z-50 flex flex-col shrink-0"
+        data-expanded={isMobile || sidebarExpanded}
+        data-open={sidebarOpen}
+        aria-label="Điều hướng chính"
+        aria-hidden={!sidebarOpen}
+        inert={sidebarOpen ? undefined : ''}
       >
-        <div className="p-6 flex items-center gap-3 border-b border-border/50">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-soft">
+        <div className="agri-sidebar-brand flex items-center gap-3">
+          <div className="agri-brand-mark w-10 h-10 shrink-0 flex items-center justify-center">
             <Sprout size={20} className="text-white" />
           </div>
-          <div className="flex flex-col">
-            <span className="font-bold text-lg tracking-tight text-foreground leading-none">{t.appTitle}</span>
+          <div className="agri-sidebar-label flex flex-col min-w-0 flex-1">
+            <span className="font-semibold text-sm tracking-tight text-foreground leading-none truncate">{t.appTitle}</span>
             <span className="text-xs text-muted-foreground mt-1 font-medium">{farmName}</span>
           </div>
+          {isMobile && <button type="button" className="p-1 shrink-0 rounded-md" aria-label="Đóng menu" onClick={() => { setSidebarOpen(false); document.getElementById('agri-menu-toggle')?.focus(); }}><X size={18} /></button>}
         </div>
 
         <nav className="flex-1 overflow-y-auto p-4 space-y-1">
-          <div className="text-[11px] font-semibold text-muted-foreground px-3 mb-2">{t.aiotSystem}</div>
+          <div className="agri-sidebar-label text-[11px] font-semibold text-muted-foreground px-3 mb-2">{t.aiotSystem}</div>
           {navItems.map((item, i) => (
             <motion.div
               key={item.path}
@@ -345,8 +365,10 @@ export default function Layout() {
             >
               <NavLink
                 to={item.path}
+                title={item.label}
+                aria-label={item.label}
                 className={({ isActive }) => cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200 active:opacity-90",
+                  "agri-nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200 active:opacity-90",
                   (isActive || (item.matchPaths && item.matchPaths.some(p => location.pathname.startsWith(p))))
                     ? "bg-primary text-primary-foreground shadow-primary"
                     : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-white/5 hover:text-foreground"
@@ -356,34 +378,38 @@ export default function Layout() {
                 }}
               >
                 <item.icon size={18} />
-                {item.label}
+                <span className="agri-sidebar-label">{item.label}</span>
               </NavLink>
             </motion.div>
           ))}
         </nav>
 
-        <div className="p-4 border-t border-border/50 space-y-1">
+        <div className="agri-sidebar-footer space-y-1">
           <button
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-slate-100 dark:hover:bg-white/5 hover:text-foreground transition-colors active:opacity-90"
+            className="agri-nav-item w-full flex items-center gap-3 text-sm font-medium"
+            title={t.settings}
+            aria-label={t.settings}
             onClick={() => {
               setShowSettings(true);
               if (isMobile) setSidebarOpen(false);
             }}
           >
             <Settings size={18} />
-            {t.settings}
+            <span className="agri-sidebar-label">{t.settings}</span>
           </button>
 
-          <div className="mt-4 pt-4 border-t border-border/50 flex items-center gap-3">
+          <div className="agri-sidebar-user mt-4 pt-4 flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold">
               {initials}
             </div>
-            <div className="flex flex-col flex-1">
+            <div className="agri-sidebar-label flex flex-col flex-1 min-w-0">
               <span className="text-sm font-semibold">{username}</span>
               <span className="text-xs text-muted-foreground">{isAdmin ? t.admin : (userRole || 'User')}</span>
             </div>
             <button
               className="p-2 text-muted-foreground hover:text-danger hover:bg-danger/10 rounded-md transition-colors"
+              aria-label={t.logout}
+              title={t.logout}
               onClick={() => {
                 clearAuthSession();
                 window.location.href = '/login';
@@ -396,12 +422,15 @@ export default function Layout() {
       </motion.aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        <header className="h-[72px] shrink-0 flex items-center justify-between px-6 bg-transparent border-b border-border/50 backdrop-blur-xl sticky top-0 z-30">
+      <div className="agri-stage flex-1 flex flex-col min-w-0 min-h-0">
+        <header className="agri-topbar shrink-0 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-4">
             <button
-              className="p-2 -ml-2 rounded-lg text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="agri-topbar-icon p-2 rounded-lg text-muted-foreground transition-colors"
+              id="agri-menu-toggle"
+              aria-label={isMobile ? 'Mở hoặc đóng menu' : 'Mở rộng hoặc thu gọn menu'}
+              aria-expanded={isMobile ? sidebarOpen : sidebarExpanded}
+              onClick={() => isMobile ? setSidebarOpen(!sidebarOpen) : setSidebarExpanded(!sidebarExpanded)}
             >
               <Menu size={20} />
             </button>
@@ -660,8 +689,8 @@ export default function Layout() {
           </div>
         </header>
 
-        <main className={cn(
-          "flex-1 min-h-0 p-4 lg:p-8",
+        <main data-page={location.pathname.split('/').pop()} className={cn(
+          "agri-content flex-1 min-h-0",
           isChatPage ? "flex flex-col overflow-hidden" : "overflow-y-auto custom-scrollbar"
         )}>
           <ErrorBoundary>

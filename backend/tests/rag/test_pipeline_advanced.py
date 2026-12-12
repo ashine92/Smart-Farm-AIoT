@@ -24,8 +24,8 @@ async def test_qdrant_upsert_failure():
                 # Call ingest
                 # The pipeline catches the exception and logs it, but we can verify it was called.
                 # In the real API, this failure causes doc.embedding_status = FAILED
-                count = await pipeline.ingest_document("test.md", "doc1")
-                assert count == 1 # Returns generated chunks, but upsert failed.
+                with pytest.raises(RuntimeError,match='VECTOR_INDEX_FAILED'):
+                    await pipeline.ingest_document("test.md", "doc1")
                 pipeline.vector_store.upsert_chunks.assert_called_once()
                 # Generation cleanup should NOT be called because upsert failed
                 assert pipeline.vector_store.delete_old_generations.call_count == 0
@@ -54,7 +54,7 @@ async def test_delete_consistency_failure():
         mock_db.commit.assert_called()
 
 @pytest.mark.asyncio
-async def test_safe_reindex_generation_id():
+async def test_safe_reindex_generation_id(monkeypatch):
     """Verify that reindex uses a new generation_id and deletes the old one ONLY on success."""
     with patch("app.rag.ingestion.document_processor.DocumentProcessor.parse_file") as mock_parse:
         mock_parse.return_value = MagicMock(text="test content", metadata={}, content_hash="hash", processing_version="1.0")
@@ -68,13 +68,19 @@ async def test_safe_reindex_generation_id():
             pipeline.vector_store.delete_old_generations = AsyncMock()
             pipeline.embedding_service.encode_hybrid = AsyncMock(return_value=[MagicMock(dense=[], sparse=MagicMock())])
             
+            from contextlib import asynccontextmanager
+            from uuid import uuid4
+            identifier=str(uuid4())
+            @asynccontextmanager
+            async def database():yield AsyncMock()
+            monkeypatch.setattr('app.core.database.get_session_context',database)
             with patch("pathlib.Path.exists", return_value=True), patch("pathlib.Path.name", "test.md"), patch("pathlib.Path.stem", "test"):
-                await pipeline.ingest_document("test.md", "doc1")
+                await pipeline.ingest_document("test.md", identifier)
                 
                 pipeline.vector_store.upsert_chunks.assert_called_once()
                 pipeline.vector_store.delete_old_generations.assert_called_once()
                 
                 # Check that delete_old_generations was called with doc1 and the new generation_id
                 args = pipeline.vector_store.delete_old_generations.call_args[0]
-                assert args[0] == "doc1"
+                assert args[0] == identifier
                 assert args[1] is not None

@@ -138,7 +138,10 @@ async def http_exception_handler(
             "detail": exc.detail,
             "message": exc.detail,
             "path": str(request.url),
+            **({"action": exc.chat_action} if isinstance(getattr(exc, "chat_action", None), dict) else {}),
+            **({"error_code": exc.error_code} if isinstance(getattr(exc, "error_code", None), str) else {}),
         },
+        headers=exc.headers,
     )
 
 

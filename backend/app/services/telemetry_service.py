@@ -50,6 +50,13 @@ def _metadata_value(payload: dict | None, *keys: str):
     return None
 
 
+def thingsboard_device_id(device):
+    meta = getattr(device, 'metadata_', None) or {}
+    value = _metadata_value(meta, 'thingsboard_id', 'thingsboard_device_id', 'tb_device_id',
+                            'device_id', 'thingsboardDeviceId', 'tbId') or getattr(device, 'tb_id', None)
+    return str(value) if value else None
+
+
 def _device_status_is_online(device: Device) -> bool:
     """Return whether the device is in an online state from either the SQL status field or metadata."""
     status = getattr(device, "status", None)
@@ -149,7 +156,7 @@ async def resolve_active_thingsboard_device(db=None, farm_id: UUID | None = None
         if not device.is_active:
             continue
         metadata = device.metadata_ if isinstance(device.metadata_, dict) else {}
-        device_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
+        device_id = thingsboard_device_id(device)
         if not device_id:
             continue
         access_token = _metadata_value(metadata, "access_token", "thingsboard_access_token", "device_access_token", "tb_access_token", "token")
@@ -180,7 +187,7 @@ SENSOR_ALIASES = {
     "npk_p": ("phosphorus", "npk_p", "soil_phosphorus", "P", "p"),
     "npk_k": ("potassium", "npk_k", "soil_potassium", "K", "k"),
     "light": ("light", "light_level", "Light"),
-    "pump": ("pump", "pump_status", "pumpState", "setValue", "setPump"),
+    "pump": ("pump", "pump_status", "pumpState", "pumpStatus", "pump_state", "setValue", "setPump"),
 }
 
 
@@ -192,7 +199,11 @@ def _sensor_values(payload: dict) -> dict:
             value = payload.get(alias, normalized.get(alias.lower()))
             if value is not None:
                 try:
-                    values[field] = float(value)
+                    parsed = _parse_pump_value(value) if field == 'pump' else float(value)
+                    if parsed is not None:
+                        values[field] = parsed
+                    elif field == 'pump':
+                        continue
                 except (TypeError, ValueError):
                     logger.warning("Ignoring non-numeric sensor value for %s", field)
                 break
@@ -274,7 +285,7 @@ async def _thingsboard_history(
 
 
 
-def _parse_pump_value(raw_val) -> float:
+def _parse_pump_value(raw_val) -> float | None:
     """Normalize ThingsBoard pump telemetry values (bool/str/int/float) to 1.0 or 0.0."""
     if isinstance(raw_val, bool):
         return 1.0 if raw_val else 0.0
@@ -284,9 +295,11 @@ def _parse_pump_value(raw_val) -> float:
     if s in ("false", "0", "0.0", "off", "close", "closed", "disabled"):
         return 0.0
     try:
-        return 1.0 if float(s) > 0.5 else 0.0
+        import math
+        value = float(s)
+        return (1.0 if value > 0.5 else 0.0) if math.isfinite(value) else None
     except (TypeError, ValueError):
-        return 0.0
+        return None
 
 
 def compute_pump_runtime_analytics(
@@ -655,7 +668,7 @@ async def get_hardware_history(
         if getattr(d, "id", None):
             devices_by_id[d.id] = d
         metadata = d.metadata_ if isinstance(d.metadata_, dict) else {}
-        tb_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
+        tb_id = thingsboard_device_id(d)
         if not tb_id:
             continue
         if tb_device_id and str(tb_device_id).upper() != "ALL":
@@ -716,7 +729,9 @@ async def get_hardware_history(
     }
 
     def _merge_series(series: dict, dev_obj: Device, tb_id_key: str) -> None:
+        from app.services.pump_sources import observed_channels
         stats = device_stats.setdefault(tb_id_key, {"has_pump": False, "latest_ts": None})
+        stats['has_pump'] = stats['has_pump'] or bool(observed_channels(series))
         dev_uuid = getattr(dev_obj, "id", None)
         dev_ts_map = per_device_points.setdefault(dev_uuid, {}) if dev_uuid else None
         for field, aliases in SENSOR_ALIASES.items():
@@ -742,8 +757,9 @@ async def get_hardware_history(
                             "devices_reported": set(),
                         }
                     if field == "pump":
-                        stats["has_pump"] = True
-                        points_by_key[pt_key][field] = _parse_pump_value(raw_val)
+                        parsed = _parse_pump_value(raw_val)
+                        if parsed is not None:
+                            points_by_key[pt_key][field] = parsed
                     else:
                         try:
                             val_float = float(raw_val)
@@ -899,9 +915,12 @@ async def get_hardware_history(
                                     if pt_ts and (stats["latest_ts"] is None or pt_ts > stats["latest_ts"]):
                                         stats["latest_ts"] = pt_ts
                                     if field == "pump":
+                                        parsed = _parse_pump_value(raw_val)
+                                        if parsed is None:
+                                            continue
                                         stats["has_pump"] = True
                                         if latest_merged.get("pump") is None:
-                                            latest_merged[field] = _parse_pump_value(raw_val)
+                                            latest_merged[field] = parsed
                                         break
                                     elif latest_merged.get(field) is None:
                                         try:
@@ -924,6 +943,8 @@ async def get_hardware_history(
     devices_payload = []
     for d, tb_id in active_tb_devices:
         stats = device_stats.get(tb_id, {})
+        from app.services.pump_sources import configured_channels
+        channels = configured_channels(d)
         latest_ts = stats.get("latest_ts")
         dev_type = d.device_type.value if hasattr(d.device_type, "value") else str(getattr(d, "device_type", "") or "")
         devices_payload.append({
@@ -931,7 +952,8 @@ async def get_hardware_history(
             "name": getattr(d, "name", "Station"),
             "tb_id": tb_id,
             "device_type": dev_type,
-            "has_pump": bool(stats.get("has_pump", False)),
+            "has_pump": bool(stats.get("has_pump", False) or channels),
+            "pump_channels": channels or ([{'id': 'pump', 'label': 'Bơm'}] if stats.get('has_pump') else []),
             "latest_ts": latest_ts,
             "is_online": bool(latest_ts and (now_ms - latest_ts) <= online_timeout_ms),
         })

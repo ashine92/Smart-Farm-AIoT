@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   AreaChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import api from '../lib/api';
+import {requestPumpControl} from '../lib/pumpControl';
 import toast from 'react-hot-toast';
 import FarmLocationModal from './FarmLocationModal';
 import FarmLocationMap from './FarmLocationMap';
@@ -301,6 +302,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
 
   // ── Pump Control State (ThingsBoard RPC) ─────────────────────────────────
   const [pumpPending, setPumpPending] = useState(false);
+  const [pumpSeconds,setPumpSeconds]=useState('');
 
   // ── Weather & Water Balance State (Open-Meteo & FAO-56) ───────────────────
   const [weatherData, setWeatherData] = useState(null);
@@ -571,8 +573,10 @@ export default function FarmMonitoringDashboard({ farmId }) {
   }, [availableTelemetryKeys, searchKeyQuery, getMetricMeta]);
 
   // Handle pump toggle command via ThingsBoard RPC
+  const pumpControlLock=useRef(false);
   const handlePumpControl = async (targetState) => {
-    if (pumpPending) return;
+    if(pumpControlLock.current || pumpPending)return;
+    pumpControlLock.current=true;
     setPumpPending(true);
     const stationName = pumpDevice?.name || 'Máy bơm nông trại';
     const resolvedDeviceId = pumpDevice?.id && pumpDevice.id !== 'None' ? pumpDevice.id : undefined;
@@ -583,39 +587,25 @@ export default function FarmMonitoringDashboard({ farmId }) {
       undefined;
 
     try {
+      if(pumpSeconds!==''&&(!Number.isFinite(Number(pumpSeconds))||Number(pumpSeconds)<1||Number(pumpSeconds)>3600))throw new Error('Thời lượng phải từ 1 đến 3600 giây.');
       const payload = {
         enabled: Boolean(targetState),
         device_id: resolvedDeviceId,
         tb_device_id: resolvedTbId,
-        soil_moisture_pct: latestSensors.moisture != null ? Number(latestSensors.moisture) : 25.0,
-        manual_override: true,
+        ...(pumpSeconds!==''?{duration_minutes:Number(pumpSeconds)/60}:{}),
       };
 
-      let res = await api.post('/devices/pump', payload);
-      // Auto confirm 2-step challenge if returned pending_confirmation
-      if (
-        (res?.data?.data?.status === 'pending_confirmation' && res?.data?.data?.action_id) ||
-        (res?.data?.status === 'pending_confirmation' && res?.data?.action_id)
-      ) {
-        const actionId = res?.data?.data?.action_id || res?.data?.action_id;
-        res = await api.post('/devices/pump', { ...payload, action_id: actionId });
-      }
-
-      const nextStatus = targetState ? 'ON' : 'OFF';
+      const res=await requestPumpControl(api,payload);
+      if(res.status==='declined'){toast.info('Đã từ chối; chưa gửi lệnh bật bơm.');return;}
       toast.success(`Đã gửi lệnh ${targetState ? 'BẬT' : 'TẮT'} máy bơm (${stationName}) qua ThingsBoard RPC`);
-      setLatestSensors(prev => ({ ...prev, pump: targetState ? 1 : 0 }));
-      setPumpAnalytics(prev =>
-        prev
-          ? { ...prev, current_status: nextStatus, last_known_state: nextStatus }
-          : { current_status: nextStatus, last_known_state: nextStatus, on_duration_seconds: 0, observation_duration_seconds: 0, runtime_ratio_pct: 0, timeline: [] }
-      );
       await fetchTelemetry();
     } catch (err) {
-      console.error('Lỗi gửi lệnh máy bơm:', err);
+      console.error('Lỗi gửi lệnh máy bơm:', err?.response?.status || 'request_failed');
       const msg = err.response?.data?.detail || err.message || 'Lỗi gửi lệnh RPC';
       toast.error(`Không thể điều khiển máy bơm: ${msg}`);
     } finally {
       setPumpPending(false);
+      pumpControlLock.current=false;
     }
   };
 
@@ -1013,6 +1003,10 @@ export default function FarmMonitoringDashboard({ farmId }) {
 
             {hasThingsBoardPump ? (
               <div className="grid grid-cols-2 gap-2">
+                <label className="col-span-2 text-xs">Thời lượng bơm (giây, tùy chọn)
+                  <input aria-label="Thời lượng bơm Dashboard (giây)" type="number" min="1" max="3600" value={pumpSeconds} disabled={pumpPending} onChange={event=>setPumpSeconds(event.target.value)} className="ml-2 w-24 rounded border border-border bg-background p-2"/>
+                </label>
+                {pumpSeconds!==''&&<p className="col-span-2 text-xs text-muted-foreground">Sau {pumpSeconds} giây backend gửi lệnh ngược lại. Tắt theo thời lượng sẽ yêu cầu bật lại; xem kỹ bản xác nhận.</p>}
                 <button
                   type="button"
                   disabled={pumpPending}

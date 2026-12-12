@@ -2,6 +2,7 @@ import time
 import httpx
 
 from app.core.config import get_settings
+from app.core.http_client import background_http_client
 
 _cached_token: str | None = None
 _token_expires_at: float = 0.0
@@ -25,7 +26,7 @@ async def get_tb_token(force_refresh: bool = False) -> str | None:
     }
 
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with background_http_client(timeout=10) as client:
             response = await client.post(url, json=payload)
             response.raise_for_status()
             token = response.json().get("token")

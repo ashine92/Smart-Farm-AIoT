@@ -58,5 +58,6 @@ async def maybe_fallback_to_web(tool_name, arguments, result, trace, *, stop_eve
         "fallback_reason": payload.get("status") or "insufficient_evidence",
         "result_preview": text[:4000], "response": web_payload or text,
         "output_data": web_payload or text,
+        "provenance": getattr(web_result, 'provenance', None),
     })
     return "web.search", web_args, web_result
