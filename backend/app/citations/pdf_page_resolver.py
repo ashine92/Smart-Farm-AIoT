@@ -153,7 +153,11 @@ def resolve_chunk_pdf_pages(
     phys = existing_physical_page
     printed = existing_printed_page
 
+<<<<<<< HEAD
     if phys is not None:
+=======
+    if phys is not None and pdf_path is None:
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
         if printed is not None and str(printed).strip() == str(phys):
             printed = None
         return {"physical_page": int(phys), "printed_page": printed}
@@ -248,6 +252,7 @@ def resolve_chunk_pdf_pages(
         return {"physical_page": p_num, "printed_page": p_printed}
 
     return {"physical_page": None, "printed_page": None}
+<<<<<<< HEAD
 
 _pending_page_resolution = None
 
@@ -271,3 +276,5 @@ async def resolve_chunk_pdf_pages_async(**kwargs):
                                       timeout=budget*.5 if budget is not None else None)
     except TimeoutError:
         return {"physical_page":None,"printed_page":kwargs.get("existing_printed_page"),"resolution_status":"timeout"}
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140

@@ -867,6 +867,7 @@ class FarmAgent:
                     from app.agents.operational_requests import interaction_event
                     final_response = 'Yêu cầu chưa được thực hiện. Vui lòng xác nhận hoặc từ chối trong chat.'
                     yield final_response
+<<<<<<< HEAD
                     yield interaction_event(parsed_res.get('interaction') or {'kind':'approval','action_id':parsed_res['action_id'],'title':'Xác nhận thao tác','status':'PENDING'})
                 elif chosen_tool == 'classify_pineapple_disease':
                     from app.agents.operational_results import diagnose_with_evidence
@@ -883,6 +884,8 @@ class FarmAgent:
                     final_response = render_farm_result(chosen_tool, tool_res, chosen_args, farm_target_source)
                     sanitized_final_override = final_response
                     yield final_response
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                 elif chosen_tool == "database.query_sensors":
                     # ── SEMANTIC, TEMPORAL & MULTI-STATION GROUNDING PIPELINE FOR SENSOR QUERIES ──
                     is_tool_err = bool(getattr(tool_res, "isError", False)) or (
@@ -973,7 +976,10 @@ class FarmAgent:
                                         "result_preview": rag_ev_txt[:4000],
                                         "response": rag_parsed if rag_parsed is not None else rag_ev_txt[:4000],
                                         "output_data": rag_parsed if rag_parsed is not None else rag_ev_txt[:4000],
+<<<<<<< HEAD
                                         "provenance": getattr(rag_res, 'provenance', None),
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                                     })
                                 except Exception as rag_enrich_err:
                                     logger.debug(f"Auxiliary RAG retrieval for analytical sensor query skipped: {rag_enrich_err}")
@@ -1080,6 +1086,7 @@ class FarmAgent:
                         verified_citations = []
                         yield final_response
                     else:
+<<<<<<< HEAD
                         # Multi-tool RAG enrichment if `irrigation.analyze_need` was called on a mixed query
                         # that also asks about general watering intervals, duration standards, or seasonal schedules
                         if (
@@ -1153,6 +1160,39 @@ class FarmAgent:
                             final_response += chunk
                             yield chunk
                         timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+=======
+                        ev_cands = CentralizedCitationManager.collect_evidence_from_trace(tool_trace)
+                        yield f"✅ **Đã có dữ liệu từ `{chosen_tool}`, Qwen đang phân tích...**\n\n"
+                        compact_evidence = (
+                            CentralizedCitationManager.format_evidence_for_llm(ev_cands)
+                            if ev_cands
+                            else self._format_tool_evidence_for_qwen(chosen_tool, evidence_text, parsed_res)
+                        )
+                        t_llm_start = time.time()
+                        first_token = True
+                        async for chunk in self._qwen_summarize(
+                            evidence=compact_evidence,
+                            user_message=user_message,
+                            chat_service=chat_service,
+                            stop_event=stop_event,
+                            start_time=start_time,
+                            skills_prompt=skills_prompt_text,
+                            tools=[tool_def] if tool_def else None,
+                            memory_facts=memory_context,
+                        ):
+                            if first_token:
+                                timing["llm_ttft_ms"] = int((time.time() - t_llm_start) * 1000)
+                                first_token = False
+                            final_response += chunk
+                            yield chunk
+                        timing["llm_total_ms"] = int((time.time() - t_llm_start) * 1000)
+
+                        # Append QR image if qr.generate returned base64_image
+                        if isinstance(parsed_res, dict) and parsed_res.get("base64_image"):
+                            qr_md = f"\n\n![QR Code]({parsed_res['base64_image']})"
+                            final_response += qr_md
+                            yield qr_md
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
                         cleaned_streamed = self._clean_response_for_storage(final_response)
                         c_val = CentralizedCitationManager.validate_and_map_citations(
@@ -1225,7 +1265,22 @@ class FarmAgent:
                             role="assistant",
                             content=clean_response or "Phản hồi đã xử lý thành công.",
                             trace_data=tool_trace if tool_trace else None,
+<<<<<<< HEAD
                             metrics=obs_payload,
+=======
+                            metrics={
+                                "total_duration_seconds": total_duration,
+                                "selected_skill": skill_decision.selected_skill,
+                                "routing_strategy": "DYNAMIC_BM25_SHORTLIST",
+                                "tool_selection_source": "qwen_model_guided",
+                                "tool_selection_mode": selection_mode,
+                                "shortlist_metadata": shortlist_meta,
+                                "token_usage": token_meta,
+                                "provider": "ollama",
+                                "tool_count": len(tool_trace),
+                                "citations": verified_citations,
+                            },
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                             token_count=real_total_tokens if isinstance(real_total_tokens, int) else None,
                         )
                         await db_session.commit()
@@ -1315,7 +1370,10 @@ class FarmAgent:
                         "provider": "ollama",
                         "tool_count": len(tool_trace),
                         "citations": [],
+<<<<<<< HEAD
                         "execution_context": exec_ctx_summary,
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                         "token_usage": {
                             "prompt_tokens": "UNKNOWN",
                             "completion_tokens": "UNKNOWN",
@@ -1418,6 +1476,7 @@ class FarmAgent:
                 hours_requested=24,
             )
             return format_projected_evidence_for_llm(projection)
+<<<<<<< HEAD
 
         if tool_name == "irrigation.analyze_need" and isinstance(parsed_res, dict) and parsed_res:
             rec = parsed_res.get("recommendation") or {}
@@ -1449,6 +1508,8 @@ class FarmAgent:
                 "phải nói rõ dữ liệu hiện có chưa xác định, TUYỆT ĐỐI KHÔNG tự bịa con số.",
             ]
             return "\n".join(lines)
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
         if len(raw_evidence) > 1600:
             return raw_evidence[:1600]
@@ -2262,12 +2323,17 @@ class FarmAgent:
         if azure_clean_final != azure_raw_clean:
             yield f"\n\n[AGENT_SANITIZED_CONTENT]{json.dumps(azure_clean_final, ensure_ascii=False)}[/AGENT_SANITIZED_CONTENT]\n"
         yield f"\n\n[AGENT_CITATIONS]{json.dumps(azure_verified_citations, ensure_ascii=False)}[/AGENT_CITATIONS]\n"
+<<<<<<< HEAD
         public_trace = list(tool_trace)
         if azure_failure:
             public_trace.append({"phase": "response", "status": "error", "stop_reason": azure_failure["error_code"],
                 "request_id": azure_failure["request_id"], "event_id": azure_failure["request_id"] + ":terminal-error"})
         if public_trace:
             trace_json = json.dumps(public_trace, ensure_ascii=False)
+=======
+        if tool_trace:
+            trace_json = json.dumps(tool_trace, ensure_ascii=False)
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
             yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
 
         total_time = round(time.time() - iter_start, 2)
@@ -2328,8 +2394,22 @@ class FarmAgent:
                     user_id=user_id,
                     role="assistant",
                     content=clean_response or "Phản hồi đã xử lý hoàn tất.",
+<<<<<<< HEAD
                     trace_data=public_trace if public_trace else None,
                     metrics=azure_obs,
+=======
+                    trace_data=tool_trace if tool_trace else None,
+                    metrics={
+                        "total_duration_seconds": total_time,
+                        "routing_strategy": "NATIVE_AGENTIC_TOOLS",
+                        "tool_calling_mode": "native_api",
+                        "provider": "azure",
+                        "tool_count": len(tool_trace),
+                        "llm_invoked": True,
+                        "token_usage": azure_token_usage,
+                        "citations": azure_verified_citations,
+                    },
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                     token_count=real_total if isinstance(real_total, int) else None,
                 )
                 await db_session.commit()
@@ -2474,8 +2554,11 @@ class FarmAgent:
         # Remove internal status lines
         text = re.sub(r'⚙️\s*\*\*Đang gọi:.*?\*\*', '', text)
         text = re.sub(r'⚙️\s*\*\*Qwen đã chọn công cụ:.*?\*\*', '', text)
+<<<<<<< HEAD
         text = re.sub(r'⚙️\s*\*\*Thực thi trực tiếp công cụ đã xác minh:.*?\*\*', '', text)
         text = re.sub(r'⚙️\s*\*\*Đang thực thi quy trình nghiệp vụ.*?\*\*', '', text)
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
         text = re.sub(r'⚙️\s*\*\*Đã truy xuất:.*?\*\*', '', text)
         text = re.sub(r'✅\s*\*\*Đã có kết quả.*?\*\*', '', text)
         text = re.sub(r'✅\s*\*\*Đã (?:có dữ liệu|xác thực dữ liệu).*?\*\*', '', text)
@@ -2487,7 +2570,10 @@ class FarmAgent:
         text = re.sub(r'\[AGENT_TRACE\][\s\S]*?\[/AGENT_TRACE\]', '', text)
         text = re.sub(r'\[AGENT_CITATIONS\][\s\S]*?\[/AGENT_CITATIONS\]', '', text)
         text = re.sub(r'\[AGENT_SANITIZED_CONTENT\][\s\S]*?\[/AGENT_SANITIZED_CONTENT\]', '', text)
+<<<<<<< HEAD
         text = re.sub(r'\[AGENT_EXEC_CONTEXT\][\s\S]*?\[/AGENT_EXEC_CONTEXT\]', '', text)
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
         for marker in ('CHAT_INTERACTION', 'CHAT_DEBUG'):
             text = re.sub(r'\[' + marker + r'\][\s\S]*?\[/' + marker + r'\]', '', text)

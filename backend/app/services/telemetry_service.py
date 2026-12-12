@@ -757,9 +757,14 @@ async def get_hardware_history(
                             "devices_reported": set(),
                         }
                     if field == "pump":
+<<<<<<< HEAD
                         parsed = _parse_pump_value(raw_val)
                         if parsed is not None:
                             points_by_key[pt_key][field] = parsed
+=======
+                        stats["has_pump"] = True
+                        points_by_key[pt_key][field] = _parse_pump_value(raw_val)
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                     else:
                         try:
                             val_float = float(raw_val)

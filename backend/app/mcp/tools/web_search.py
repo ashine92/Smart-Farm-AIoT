@@ -7,7 +7,10 @@ Enforces agricultural safety guardrails:
 """
 
 from datetime import datetime, timedelta, timezone
+<<<<<<< HEAD
 import asyncio
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 import logging
 import re
 from typing import List, Optional
@@ -21,12 +24,15 @@ from app.citations.web_sources import normalize_web_payload, valid_source_url
 
 logger = logging.getLogger(__name__)
 VIETNAM_TZ = timezone(timedelta(hours=7))
+<<<<<<< HEAD
 _provider_job = None
 _provider_key = None
 # DDGS auto includes encyclopedia engines that interpret wt-wt as language
 # "wt" and construct wt.wikipedia.org. Use global-capable Web engines only;
 # source trust and publisher policy remain independent of search providers.
 WEB_SEARCH_BACKENDS = ('duckduckgo', 'mojeek', 'yahoo')
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
 # High-risk agronomic keywords that must NEVER be resolved via open web search
 HIGH_RISK_AGRONOMIC_PATTERNS = [
@@ -71,6 +77,7 @@ def _extract_clean_domain(url: str) -> str:
         return ""
 
 
+<<<<<<< HEAD
 def _search_provider(query: str, max_results: int):
     with DDGS(timeout=10) as ddgs:
         # The request may be Vietnamese while its authoritative source is not.
@@ -121,21 +128,33 @@ async def verify_publisher(source, *, client=None):
     return None
 
 
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 async def search_web(
     query: str,
     max_results: int = 5,
     limit: Optional[int] = None,
     farm_id: Optional[str] = None,
+<<<<<<< HEAD
     official_only: bool = False,
     **_extra_kwargs,
 ) -> MCPToolResult:
     """
     Search the internet using DDGS Web engines under Controlled Web Search policy.
+=======
+    **_extra_kwargs,
+) -> MCPToolResult:
+    """
+    Search the internet using DuckDuckGo under Controlled Web Search policy.
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
     Ensures safe, verifiable, and relevant results with exact retrieval provenance.
     """
     if limit is not None and isinstance(limit, int) and limit > 0:
         max_results = limit
+<<<<<<< HEAD
     max_results = max(1, min(max_results, 5))
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
     clean_query = (query or "").strip()
     if not clean_query:
         return MCPToolResult.error("Vui lòng cung cấp từ khóa tìm kiếm (query).")
@@ -166,6 +185,7 @@ async def search_web(
     # 2. Execute search with DuckDuckGo
     try:
         raw_results = []
+<<<<<<< HEAD
         search_query=clean_query+(' (site:fao.org OR site:gov.vn OR site:edu.vn)' if official_only else '')
         provider_results = await _query_provider(search_query, max_results)
         for r in provider_results:
@@ -188,6 +208,31 @@ async def search_web(
                 "retrieved_at_iso": retrieved_at_iso,
                 "is_trusted_source": any(domain == dom or domain.endswith("." + dom) for dom in TRUSTED_DOMAINS),
             })
+=======
+        with DDGS() as ddgs:
+            for r in ddgs.text(clean_query, max_results=max(max_results * 2, 8), region="vn-vi"):
+                url = (r.get("href") or r.get("url") or "").strip()
+                if not url.startswith(("http://", "https://")):
+                    continue
+                if any(bad in url.lower() for bad in BLOCKED_SPAM_DOMAINS):
+                    continue
+
+                domain = _extract_clean_domain(url)
+                pub_date = r.get("date") or r.get("published") or None
+                if isinstance(pub_date, str):
+                    pub_date = pub_date.strip() or None
+
+                raw_results.append({
+                    "title": (r.get("title") or "").strip(),
+                    "snippet": (r.get("body") or r.get("snippet") or "").strip(),
+                    "url": url,
+                    "domain": domain,
+                    "published_date": pub_date,
+                    "retrieved_at": retrieved_at_str,
+                    "retrieved_at_iso": retrieved_at_iso,
+                    "is_trusted_source": any(dom in url.lower() for dom in TRUSTED_DOMAINS),
+                })
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
         if not raw_results:
             return MCPToolResult.json_result({

@@ -483,7 +483,11 @@ def _extract_telemetry_entity(query: str) -> Dict[str, Any]:
 
     # 4. Extract natural language station mentions if not explicitly tagged
     if "selected_device_id" not in entities:
+<<<<<<< HEAD
         if any(k in ql for k in ("sensor_2", "sensor 2", "trạm 2", "trạm số 2", "tram 2", "station 2", "station #2", "c33db4c0")):
+=======
+        if any(k in ql for k in ("sensor_2", "sensor 2", "trạm 2", "trạm số 2", "tram 2", "c33db4c0")):
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
             entities["selected_device_id"] = "c33db4c0-cbbb-11f1-8030-1df5d66d741d"
             entities["selected_station_name"] = "SENSOR_2"
             entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
@@ -491,7 +495,11 @@ def _extract_telemetry_entity(query: str) -> Dict[str, Any]:
             entities["selected_device_id"] = "DATA"
             entities["selected_station_name"] = "DATA"
             entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
+<<<<<<< HEAD
         elif re.search(r'\btrạm\s*sensor\b|\btram\s*sensor\b|\btrạm\s*1\b|\btrạm\s*số\s*1\b|\bstation\s*#?1\b|ac358130', ql):
+=======
+        elif re.search(r'\btrạm\s*sensor\b|\btram\s*sensor\b|\btrạm\s*1\b|\btrạm\s*số\s*1\b|ac358130', ql):
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
             entities["selected_device_id"] = "ac358130-c3c4-11f1-890c-f73439e59bea"
             entities["selected_station_name"] = "sensor"
             entities.setdefault("selected_farm_id", "11497658-c7a1-43a8-a1f2-a973af70537a")
@@ -799,6 +807,15 @@ class IntentRouter:
 
         # ── Telemetry: soil-specific keywords, air/chemistry/nutrient sensors, or explicit station selector ──
         (re.compile(
+<<<<<<< HEAD
+=======
+            r'(?:dự\s*báo|dự\s*đoán)\s*(?:môi\s*trường|vi\s*khí\s*hậu|nhiệt\s*độ\s*trong\s*nhà|environment)',
+            re.IGNORECASE
+        ), Intent.ENV_FORECAST, None),
+
+        # ── Telemetry: soil-specific keywords, air/chemistry/nutrient sensors, or explicit station selector ──
+        (re.compile(
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
             r'(?:nhiệt\s*độ\s*đất|nhiet\s*do\s*dat|độ\s*ẩm\s*đất|do\s*am\s*dat|soil|moisture|cảm\s*biến\s*đất|cam\s*bien\s*dat'
             r'|nhiệt\s*độ\s*không\s*khí|nhiet\s*do\s*khong\s*khi|độ\s*ẩm\s*không\s*khí|do\s*am\s*khong\s*khi'
             r'|ph\s*đất|độ\s*ph|do\s*ph|ec\s*đất|độ\s*dẫn\s*điện|do\s*dan\s*dien|độ\s*mặn|do\s*man|salinity'

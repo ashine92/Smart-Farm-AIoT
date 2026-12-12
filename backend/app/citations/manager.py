@@ -32,7 +32,10 @@ from app.citations.models import (
     SOURCE_GROUP_LABELS,
     VerifiedCitation,
 )
+<<<<<<< HEAD
 from app.citations.web_sources import valid_source_url
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 from app.sensors.sensor_registry import (
     SENSOR_REGISTRY,
     VIETNAM_TZ,
@@ -52,7 +55,10 @@ _VI_STOPWORDS: Set[str] = {
     "muc", "khoang", "중", "theo", "nguon", "tai", "lieu", "thong", "tin", "du", "lieu",
     "ket", "qua", "truy", "van", "hien", "nay", "viec", "nam", "ngay", "gio", "phut",
     "cay", "dua", "nong", "trai", "he", "thong", "cam", "bien", "tram", "quan", "trac",
+<<<<<<< HEAD
     "de", "ve", "bi", "ra", "ma", "vi", "ca", "gi", "ai", "ay", "no", "ta", "ho", "di",
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 }
 
 _SENSITIVE_PATTERNS: Tuple[Tuple[re.Pattern, str], ...] = (
@@ -88,7 +94,11 @@ def sanitize_public_text(text: Optional[str]) -> str:
 
 def _normalize_tokens(text: str) -> List[str]:
     norm = strip_accents(text or "")
+<<<<<<< HEAD
     words = re.findall(r"[a-z0-9]{2,}", norm)
+=======
+    words = re.findall(r"[a-z0-9]{3,}", norm)
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
     return [w for w in words if w not in _VI_STOPWORDS]
 
 
@@ -213,7 +223,10 @@ class CentralizedCitationManager:
             # ------------------------------------------------------------------
             # 1A. RAG Knowledge Search (`knowledge.search`)
             # ------------------------------------------------------------------
+<<<<<<< HEAD
             candidate_start = len(candidates)
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
             if tool_name in ("knowledge.search", "kb.search", "rag_tool.search_knowledge"):
                 cls._collect_rag_candidates(raw_payload, tool_name, _add_candidate)
 
@@ -250,6 +263,7 @@ class CentralizedCitationManager:
             ):
                 cls._collect_auxiliary_tool_candidates(step, raw_payload, tool_name, now_vn_str, _add_candidate)
 
+<<<<<<< HEAD
             receipt=step.get('provenance') or {}
             if (receipt.get('schema_version')==1 and receipt.get('tool')==tool_name
                 and (not step.get('request_id') or not receipt.get('request_id') or step['request_id']==receipt['request_id'])):
@@ -257,6 +271,8 @@ class CentralizedCitationManager:
                 for candidate in candidates[candidate_start:]:
                     candidate.provenance_source_ids=ids
                     candidate.execution_id=receipt.get('execution_id')
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
         return candidates
 
     @classmethod
@@ -696,11 +712,19 @@ class CentralizedCitationManager:
             if not isinstance(item, dict):
                 continue
             url = str(item.get("url") or item.get("href") or "").strip()
+<<<<<<< HEAD
             if not valid_source_url(url):
                 continue
             title = str(item.get("title") or "").strip()
             snippet = str(item.get("snippet") or item.get("body") or "").strip()
             if not snippet:
+=======
+            if not url.startswith(("http://", "https://")):
+                continue
+            title = str(item.get("title") or "").strip()
+            snippet = str(item.get("snippet") or item.get("body") or "").strip()
+            if not title and not snippet:
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                 continue
 
             domain = str(item.get("domain") or _extract_domain(url)).strip()
@@ -777,7 +801,11 @@ class CentralizedCitationManager:
                 f"weather:current:{loc}:{obs_str}",
             )
         elif tool_name == "weather.get_forecast":
+<<<<<<< HEAD
             forecasts = payload.get("forecast") or payload.get("forecasts") or payload.get("daily") or []
+=======
+            forecasts = payload.get("forecasts") or payload.get("daily") or []
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
             if not isinstance(forecasts, list) or not forecasts:
                 return
             snippet = f"Dự báo thời tiết {len(forecasts)} mốc tại {loc} từ {src_label} (truy xuất lúc {default_query_ts})."
@@ -926,7 +954,11 @@ class CentralizedCitationManager:
                 )
                 body = cand.snippet
             elif cand.source_type == CitationSourceType.WEB_SEARCH:
+<<<<<<< HEAD
                 header = f"[{idx}] (Web - {cand.title} | URL: {cand.url})"
+=======
+                header = f"[{idx}] (Web - {cand.title} | Nguồn: {cand.domain or cand.url})"
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                 body = cand.snippet[:500].strip()
             else:
                 header = f"[{idx}] ({cand.group_label} - {cand.title})"
@@ -1289,6 +1321,7 @@ class CentralizedCitationManager:
         final_text = re.sub(r"[ \t]+([.,;:!?])", r"\1", final_text)
         final_text = re.sub(r"\n{3,}", "\n\n", final_text).strip()
 
+<<<<<<< HEAD
         # Links originate only from evidence supporting the response, never LLM bibliographies.
         web_links = []
         for citation in final_citations:
@@ -1299,6 +1332,8 @@ class CentralizedCitationManager:
         if web_links:
             final_text += "\n\nNguồn web kiểm chứng:\n\n" + "\n".join(web_links)
 
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
         return CitationValidationResult(
             sanitized_response=final_text,
             citations=final_citations,
@@ -1311,18 +1346,27 @@ class CentralizedCitationManager:
 
 _STREAM_CITATIONS_RE = re.compile(r"\[AGENT_CITATIONS\]([\s\S]*?)\[/AGENT_CITATIONS\]")
 _STREAM_SANITIZED_RE = re.compile(r"\[AGENT_SANITIZED_CONTENT\]([\s\S]*?)\[/AGENT_SANITIZED_CONTENT\]")
+<<<<<<< HEAD
 _STREAM_EXEC_CTX_RE = re.compile(r"\[AGENT_EXEC_CONTEXT\]([\s\S]*?)\[/AGENT_EXEC_CONTEXT\]")
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
 
 def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
     """
+<<<<<<< HEAD
     Intercept internal citation, execution-context & sanitized-content control envelopes on the backend
     before SSE / WebSocket serialization so raw `[AGENT_...]` tags NEVER leak
+=======
+    Intercept internal citation & sanitized-content control envelopes on the backend
+    before SSE / WebSocket serialization so raw `[AGENT_CITATIONS]...` tags NEVER leak
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
     into `data.content` (even on unrefreshed browser tabs, WebSockets, or TTS consumers).
     """
     if not chunk:
         return {}
 
+<<<<<<< HEAD
     controls = {}
     remainder = chunk
     _TOOL_EVENT_ALLOWED_KEYS = (
@@ -1371,6 +1415,10 @@ def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
     extracted_citations: Optional[List[Dict[str, Any]]] = None
     extracted_sanitized: Optional[str] = None
     extracted_exec_ctx: Optional[Dict[str, Any]] = None
+=======
+    extracted_citations: Optional[List[Dict[str, Any]]] = None
+    extracted_sanitized: Optional[str] = None
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
     clean_text = chunk
 
     if "[AGENT_CITATIONS]" in clean_text:
@@ -1393,6 +1441,7 @@ def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
                 pass
         clean_text = _STREAM_SANITIZED_RE.sub("", clean_text)
 
+<<<<<<< HEAD
     if "[AGENT_EXEC_CONTEXT]" in clean_text:
         for m in _STREAM_EXEC_CTX_RE.finditer(clean_text):
             try:
@@ -1405,6 +1454,10 @@ def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
 
     payload: Dict[str, Any] = {}
     if extracted_citations is not None or extracted_sanitized is not None or extracted_exec_ctx is not None:
+=======
+    payload: Dict[str, Any] = {}
+    if extracted_citations is not None or extracted_sanitized is not None:
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
         # Control envelope chunk: only include `content` if non-whitespace prose remains
         if clean_text.strip():
             payload["content"] = clean_text
@@ -1412,8 +1465,11 @@ def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
             payload["citations"] = extracted_citations
         if extracted_sanitized is not None:
             payload["sanitized_content"] = extracted_sanitized
+<<<<<<< HEAD
         if extracted_exec_ctx is not None:
             payload["execution_context"] = extracted_exec_ctx
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
         return payload
 
     payload["content"] = chunk

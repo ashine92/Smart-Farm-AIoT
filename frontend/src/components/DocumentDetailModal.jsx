@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
+<<<<<<< HEAD
 import { documentSourceUrl } from '../lib/sourceProvenance';
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 import { motion } from 'framer-motion';
 import {
   X, BookOpen, FileText, Layers, ShieldCheck, Sparkles, Search,
@@ -213,8 +216,15 @@ export default function DocumentDetailModal({
       setPdfError(null);
       try {
         const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
+<<<<<<< HEAD
         const pdfEndpoint = documentSourceUrl(resolvedDocId,'pdf',citationMeta||{});
         if(!pdfEndpoint)throw new Error('Định danh nguồn tài liệu chưa hợp lệ.');
+=======
+        const pdfEndpoint =
+          docData?.pdf_url ||
+          citationMeta?.pdf_url ||
+          `/api/v1/knowledge/documents/${resolvedDocId}/pdf`;
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
         const res = await fetch(pdfEndpoint, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });

@@ -42,8 +42,14 @@ function HistoricalEnvelopeSection({ stats, hoursRequested }) {
       </div>
 
       <div
+<<<<<<< HEAD
         className={`ag-history-grid ${stats.length === 1 ? 'ag-history-grid--single' : 'ag-history-grid--multi'
           }`}
+=======
+        className={`ag-history-grid ${
+          stats.length === 1 ? 'ag-history-grid--single' : 'ag-history-grid--multi'
+        }`}
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
       >
         {stats.map((st, idx) => {
           const meta = getSensorPresentationMeta(st.key);
@@ -311,7 +317,11 @@ export default function SensorTelemetryLedger({
   // Ensure active station filter resets gracefully if ledger changes
   const effectiveStationFilter =
     selectedStationFilter === 'ALL' ||
+<<<<<<< HEAD
       allStationRows.some((r) => r.station_name === selectedStationFilter)
+=======
+    allStationRows.some((r) => r.station_name === selectedStationFilter)
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
       ? selectedStationFilter
       : 'ALL';
 
@@ -400,10 +410,18 @@ export default function SensorTelemetryLedger({
 
           {totalStationCount > 0 && (
             <span
+<<<<<<< HEAD
               className={`ag-status-badge ${onlineStationCount > 0
                 ? 'ag-status-badge--conn-online'
                 : 'ag-status-badge--conn-offline'
                 }`}
+=======
+              className={`ag-status-badge ${
+                onlineStationCount > 0
+                  ? 'ag-status-badge--conn-online'
+                  : 'ag-status-badge--conn-offline'
+              }`}
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
               title="Trạng thái kết nối hiện tại của các trạm quan trắc"
             >
               {onlineStationCount > 0 ? (
@@ -448,8 +466,14 @@ export default function SensorTelemetryLedger({
                   <Layers size={13} aria-hidden="true" />
                 ) : (
                   <span
+<<<<<<< HEAD
                     className={`ag-filter-tab__dot ${opt.isOnline ? 'is-online' : 'is-offline'
                       }`}
+=======
+                    className={`ag-filter-tab__dot ${
+                      opt.isOnline ? 'is-online' : 'is-offline'
+                    }`}
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                     aria-hidden="true"
                   />
                 )}
@@ -585,12 +609,22 @@ export default function SensorTelemetryLedger({
           </div>
 
           <div
+<<<<<<< HEAD
             className={`ag-station-grid ${filteredPrimaryRows.length === 1
               ? 'ag-station-grid--single'
               : maxPrimaryReadings > 2
                 ? 'ag-station-grid--multi ag-station-grid--rich'
                 : 'ag-station-grid--multi'
               }`}
+=======
+            className={`ag-station-grid ${
+              filteredPrimaryRows.length === 1
+                ? 'ag-station-grid--single'
+                : maxPrimaryReadings > 2
+                  ? 'ag-station-grid--multi ag-station-grid--rich'
+                  : 'ag-station-grid--multi'
+            }`}
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
           >
             {filteredPrimaryRows.map((row, idx) => (
               <StationTelemetryCard
@@ -617,12 +651,22 @@ export default function SensorTelemetryLedger({
           </div>
 
           <div
+<<<<<<< HEAD
             className={`ag-station-grid ${filteredSecondaryRows.length === 1
               ? 'ag-station-grid--single'
               : maxSecondaryReadings > 2
                 ? 'ag-station-grid--multi ag-station-grid--rich'
                 : 'ag-station-grid--multi'
               }`}
+=======
+            className={`ag-station-grid ${
+              filteredSecondaryRows.length === 1
+                ? 'ag-station-grid--single'
+                : maxSecondaryReadings > 2
+                  ? 'ag-station-grid--multi ag-station-grid--rich'
+                  : 'ag-station-grid--multi'
+            }`}
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
           >
             {filteredSecondaryRows.map((row, idx) => (
               <StationTelemetryCard

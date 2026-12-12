@@ -21,7 +21,10 @@ import {
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import DocumentDetailModal from '../components/DocumentDetailModal';
 import SourcesPanel from '../components/citations/SourcesPanel';
+<<<<<<< HEAD
 import { provenanceForMessage } from '../lib/sourceProvenance';
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 import VoiceConversationModal, { NANO_VOICES } from '../components/VoiceConversationModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import './ChatFocus.css';
@@ -30,6 +33,7 @@ import { toast } from 'react-hot-toast';
 import { cn } from '../lib/utils';
 import ChatToolInfoPopover from '../components/ChatToolInfoPopover';
 import LatencyWaterfallChart from '../components/LatencyWaterfallChart';
+<<<<<<< HEAD
 import {
   ActiveExecutionContextBar,
   MessageExecutionDrawer,
@@ -39,6 +43,9 @@ import SensorTelemetryLedger from '../components/SensorTelemetryLedger';
 import IrrigationAnalysisCard from '../components/IrrigationAnalysisCard';
 import ProcessingProgress from '../components/ProcessingProgress';
 import { irrigationBlocks } from '../lib/irrigationAnalysis';
+=======
+import SensorTelemetryLedger from '../components/SensorTelemetryLedger';
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
 const WELCOME_MESSAGE = {
   role: 'assistant',
@@ -89,7 +96,10 @@ function cleanAssistantContent(raw) {
   text = text.replace(/\[AGENT_TRACE\][\s\S]*?\[\/AGENT_TRACE\]/g, '');
   text = text.replace(/\[AGENT_CITATIONS\][\s\S]*?\[\/AGENT_CITATIONS\]/g, '');
   text = text.replace(/\[AGENT_SANITIZED_CONTENT\][\s\S]*?\[\/AGENT_SANITIZED_CONTENT\]/g, '');
+<<<<<<< HEAD
   text = text.replace(/\[AGENT_EXEC_CONTEXT\][\s\S]*?\[\/AGENT_EXEC_CONTEXT\]/g, '');
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
   text = text.replace(/\[TELEMETRY_SELECTOR\][\s\S]*?\[\/TELEMETRY_SELECTOR\]/g, '');
   text = text.replace(/\n{3,}/g, '\n\n');
   text = text.trim();
@@ -97,7 +107,11 @@ function cleanAssistantContent(raw) {
 }
 
 function extractTraceFromContent(raw) {
+<<<<<<< HEAD
   if (!raw) return { content: '', trace: null, citations: null, telemetrySelector: null, executionContext: null };
+=======
+  if (!raw) return { content: '', trace: null, citations: null, telemetrySelector: null };
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
   const traceMatch = raw.match(/\[AGENT_TRACE\]([\s\S]*?)\[\/AGENT_TRACE\]/);
   let trace = null;
   if (traceMatch) {
@@ -119,6 +133,7 @@ function extractTraceFromContent(raw) {
       if (typeof parsedStr === 'string') sanitizedContent = parsedStr;
     } catch { }
   }
+<<<<<<< HEAD
   const execCtxMatch = raw.match(/\[AGENT_EXEC_CONTEXT\]([\s\S]*?)\[\/AGENT_EXEC_CONTEXT\]/);
   let executionContext = null;
   if (execCtxMatch) {
@@ -127,6 +142,8 @@ function extractTraceFromContent(raw) {
       if (parsedCtx && typeof parsedCtx === 'object') executionContext = parsedCtx;
     } catch { }
   }
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
   const selectorMatch = raw.match(/\[TELEMETRY_SELECTOR\]([\s\S]*?)\[\/TELEMETRY_SELECTOR\]/);
   let telemetrySelector = null;
   if (selectorMatch) {
@@ -137,7 +154,10 @@ function extractTraceFromContent(raw) {
     trace,
     citations,
     telemetrySelector,
+<<<<<<< HEAD
     executionContext,
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
   };
 }
 
@@ -1085,6 +1105,7 @@ function detectMessageErrorInfo(msg) {
   if (extractSensorLedger(msg)) {
     return { hasError: false, failedTool: null, errorSummary: '' };
   }
+<<<<<<< HEAD
   if(isRecoveredEvidenceAnswer(msg))return {hasError:false,failedTool:null,errorSummary:''};
   const terminal = (msg.trace || []).findLast?.(step => step?.phase === 'response');
   const failedExecution = (msg.trace || []).some(step => step?.tool &&
@@ -1099,6 +1120,8 @@ function detectMessageErrorInfo(msg) {
     return {hasError:true,errorKind:'synthesis',failedTool:null,
       errorSummary:synthesisReason === 'SYNTHESIS_TIMEOUT' ? 'Mô hình tổng hợp đã hết thời gian; chưa có câu trả lời được xác minh.' : synthesisReason === 'SYNTHESIS_FAILED' ? 'Câu trả lời của mô hình chưa vượt qua kiểm tra nguồn; không đồng nghĩa công cụ thiếu dữ liệu.' : 'Phản hồi của mô hình chưa cung cấp đủ phát biểu có căn cứ để trả lời yêu cầu.'};
   }
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
   const content = String(msg.content || '').trim();
   let failedTool = null;
@@ -2756,6 +2779,7 @@ export default function Chat() {
             .filter(m => m.role === 'user' || m.role === 'assistant')
             .map(m => {
               if (m.role === 'assistant') {
+<<<<<<< HEAD
                 const {
                   content,
                   trace,
@@ -2767,6 +2791,10 @@ export default function Chat() {
                 const actualTrace = Array.isArray(rawTrace)
                   ? reconcileTraceSnapshot([], rawTrace)
                   : [];
+=======
+                const { content, trace, citations: parsedCitations, telemetrySelector } = extractTraceFromContent(m.content);
+                const actualTrace = m.trace_data || trace;
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                 const hasCentralizedCitations =
                   (m.metrics && Array.isArray(m.metrics.citations)) ||
                   Array.isArray(parsedCitations) ||
@@ -3298,8 +3326,11 @@ export default function Chat() {
       let rawAccumulator = '';
       let sseVerifiedCitations = null;
       let sseSanitizedContent = null;
+<<<<<<< HEAD
       let sseExecutionContext = null;
       let streamedTurnTrace = [];
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
       let assistantAdded = false;
       let serverAssistantId = null;
       let sseBuffer = '';
@@ -3395,6 +3426,7 @@ export default function Chat() {
             if (typeof data.sanitized_content === 'string') {
               sseSanitizedContent = data.sanitized_content;
             }
+<<<<<<< HEAD
             if (data.execution_context && typeof data.execution_context === 'object') {
               sseExecutionContext = data.execution_context;
               setPreviewExecContext(data.execution_context);
@@ -3403,6 +3435,22 @@ export default function Chat() {
                   ...curr,
                   executionContext: data.execution_context,
                 }));
+=======
+            if (data.content) {
+              if (data.content.includes('[ACTION_REQUIRED]')) {
+                const parts = data.content.split('[ACTION_REQUIRED]');
+                if (parts.length > 1) {
+                  try {
+                    const reqObj = JSON.parse(parts[1].trim());
+                    setActionRequired(reqObj);
+                  } catch (e) {
+                    // Fallback to old string format
+                    if (parts[1].startsWith(':')) {
+                      setActionRequired({ type: 'tool_creation', task: parts[1].substring(1).trim() });
+                    }
+                  }
+                }
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
               }
             }
             if (data.trace_event && typeof data.trace_event === 'object') {
@@ -3456,6 +3504,7 @@ export default function Chat() {
               let displayContent = cleanAssistantContent(rawAccumulator);
               displayContent = stripUnclosedToolBlocks(displayContent).trim();
 
+<<<<<<< HEAD
               updateCurrentAssistantTurn((curr) => ({
                 ...curr,
                 content: displayContent || curr.content || '',
@@ -3464,6 +3513,31 @@ export default function Chat() {
                 reasoningSteps: [...reasoningSteps],
                 isProcessing: true,
               }));
+=======
+              if (!assistantAdded) {
+                assistantAdded = true;
+                setMessages(prev => [...prev, {
+                  role: 'assistant',
+                  content: displayContent || '',
+                  agent: 'farm_agent',
+                  citations: [],
+                  reasoningSteps: [...reasoningSteps],
+                  isProcessing: true
+                }]);
+              } else {
+                setMessages(prev => {
+                  const newMsgs = [...prev];
+                  const last = newMsgs[newMsgs.length - 1];
+                  newMsgs[newMsgs.length - 1] = {
+                    ...last,
+                    content: displayContent || last.content,
+                    reasoningSteps: [...reasoningSteps],
+                    isProcessing: true
+                  };
+                  return newMsgs;
+                });
+              }
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
               if (displayContent) {
                 setIsTyping(false);
@@ -3483,6 +3557,7 @@ export default function Chat() {
         content: parsedContent,
         trace: finalTrace,
         citations: inlineStreamedCitations,
+<<<<<<< HEAD
         telemetrySelector: finalSelector,
         executionContext: inlineExecCtx,
       } = extractTraceFromContent(rawAccumulator);
@@ -3493,10 +3568,17 @@ export default function Chat() {
         finalTrace,
         turnRequestId
       );
+=======
+        telemetrySelector: finalSelector
+      } = extractTraceFromContent(rawAccumulator);
+      const finalContent =
+        sseSanitizedContent !== null ? sseSanitizedContent : parsedContent;
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
       const verifiedCitations = Array.isArray(sseVerifiedCitations)
         ? sseVerifiedCitations
         : Array.isArray(inlineStreamedCitations)
           ? inlineStreamedCitations
+<<<<<<< HEAD
           : extractLegacyVerifiedCitations(reconciledTurnTrace);
 
       const hasValidContent = Boolean(finalContent && finalContent.trim().length > 0);
@@ -3506,6 +3588,19 @@ export default function Chat() {
       const responseSucceeded = responsePhase?.status === 'success' || responsePhase?.stop_reason === 'ANSWER';
       reasoningSteps.forEach(s => { if (s.status === 'active') s.status = responseSucceeded ? 'done' : 'ended'; });
       if (!hasValidContent) reasoningSteps.push({ text: 'Không có phản hồi cuối cùng từ mô hình', phase: 4, ts: Date.now(), status: 'error' });
+=======
+          : extractLegacyVerifiedCitations(finalTrace);
+
+      const hasValidContent = Boolean(finalContent && finalContent.trim().length > 0);
+
+      // Finalize: mark all steps done, add completion step
+      reasoningSteps.forEach(s => { if (s.status === 'active') s.status = 'done'; });
+      if (hasValidContent) {
+        reasoningSteps.push({ text: 'Hoàn thành phản hồi', phase: 4, ts: Date.now(), status: 'done' });
+      } else {
+        reasoningSteps.push({ text: 'Không có phản hồi cuối cùng từ mô hình', phase: 4, ts: Date.now(), status: 'error' });
+      }
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
       if (assistantAdded || hasValidContent || reconciledTurnTrace.length > 0) {
         const terminalPhase = [...reconciledTurnTrace].reverse().find((it) => it?.phase === 'response');
@@ -3519,9 +3614,14 @@ export default function Chat() {
           return {
             ...curr,
             content: fallbackContent,
+<<<<<<< HEAD
             trace: reconciledTurnTrace.length > 0 ? reconciledTurnTrace : curr.trace,
             telemetrySelector: finalSelector || curr.telemetrySelector,
             executionContext: sseExecutionContext || inlineExecCtx || curr.executionContext || null,
+=======
+            trace: finalTrace || newMsgs[lastIdx].trace,
+            telemetrySelector: finalSelector || newMsgs[lastIdx].telemetrySelector,
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
             citations: verifiedCitations,
             reasoningSteps: [...reasoningSteps],
             isProcessing: false,
@@ -3924,6 +4024,7 @@ export default function Chat() {
 
                             {!isUser && <ProcessingProgress message={msg} />}
 
+<<<<<<< HEAD
                             {/* Edge Impulse Disease Inference Visual Card */}
                             {!isUser && (() => {
                               const diseaseData = extractDiseaseData(msg);
@@ -4016,6 +4117,64 @@ export default function Chat() {
                                       <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
                                         <MarkdownRenderer
                                           citations={!isUser ? msg.citations : null}
+=======
+                          {/* Modern AgriTech Sensor Telemetry Cards (Loading, Live, Stale, Empty & Error States) */}
+                          {!isUser && (() => {
+                            if (isSensorQueryInProgress(msg)) {
+                              return <SensorTelemetryLedger isLoading={true} />;
+                            }
+                            if (msg.isProcessing) return null;
+                            const sensorLedger = extractSensorLedger(msg);
+                            if (sensorLedger) {
+                              return <SensorTelemetryLedger ledger={sensorLedger} />;
+                            }
+                            const sensorQueryErr = extractSensorQueryError(msg);
+                            if (sensorQueryErr) {
+                              const baseQuery = findPrecedingUserPrompt(i);
+                              return (
+                                <SensorTelemetryLedger
+                                  error={sensorQueryErr}
+                                  onRetry={
+                                    !isStreaming && baseQuery
+                                      ? () => handleSend(baseQuery, null, true)
+                                      : null
+                                  }
+                                />
+                              );
+                            }
+                            return null;
+                          })()}
+
+                          {msg.content && msg.content.trim().length > 0 && (() => {
+                            const hasSensorLedger = !isUser && !msg.isProcessing && Boolean(extractSensorLedger(msg));
+                            const hasSensorErrorCard = !isUser && !msg.isProcessing && Boolean(extractSensorQueryError(msg));
+                            const isDeterministicSensorDump =
+                              (hasSensorLedger && /^###\s*(?:📊\s*)?Kết quả truy vấn:/m.test(msg.content.trim())) ||
+                              (hasSensorErrorCard && /^❌\s*\*\*Không thể truy xuất dữ liệu cảm biến/m.test(msg.content.trim()));
+                            return (
+                            <div className="space-y-2">
+                              {!isDeterministicSensorDump && (
+                                !isUser && !msg.isProcessing ? (() => {
+                                  const { segments } = extractTableArtifactsFromMarkdown(msg.content, i);
+                                  return segments.map((seg, segIdx) => {
+                                    if (seg.type === 'artifact') {
+                                      return (
+                                        <ArtifactPreviewCard
+                                          key={seg.artifact.id || segIdx}
+                                          artifact={seg.artifact}
+                                          isActive={activeArtifact?.id === seg.artifact.id}
+                                          onOpen={(art) => setActiveArtifact(art)}
+                                        />
+                                      );
+                                    }
+                                    return (
+                                      <div
+                                        key={segIdx}
+                                        className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown"
+                                      >
+                                        <MarkdownRenderer
+                                          citations={msg.citations}
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                                           onCitationClick={(citeObj) =>
                                             setActiveCitationTarget({
                                               msgKey: msg.id || i,
@@ -4024,6 +4183,7 @@ export default function Chat() {
                                             })
                                           }
                                         >
+<<<<<<< HEAD
                                           {msg.content}
                                         </MarkdownRenderer>
                                       </div>
@@ -4058,6 +4218,30 @@ export default function Chat() {
                                       />
                                     );
                                   })()}
+=======
+                                          {seg.content}
+                                        </MarkdownRenderer>
+                                      </div>
+                                    );
+                                  });
+                                })() : (
+                                  <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
+                                    <MarkdownRenderer
+                                      citations={!isUser ? msg.citations : null}
+                                      onCitationClick={(citeObj) =>
+                                        setActiveCitationTarget({
+                                          msgKey: msg.id || i,
+                                          index: citeObj.citation_index,
+                                          ts: Date.now(),
+                                        })
+                                      }
+                                    >
+                                      {msg.content}
+                                    </MarkdownRenderer>
+                                  </div>
+                                )
+                              )}
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
                                   {/* Interactive Farm & Telemetry Station Selector Card */}
                                   {!isUser && msg.telemetrySelector && (
@@ -4168,6 +4352,7 @@ export default function Chat() {
                                       );
                                     }}
                                   />
+<<<<<<< HEAD
                                 )}
                               </div>
                             )}
@@ -4175,6 +4360,69 @@ export default function Chat() {
                         </motion.div>
                       );
                     })}
+=======
+                                );
+                              })()}
+
+                              {/* Interactive Farm & Telemetry Station Selector Card */}
+                              {!isUser && msg.telemetrySelector && (
+                                <TelemetryStationSelectorCard
+                                  selectorData={msg.telemetrySelector}
+                                  disabled={isStreaming}
+                                  onSelectStation={(farm, station, hours) => {
+                                    const prompt = `Tra cứu dữ liệu cảm biến mới nhất (${hours || 6} giờ qua) tại ${farm.name} - Trạm ${station.name} [farm_id=${farm.farm_id}] [device_id=${station.tb_id}] [station_name=${station.name}]`;
+                                    handleSend(prompt, null, true);
+                                  }}
+                                  onSelectFarmOnly={(farm, selData) => {
+                                    const tpl = selData?.prompt_template || 'Thực hiện truy vấn tại {farm_name} [farm_id={farm_id}]';
+                                    const prompt = tpl
+                                      .replace('{farm_name}', farm?.name || 'Nông trại')
+                                      .replace('{farm_id}', farm?.farm_id || 'ALL');
+                                    handleSend(prompt, null, true);
+                                  }}
+                                />
+                              )}
+                              {!isUser && (
+                                <div className="flex items-center gap-2 pt-1 flex-wrap">
+                                  <button
+                                    onClick={() => handleReadAloud(msg.content, msg.id || i)}
+                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-border/50 text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                    title={speakingMsgId === (msg.id || i) ? "Dừng phát âm thanh" : "Đọc to phản hồi (TTS vi-VN)"}
+                                  >
+                                    {speakingMsgId === (msg.id || i) ? (
+                                      <>
+                                        <VolumeX size={12} className="text-danger animate-pulse" />
+                                        <span className="text-danger font-semibold">Đang đọc (Bấm để dừng)</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Volume2 size={12} className="text-primary" />
+                                        <span>Đọc to</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                            );
+                          })()}
+
+                          {/* Nguồn dữ liệu & Tài liệu tham chiếu (Verified Citations) */}
+                          {!isUser && !msg.isProcessing && Array.isArray(msg.citations) && msg.citations.length > 0 && (
+                            <SourcesPanel
+                              citations={msg.citations}
+                              messageId={String(msg.id || i)}
+                              activeCitationIndex={
+                                activeCitationTarget.msgKey === (msg.id || i)
+                                  ? activeCitationTarget
+                                  : null
+                              }
+                              onOpenDocument={(cite, tabMode) =>
+                                handleOpenCitationDetail(cite, msg, tabMode)
+                              }
+                            />
+                          )}
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
                     {/* Typing Indicator - only shows before first message bubble appears */}
                     {(isTyping || toolStatus) && !messages.some(m => m.role === 'assistant' && m.isProcessing) && (

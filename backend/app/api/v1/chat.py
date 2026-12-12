@@ -153,6 +153,7 @@ async def send_message_stream(
                 sse_payload = unpack_stream_chunk(chunk)
                 if not sse_payload:
                     continue
+<<<<<<< HEAD
                 source = sse_payload.get("trace_event") or sse_payload.get("tool_event") or sse_payload.get("progress") or {}
                 if source:
                     captured_trace.append(source)
@@ -162,6 +163,12 @@ async def send_message_stream(
             done_id = f"{execution_context.identity.request_id}:sse:{sequence + 1}"
             logger.info("chat_sse %s", json.dumps({"request_id": execution_context.identity.request_id,
                         "phase": "completed", "event_id": done_id}))
+=======
+                yield {
+                    "event": "message",
+                    "data": json.dumps(sse_payload, ensure_ascii=False)
+                }
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
             yield {
                 "id": done_id,
                 "event": "message",

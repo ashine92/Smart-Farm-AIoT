@@ -15,8 +15,11 @@ import {
   Layers,
 } from 'lucide-react';
 import './SourcesPanel.css';
+<<<<<<< HEAD
 import ExecutionSources from './ExecutionSources';
 import { safeSourceUrl } from '../../lib/sourceProvenance';
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
 const GROUP_META = {
   rag: {
@@ -81,7 +84,11 @@ function normalizeLegacyCitation(rawItem, idx) {
 }
 
 async function openAuthenticatedPdfAtPage(pdfUrl, physicalPage = null) {
+<<<<<<< HEAD
   if (!safeSourceUrl(pdfUrl) || !pdfUrl.startsWith('/api/v1/knowledge/documents/')) return false;
+=======
+  if (!pdfUrl) return false;
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
   try {
     const token =
       localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
@@ -164,7 +171,11 @@ function SourceItemCard({
     }
   } else if (citation.source_type === 'web_search') {
     if (citation.domain) headerPills.push(citation.domain);
+<<<<<<< HEAD
     if (citation.is_trusted_source) headerPills.push('Miền ưu tiên tìm kiếm; chưa xác minh cơ quan phát hành');
+=======
+    if (citation.is_trusted_source) headerPills.push('Nguồn tin cậy');
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
   } else if (citation.data_source) {
     headerPills.push(citation.data_source);
   }
@@ -498,7 +509,11 @@ function SourceItemCard({
 
             {citation.source_type === 'web_search' && citation.url && (
               <a
+<<<<<<< HEAD
                 href={safeSourceUrl(citation.url) || undefined}
+=======
+                href={citation.url}
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
                 target="_blank"
                 rel="noopener noreferrer"
                 className="ag-source-action-btn ag-source-action-btn--primary"
@@ -516,7 +531,10 @@ function SourceItemCard({
 
 export default function SourcesPanel({
   citations = [],
+<<<<<<< HEAD
   provenance = [],
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
   messageId = 'msg',
   activeCitationIndex = null,
   onOpenDocument = null,
@@ -531,7 +549,10 @@ export default function SourcesPanel({
 
   // Expand & highlight when user clicks an inline [1], [2] citation in the message body
   useEffect(() => {
+<<<<<<< HEAD
     if (provenance.length>0) return;
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
     if (!activeCitationIndex) return;
     const idxNum = Number(activeCitationIndex.index ?? activeCitationIndex);
     if (!idxNum) return;
@@ -554,10 +575,16 @@ export default function SourcesPanel({
 
     const timer = window.setTimeout(() => setHighlightedIdx(null), 2400);
     return () => window.clearTimeout(timer);
+<<<<<<< HEAD
   }, [activeCitationIndex, messageId, provenance.length]);
 
   // Rule 2.1 & Section 4: NEVER render Sources panel when citations list is empty
   if (provenance.length > 0) return <ExecutionSources receipts={provenance} citations={normalizedCitations} onOpenDocument={onOpenDocument} messageId={messageId} activeCitationIndex={activeCitationIndex}/>;
+=======
+  }, [activeCitationIndex, messageId]);
+
+  // Rule 2.1 & Section 4: NEVER render Sources panel when citations list is empty
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
   if (normalizedCitations.length === 0) {
     return null;
   }

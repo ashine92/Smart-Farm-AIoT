@@ -44,8 +44,11 @@ class EvidenceCandidate(BaseModel):
     title: str
     subtitle: Optional[str] = None
     snippet: str = ""
+<<<<<<< HEAD
     provenance_source_ids: List[str] = Field(default_factory=list)
     execution_id: Optional[str] = None
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
     # --- RAG Document Provenance (all optional, never fabricated) ---
     document_id: Optional[str] = None
@@ -109,6 +112,7 @@ class VerifiedCitation(EvidenceCandidate):
     matched_claims: List[str] = Field(default_factory=list)
 
 
+<<<<<<< HEAD
 class ProvenanceSource(BaseModel):
     """Execution receipt, not an assertion that a claim or real-world state is true."""
     source_id: str
@@ -146,6 +150,8 @@ class ToolProvenance(BaseModel):
     missing: List[str] = Field(default_factory=list)
 
 
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 class CitationValidationResult(BaseModel):
     """Result of post-generation citation validation, pruning, and inline mapping."""
 

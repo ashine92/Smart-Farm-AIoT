@@ -815,8 +815,11 @@ async def view_document_pdf(
     document_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("kb.view")),
+<<<<<<< HEAD
     expected_hash: Optional[str] = None,
     expected_version: Optional[str] = None,
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 ) -> Any:
     """
     Serve the original PDF inline (`Content-Disposition: inline`) for authorized users (`kb.view`)
@@ -829,9 +832,12 @@ async def view_document_pdf(
     if not doc or not doc.is_active:
         raise HTTPException(status_code=404, detail="Document not found")
 
+<<<<<<< HEAD
     _require_document_source_access(doc, current_user)
     _require_document_source_version(doc,expected_hash,expected_version)
 
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
     pdf_file = locate_document_pdf_path(
         doc_id=str(doc.id),
         original_file_path=doc.original_file_path,

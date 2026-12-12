@@ -65,7 +65,11 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log.error(f"Failed to sync MCP tools: {e}")
 
+<<<<<<< HEAD
     # Optional AI/knowledge work must not block API startup or authentication.
+=======
+    # Run knowledge base document auto-sync in background so Uvicorn binds port 8000 immediately (<2s, preventing Nginx 502 on startup)
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
     async def background_kb_auto_sync():
         try:
             from app.rag.knowledge_base.registry import get_knowledge_base_registry
@@ -80,10 +84,14 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             log.warning(f"Could not auto-sync knowledge base documents on startup: {e}")
 
+<<<<<<< HEAD
     if not settings.evaluation_budget_enabled:
         asyncio.create_task(background_kb_auto_sync())
     else:
         log.info("Evaluation: automatic document ingestion disabled; use explicitly prepared fixtures")
+=======
+    asyncio.create_task(background_kb_auto_sync())
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
     await recommendation_worker.start()
     

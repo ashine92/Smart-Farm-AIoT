@@ -10,8 +10,12 @@ from typing import Any, Dict, Optional
 from app.mcp.core.tool_registry import tool_registry
 from app.mcp.core.types import MCPToolResult, ToolInputSchema
 from app.rag.pipeline import RAGPipeline
+<<<<<<< HEAD
 from app.rag.timing import phase
 from app.citations.pdf_page_resolver import locate_document_pdf_path, resolve_chunk_pdf_pages_async
+=======
+from app.citations.pdf_page_resolver import locate_document_pdf_path, resolve_chunk_pdf_pages
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +47,7 @@ async def search_knowledge(
         from sqlalchemy import select
         from app.models.knowledge import KnowledgeDocument
         from app.models.enums import EmbeddingStatus, ApprovalStatus, PublicationStatus
+<<<<<<< HEAD
 
         doc_catalog: Dict[str, Dict[str, Any]] = {}
 
@@ -127,6 +132,74 @@ async def search_knowledge(
                     }
 
                 doc_ids = list(doc_catalog.keys())
+=======
+
+        doc_catalog: Dict[str, Dict[str, Any]] = {}
+
+        async with get_session_context() as db:
+            stmt = select(KnowledgeDocument).filter(
+                KnowledgeDocument.is_active == True,
+                KnowledgeDocument.embedding_status == EmbeddingStatus.COMPLETED,
+                KnowledgeDocument.approval_status == ApprovalStatus.APPROVED,
+                KnowledgeDocument.publication_status == PublicationStatus.PUBLISHED,
+            )
+            if project_ids:
+                stmt = stmt.filter(KnowledgeDocument.project_id.in_(project_ids))
+
+            if doc_ids:
+                stmt = stmt.filter(KnowledgeDocument.id.in_(doc_ids))
+
+            res = await db.execute(stmt)
+            eligible_docs = res.scalars().all()
+
+            if not eligible_docs:
+                logger.info("No published knowledge_documents in DB")
+                return MCPToolResult.json_result({
+                    "status": "no_results",
+                    "query": query,
+                    "message": "Hiện chưa có tài liệu tri thức nào được duyệt và phát hành trong cơ sở dữ liệu.",
+                    "has_sufficient_evidence": False,
+                    "documents": [],
+                    "evidence": [],
+                })
+
+            for d in eligible_docs:
+                d_id_str = str(d.id)
+                d_meta = dict(d.metadata_ or {})
+                pub_date_str = d.publication_date.isoformat() if d.publication_date else d_meta.get("publication_date")
+                pub_year = None
+                if pub_date_str and len(str(pub_date_str)) >= 4 and str(pub_date_str)[:4].isdigit():
+                    pub_year = int(str(pub_date_str)[:4])
+                elif d_meta.get("source_year"):
+                    try:
+                        pub_year = int(d_meta["source_year"])
+                    except (TypeError, ValueError):
+                        pub_year = None
+
+                pdf_path = locate_document_pdf_path(
+                    doc_id=d_id_str,
+                    original_file_path=d.original_file_path,
+                    file_path=d.file_path,
+                )
+
+                doc_catalog[d_id_str] = {
+                    "id": d_id_str,
+                    "document_code": d_meta.get("document_id"),
+                    "title": d.title,
+                    "author": d.author_or_organization or None,
+                    "publisher": d.publisher or None,
+                    "publication_date": pub_date_str or None,
+                    "publication_year": pub_year,
+                    "document_number": d.document_number or None,
+                    "version": d.version or None,
+                    "source_url": d.source_url or None,
+                    "trust_tier": d.trust_tier or None,
+                    "pdf_path": pdf_path,
+                    "has_original_pdf": pdf_path is not None,
+                }
+
+            doc_ids = list(doc_catalog.keys())
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
         MAX_QUERY_LEN = 250
         original_query = query
@@ -142,6 +215,7 @@ async def search_knowledge(
 
         pipeline = get_rag_pipeline()
         results = await pipeline.search(query=query, limit=limit, doc_ids=doc_ids)
+<<<<<<< HEAD
         if isinstance(results,dict):
             def in_scope(entry):
                 if not isinstance(entry,dict):return False
@@ -154,11 +228,14 @@ async def search_knowledge(
             results={**results,'documents':scoped,'evidence':[e for e in (results.get('evidence') or []) if in_scope(e) or str((e.get('metadata') or {}).get('chunk_id')) in chunks]}
             if len(scoped)!=len(documents):results['warnings']=[*(results.get('warnings') or []),'OUT_OF_SCOPE_EVIDENCE_OMITTED']
             if not scoped:results.update(status='no_results',has_sufficient_evidence=False)
+=======
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
         status = results.get("status", "no_results") if isinstance(results, dict) else "retrieval_error"
         evidence_list = results.get("evidence", []) if isinstance(results, dict) else []
 
         if status == "success" and evidence_list:
+<<<<<<< HEAD
             with phase("source_enrichment"):
                 # Enrich both `documents` and `evidence` with authoritative DB metadata & PDF page numbers
                 for doc_entry in results.get("documents", []):
@@ -222,6 +299,68 @@ async def search_knowledge(
                             ev_entry["metadata"] = dict(docs_by_chunk[c_id])
                             if docs_by_chunk[c_id].get("title"):
                                 ev_entry["source_title"] = docs_by_chunk[c_id]["title"]
+=======
+            # Enrich both `documents` and `evidence` with authoritative DB metadata & PDF page numbers
+            for doc_entry in results.get("documents", []):
+                if not isinstance(doc_entry, dict):
+                    continue
+                d_id = str(doc_entry.get("id") or (doc_entry.get("metadata") or {}).get("doc_id") or "")
+                cat = doc_catalog.get(d_id, {})
+                meta = dict(doc_entry.get("metadata") or {})
+
+                if cat.get("title"):
+                    doc_entry["source"] = cat["title"]
+                    meta["title"] = cat["title"]
+                if cat.get("document_code"):
+                    meta["document_code"] = cat["document_code"]
+
+                # Never invent author/year if absent in both DB and chunk metadata
+                author_val = cat.get("author") or cat.get("publisher") or meta.get("source_organization") or None
+                meta["author"] = author_val
+                meta["organization"] = cat.get("publisher") or cat.get("author") or meta.get("source_organization") or None
+                meta["publication_date"] = cat.get("publication_date") or meta.get("publication_date") or None
+                meta["publication_year"] = cat.get("publication_year") or meta.get("source_year") or None
+                meta["document_number"] = cat.get("document_number") or meta.get("document_number") or None
+                meta["source_url"] = cat.get("source_url") or meta.get("source_url") or None
+
+                page_info = resolve_chunk_pdf_pages(
+                    chunk_text=doc_entry.get("content") or "",
+                    pdf_path=cat.get("pdf_path"),
+                    existing_physical_page=meta.get("physical_page") if meta.get("physical_page") is not None else meta.get("page"),
+                    existing_printed_page=meta.get("printed_page"),
+                )
+                phys_page = page_info["physical_page"]
+                prt_page = page_info["printed_page"]
+                meta["page"] = phys_page
+                meta["physical_page"] = phys_page
+                meta["printed_page"] = prt_page
+                meta["has_original_pdf"] = bool(cat.get("has_original_pdf", False))
+
+                if cat.get("has_original_pdf") and d_id:
+                    base_pdf_url = f"/api/v1/knowledge/documents/{d_id}/pdf"
+                    meta["pdf_url"] = base_pdf_url
+                    meta["view_url"] = f"{base_pdf_url}#page={phys_page}" if phys_page else base_pdf_url
+                elif meta.get("source_url"):
+                    meta["view_url"] = meta["source_url"]
+                else:
+                    meta["view_url"] = None
+
+                doc_entry["metadata"] = meta
+
+            # Mirror enriched metadata onto `evidence` list for consumers reading `evidence`
+            docs_by_chunk = {
+                str(d.get("chunk_id")): d.get("metadata", {})
+                for d in results.get("documents", [])
+                if isinstance(d, dict) and d.get("chunk_id")
+            }
+            for ev_entry in evidence_list:
+                if isinstance(ev_entry, dict):
+                    c_id = str((ev_entry.get("metadata") or {}).get("chunk_id") or "")
+                    if c_id in docs_by_chunk:
+                        ev_entry["metadata"] = dict(docs_by_chunk[c_id])
+                        if docs_by_chunk[c_id].get("title"):
+                            ev_entry["source_title"] = docs_by_chunk[c_id]["title"]
+>>>>>>> f1d897bb82dd388854b6863a5588b8a7a7e16140
 
             results["has_sufficient_evidence"] = True
             results["message"] = f"Tìm thấy {len(evidence_list)} đoạn trích phù hợp có độ tin cậy cao từ cơ sở tri thức."
