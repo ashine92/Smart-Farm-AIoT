@@ -743,11 +743,15 @@ async def get_document_content(
     document_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("kb.view")),
+    expected_version: Optional[str] = None,
 ) -> Any:
     """Get readable markdown content for viewing the original RAG document."""
     doc = await db.get(KnowledgeDocument, document_id)
-    if not doc:
+    from app.mcp.tools.document_scope import document_visible
+    if not document_visible(doc,current_user.id,current_user.role):
         raise HTTPException(status_code=404, detail="Document not found")
+    if expected_version is not None and str(doc.version)!=expected_version:
+        raise HTTPException(status_code=409, detail="Document version changed; retrieve the current source again")
 
     content = _read_safe_markdown_content(doc)
 
@@ -797,7 +801,8 @@ async def view_document_pdf(
     from app.citations.pdf_page_resolver import locate_document_pdf_path
 
     doc = await db.get(KnowledgeDocument, document_id)
-    if not doc or not doc.is_active:
+    from app.mcp.tools.document_scope import document_visible
+    if not document_visible(doc,current_user.id,current_user.role):
         raise HTTPException(status_code=404, detail="Document not found")
 
     pdf_file = locate_document_pdf_path(
@@ -824,7 +829,8 @@ async def get_document(
 ) -> Any:
     """Get a specific knowledge document by ID."""
     doc = await db.get(KnowledgeDocument, document_id)
-    if not doc:
+    from app.mcp.tools.document_scope import document_visible
+    if not document_visible(doc,current_user.id,current_user.role):
         raise HTTPException(status_code=404, detail="Document not found")
     return doc
 

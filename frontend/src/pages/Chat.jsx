@@ -1,8 +1,11 @@
 import ChatInteractionCard from '../components/ChatInteractionCard';
-import { mergeInteraction, publicDebug, interactionRequest } from '../lib/chatInteraction';
+import { mergeInteraction, publicDebug, interactionRequest, bindInteraction, messageInteractions, updateInteractionMessage, responseInteractionStatus } from '../lib/chatInteraction';
+import { upsertTraceEvent, reconcileTraceSnapshot,isRecoveredEvidenceAnswer } from '../lib/chatTrace';
 import React, { useState, useRef, useEffect, useCallback, useMemo, useLayoutEffect } from 'react';
-import { clearAuthSession, getAuthSession, updateSessionTokens } from '../lib/authSession.js';
+import { clearAuthSession, getAuthSession, getAuthValue, updateSessionTokens, decodeClaims } from '../lib/authSession.js';
+import { tabWorkspaceKey, readWorkspace, saveWorkspace, draftFor, attachmentKey, loadDraftImage, saveDraftImage, imageDataUrl } from '../lib/chatWorkspace.js';
 import { MCP_TOOLS_CHANGED } from '../lib/mcpSync';
+import { createToolCatalogLoader,internalToolNames } from '../lib/toolCatalog';
 import {
   Send, Bot, User, Sparkles, Plus, Trash2, Square, MessageSquare,
   Clock, X, Menu, Paperclip, Mic, MicOff, Image as ImageIcon,
@@ -18,9 +21,11 @@ import {
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import DocumentDetailModal from '../components/DocumentDetailModal';
 import SourcesPanel from '../components/citations/SourcesPanel';
+import { provenanceForMessage } from '../lib/sourceProvenance';
 import VoiceConversationModal, { NANO_VOICES } from '../components/VoiceConversationModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import './ChatFocus.css';
+import './ChatResponse.css';
 import { toast } from 'react-hot-toast';
 import { cn } from '../lib/utils';
 import ChatToolInfoPopover from '../components/ChatToolInfoPopover';
@@ -31,6 +36,9 @@ import {
   RoleToolsInspector,
 } from '../components/ExecutionContextPanel';
 import SensorTelemetryLedger from '../components/SensorTelemetryLedger';
+import IrrigationAnalysisCard from '../components/IrrigationAnalysisCard';
+import ProcessingProgress from '../components/ProcessingProgress';
+import { irrigationBlocks } from '../lib/irrigationAnalysis';
 
 const WELCOME_MESSAGE = {
   role: 'assistant',
@@ -1077,6 +1085,20 @@ function detectMessageErrorInfo(msg) {
   if (extractSensorLedger(msg)) {
     return { hasError: false, failedTool: null, errorSummary: '' };
   }
+  if(isRecoveredEvidenceAnswer(msg))return {hasError:false,failedTool:null,errorSummary:''};
+  const terminal = (msg.trace || []).findLast?.(step => step?.phase === 'response');
+  const failedExecution = (msg.trace || []).some(step => step?.tool &&
+    ['execution','handler','registry'].includes(step.phase) && ['error','timeout','failed'].includes(String(step.status).toLowerCase()));
+  const synthesisReason = terminal?.stop_reason || msg.metrics?.stop_reason;
+  if (['MODEL_AUTH_FAILED','EVALUATION_BUDGET_BLOCKED','STREAM_FAILED'].includes(synthesisReason) && !failedExecution) {
+    return {hasError:true,errorKind:'model',failedTool:null,errorSummary:
+      synthesisReason==='MODEL_AUTH_FAILED' ? 'Dịch vụ mô hình chưa xác thực được; chưa thực thi công cụ.' :
+      synthesisReason==='EVALUATION_BUDGET_BLOCKED' ? 'Ngân sách đã chặn lời gọi mô hình; chưa có xác nhận thực thi.' : 'Lời gọi mô hình bị gián đoạn; chưa có kết luận được xác minh.'};
+  }
+  if (['SYNTHESIS_PARTIAL','SYNTHESIS_FAILED','SYNTHESIS_TIMEOUT'].includes(synthesisReason) && !failedExecution) {
+    return {hasError:true,errorKind:'synthesis',failedTool:null,
+      errorSummary:synthesisReason === 'SYNTHESIS_TIMEOUT' ? 'Mô hình tổng hợp đã hết thời gian; chưa có câu trả lời được xác minh.' : synthesisReason === 'SYNTHESIS_FAILED' ? 'Câu trả lời của mô hình chưa vượt qua kiểm tra nguồn; không đồng nghĩa công cụ thiếu dữ liệu.' : 'Phản hồi của mô hình chưa cung cấp đủ phát biểu có căn cứ để trả lời yêu cầu.'};
+  }
 
   const content = String(msg.content || '').trim();
   let failedTool = null;
@@ -1163,7 +1185,7 @@ function ErrorRecoveryBanner({
           </div>
           <div className="space-y-0.5">
             <div className="text-xs font-bold text-foreground flex items-center gap-2 flex-wrap">
-              <span>Khôi phục lỗi thực thi (Error Recovery)</span>
+              <span>{errorInfo.errorKind === 'model' ? 'Sự cố mô hình' : errorInfo.errorKind === 'synthesis' ? 'Chưa có câu trả lời được xác minh' : 'Sự cố thực thi'}</span>
               {errorInfo.failedTool && (
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
                   Tool: {TOOL_DISPLAY_NAMES[errorInfo.failedTool] || errorInfo.failedTool}
@@ -1190,7 +1212,7 @@ function ErrorRecoveryBanner({
           <span>Thử lại với gợi ý khác</span>
         </button>
 
-        <button
+        {!['synthesis','model'].includes(errorInfo.errorKind) && <button
           type="button"
           disabled={disabled}
           onClick={onSkipTool}
@@ -1199,7 +1221,7 @@ function ErrorRecoveryBanner({
         >
           <Zap size={13} className="text-amber-500" />
           <span>Bỏ qua bước gọi Tool</span>
-        </button>
+        </button>}
 
         {alternativeSuggestions.length > 0 && (
           <button
@@ -1638,6 +1660,15 @@ function ArtifactSidePanel({
 }
 
 export default function Chat() {
+  const [workspaceScope]=useState(()=>tabWorkspaceKey(decodeClaims(getAuthSession()?.accessToken)));
+  const [restoredWorkspace]=useState(()=>readWorkspace(workspaceScope));
+  const restoredDraft=restoredWorkspace?.drafts?.[restoredWorkspace.sessionId||'new']||{};
+  const [workspaceWarning,setWorkspaceWarning]=useState('');
+  const [historyLoading,setHistoryLoading]=useState(!!restoredWorkspace?.sessionId);
+  const [unverifiedPreviousTurn,setUnverifiedPreviousTurn]=useState(!!restoredWorkspace?.inFlight);
+  const [recoveryNotice,setRecoveryNotice]=useState(restoredWorkspace?.inFlight
+    ? 'Trang đã tải lại khi agent đang xử lý. Trạng thái lượt trước cần đối chiếu lịch sử; hệ thống không tự gửi lại yêu cầu.'
+    : restoredWorkspace ? 'Đã khôi phục phiên hội thoại và bản nháp của tab này.' : '');
   const [conversationFocus, setConversationFocus] = useState(() => {
     try { return localStorage.getItem('chat_conversation_focus') === 'true'; } catch { return false; }
   });
@@ -1646,7 +1677,7 @@ export default function Chat() {
   const [activeMainTab, setActiveMainTab] = useState('chat'); // 'chat' | 'knowledge'
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [sessions, setSessions] = useState([]);
-  const [activeSessionId, setActiveSessionId] = useState(null);
+  const [activeSessionId, setActiveSessionId] = useState(restoredWorkspace?.sessionId||null);
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     try {
       const saved = localStorage.getItem('chat_sidebar_open');
@@ -1659,7 +1690,7 @@ export default function Chat() {
 
   // Chat State
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(restoredDraft.input||'');
   const [imageFile, setImageFile] = useState(null);
   const [imageBase64, setImageBase64] = useState(null);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -1676,13 +1707,14 @@ export default function Chat() {
 
   // Selective RAG Documents
   const [availableDocs, setAvailableDocs] = useState([]);
-  const [selectedDocIds, setSelectedDocIds] = useState([]); // empty = all
+  const [selectedDocIds, setSelectedDocIds] = useState(restoredDraft.selectedDocIds||[]); // empty = all
   const [showDocSelector, setShowDocSelector] = useState(false);
 
   // Selected Tools
   const [availableTools, setAvailableTools] = useState([]);
   const previousAvailableToolsRef = useRef(null);
-  const [selectedTools, setSelectedTools] = useState([]); // empty = auto
+  const [toolsLoader] = useState(()=>createToolCatalogLoader({getSession:getAuthSession}));
+  const [selectedTools, setSelectedTools] = useState(restoredDraft.selectedTools||[]); // empty = auto
   const [showToolSelector, setShowToolSelector] = useState(false);
 
   // Knowledge Base & Project State
@@ -1714,7 +1746,7 @@ export default function Chat() {
     const container = messagesScrollRef.current;
     if (!snapshot || !container) return;
     followConversationRef.current = snapshot.follow;
-    container.scrollTo({ top:snapshot.follow ? container.scrollHeight : snapshot.top, behavior:'instant' });
+    container.scrollTo({ top: snapshot.follow ? container.scrollHeight : snapshot.top, behavior: 'instant' });
     focusScrollSnapshot.current = null;
   }, [focusActive]);
   const readerRef = useRef(null);
@@ -1727,13 +1759,48 @@ export default function Chat() {
   const [interactionBusy, setInteractionBusy] = useState({});
   const interactionLocks = useRef(new Set());
   const sendInFlight = useRef(false);
-  const [currentChatDevice, setCurrentChatDevice] = useState(null);
+  const activeSessionRef = useRef(activeSessionId);
+  const viewIdentity = useRef({sessionId: activeSessionId});
+  if (viewIdentity.current.sessionId !== activeSessionId) viewIdentity.current = {sessionId: activeSessionId};
+  activeSessionRef.current = activeSessionId;
+  const activeTurnRef = useRef(null);
+  const imageRevision=useRef(0);
+  const [imageHydratedKey,setImageHydratedKey]=useState(null);
+  const currentImageKey=attachmentKey(workspaceScope,activeSessionId);
+  const workspaceLatest=useRef(null);
+  workspaceLatest.current={sessionId:activeSessionId,input,selectedTools,selectedDocIds,inFlight:isStreaming||unverifiedPreviousTurn};
+  const flushWorkspace=useCallback(()=>{
+    if(tabWorkspaceKey(decodeClaims(getAuthSession()?.accessToken))!==workspaceScope)return;
+    try{saveWorkspace(workspaceScope,workspaceLatest.current);}catch{setWorkspaceWarning('Trình duyệt chưa lưu được bản nháp để khôi phục. Hãy giữ tab mở hoặc sao chép nội dung quan trọng.');}
+  },[workspaceScope]);
+  useEffect(()=>{flushWorkspace();},[activeSessionId,input,selectedTools,selectedDocIds,isStreaming,unverifiedPreviousTurn,flushWorkspace]);
+  useEffect(()=>{
+    const hidden=()=>{if(document.hidden)flushWorkspace();};
+    window.addEventListener('pagehide',flushWorkspace);document.addEventListener('visibilitychange',hidden);
+    document.addEventListener('freeze',flushWorkspace);
+    return()=>{window.removeEventListener('pagehide',flushWorkspace);document.removeEventListener('visibilitychange',hidden);document.removeEventListener('freeze',flushWorkspace);};
+  },[flushWorkspace]);
+  useEffect(()=>{
+    const revision=++imageRevision.current;let alive=true;
+    setImageFile(null);setImageBase64(null);
+    loadDraftImage(currentImageKey).then(async file=>{
+      if(!alive||revision!==imageRevision.current)return;
+      const data=file?await imageDataUrl(file):null;
+      if(!alive||revision!==imageRevision.current)return;
+      setImageFile(file);setImageBase64(data);setImageHydratedKey(currentImageKey);
+    }).catch(()=>{if(alive)setWorkspaceWarning('Chưa khôi phục được ảnh đính kèm. Hãy chọn lại ảnh trước khi gửi.');});
+    return()=>{alive=false;};
+  },[currentImageKey]);
+  useEffect(()=>{
+    if(currentImageKey&&imageHydratedKey===currentImageKey)saveDraftImage(currentImageKey,imageFile)
+      .catch(()=>setWorkspaceWarning('Ảnh vẫn ở tab hiện tại nhưng chưa lưu được để khôi phục sau reload.'));
+  },[currentImageKey,imageHydratedKey,imageFile]);
   useEffect(() => {
     let cancelled = false;
     setChatInteractions([]);
-    setCurrentChatDevice(null);
+
     if (!activeSessionId) return;
-    fetch(`/api/v1/chat/actions?session_id=${encodeURIComponent(activeSessionId)}`, { headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
+    fetch(`/api/v1/chat/actions?session_id=${encodeURIComponent(activeSessionId)}`, { headers: { Authorization: `Bearer ${getAuthValue('accessToken')}` } })
       .then(response => response.ok ? response.json() : { interactions: [] })
       .then(data => { if (!cancelled) setChatInteractions(previous => (data.interactions || []).reduce(mergeInteraction, previous)); })
       .catch(() => { if (!cancelled) setChatInteractions([]); });
@@ -1741,31 +1808,38 @@ export default function Chat() {
   }, [activeSessionId]);
 
   useEffect(() => {
-    const receive = event => setChatInteractions(previous => mergeInteraction(previous, event.detail));
+    const receive = event => {
+      if (event.detail?.session_id === activeSessionRef.current) setChatInteractions(previous => mergeInteraction(previous, event.detail));
+    };
     window.addEventListener('chat_interaction', receive);
     return () => window.removeEventListener('chat_interaction', receive);
   }, []);
 
   const submitChatInteraction = async (item, action, choice) => {
-    if (interactionLocks.current.has(item.action_id)) return;
+    const ownerSession = item.session_id;
+    const ownerView = viewIdentity.current;
+    if (ownerSession !== activeSessionRef.current || interactionLocks.current.has(item.action_id)) return;
     interactionLocks.current.add(item.action_id);
     setInteractionBusy(previous => ({ ...previous, [item.action_id]: true }));
+    setChatInteractions(previous => mergeInteraction(previous, {...item, status:'SUBMITTING'}));
     try {
-      const request = interactionRequest(item, action, choice, activeSessionId, localStorage.getItem('farmId'));
-      const response = await fetch(request.url, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${localStorage.getItem('accessToken')}` }, body:JSON.stringify(request.body) });
+      const request = interactionRequest(item, action, choice, ownerSession, getAuthValue('farmId'));
+      const response = await fetch(request.url, { method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${getAuthValue('accessToken')}`}, body:JSON.stringify(request.body) });
       const data = await response.json();
-      const message = typeof data.detail === 'string' ? data.detail : data.message || 'Chưa thể thực hiện yêu cầu. Vui lòng thử lại sau.';
-      if (data.debug) console.debug('[Chat operation]', publicDebug(data.debug));
-      const status = response.ok ? (data.status === 'declined' ? 'DECLINED' : data.status || 'EXECUTED') : response.status === 404 || response.status === 409 ? 'EXPIRED' : 'FAILED';
-      setChatInteractions(previous => mergeInteraction(previous, { ...item, status, message }));
-      if (response.ok && action !== 'reject' && item.kind === 'selection' && item.field === 'device_id' && item.farm_id) setCurrentChatDevice({ id:choice, farm_id:item.farm_id });
-      if (data.interaction) setChatInteractions(previous => mergeInteraction(previous, data.interaction));
-      if (data.message) setMessages(previous => [...previous, { role:'assistant', content:data.message, citations:data.citations || [], agent:'farm_agent' }]);
+      if (viewIdentity.current !== ownerView || activeSessionRef.current !== ownerSession) return;
+      const status = responseInteractionStatus(response, data);
+      setChatInteractions(previous => mergeInteraction(previous, {...item, ...data.action, status,
+        ...(data.control_result?.rpc_accepted_at ? {rpc_accepted_at:data.control_result.rpc_accepted_at} : {}),
+        ...(data.control_result?.cycle ? {cycle:data.control_result.cycle} : {}),
+        message: data.message ? undefined : typeof data.detail === 'string' ? data.detail : undefined}));
+      if (data.interaction) setChatInteractions(previous => mergeInteraction(previous, bindInteraction(data.interaction, item)));
+      // Never promote an action's choice into a new turn's selected_device_id.
+      setMessages(previous => updateInteractionMessage(previous, item, data, ownerSession));
     } catch {
-      setChatInteractions(previous => mergeInteraction(previous, { ...item, status:'FAILED', message:'Mất kết nối khi xử lý. Hãy tải lại để kiểm tra trạng thái; không gửi lại lệnh.' }));
+      if (viewIdentity.current === ownerView && activeSessionRef.current === ownerSession) setChatInteractions(previous => mergeInteraction(previous, {...item, status:'UNKNOWN', message:'Mất kết nối; chưa xác minh kết quả. Không tự gửi lại lệnh.'}));
     } finally {
       interactionLocks.current.delete(item.action_id);
-      setInteractionBusy(previous => ({ ...previous, [item.action_id]:false }));
+      setInteractionBusy(previous => ({...previous,[item.action_id]:false}));
     }
   };
 
@@ -2293,7 +2367,7 @@ export default function Chat() {
   };
   const [isBuildingTool, setIsBuildingTool] = useState(false);
 
-  const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
+  const token = getAuthValue('accessToken');
   const authHeaders = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' };
 
   const scrollToBottom = useCallback(() => {
@@ -2359,7 +2433,7 @@ export default function Chat() {
 
   const fetchContextPreview = useCallback(async (overrideSessionId = null) => {
     try {
-      const currentFarmId = localStorage.getItem('farmId') || '';
+      const currentFarmId = getAuthValue('farmId') || '';
       const sid = overrideSessionId ?? activeSessionId ?? '';
       const qs = new URLSearchParams();
       if (currentFarmId) qs.set('farm_id', currentFarmId);
@@ -2383,13 +2457,8 @@ export default function Chat() {
 
   const fetchAvailableTools = useCallback(async () => {
     try {
-      const session = getAuthSession();
-      if (!session) return;
-      const res = await fetch('/api/v1/chat/tools', { headers: { Authorization: `Bearer ${session.accessToken}` } });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.data)) {
-          const tools = data.data;
+      const tools = await toolsLoader.load();
+      if (tools) {
           const names = new Set(tools.map(tool => tool.name));
           const previous = previousAvailableToolsRef.current;
           if (previous) {
@@ -2405,10 +2474,9 @@ export default function Chat() {
             tool_context: { ...previous.tool_context, user_usable_count: tools.length, usable_tool_names: [...names] },
           } : previous);
           setSelectedTools(selected => selected.filter(name => names.has(name)));
-        }
       }
-    } catch (e) { console.error('Failed to fetch tools', e); }
-  }, []);
+    } catch (e) { if(e.name!=='AbortError')console.error('Failed to fetch tools', {status:e.status||null}); }
+  }, [toolsLoader]);
 
   useEffect(() => {
     const refresh = () => { if (!document.hidden) fetchAvailableTools(); };
@@ -2419,13 +2487,14 @@ export default function Chat() {
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
+      toolsLoader.cancel();
       window.clearInterval(timer);
       window.removeEventListener(MCP_TOOLS_CHANGED, refresh);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [fetchAvailableTools]);
+  }, [fetchAvailableTools, toolsLoader]);
 
   const fetchMemorySettings = useCallback(async () => {
     try {
@@ -2657,18 +2726,30 @@ export default function Chat() {
     }
   }, []);
 
-  const loadSession = useCallback(async (sessionId) => {
+  const loadSession = useCallback(async (sessionId, {restore=false}={}) => {
+    flushWorkspace();
+    if(!restore){
+      const draft=draftFor(workspaceScope,sessionId);
+      setInput(draft.input||'');setSelectedTools(draft.selectedTools||[]);setSelectedDocIds(draft.selectedDocIds||[]);
+      setRecoveryNotice('');
+      setUnverifiedPreviousTurn(false);
+    }
+    setHistoryLoading(true);
     followConversationRef.current = true;
     setActiveArtifact(null);
     setViewedArtifactIds(new Set());
     setDismissedArtifactIds(new Set());
     setShowArtifactMenu(false);
     lastAutoOpenedArtifactIdRef.current = null;
+    const ownerView={sessionId};viewIdentity.current = ownerView;
+    activeSessionRef.current = sessionId;
     setActiveSessionId(sessionId);
     try {
-      const res = await fetch(`/api/v1/chat/sessions/${sessionId}`, { headers: authHeaders });
+      const currentToken=getAuthSession()?.accessToken;
+      const res = await fetch(`/api/v1/chat/sessions/${encodeURIComponent(sessionId)}`, { headers: {...authHeaders,Authorization:`Bearer ${currentToken}`} });
       if (res.ok) {
         const data = await res.json();
+        if (viewIdentity.current !== ownerView || activeSessionRef.current !== sessionId) return;
         const session = data.data;
         if (session.messages && session.messages.length > 0) {
           const cleaned = session.messages
@@ -2682,7 +2763,10 @@ export default function Chat() {
                   telemetrySelector,
                   executionContext: parsedExecCtx,
                 } = extractTraceFromContent(m.content);
-                const actualTrace = m.trace_data || trace;
+                const rawTrace = m.trace_data || trace;
+                const actualTrace = Array.isArray(rawTrace)
+                  ? reconcileTraceSnapshot([], rawTrace)
+                  : [];
                 const hasCentralizedCitations =
                   (m.metrics && Array.isArray(m.metrics.citations)) ||
                   Array.isArray(parsedCitations) ||
@@ -2711,11 +2795,26 @@ export default function Chat() {
         } else {
           setMessages([WELCOME_MESSAGE]);
         }
+      } else if(viewIdentity.current===ownerView){
+        setWorkspaceWarning('Chưa tải được lịch sử hội thoại. Bản nháp được giữ; bạn có thể tải lại lịch sử khi kết nối ổn định.');
       }
-    } catch (e) { }
-  }, []);
+    } catch (e) {if(viewIdentity.current===ownerView)setWorkspaceWarning('Mất kết nối khi tải lịch sử. Bản nháp được giữ; không tự gửi lại yêu cầu.');}
+    finally{if(viewIdentity.current===ownerView)setHistoryLoading(false);}
+  }, [workspaceScope,flushWorkspace]);
 
+  const restoredSessionLoaded=useRef(false);
+  useEffect(()=>{
+    if(restoredSessionLoaded.current)return;
+    restoredSessionLoaded.current=true;
+    if(restoredWorkspace?.sessionId)loadSession(restoredWorkspace.sessionId,{restore:true});
+  },[loadSession,restoredWorkspace]);
+
+  const [creatingSession, setCreatingSession] = useState(false);
+  const creatingSessionRef = useRef(false);
   const createNewSession = useCallback(async () => {
+    if (creatingSessionRef.current) return;
+    creatingSessionRef.current = true;
+    setCreatingSession(true);
     try {
       const res = await fetch('/api/v1/chat/sessions', {
         method: 'POST',
@@ -2724,6 +2823,9 @@ export default function Chat() {
       });
       if (res.ok) {
         const data = await res.json();
+        viewIdentity.current = {sessionId:data.data.id};
+        activeSessionRef.current = data.data.id;
+        flushWorkspace();setInput('');setSelectedTools([]);setSelectedDocIds([]);setRecoveryNotice('');setUnverifiedPreviousTurn(false);
         setActiveSessionId(data.data.id);
         setActiveArtifact(null);
         setViewedArtifactIds(new Set());
@@ -2733,11 +2835,14 @@ export default function Chat() {
         setMessages([WELCOME_MESSAGE]);
         await fetchSessions();
         toast.success("Đã mở cuộc trò chuyện mới!");
-      }
+      } else { toast.error("Không thể tạo phiên hội thoại mới."); }
     } catch (e) {
       toast.error("Không thể tạo phiên hội thoại mới.");
+    } finally {
+      creatingSessionRef.current = false;
+      setCreatingSession(false);
     }
-  }, [fetchSessions]);
+  }, [fetchSessions,flushWorkspace]);
 
   const deleteSession = useCallback(async (sessionId, e) => {
     e.stopPropagation();
@@ -2921,16 +3026,19 @@ export default function Chat() {
   const handleImageUpload = (e) => {
     const file = e.target.files[0];
     if (file) {
+      const revision=++imageRevision.current;
+      setImageHydratedKey(currentImageKey);
       setImageFile(file);
       const reader = new FileReader();
       reader.onloadend = () => {
-        setImageBase64(reader.result);
+        if(revision===imageRevision.current)setImageBase64(reader.result);
       };
       reader.readAsDataURL(file);
     }
   };
 
   const removeImage = () => {
+    imageRevision.current++;setImageHydratedKey(currentImageKey);
     setImageFile(null);
     setImageBase64(null);
   };
@@ -2988,7 +3096,7 @@ export default function Chat() {
     if (!actionRequired || !actionRequired.action_id) return;
     setIsActionSubmitting(true);
     try {
-      const token = localStorage.getItem('accessToken');
+      const token = getAuthValue('accessToken');
       const res = await fetch('/api/v1/chat/actions/confirm', {
         method: 'POST',
         headers: {
@@ -3026,7 +3134,7 @@ export default function Chat() {
     if (!actionRequired || !actionRequired.action_id) return;
     setIsActionSubmitting(true);
     try {
-      const token = localStorage.getItem('accessToken');
+      const token = getAuthValue('accessToken');
       const reasonText = declineReason.trim() || "Người dùng từ chối thao tác.";
       const res = await fetch('/api/v1/chat/actions/reject', {
         method: 'POST',
@@ -3066,10 +3174,12 @@ export default function Chat() {
   };
 
   const handleSend = async (overrideInput = null, overrideTools = null, addUserBubble = false) => {
+    let streamRequestId = null;
     const textToSend = typeof overrideInput === 'string' ? overrideInput : input;
     if (!textToSend.trim() && !imageBase64 && !isStreaming) return;
-    if (isStreaming || sendInFlight.current) return;
+    if (isStreaming || historyLoading || creatingSessionRef.current || sendInFlight.current) return;
     sendInFlight.current = true;
+    setUnverifiedPreviousTurn(false);setRecoveryNotice('');
     followConversationRef.current = true;
 
     // In PROMPT-04: Dynamic autonomous tool discovery by Farm AI Agent
@@ -3099,11 +3209,11 @@ export default function Chat() {
     setImageBase64(null);
     setIsTyping(true);
     setIsStreaming(true);
-    setToolStatus('🎯 Giai đoạn 1: Tiếp nhận câu hỏi & Lập kế hoạch phân rã...');
+    setToolStatus('Đang gửi yêu cầu…');
     setCurrentPhase(1);
 
     // Accumulated reasoning phases for real-time display
-    const reasoningSteps = [{ text: '🎯 Tiếp nhận câu hỏi & Lập kế hoạch phân rã...', phase: 1, ts: Date.now(), status: 'active' }];
+    const reasoningSteps = [{ text: 'Đang gửi yêu cầu…', phase: 1, ts: Date.now(), status: 'active' }];
 
     let sessionId = activeSessionId;
     if (!sessionId) {
@@ -3123,19 +3233,23 @@ export default function Chat() {
     }
 
     try {
-      if (!token) { window.location.href = '/login'; return; }
+      if (!token) { clearAuthSession(); return; }
 
-      const activeFarmId = localStorage.getItem('farmId');
+      const activeFarmId = getAuthValue('farmId');
       const resolvedModality = capturedVoice
         ? (imageBase64 ? 'multimodal' : 'voice')
         : (imageBase64 ? 'image' : 'text');
+      const turnRequestId = crypto.randomUUID();
+      activeTurnRef.current = turnRequestId;
+      streamRequestId = turnRequestId;
+      const turnClientId = `turn_${turnRequestId}`;
       const payload = {
         message: userMsg.content,
         content: userMsg.content,
         session_id: sessionId,
-        request_id: crypto.randomUUID(),
+        request_id: turnRequestId,
         farm_id: activeFarmId || undefined,
-        selected_device_id: currentChatDevice?.farm_id === activeFarmId ? currentChatDevice.id : undefined,
+        // Device inheritance is resolved from verified backend session metadata.
         selected_doc_ids: Array.isArray(selectedDocIds) && selectedDocIds.length > 0 ? selectedDocIds : undefined,
         selected_tools: Array.isArray(toolsToSend) && toolsToSend.length > 0 ? toolsToSend : undefined,
         image_data: imageBase64,
@@ -3167,10 +3281,13 @@ export default function Chat() {
               sendInFlight.current = false;
               return await handleSend(overrideInput, overrideTools);
             }
-          } catch { }
+            if (![401,403].includes(refreshRes.status) && getAuthSession()) throw new Error('AUTH_REFRESH_SERVICE_UNAVAILABLE');
+            if ([401,403].includes(refreshRes.status)) clearAuthSession();
+          } catch (error) {
+            if (getAuthSession()) throw new Error('Chưa làm mới được phiên do dịch vụ/mạng. Hội thoại được giữ; không tự gửi lại thao tác.');
+          }
         }
         clearAuthSession();
-        window.location.href = '/login';
         return;
       }
       if (!response.ok) throw new Error('Network response was not ok');
@@ -3182,8 +3299,41 @@ export default function Chat() {
       let sseVerifiedCitations = null;
       let sseSanitizedContent = null;
       let sseExecutionContext = null;
+      let streamedTurnTrace = [];
       let assistantAdded = false;
+      let serverAssistantId = null;
       let sseBuffer = '';
+
+      const updateCurrentAssistantTurn = (patchFn) => {
+        setMessages((prev) => {
+          if (activeSessionRef.current !== sessionId) return prev;
+          const idx = prev.findIndex((m) => m.clientTurnId === turnClientId);
+          if (idx === -1) {
+            const initial = patchFn({
+              clientTurnId: turnClientId,
+              id: serverAssistantId,
+              requestId: turnRequestId,
+              role: 'assistant',
+              content: '',
+              agent: 'farm_agent',
+              trace: streamedTurnTrace,
+              citations: [],
+              executionContext: sseExecutionContext,
+              reasoningSteps: [...reasoningSteps],
+              isProcessing: true,
+            });
+            return [...prev, initial];
+          }
+          const next = [...prev];
+          next[idx] = patchFn(next[idx]);
+          return next;
+        });
+        assistantAdded = true;
+      };
+
+      let sawDoneMarker = false;
+      let sawPendingInteraction = false;
+      let streamFailure = null;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -3197,7 +3347,7 @@ export default function Chat() {
         sseBuffer = parts.pop() || '';
 
         for (const eventBlock of parts) {
-          if (!eventBlock.trim()) continue;
+          if (!eventBlock.trim() || sawDoneMarker) continue;
 
           // Extract data: from SSE block (may have event: line before data:)
           let dataStr = '';
@@ -3209,22 +3359,33 @@ export default function Chat() {
           }
 
           if (!dataStr) continue;
-          if (dataStr === '[DONE]') continue;
+          if (dataStr === '[DONE]') {
+            sawDoneMarker = true;
+            continue;
+          }
 
           try {
             const data = JSON.parse(dataStr);
+            if (data.assistant_message_id) serverAssistantId = data.assistant_message_id;
+            if (activeSessionRef.current !== sessionId) continue;
+            const evReqId =
+              data.request_id ||
+              data.turn_id ||
+              data.trace_event?.request_id ||
+              data.tool_event?.request_id ||
+              null;
+            if (evReqId && evReqId !== turnRequestId) {
+              continue;
+            }
             if (data.error) {
               toast.error(data.error, { duration: 8000 });
-              // Keep an already streamed reply intact; finalization updates that same bubble.
-              if (!assistantAdded) {
-                assistantAdded = true;
-                setMessages(prev => [...prev, {
-                  role: 'assistant',
-                  content: `❌ Lỗi: ${data.error}`,
-                  agent: 'farm_agent',
-                  isProcessing: false
-                }]);
-              }
+              streamFailure = data;
+              streamedTurnTrace = upsertTraceEvent(streamedTurnTrace, {
+                event_id: `${turnRequestId}:stream-error`, request_id: turnRequestId,
+                phase: 'response', status: 'error', stop_reason: data.error_code || 'STREAM_FAILED',
+              }, turnRequestId);
+              updateCurrentAssistantTurn(curr => ({...curr, content:data.error,
+                trace:streamedTurnTrace, isProcessing:false, terminalStopReason:data.error_code || 'STREAM_FAILED'}));
               setIsTyping(false);
               continue;
             }
@@ -3238,20 +3399,43 @@ export default function Chat() {
               sseExecutionContext = data.execution_context;
               setPreviewExecContext(data.execution_context);
               if (assistantAdded) {
-                setMessages(prev => {
-                  const newMsgs = [...prev];
-                  const lastIdx = newMsgs.length - 1;
-                  if (newMsgs[lastIdx]?.role === 'assistant') {
-                    newMsgs[lastIdx] = {
-                      ...newMsgs[lastIdx],
-                      executionContext: data.execution_context,
-                    };
-                  }
-                  return newMsgs;
-                });
+                updateCurrentAssistantTurn((curr) => ({
+                  ...curr,
+                  executionContext: data.execution_context,
+                }));
               }
             }
-            if (data.interaction) setChatInteractions(previous => mergeInteraction(previous, data.interaction));
+            if (data.trace_event && typeof data.trace_event === 'object') {
+              streamedTurnTrace = upsertTraceEvent(streamedTurnTrace, data.trace_event, turnRequestId);
+              if (assistantAdded) {
+                updateCurrentAssistantTurn((curr) => ({
+                  ...curr,
+                  trace: streamedTurnTrace,
+                  executionContext: sseExecutionContext || curr.executionContext,
+                  reasoningSteps: [...reasoningSteps],
+                  isProcessing: true,
+                }));
+              }
+            }
+            if (data.tool_event && typeof data.tool_event === 'object') {
+              streamedTurnTrace = upsertTraceEvent(streamedTurnTrace, data.tool_event, turnRequestId);
+              updateCurrentAssistantTurn((curr) => ({
+                ...curr,
+                trace: streamedTurnTrace,
+                executionContext: sseExecutionContext || curr.executionContext,
+                reasoningSteps: [...reasoningSteps],
+                isProcessing: true,
+              }));
+            }
+            if (data.interaction) {
+              const item = bindInteraction(data.interaction, { session_id: sessionId, request_id: turnRequestId,
+                assistant_message_id: data.assistant_message_id });
+              if (item.session_id === sessionId && (item.request_id || item.turn_id) === turnRequestId) {
+                sawPendingInteraction = true;
+                updateCurrentAssistantTurn(current => ({ ...current, id: data.assistant_message_id || current.id }));
+                setChatInteractions(previous => mergeInteraction(previous, item));
+              }
+            }
             if (data.progress && typeof data.progress.label === 'string') {
               setToolStatus(data.progress.label);
               if (typeof data.progress.phase === 'string') setCurrentPhase(data.progress.phase);
@@ -3272,31 +3456,14 @@ export default function Chat() {
               let displayContent = cleanAssistantContent(rawAccumulator);
               displayContent = stripUnclosedToolBlocks(displayContent).trim();
 
-              if (!assistantAdded) {
-                assistantAdded = true;
-                setMessages(prev => [...prev, {
-                  role: 'assistant',
-                  content: displayContent || '',
-                  agent: 'farm_agent',
-                  citations: [],
-                  executionContext: sseExecutionContext,
-                  reasoningSteps: [...reasoningSteps],
-                  isProcessing: true
-                }]);
-              } else {
-                setMessages(prev => {
-                  const newMsgs = [...prev];
-                  const last = newMsgs[newMsgs.length - 1];
-                  newMsgs[newMsgs.length - 1] = {
-                    ...last,
-                    content: displayContent || last.content,
-                    executionContext: sseExecutionContext || last.executionContext,
-                    reasoningSteps: [...reasoningSteps],
-                    isProcessing: true
-                  };
-                  return newMsgs;
-                });
-              }
+              updateCurrentAssistantTurn((curr) => ({
+                ...curr,
+                content: displayContent || curr.content || '',
+                trace: streamedTurnTrace,
+                executionContext: sseExecutionContext || curr.executionContext,
+                reasoningSteps: [...reasoningSteps],
+                isProcessing: true,
+              }));
 
               if (displayContent) {
                 setIsTyping(false);
@@ -3321,49 +3488,54 @@ export default function Chat() {
       } = extractTraceFromContent(rawAccumulator);
       const finalContent =
         sseSanitizedContent !== null ? sseSanitizedContent : parsedContent;
+      const reconciledTurnTrace = reconcileTraceSnapshot(
+        streamedTurnTrace,
+        finalTrace,
+        turnRequestId
+      );
       const verifiedCitations = Array.isArray(sseVerifiedCitations)
         ? sseVerifiedCitations
         : Array.isArray(inlineStreamedCitations)
           ? inlineStreamedCitations
-          : extractLegacyVerifiedCitations(finalTrace);
+          : extractLegacyVerifiedCitations(reconciledTurnTrace);
 
       const hasValidContent = Boolean(finalContent && finalContent.trim().length > 0);
 
-      // Finalize: mark all steps done, add completion step
-      reasoningSteps.forEach(s => { if (s.status === 'active') s.status = 'done'; });
-      if (hasValidContent) {
-        reasoningSteps.push({ text: 'Hoàn thành phản hồi', phase: 4, ts: Date.now(), status: 'done' });
-      } else {
-        reasoningSteps.push({ text: 'Không có phản hồi cuối cùng từ mô hình', phase: 4, ts: Date.now(), status: 'error' });
-      }
+      // Text may describe a timeout or a block; it is not proof of success.
+      const responsePhase = [...reconciledTurnTrace].reverse().find(it => it?.phase === 'response');
+      const responseSucceeded = responsePhase?.status === 'success' || responsePhase?.stop_reason === 'ANSWER';
+      reasoningSteps.forEach(s => { if (s.status === 'active') s.status = responseSucceeded ? 'done' : 'ended'; });
+      if (!hasValidContent) reasoningSteps.push({ text: 'Không có phản hồi cuối cùng từ mô hình', phase: 4, ts: Date.now(), status: 'error' });
 
-      setMessages(prev => {
-        const newMsgs = [...prev];
-        const lastIdx = newMsgs.length - 1;
-        if (newMsgs[lastIdx]?.role === 'assistant') {
-          const fallbackContent = hasValidContent
+      if (assistantAdded || hasValidContent || reconciledTurnTrace.length > 0) {
+        const terminalPhase = [...reconciledTurnTrace].reverse().find((it) => it?.phase === 'response');
+        const terminalStopReason = terminalPhase?.stop_reason || (sawPendingInteraction ? 'WAITING_USER' : 'COMPLETED');
+        updateCurrentAssistantTurn((curr) => {
+          const fallbackContent = streamFailure ? streamFailure.error : hasValidContent
             ? finalContent
-            : (newMsgs[lastIdx].content && newMsgs[lastIdx].content.trim().length > 0
-              ? newMsgs[lastIdx].content
+            : (curr.content && curr.content.trim().length > 0
+              ? curr.content
               : '⚠️ Mô hình đã hoàn tất tra cứu nhưng không tạo được nội dung trả lời cuối cùng. Vui lòng thử lại.');
-          newMsgs[lastIdx] = {
-            ...newMsgs[lastIdx],
+          return {
+            ...curr,
             content: fallbackContent,
-            trace: finalTrace || newMsgs[lastIdx].trace,
-            telemetrySelector: finalSelector || newMsgs[lastIdx].telemetrySelector,
-            executionContext: sseExecutionContext || inlineExecCtx || newMsgs[lastIdx].executionContext || null,
+            trace: reconciledTurnTrace.length > 0 ? reconciledTurnTrace : curr.trace,
+            telemetrySelector: finalSelector || curr.telemetrySelector,
+            executionContext: sseExecutionContext || inlineExecCtx || curr.executionContext || null,
             citations: verifiedCitations,
             reasoningSteps: [...reasoningSteps],
-            isProcessing: false
+            isProcessing: false,
+            isFinalized: !sawPendingInteraction && terminalStopReason !== 'WAITING_USER',
+            terminalStopReason,
           };
-        }
-        return newMsgs;
-      });
+        });
+      }
       fetchSessions();
-      fetchContextPreview(sessionId);
+      if (activeSessionRef.current === sessionId) fetchContextPreview(sessionId);
     } catch (error) {
-      setMessages(prev => [...prev, { role: 'assistant', content: '❌ Xin lỗi, kết nối tới Farm Agent thất bại.', agent: 'system' }]);
+      if (activeSessionRef.current === sessionId) setMessages(prev => [...prev, { role: 'assistant', content: '❌ Xin lỗi, kết nối tới Farm Agent thất bại.', agent: 'system' }]);
     } finally {
+      if (streamRequestId && activeTurnRef.current !== streamRequestId) return;
       sendInFlight.current = false;
       setIsStreaming(false);
       setIsTyping(false);
@@ -3417,6 +3589,7 @@ export default function Chat() {
 
               <button
                 onClick={createNewSession}
+                disabled={creatingSession}
                 className="w-full flex items-center justify-between p-2.5 rounded-xl bg-primary text-white hover:bg-primary-hover transition-colors shadow-md shadow-primary/20 font-medium text-sm"
               >
                 <div className="flex items-center gap-2"><Plus size={16} /> Cuộc trò chuyện mới</div>
@@ -3696,173 +3869,153 @@ export default function Chat() {
           <div className="flex-1 flex min-h-0 overflow-hidden relative">
             <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
 
-            {/* Messages Scroll Area */}
-            <div ref={messagesScrollRef} data-chat-messages onScroll={event => {
-              const container = event.currentTarget;
-              followConversationRef.current = container.scrollHeight - container.clientHeight - container.scrollTop < 32;
-            }} className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full scroll-smooth custom-scrollbar p-4">
-              <div className="max-w-4xl mx-auto w-full flex flex-col gap-6 pt-2">
-                <AnimatePresence>
-                  {messages.map((msg, i) => {
-                    if ((!msg.content || msg.content.trim().length === 0) && !(msg.reasoningSteps && msg.reasoningSteps.length > 0)) return null;
-                    const isUser = msg.role === 'user';
+              {/* Messages Scroll Area */}
+              <div ref={messagesScrollRef} data-chat-messages onScroll={event => {
+                const container = event.currentTarget;
+                followConversationRef.current = container.scrollHeight - container.clientHeight - container.scrollTop < 32;
+              }} className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full scroll-smooth custom-scrollbar p-4">
+                <div className="max-w-4xl mx-auto w-full flex flex-col gap-6 pt-2">
+                  <AnimatePresence>
+                    {messages.map((msg, i) => {
+                      if ((!msg.content || msg.content.trim().length === 0) && !(msg.reasoningSteps && msg.reasoningSteps.length > 0) && !messageInteractions(msg, chatInteractions, activeSessionId).length) return null;
+                      const isUser = msg.role === 'user';
 
-                    return (
-                      <motion.div
-                        key={i}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className={cn(
-                          "flex gap-4 p-5 w-full max-w-[90%] rounded-[24px] shadow-sm",
-                          isUser ? "ml-auto flex-row-reverse bg-primary/10 dark:bg-primary/20 text-foreground" : "mr-auto bg-white dark:bg-slate-800/90 border border-border/50"
-                        )}
-                      >
-                        {/* Avatar */}
-                        <div className="flex-shrink-0 mt-1">
-                          {isUser ? (
-                            <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-muted-foreground font-semibold text-xs">
-                              User
-                            </div>
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-sm">
-                              <Bot size={18} />
-                            </div>
+                      return (
+                        <motion.div
+                          key={msg.clientTurnId || msg.id || i}
+                          data-chat-message-id={msg.id || msg.clientTurnId}
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className={cn(
+                            "flex gap-2 sm:gap-4 p-3 sm:p-5 w-full max-w-full sm:max-w-[90%] rounded-[24px] shadow-sm",
+                            !isUser && 'chat-assistant-message',
+                            isUser ? "ml-auto flex-row-reverse bg-primary/10 dark:bg-primary/20 text-foreground" : "mr-auto bg-white dark:bg-slate-800/90 border border-border/50"
                           )}
-                        </div>
-
-                        {/* Content */}
-                        <div className="flex-1 min-w-0 space-y-3">
-                          <div className={cn("font-semibold text-xs text-muted-foreground flex items-center gap-2", isUser ? "justify-end" : "")}>
-                            <span>{isUser ? 'Bạn' : 'Farm AI Agent'}</span>
+                        >
+                          {/* Avatar */}
+                          <div className="flex-shrink-0 mt-1">
+                            {isUser ? (
+                              <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-muted-foreground font-semibold text-xs">
+                                User
+                              </div>
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-sm">
+                                <Bot size={18} />
+                              </div>
+                            )}
                           </div>
 
-                          {/* Uploaded Image Thumbnail Preview in User Bubble */}
-                          {isUser && msg.image && (
-                            <div className="flex justify-end mb-2">
-                              <img
-                                src={msg.image}
-                                alt="Ảnh lá dứa tải lên"
-                                className="max-h-48 max-w-xs object-cover rounded-xl border border-primary/20 shadow-sm"
-                              />
+                          {/* Content */}
+                          <div className="flex-1 min-w-0 space-y-3">
+                            <div className={cn("font-semibold text-xs text-muted-foreground flex items-center gap-2", isUser ? "justify-end" : "")}>
+                              <span>{isUser ? 'Bạn' : 'Farm AI Agent'}</span>
                             </div>
-                          )}
 
-                          {/* Real-time Reasoning Timeline */}
-                          {!isUser && msg.reasoningSteps && msg.reasoningSteps.length > 0 && (
-                            <div className="border border-border/60 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 overflow-hidden">
-                              <div className="px-3 py-2 border-b border-border/40 flex items-center gap-2">
-                                <Sparkles size={13} className="text-primary" />
-                                <span className="text-[11px] font-bold text-muted-foreground">Quá trình suy luận Agentic RAG</span>
-                                {msg.isProcessing && (
-                                  <span className="ml-auto flex items-center gap-1.5 text-[10px] text-primary font-medium">
-                                    <span className="w-2 h-2 rounded-full bg-primary motion-safe:animate-pulse" />
-                                    Đang xử lý
-                                  </span>
-                                )}
+                            {/* Uploaded Image Thumbnail Preview in User Bubble */}
+                            {isUser && msg.image && (
+                              <div className="flex justify-end mb-2">
+                                <img
+                                  src={msg.image}
+                                  alt="Ảnh lá dứa tải lên"
+                                  className="max-h-48 max-w-xs object-cover rounded-xl border border-primary/20 shadow-sm"
+                                />
                               </div>
-                              <div className="px-3 py-2 space-y-0">
-                                {msg.reasoningSteps.map((step, sIdx) => {
-                                  const phaseConf = PHASE_CONFIG[step.phase] || PHASE_CONFIG[1];
-                                  const isActive = step.status === 'active';
-                                  const isDone = step.status === 'done';
-                                  const isLast = sIdx === msg.reasoningSteps.length - 1;
-                                  return (
-                                    <div key={sIdx} className="flex items-start gap-2.5 relative">
-                                      {/* Timeline connector */}
-                                      <div className="flex flex-col items-center">
-                                        <div className={cn(
-                                          "w-5 h-5 rounded-full flex items-center justify-center text-[10px] border-2 transition-colors shrink-0",
-                                          isActive ? "border-primary bg-primary/10 motion-safe:animate-pulse" : isDone ? "border-green-500 bg-green-50 dark:bg-green-900/30" : "border-border bg-background"
-                                        )}>
-                                          {isDone ? '✓' : isActive ? <span className="w-2 h-2 rounded-full bg-primary motion-safe:animate-ping" /> : (sIdx + 1)}
-                                        </div>
-                                        {!isLast && <div className={cn("w-0.5 h-4 transition-colors", isDone ? "bg-green-400/50" : "bg-border/50")} />}
-                                      </div>
-                                      {/* Step text */}
-                                      <div className={cn(
-                                        "text-xs pb-1 pt-0.5 transition-colors font-medium",
-                                        isActive ? "text-foreground" : "text-muted-foreground"
-                                      )}>
-                                        {step.text}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
+                            )}
 
-                          {/* Edge Impulse Disease Inference Visual Card */}
-                          {!isUser && (() => {
-                            const diseaseData = extractDiseaseData(msg);
-                            if (!diseaseData) return null;
-                            return (
-                              <DiseaseInferenceCard
-                                diseaseData={diseaseData}
-                                onRetry={() => {
-                                  const fileInput = document.getElementById('chat-image-file-input');
-                                  if (fileInput) fileInput.click();
-                                }}
-                              />
-                            );
-                          })()}
+                            {!isUser && <ProcessingProgress message={msg} />}
 
-                          {/* Modern AgriTech Sensor Telemetry Cards (Loading, Live, Stale, Empty & Error States) */}
-                          {!isUser && (() => {
-                            if (isSensorQueryInProgress(msg)) {
-                              return <SensorTelemetryLedger isLoading={true} />;
-                            }
-                            if (msg.isProcessing) return null;
-                            const sensorLedger = extractSensorLedger(msg);
-                            if (sensorLedger) {
-                              return <SensorTelemetryLedger ledger={sensorLedger} />;
-                            }
-                            const sensorQueryErr = extractSensorQueryError(msg);
-                            if (sensorQueryErr) {
-                              const baseQuery = findPrecedingUserPrompt(i);
+                            {/* Edge Impulse Disease Inference Visual Card */}
+                            {!isUser && (() => {
+                              const diseaseData = extractDiseaseData(msg);
+                              if (!diseaseData) return null;
                               return (
-                                <SensorTelemetryLedger
-                                  error={sensorQueryErr}
-                                  onRetry={
-                                    !isStreaming && baseQuery
-                                      ? () => handleSend(baseQuery, null, true)
-                                      : null
-                                  }
+                                <DiseaseInferenceCard
+                                  diseaseData={diseaseData}
+                                  onRetry={() => {
+                                    const fileInput = document.getElementById('chat-image-file-input');
+                                    if (fileInput) fileInput.click();
+                                  }}
                                 />
                               );
-                            }
-                            return null;
-                          })()}
+                            })()}
 
-                          {msg.content && msg.content.trim().length > 0 && (() => {
-                            const hasSensorLedger = !isUser && !msg.isProcessing && Boolean(extractSensorLedger(msg));
-                            const hasSensorErrorCard = !isUser && !msg.isProcessing && Boolean(extractSensorQueryError(msg));
-                            const isDeterministicSensorDump =
-                              (hasSensorLedger && /^###\s*(?:📊\s*)?Kết quả truy vấn:/m.test(msg.content.trim())) ||
-                              (hasSensorErrorCard && /^❌\s*\*\*Không thể truy xuất dữ liệu cảm biến/m.test(msg.content.trim()));
-                            return (
-                            <div className="space-y-2">
-                              {!isDeterministicSensorDump && (
-                                !isUser && !msg.isProcessing ? (() => {
-                                  const { segments } = extractTableArtifactsFromMarkdown(msg.content, i);
-                                  return segments.map((seg, segIdx) => {
-                                    if (seg.type === 'artifact') {
-                                      return (
-                                        <ArtifactPreviewCard
-                                          key={seg.artifact.id || segIdx}
-                                          artifact={seg.artifact}
-                                          isActive={activeArtifact?.id === seg.artifact.id}
-                                          onOpen={(art) => handleOpenArtifact(art)}
-                                        />
-                                      );
+                            {/* Modern AgriTech Sensor Telemetry Cards (Loading, Live, Stale, Empty & Error States) */}
+                            {!isUser && (() => {
+                              if (isSensorQueryInProgress(msg)) {
+                                return <SensorTelemetryLedger isLoading={true} />;
+                              }
+                              if (msg.isProcessing) return null;
+                              const sensorLedger = extractSensorLedger(msg);
+                              if (sensorLedger) {
+                                return <SensorTelemetryLedger ledger={sensorLedger} />;
+                              }
+                              const sensorQueryErr = extractSensorQueryError(msg);
+                              if (sensorQueryErr) {
+                                const baseQuery = findPrecedingUserPrompt(i);
+                                return (
+                                  <SensorTelemetryLedger
+                                    error={sensorQueryErr}
+                                    onRetry={
+                                      !isStreaming && baseQuery
+                                        ? () => handleSend(baseQuery, null, true)
+                                        : null
                                     }
-                                    return (
-                                      <div
-                                        key={segIdx}
-                                        className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown"
-                                      >
+                                  />
+                                );
+                              }
+                              return null;
+                            })()}
+
+                            {msg.content && msg.content.trim().length > 0 && (() => {
+                              const hasSensorLedger = !isUser && !msg.isProcessing && Boolean(extractSensorLedger(msg));
+                              const hasSensorErrorCard = !isUser && !msg.isProcessing && Boolean(extractSensorQueryError(msg));
+                              const isDeterministicSensorDump =
+                                (hasSensorLedger && /^###\s*(?:📊\s*)?Kết quả truy vấn:/m.test(msg.content.trim())) ||
+                                (hasSensorErrorCard && /^❌\s*\*\*Không thể truy xuất dữ liệu cảm biến/m.test(msg.content.trim()));
+                              return (
+                                <div className="space-y-2">
+                                  {!isDeterministicSensorDump && (
+                                    !isUser && !msg.isProcessing ? (() => {
+                                      const blocks = irrigationBlocks(msg);
+                                      if (blocks) return blocks.map((block, blockIndex) => block.type === 'irrigation_analysis'
+                                        ? <IrrigationAnalysisCard key={`irrigation-${blockIndex}`} data={block.data} />
+                                        : <div key={`text-${blockIndex}`} className="prose prose-sm dark:prose-invert max-w-none break-words chat-markdown"><MarkdownRenderer citations={msg.citations}>{block.content}</MarkdownRenderer></div>);
+                                      const { segments } = extractTableArtifactsFromMarkdown(msg.content, i);
+                                      return segments.map((seg, segIdx) => {
+                                        if (seg.type === 'artifact') {
+                                          return (
+                                            <ArtifactPreviewCard
+                                              key={seg.artifact.id || segIdx}
+                                              artifact={seg.artifact}
+                                              isActive={activeArtifact?.id === seg.artifact.id}
+                                              onOpen={(art) => handleOpenArtifact(art)}
+                                            />
+                                          );
+                                        }
+                                        return (
+                                          <div
+                                            key={segIdx}
+                                            className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown"
+                                          >
+                                            <MarkdownRenderer
+                                              citations={msg.citations}
+                                              onCitationClick={(citeObj) =>
+                                                setActiveCitationTarget({
+                                                  msgKey: msg.id || i,
+                                                  index: citeObj.citation_index,
+                                                  ts: Date.now(),
+                                                })
+                                              }
+                                            >
+                                              {seg.content}
+                                            </MarkdownRenderer>
+                                          </div>
+                                        );
+                                      });
+                                    })() : (
+                                      <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
                                         <MarkdownRenderer
-                                          citations={msg.citations}
+                                          citations={!isUser ? msg.citations : null}
                                           onCitationClick={(citeObj) =>
                                             setActiveCitationTarget({
                                               msgKey: msg.id || i,
@@ -3871,679 +4024,678 @@ export default function Chat() {
                                             })
                                           }
                                         >
-                                          {seg.content}
+                                          {msg.content}
                                         </MarkdownRenderer>
                                       </div>
-                                    );
-                                  });
-                                })() : (
-                                  <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-800 break-words chat-markdown">
-                                    <MarkdownRenderer
-                                      citations={!isUser ? msg.citations : null}
-                                      onCitationClick={(citeObj) =>
-                                        setActiveCitationTarget({
-                                          msgKey: msg.id || i,
-                                          index: citeObj.citation_index,
-                                          ts: Date.now(),
-                                        })
-                                      }
-                                    >
-                                      {msg.content}
-                                    </MarkdownRenderer>
-                                  </div>
-                                )
-                              )}
+                                    )
+                                  )}
 
-                              {/* Error Recovery UI Banner with Direct Action Buttons */}
-                              {!isUser && (() => {
-                                const errInfo = detectMessageErrorInfo(msg);
-                                if (!errInfo.hasError) return null;
-                                const altList = buildAlternativeSuggestions(i);
-                                return (
-                                  <ErrorRecoveryBanner
-                                    errorInfo={errInfo}
-                                    disabled={isStreaming}
-                                    alternativeSuggestions={altList}
-                                    onRetryAlternative={(chosenPrompt) => {
-                                      const promptToRun = chosenPrompt || altList[0];
-                                      toast.success('Đang thử lại với hướng tiếp cận gợi ý mới...');
-                                      handleSend(promptToRun, null, true);
+                                  {/* Error Recovery UI Banner with Direct Action Buttons */}
+                                  {!isUser && (() => {
+                                    if (irrigationBlocks(msg)) return null; // The structured block already explains this result/error.
+                                    const errInfo = detectMessageErrorInfo(msg);
+                                    if (!errInfo.hasError) return null;
+                                    const altList = buildAlternativeSuggestions(i);
+                                    return (
+                                      <ErrorRecoveryBanner
+                                        errorInfo={errInfo}
+                                        disabled={isStreaming}
+                                        alternativeSuggestions={altList}
+                                        onRetryAlternative={(chosenPrompt) => {
+                                          const promptToRun = chosenPrompt || altList[0];
+                                          toast.success('Đang thử lại với hướng tiếp cận gợi ý mới...');
+                                          handleSend(promptToRun, null, true);
+                                        }}
+                                        onSkipTool={() => {
+                                          const baseQuery = findPrecedingUserPrompt(i);
+                                          toast.success('Đã bỏ qua bước gọi Tool lỗi, đang tổng hợp từ tri thức sẵn có...');
+                                          handleSend(
+                                            `${baseQuery} (Lưu ý: Bỏ qua bước gọi công cụ vừa gặp sự cố, hãy phân tích và trả lời trực tiếp dựa trên dữ liệu hiện có và Cẩm nang Nông học RAG)`,
+                                            [],
+                                            true
+                                          );
+                                        }}
+                                      />
+                                    );
+                                  })()}
+
+                                  {/* Interactive Farm & Telemetry Station Selector Card */}
+                                  {!isUser && msg.telemetrySelector && (
+                                    <TelemetryStationSelectorCard
+                                      selectorData={msg.telemetrySelector}
+                                      disabled={isStreaming}
+                                      onSelectStation={(farm, station, hours) => {
+                                        const prompt = `Tra cứu dữ liệu cảm biến mới nhất (${hours || 6} giờ qua) tại ${farm.name} - Trạm ${station.name} [farm_id=${farm.farm_id}] [device_id=${station.tb_id}] [station_name=${station.name}]`;
+                                        handleSend(prompt, null, true);
+                                      }}
+                                      onSelectFarmOnly={(farm, selData) => {
+                                        const tpl = selData?.prompt_template || 'Thực hiện truy vấn tại {farm_name} [farm_id={farm_id}]';
+                                        const prompt = tpl
+                                          .replace('{farm_name}', farm?.name || 'Nông trại')
+                                          .replace('{farm_id}', farm?.farm_id || 'ALL');
+                                        handleSend(prompt, null, true);
+                                      }}
+                                    />
+                                  )}
+                                  {!isUser && (
+                                    <div className="flex items-center gap-2 pt-1 flex-wrap">
+                                      <button
+                                        onClick={() => handleReadAloud(msg.content, msg.id || i)}
+                                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-border/50 text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                        title={speakingMsgId === (msg.id || i) ? "Dừng phát âm thanh" : "Đọc to phản hồi (TTS vi-VN)"}
+                                      >
+                                        {speakingMsgId === (msg.id || i) ? (
+                                          <>
+                                            <VolumeX size={12} className="text-danger animate-pulse" />
+                                            <span className="text-danger font-semibold">Đang đọc (Bấm để dừng)</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Volume2 size={12} className="text-primary" />
+                                            <span>Đọc to</span>
+                                          </>
+                                        )}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
+                            {/* Nguồn dữ liệu & Tài liệu tham chiếu (Verified Citations) */}
+                            {!isUser && !msg.isProcessing && ((Array.isArray(msg.citations) && msg.citations.length > 0) || provenanceForMessage(msg).length > 0) && (
+                              <SourcesPanel
+                                citations={msg.citations}
+                                provenance={provenanceForMessage(msg)}
+                                messageId={String(msg.id || i)}
+                                activeCitationIndex={
+                                  activeCitationTarget.msgKey === (msg.id || i)
+                                    ? activeCitationTarget
+                                    : null
+                                }
+                                onOpenDocument={(cite, tabMode) =>
+                                  handleOpenCitationDetail(cite, msg, tabMode)
+                                }
+                              />
+                            )}
+
+
+
+
+                            {!isUser && messageInteractions(msg, chatInteractions, activeSessionId).map(item => {
+                              const result = (msg.interactionResults || msg.metrics?.continuations || []).find(r => r.action_id === item.action_id);
+                              return <ChatInteractionCard key={item.action_id} interaction={item} busy={Boolean(interactionBusy[item.action_id])} onSubmit={submitChatInteraction}>
+                                {result?.message && !(irrigationBlocks(msg) && irrigationBlocks({trace:result.trace,requestId:msg.requestId || msg.metrics?.request_id})) && <div data-action-result={item.action_id} className="prose prose-sm max-w-none"><MarkdownRenderer citations={result.citations || []}>{cleanAssistantContent(result.message)}</MarkdownRenderer></div>}
+                              </ChatInteractionCard>;
+                            })}
+
+                            {/* Trace & Metrics Inspector */}
+                            {!isUser && (
+                              <div className="mt-3 space-y-2">
+                                {/* Performance Badges */}
+                                {msg.metrics && (
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground pb-1">
+                                    <span className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md font-mono border border-border/40">
+                                      <Zap size={11} className="text-amber-500" />
+                                      {msg.metrics.provider || 'local_llm'} ({msg.metrics.iterations || 1} vòng suy luận)
+                                    </span>
+                                    {msg.metrics.total_duration_seconds && (
+                                      <span className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md font-mono border border-border/40">
+                                        <Clock size={11} className="text-primary" />
+                                        Thời gian: {msg.metrics.total_duration_seconds}s
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+
+                                {/* Unified 7-Layer Execution Context & MCP Trace Drawer */}
+                                {msg !== WELCOME_MESSAGE && (
+                                  <MessageExecutionDrawer
+                                    trace={msg.trace}
+                                    executionContext={msg.executionContext || msg.metrics?.execution_context || null}
+                                    totalDurationMs={msg.metrics?.total_duration_seconds ? msg.metrics.total_duration_seconds * 1000 : undefined}
+                                    isActionDisabled={isStreaming}
+                                    onRetryStep={() => {
+                                      const altList = buildAlternativeSuggestions(i);
+                                      handleSend(altList[0], null, true);
                                     }}
-                                    onSkipTool={() => {
+                                    onSkipStep={(failedStep) => {
                                       const baseQuery = findPrecedingUserPrompt(i);
-                                      toast.success('Đã bỏ qua bước gọi Tool lỗi, đang tổng hợp từ tri thức sẵn có...');
                                       handleSend(
-                                        `${baseQuery} (Lưu ý: Bỏ qua bước gọi công cụ vừa gặp sự cố, hãy phân tích và trả lời trực tiếp dựa trên dữ liệu hiện có và Cẩm nang Nông học RAG)`,
+                                        `${baseQuery} (Lưu ý: Bỏ qua bước gọi công cụ ${failedStep.tool || failedStep.tool_name || ''} vừa lỗi, hãy trả lời trực tiếp dựa trên tri thức nông học)`,
                                         [],
                                         true
                                       );
                                     }}
                                   />
-                                );
-                              })()}
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </motion.div>
+                      );
+                    })}
 
-                              {/* Interactive Farm & Telemetry Station Selector Card */}
-                              {!isUser && msg.telemetrySelector && (
-                                <TelemetryStationSelectorCard
-                                  selectorData={msg.telemetrySelector}
-                                  disabled={isStreaming}
-                                  onSelectStation={(farm, station, hours) => {
-                                    const prompt = `Tra cứu dữ liệu cảm biến mới nhất (${hours || 6} giờ qua) tại ${farm.name} - Trạm ${station.name} [farm_id=${farm.farm_id}] [device_id=${station.tb_id}] [station_name=${station.name}]`;
-                                    handleSend(prompt, null, true);
-                                  }}
-                                  onSelectFarmOnly={(farm, selData) => {
-                                    const tpl = selData?.prompt_template || 'Thực hiện truy vấn tại {farm_name} [farm_id={farm_id}]';
-                                    const prompt = tpl
-                                      .replace('{farm_name}', farm?.name || 'Nông trại')
-                                      .replace('{farm_id}', farm?.farm_id || 'ALL');
-                                    handleSend(prompt, null, true);
-                                  }}
-                                />
-                              )}
-                              {!isUser && (
-                                <div className="flex items-center gap-2 pt-1 flex-wrap">
-                                  <button
-                                    onClick={() => handleReadAloud(msg.content, msg.id || i)}
-                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-border/50 text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                    title={speakingMsgId === (msg.id || i) ? "Dừng phát âm thanh" : "Đọc to phản hồi (TTS vi-VN)"}
-                                  >
-                                    {speakingMsgId === (msg.id || i) ? (
-                                      <>
-                                        <VolumeX size={12} className="text-danger animate-pulse" />
-                                        <span className="text-danger font-semibold">Đang đọc (Bấm để dừng)</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Volume2 size={12} className="text-primary" />
-                                        <span>Đọc to</span>
-                                      </>
-                                    )}
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                            );
-                          })()}
-
-                          {/* Nguồn dữ liệu & Tài liệu tham chiếu (Verified Citations) */}
-                          {!isUser && !msg.isProcessing && Array.isArray(msg.citations) && msg.citations.length > 0 && (
-                            <SourcesPanel
-                              citations={msg.citations}
-                              messageId={String(msg.id || i)}
-                              activeCitationIndex={
-                                activeCitationTarget.msgKey === (msg.id || i)
-                                  ? activeCitationTarget
-                                  : null
-                              }
-                              onOpenDocument={(cite, tabMode) =>
-                                handleOpenCitationDetail(cite, msg, tabMode)
-                              }
-                            />
-                          )}
-
-
-
-
-                          {/* Trace & Metrics Inspector */}
-                          {!isUser && (
-                            <div className="mt-3 space-y-2">
-                              {/* Performance Badges */}
-                              {msg.metrics && (
-                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground pb-1">
-                                  <span className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md font-mono border border-border/40">
-                                    <Zap size={11} className="text-amber-500" />
-                                    {msg.metrics.provider || 'local_llm'} ({msg.metrics.iterations || 1} vòng suy luận)
-                                  </span>
-                                  {msg.metrics.total_duration_seconds && (
-                                    <span className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md font-mono border border-border/40">
-                                      <Clock size={11} className="text-primary" />
-                                      Thời gian: {msg.metrics.total_duration_seconds}s
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-
-                              {/* Unified 7-Layer Execution Context & MCP Trace Drawer */}
-                              {msg !== WELCOME_MESSAGE && (
-                                <MessageExecutionDrawer
-                                  trace={msg.trace}
-                                  executionContext={msg.executionContext || msg.metrics?.execution_context || null}
-                                  totalDurationMs={msg.metrics?.total_duration_seconds ? msg.metrics.total_duration_seconds * 1000 : undefined}
-                                  isActionDisabled={isStreaming}
-                                  onRetryStep={() => {
-                                    const altList = buildAlternativeSuggestions(i);
-                                    handleSend(altList[0], null, true);
-                                  }}
-                                  onSkipStep={(failedStep) => {
-                                    const baseQuery = findPrecedingUserPrompt(i);
-                                    handleSend(
-                                      `${baseQuery} (Lưu ý: Bỏ qua bước gọi công cụ ${failedStep.tool || failedStep.tool_name || ''} vừa lỗi, hãy trả lời trực tiếp dựa trên tri thức nông học)`,
-                                      [],
-                                      true
-                                    );
-                                  }}
-                                />
-                              )}
-                            </div>
-                          )}
+                    {/* Typing Indicator - only shows before first message bubble appears */}
+                    {(isTyping || toolStatus) && !messages.some(m => m.role === 'assistant' && m.isProcessing) && (
+                      <motion.div
+                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                        className="flex gap-4 p-4 w-full max-w-[85%] mr-auto rounded-[24px] shadow-sm bg-white dark:bg-slate-800 border border-border/50"
+                      >
+                        <div className="flex-shrink-0 mt-1">
+                          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-sm motion-safe:animate-pulse">
+                            <Bot size={18} />
+                          </div>
+                        </div>
+                        <div className="flex-1 min-w-0 space-y-2">
+                          <div className="font-semibold text-xs text-muted-foreground">Farm AI Agent đang xử lý...</div>
+                          <div className="flex items-center gap-3 text-xs text-foreground font-medium bg-slate-50 dark:bg-slate-900 border border-border/50 w-fit px-4 py-2 rounded-full shadow-xs">
+                            <div className="w-3.5 h-3.5 rounded-full border-2 border-primary border-t-transparent motion-safe:animate-spin" />
+                            <span>{toolStatus || 'Đang lập kế hoạch truy xuất...'}</span>
+                          </div>
                         </div>
                       </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Action Required Prompts */}
+
+                  {messages.some(message => message.metrics?.interaction_pending) && chatInteractions.length === 0 && <p role="status" className="text-sm text-muted-foreground">Các lựa chọn hoặc xác nhận cũ không còn hiệu lực. Vui lòng tạo yêu cầu mới.</p>}
+                  {actionRequired && (() => {
+                    const riskInfo = getRiskBadge(actionRequired.risk_level || 'HIGH');
+                    const RiskIcon = riskInfo.icon;
+                    return (
+                      <div className="mx-4 mt-6 p-5 rounded-2xl border-2 border-amber-500/40 bg-amber-500/5 dark:bg-amber-950/20 shadow-md transition-all">
+                        {/* Header with Risk Badge and (i) Info Button */}
+                        <div className="flex items-center justify-between pb-3 border-b border-amber-500/20 mb-4 flex-wrap gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                              <ShieldCheck size={20} />
+                            </div>
+                            <div>
+                              <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                                Yêu Cầu Phê Duyệt Hành Động (Human-in-the-Loop)
+                              </h3>
+                              <span className="text-[11px] text-muted-foreground">Phê duyệt an toàn trước khi kích hoạt thiết bị phần cứng hoặc đồng bộ dữ liệu</span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {/* Risk Badge */}
+                            <span className={cn("text-[11px] font-bold px-2.5 py-1 rounded-full border flex items-center gap-1.5", riskInfo.className)}>
+                              <RiskIcon size={13} />
+                              {riskInfo.label}
+                            </span>
+
+                            {/* Info Icon Button (i) */}
+                            <button
+                              type="button"
+                              onClick={() => setShowApprovalInfoModal(true)}
+                              className="p-1.5 rounded-full bg-primary/10 hover:bg-primary/20 text-primary transition border border-primary/30 cursor-pointer"
+                              title="Nhấp để xem đánh giá rủi ro 8 tiêu chí chuyên sâu"
+                            >
+                              <Info size={16} />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Target, Tool, Action, Reason, Impact Grid */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 text-xs">
+                          <div className="bg-background/90 p-3 rounded-xl border border-border/50 shadow-2xs">
+                            <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Mục tiêu (Target)</div>
+                            <div className="font-bold text-foreground text-sm flex items-center gap-1.5">
+                              <Box size={14} className="text-primary" />
+                              {actionRequired.target || actionRequired.args?.device_id || actionRequired.tool}
+                            </div>
+                          </div>
+
+                          <div className="bg-background/90 p-3 rounded-xl border border-border/50 shadow-2xs">
+                            <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Thao tác yêu cầu (Action)</div>
+                            <div className="font-bold text-foreground text-sm flex items-center gap-1.5 font-mono">
+                              <Zap size={14} className="text-amber-500" />
+                              {actionRequired.action || actionRequired.args?.action ? String(actionRequired.action || actionRequired.args?.action).toUpperCase() : actionRequired.tool}
+                            </div>
+                          </div>
+
+                          <div className="bg-background/90 p-3 rounded-xl border border-border/50 md:col-span-2 shadow-2xs">
+                            <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Lý do đề xuất (Context & Reason)</div>
+                            <div className="text-foreground leading-relaxed">
+                              {actionRequired.reason || actionRequired.message || "Hệ thống yêu cầu xác nhận trước khi thực hiện thao tác có mức độ ảnh hưởng."}
+                            </div>
+                          </div>
+
+                          {actionRequired.impact && (
+                            <div className="bg-background/90 p-3 rounded-xl border border-border/50 md:col-span-2 shadow-2xs">
+                              <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Mức độ ảnh hưởng (System Impact)</div>
+                              <div className="text-muted-foreground leading-relaxed">
+                                {actionRequired.impact}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Arguments Summary */}
+                        <div className="mb-4">
+                          <div className="text-[11px] font-semibold text-muted-foreground mb-1.5 flex items-center gap-1">
+                            <Database size={12} /> Tham số truyền vào (Arguments Summary):
+                          </div>
+                          <div className="bg-slate-900 text-slate-100 p-2.5 rounded-xl text-xs font-mono overflow-auto max-h-28 border border-slate-800">
+                            {JSON.stringify(actionRequired.args || actionRequired.arguments || {}, null, 2)}
+                          </div>
+                        </div>
+
+                        {/* Decline Reason Box if opened */}
+                        {showDeclineBox && (
+                          <div className="mb-4 p-3 rounded-xl bg-background/90 border border-red-500/30 space-y-2">
+                            <label className="text-xs font-semibold text-red-600 dark:text-red-400 flex items-center gap-1">
+                              <X size={13} /> Nhập lý do từ chối (tùy chọn):
+                            </label>
+                            <input
+                              type="text"
+                              value={declineReason}
+                              onChange={(e) => setDeclineReason(e.target.value)}
+                              placeholder="Ví dụ: Chưa cần tưới, đất còn đủ ẩm, hoặc thiết bị đang bảo dưỡng..."
+                              className="w-full text-xs px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                            />
+                          </div>
+                        )}
+
+                        {/* Action Buttons */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                          <div className="flex gap-2.5">
+                            {/* Approve Button */}
+                            <button
+                              onClick={handleConfirmAction}
+                              disabled={isActionSubmitting}
+                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              {isActionSubmitting ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
+                              Xác nhận thực hiện
+                            </button>
+
+                            {/* Decline Button */}
+                            {!showDeclineBox ? (
+                              <button
+                                onClick={() => setShowDeclineBox(true)}
+                                disabled={isActionSubmitting}
+                                className="px-4 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 text-foreground rounded-xl text-xs font-semibold transition-all border border-border flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <X size={14} /> Từ chối
+                              </button>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={handleRejectAction}
+                                  disabled={isActionSubmitting}
+                                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  {isActionSubmitting ? <RefreshCw size={14} className="animate-spin" /> : <X size={14} />}
+                                  Xác nhận Từ chối
+                                </button>
+                                <button
+                                  onClick={() => setShowDeclineBox(false)}
+                                  className="px-3 py-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                                >
+                                  Hủy
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                            <Clock size={12} /> Hết hạn tự động sau 5 phút
+                          </div>
+                        </div>
+                      </div>
                     );
-                  })}
+                  })()}
 
-                  {/* Typing Indicator - only shows before first message bubble appears */}
-                  {(isTyping || toolStatus) && !messages.some(m => m.role === 'assistant' && m.isProcessing) && (
-                    <motion.div
-                      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                      className="flex gap-4 p-4 w-full max-w-[85%] mr-auto rounded-[24px] shadow-sm bg-white dark:bg-slate-800 border border-border/50"
-                    >
-                      <div className="flex-shrink-0 mt-1">
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white shadow-sm motion-safe:animate-pulse">
-                          <Bot size={18} />
-                        </div>
+                  {/* Quick Actions (displayed at beginning) */}
+                  {messages.length <= 1 && !actionRequired && (
+                    <div className="space-y-3 pt-2">
+                      <div className="text-xs font-semibold text-muted-foreground">Gợi ý câu hỏi nhanh về dứa & bệnh Wilt:</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {quickActions.map((action, i) => (
+                          <button
+                            key={i}
+                            className="text-left p-3 bg-white dark:bg-slate-800/80 border border-border/80 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-primary/5 transition-colors shadow-xs"
+                            onClick={() => setInput(action.full)}
+                          >
+                            <div className="font-semibold text-foreground mb-1">{action.text}</div>
+                            <div className="text-[11px] text-muted-foreground line-clamp-1">{action.full}</div>
+                          </button>
+                        ))}
                       </div>
-                      <div className="flex-1 min-w-0 space-y-2">
-                        <div className="font-semibold text-xs text-muted-foreground">Farm AI Agent đang xử lý...</div>
-                        <div className="flex items-center gap-3 text-xs text-foreground font-medium bg-slate-50 dark:bg-slate-900 border border-border/50 w-fit px-4 py-2 rounded-full shadow-xs">
-                          <div className="w-3.5 h-3.5 rounded-full border-2 border-primary border-t-transparent motion-safe:animate-spin" />
-                          <span>{toolStatus || 'Đang lập kế hoạch truy xuất...'}</span>
-                        </div>
-                      </div>
-                    </motion.div>
+                    </div>
                   )}
-                </AnimatePresence>
 
-                {/* Action Required Prompts */}
-                {chatInteractions.map(item => <ChatInteractionCard key={item.action_id} interaction={item} busy={Boolean(interactionBusy[item.action_id])} onSubmit={submitChatInteraction} />)}
-                {messages.some(message => message.metrics?.interaction_pending) && chatInteractions.length === 0 && <p role="status" className="text-sm text-muted-foreground">Các lựa chọn hoặc xác nhận cũ không còn hiệu lực. Vui lòng tạo yêu cầu mới.</p>}
-                {actionRequired && (() => {
-                  const riskInfo = getRiskBadge(actionRequired.risk_level || 'HIGH');
-                  const RiskIcon = riskInfo.icon;
-                  return (
-                    <div className="mx-4 mt-6 p-5 rounded-2xl border-2 border-amber-500/40 bg-amber-500/5 dark:bg-amber-950/20 shadow-md transition-all">
-                      {/* Header with Risk Badge and (i) Info Button */}
-                      <div className="flex items-center justify-between pb-3 border-b border-amber-500/20 mb-4 flex-wrap gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
-                            <ShieldCheck size={20} />
+                  <div className="h-4 shrink-0" />
+                </div>
+              </div>
+
+              {/* Input & Selective RAG Filter Area */}
+              <div className="shrink-0 w-full bg-background border-t border-border/50 p-4 pb-6 sm:pb-4">
+                <div className="max-w-4xl mx-auto w-full space-y-2">
+                  {(recoveryNotice||historyLoading)&&<div role="status" className="text-xs text-muted-foreground leading-relaxed">
+                    {historyLoading?'Đang khôi phục lịch sử hội thoại…':recoveryNotice}
+                    {!historyLoading&&activeSessionId&&recoveryNotice&&<button type="button" className="ml-2 underline text-primary focus-visible:outline focus-visible:outline-2" onClick={()=>loadSession(activeSessionId,{restore:true})}>Tải lại lịch sử</button>}
+                    {!historyLoading&&recoveryNotice&&<button type="button" aria-label="Ẩn thông báo khôi phục" className="ml-2 underline focus-visible:outline focus-visible:outline-2" onClick={()=>{setRecoveryNotice('');setUnverifiedPreviousTurn(false);}}>Ẩn</button>}
+                  </div>}
+                  {workspaceWarning&&<p role="alert" className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">{workspaceWarning}</p>}
+
+                  <div data-focus-region="context" hidden={focusActive} className="chat-focus-context">
+                    {/* ACTIVE 7-LAYER EXECUTION CONTEXT STRIP (HALLMARK TECHNICAL) */}
+                    <ActiveExecutionContextBar
+                      previewContext={previewExecContext}
+                      selectedDocIds={selectedDocIds}
+                      availableDocsCount={availableDocs.length}
+                      availableToolsCount={availableTools.length}
+                      selectedTools={selectedTools}
+                      hasVoiceInput={Boolean(lastVoiceTranscript)}
+                      hasImageInput={Boolean(imageBase64)}
+                      showDocSelector={showDocSelector}
+                      onToggleDocSelector={() => {
+                        setShowToolSelector(false);
+                        setShowDocSelector(!showDocSelector);
+                      }}
+                      onSelectAllDocs={selectAllDocs}
+                      showToolInspector={showToolSelector}
+                      onToggleToolInspector={() => {
+                        setShowDocSelector(false);
+                        setShowToolSelector(!showToolSelector);
+                      }}
+                      onClearPinnedTools={clearPinnedTools}
+                      onToggleAssistantSettings={() => setShowAssistantSettings(!showAssistantSettings)}
+                    />
+
+                    {/* Role-Scoped MCP Tools Inspector */}
+                    {showToolSelector && (
+                      <RoleToolsInspector
+                        availableTools={availableTools}
+                        onSelectInternalTools={() => setSelectedTools(internalToolNames(availableTools))}
+                        selectedTools={selectedTools}
+                        previewContext={previewExecContext}
+                        onToggleTool={toggleToolSelection}
+                        onClearPinnedTools={clearPinnedTools}
+                        onClose={() => setShowToolSelector(false)}
+                      />
+                    )}
+
+                    {/* Selective RAG Dropdown Picker */}
+                    <AnimatePresence>
+                      {showDocSelector && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          className="bg-white dark:bg-slate-900 border border-border rounded-xl p-3 shadow-lg space-y-2 overflow-hidden"
+                        >
+                          <div className="flex items-center justify-between border-b border-border/40 pb-2">
+                            <span className="font-semibold text-xs">Chọn tài liệu để AI tập trung tra cứu:</span>
+                            <div className="flex gap-2">
+                              <button onClick={selectAllDocs} className="text-[11px] text-primary hover:underline font-medium">Chọn Tất cả</button>
+                              <button onClick={() => setShowDocSelector(false)} className="text-[11px] text-muted-foreground hover:text-foreground">Đóng</button>
+                            </div>
                           </div>
-                          <div>
-                            <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
-                              Yêu Cầu Phê Duyệt Hành Động (Human-in-the-Loop)
-                            </h3>
-                            <span className="text-[11px] text-muted-foreground">Phê duyệt an toàn trước khi kích hoạt thiết bị phần cứng hoặc đồng bộ dữ liệu</span>
+
+                          <div className="max-h-40 overflow-y-auto space-y-1.5 custom-scrollbar">
+                            {availableDocs.length > 0 ? (
+                              availableDocs.map(doc => {
+                                const isSelected = selectedDocIds.includes(doc.title);
+                                return (
+                                  <div
+                                    key={doc.id}
+                                    onClick={() => toggleDocSelection(doc.title)}
+                                    className={cn(
+                                      "flex items-center justify-between p-2 rounded-lg cursor-pointer text-xs transition-colors",
+                                      isSelected ? "bg-primary/10 text-primary font-semibold" : "hover:bg-slate-100 dark:hover:bg-slate-800 text-muted-foreground"
+                                    )}
+                                  >
+                                    <div className="flex items-center gap-2 truncate">
+                                      <FileText size={14} className="shrink-0" />
+                                      <span className="truncate">{doc.title}</span>
+                                    </div>
+                                    <div className={cn("w-4 h-4 rounded border flex items-center justify-center", isSelected ? "bg-primary border-primary text-white" : "border-border")}>
+                                      {isSelected && <Check size={12} />}
+                                    </div>
+                                  </div>
+                                );
+                              })
+                            ) : (
+                              <div className="text-center py-2 text-muted-foreground text-xs">Chưa có tài liệu nào trong kho. Hãy vào tab "Cơ sở Tri thức" để thêm tài liệu.</div>
+                            )}
                           </div>
-                        </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
 
-                        <div className="flex items-center gap-2">
-                          {/* Risk Badge */}
-                          <span className={cn("text-[11px] font-bold px-2.5 py-1 rounded-full border flex items-center gap-1.5", riskInfo.className)}>
-                            <RiskIcon size={13} />
-                            {riskInfo.label}
-                          </span>
+                  </div>
 
-                          {/* Info Icon Button (i) */}
+                  {/* Image Preview */}
+                  {imageBase64 && (
+                    <div className="relative inline-block mb-3 ml-2">
+                      <img src={imageBase64} alt="Preview" className="h-20 w-20 object-cover rounded-xl border-2 border-primary/20 shadow-sm" />
+                      <button onClick={removeImage} className="absolute -top-2 -right-2 bg-danger text-white rounded-full p-1 shadow-md hover:scale-110 transition-transform">
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Speech-to-Text State Review Banner (WS-04) */}
+                  <AnimatePresence>
+                    {speechState !== 'idle' && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 10, scale: 0.98 }}
+                        className="mb-3 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-primary/20 shadow-lg relative overflow-hidden"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center gap-2">
+                            <div className={cn(
+                              "p-1.5 rounded-lg flex items-center justify-center",
+                              speechState === 'recording' ? "bg-danger text-white animate-pulse" :
+                                speechState === 'processing' ? "bg-amber-500 text-white" :
+                                  speechState === 'transcript_ready' ? "bg-emerald-500 text-white" :
+                                    speechState === 'error' ? "bg-destructive text-white" : "bg-primary text-white"
+                            )}>
+                              <Mic size={16} />
+                            </div>
+                            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                              {speechState === 'permission_requested' && 'Đang xin quyền truy cập Micro...'}
+                              {speechState === 'recording' && `Đang lắng nghe tiếng Việt (${Math.floor(speechDuration / 60)}:${(speechDuration % 60).toString().padStart(2, '0')})`}
+                              {speechState === 'processing' && 'Đang phân tích âm thanh...'}
+                              {speechState === 'transcript_ready' && 'Bản ghi nhận diện giọng nói (Chờ xác nhận)'}
+                              {speechState === 'error' && 'Lỗi thu âm giọng nói'}
+                            </span>
+                          </div>
                           <button
                             type="button"
-                            onClick={() => setShowApprovalInfoModal(true)}
-                            className="p-1.5 rounded-full bg-primary/10 hover:bg-primary/20 text-primary transition border border-primary/30 cursor-pointer"
-                            title="Nhấp để xem đánh giá rủi ro 8 tiêu chí chuyên sâu"
+                            onClick={cancelSpeechRecognition}
+                            className="text-muted-foreground hover:text-foreground p-1 rounded-md"
+                            title="Đóng / Hủy"
                           >
-                            <Info size={16} />
+                            <X size={16} />
                           </button>
                         </div>
-                      </div>
 
-                      {/* Target, Tool, Action, Reason, Impact Grid */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 text-xs">
-                        <div className="bg-background/90 p-3 rounded-xl border border-border/50 shadow-2xs">
-                          <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Mục tiêu (Target)</div>
-                          <div className="font-bold text-foreground text-sm flex items-center gap-1.5">
-                            <Box size={14} className="text-primary" />
-                            {actionRequired.target || actionRequired.args?.device_id || actionRequired.tool}
-                          </div>
-                        </div>
-
-                        <div className="bg-background/90 p-3 rounded-xl border border-border/50 shadow-2xs">
-                          <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Thao tác yêu cầu (Action)</div>
-                          <div className="font-bold text-foreground text-sm flex items-center gap-1.5 font-mono">
-                            <Zap size={14} className="text-amber-500" />
-                            {actionRequired.action || actionRequired.args?.action ? String(actionRequired.action || actionRequired.args?.action).toUpperCase() : actionRequired.tool}
-                          </div>
-                        </div>
-
-                        <div className="bg-background/90 p-3 rounded-xl border border-border/50 md:col-span-2 shadow-2xs">
-                          <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Lý do đề xuất (Context & Reason)</div>
-                          <div className="text-foreground leading-relaxed">
-                            {actionRequired.reason || actionRequired.message || "Hệ thống yêu cầu xác nhận trước khi thực hiện thao tác có mức độ ảnh hưởng."}
-                          </div>
-                        </div>
-
-                        {actionRequired.impact && (
-                          <div className="bg-background/90 p-3 rounded-xl border border-border/50 md:col-span-2 shadow-2xs">
-                            <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider mb-1">Mức độ ảnh hưởng (System Impact)</div>
-                            <div className="text-muted-foreground leading-relaxed">
-                              {actionRequired.impact}
+                        {speechState === 'recording' && (
+                          <div className="space-y-2">
+                            <div className="text-sm italic text-foreground/80 min-h-[32px] p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-border">
+                              {speechTranscript || 'Đang thu âm... Hãy nói câu hỏi hoặc yêu cầu canh tác của bạn.'}
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full bg-danger animate-ping inline-block" />
+                                Nói rõ ràng bằng tiếng Việt (giọng Bắc, Trung, Nam)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={stopSpeechRecognition}
+                                className="px-3 py-1.5 bg-danger hover:bg-danger/90 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm"
+                              >
+                                <Square size={13} fill="currentColor" /> Dừng thu âm
+                              </button>
                             </div>
                           </div>
                         )}
-                      </div>
 
-                      {/* Arguments Summary */}
-                      <div className="mb-4">
-                        <div className="text-[11px] font-semibold text-muted-foreground mb-1.5 flex items-center gap-1">
-                          <Database size={12} /> Tham số truyền vào (Arguments Summary):
-                        </div>
-                        <div className="bg-slate-900 text-slate-100 p-2.5 rounded-xl text-xs font-mono overflow-auto max-h-28 border border-slate-800">
-                          {JSON.stringify(actionRequired.args || actionRequired.arguments || {}, null, 2)}
-                        </div>
-                      </div>
+                        {speechState === 'processing' && (
+                          <div className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
+                            <RefreshCw size={15} className="animate-spin text-primary" /> Đang hoàn tất chuyển giọng nói thành văn bản...
+                          </div>
+                        )}
 
-                      {/* Decline Reason Box if opened */}
-                      {showDeclineBox && (
-                        <div className="mb-4 p-3 rounded-xl bg-background/90 border border-red-500/30 space-y-2">
-                          <label className="text-xs font-semibold text-red-600 dark:text-red-400 flex items-center gap-1">
-                            <X size={13} /> Nhập lý do từ chối (tùy chọn):
-                          </label>
-                          <input
-                            type="text"
-                            value={declineReason}
-                            onChange={(e) => setDeclineReason(e.target.value)}
-                            placeholder="Ví dụ: Chưa cần tưới, đất còn đủ ẩm, hoặc thiết bị đang bảo dưỡng..."
-                            className="w-full text-xs px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-                          />
-                        </div>
-                      )}
+                        {speechState === 'transcript_ready' && (
+                          <div className="space-y-2.5">
+                            <textarea
+                              value={speechTranscript}
+                              onChange={(e) => setSpeechTranscript(e.target.value)}
+                              placeholder="Chưa có nội dung nhận diện..."
+                              className="w-full text-sm p-2.5 rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                              rows={2}
+                            />
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] text-muted-foreground">
+                                💡 Bạn có thể trực tiếp sửa văn bản phía trên trước khi nạp vào câu hỏi.
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={startSpeechRecognition}
+                                  className="px-3 py-1.5 text-xs text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                                >
+                                  Nói lại
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={confirmSpeechTranscript}
+                                  disabled={!speechTranscript.trim()}
+                                  className="px-3 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors flex items-center gap-1 shadow-sm disabled:opacity-50"
+                                >
+                                  <Check size={13} /> Xác nhận nạp vào chat
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
 
-                      {/* Action Buttons */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <div className="flex gap-2.5">
-                          {/* Approve Button */}
-                          <button
-                            onClick={handleConfirmAction}
-                            disabled={isActionSubmitting}
-                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                          >
-                            {isActionSubmitting ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
-                            Xác nhận thực hiện
-                          </button>
-
-                          {/* Decline Button */}
-                          {!showDeclineBox ? (
-                            <button
-                              onClick={() => setShowDeclineBox(true)}
-                              disabled={isActionSubmitting}
-                              className="px-4 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 text-foreground rounded-xl text-xs font-semibold transition-all border border-border flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <X size={14} /> Từ chối
-                            </button>
-                          ) : (
-                            <div className="flex items-center gap-2">
+                        {speechState === 'error' && (
+                          <div className="space-y-2">
+                            <div className="text-sm text-destructive bg-destructive/10 p-2.5 rounded-xl border border-destructive/20 flex items-center gap-2">
+                              <AlertTriangle size={15} className="shrink-0" />
+                              <span>{speechError || 'Không thể thu âm giọng nói.'}</span>
+                            </div>
+                            <div className="flex justify-end gap-2">
                               <button
-                                onClick={handleRejectAction}
-                                disabled={isActionSubmitting}
-                                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
-                              >
-                                {isActionSubmitting ? <RefreshCw size={14} className="animate-spin" /> : <X size={14} />}
-                                Xác nhận Từ chối
-                              </button>
-                              <button
-                                onClick={() => setShowDeclineBox(false)}
-                                className="px-3 py-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                                type="button"
+                                onClick={cancelSpeechRecognition}
+                                className="px-3 py-1 text-xs text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
                               >
                                 Hủy
                               </button>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <Clock size={12} /> Hết hạn tự động sau 5 phút
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* Quick Actions (displayed at beginning) */}
-                {messages.length <= 1 && !actionRequired && (
-                  <div className="space-y-3 pt-2">
-                    <div className="text-xs font-semibold text-muted-foreground">Gợi ý câu hỏi nhanh về dứa & bệnh Wilt:</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {quickActions.map((action, i) => (
-                        <button
-                          key={i}
-                          className="text-left p-3 bg-white dark:bg-slate-800/80 border border-border/80 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-primary/5 transition-colors shadow-xs"
-                          onClick={() => setInput(action.full)}
-                        >
-                          <div className="font-semibold text-foreground mb-1">{action.text}</div>
-                          <div className="text-[11px] text-muted-foreground line-clamp-1">{action.full}</div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="h-4 shrink-0" />
-              </div>
-            </div>
-
-            {/* Input & Selective RAG Filter Area */}
-            <div className="shrink-0 w-full bg-background border-t border-border/50 p-4 pb-6 sm:pb-4">
-              <div className="max-w-4xl mx-auto w-full space-y-2">
-
-                <div data-focus-region="context" hidden={focusActive} className="chat-focus-context">
-                {/* ACTIVE 7-LAYER EXECUTION CONTEXT STRIP (HALLMARK TECHNICAL) */}
-                <ActiveExecutionContextBar
-                  previewContext={previewExecContext}
-                  selectedDocIds={selectedDocIds}
-                  availableDocsCount={availableDocs.length}
-                  availableToolsCount={availableTools.length}
-                  selectedTools={selectedTools}
-                  hasVoiceInput={Boolean(lastVoiceTranscript)}
-                  hasImageInput={Boolean(imageBase64)}
-                  showDocSelector={showDocSelector}
-                  onToggleDocSelector={() => {
-                    setShowToolSelector(false);
-                    setShowDocSelector(!showDocSelector);
-                  }}
-                  onSelectAllDocs={selectAllDocs}
-                  showToolInspector={showToolSelector}
-                  onToggleToolInspector={() => {
-                    setShowDocSelector(false);
-                    setShowToolSelector(!showToolSelector);
-                  }}
-                  onClearPinnedTools={clearPinnedTools}
-                  onToggleAssistantSettings={() => setShowAssistantSettings(!showAssistantSettings)}
-                />
-
-                {/* Role-Scoped MCP Tools Inspector */}
-                {showToolSelector && (
-                  <RoleToolsInspector
-                    availableTools={availableTools}
-                    selectedTools={selectedTools}
-                    previewContext={previewExecContext}
-                    onToggleTool={toggleToolSelection}
-                    onClearPinnedTools={clearPinnedTools}
-                    onClose={() => setShowToolSelector(false)}
-                  />
-                )}
-
-                {/* Selective RAG Dropdown Picker */}
-                <AnimatePresence>
-                  {showDocSelector && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="bg-white dark:bg-slate-900 border border-border rounded-xl p-3 shadow-lg space-y-2 overflow-hidden"
-                    >
-                      <div className="flex items-center justify-between border-b border-border/40 pb-2">
-                        <span className="font-semibold text-xs">Chọn tài liệu để AI tập trung tra cứu:</span>
-                        <div className="flex gap-2">
-                          <button onClick={selectAllDocs} className="text-[11px] text-primary hover:underline font-medium">Chọn Tất cả</button>
-                          <button onClick={() => setShowDocSelector(false)} className="text-[11px] text-muted-foreground hover:text-foreground">Đóng</button>
-                        </div>
-                      </div>
-
-                      <div className="max-h-40 overflow-y-auto space-y-1.5 custom-scrollbar">
-                        {availableDocs.length > 0 ? (
-                          availableDocs.map(doc => {
-                            const isSelected = selectedDocIds.includes(doc.title);
-                            return (
-                              <div
-                                key={doc.id}
-                                onClick={() => toggleDocSelection(doc.title)}
-                                className={cn(
-                                  "flex items-center justify-between p-2 rounded-lg cursor-pointer text-xs transition-colors",
-                                  isSelected ? "bg-primary/10 text-primary font-semibold" : "hover:bg-slate-100 dark:hover:bg-slate-800 text-muted-foreground"
-                                )}
-                              >
-                                <div className="flex items-center gap-2 truncate">
-                                  <FileText size={14} className="shrink-0" />
-                                  <span className="truncate">{doc.title}</span>
-                                </div>
-                                <div className={cn("w-4 h-4 rounded border flex items-center justify-center", isSelected ? "bg-primary border-primary text-white" : "border-border")}>
-                                  {isSelected && <Check size={12} />}
-                                </div>
-                              </div>
-                            );
-                          })
-                        ) : (
-                          <div className="text-center py-2 text-muted-foreground text-xs">Chưa có tài liệu nào trong kho. Hãy vào tab "Cơ sở Tri thức" để thêm tài liệu.</div>
-                        )}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                </div>
-
-                {/* Image Preview */}
-                {imageBase64 && (
-                  <div className="relative inline-block mb-3 ml-2">
-                    <img src={imageBase64} alt="Preview" className="h-20 w-20 object-cover rounded-xl border-2 border-primary/20 shadow-sm" />
-                    <button onClick={removeImage} className="absolute -top-2 -right-2 bg-danger text-white rounded-full p-1 shadow-md hover:scale-110 transition-transform">
-                      <X size={14} />
-                    </button>
-                  </div>
-                )}
-
-                {/* Speech-to-Text State Review Banner (WS-04) */}
-                <AnimatePresence>
-                  {speechState !== 'idle' && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.98 }}
-                      className="mb-3 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-primary/20 shadow-lg relative overflow-hidden"
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <div className={cn(
-                            "p-1.5 rounded-lg flex items-center justify-center",
-                            speechState === 'recording' ? "bg-danger text-white animate-pulse" :
-                              speechState === 'processing' ? "bg-amber-500 text-white" :
-                                speechState === 'transcript_ready' ? "bg-emerald-500 text-white" :
-                                  speechState === 'error' ? "bg-destructive text-white" : "bg-primary text-white"
-                          )}>
-                            <Mic size={16} />
-                          </div>
-                          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                            {speechState === 'permission_requested' && 'Đang xin quyền truy cập Micro...'}
-                            {speechState === 'recording' && `Đang lắng nghe tiếng Việt (${Math.floor(speechDuration / 60)}:${(speechDuration % 60).toString().padStart(2, '0')})`}
-                            {speechState === 'processing' && 'Đang phân tích âm thanh...'}
-                            {speechState === 'transcript_ready' && 'Bản ghi nhận diện giọng nói (Chờ xác nhận)'}
-                            {speechState === 'error' && 'Lỗi thu âm giọng nói'}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={cancelSpeechRecognition}
-                          className="text-muted-foreground hover:text-foreground p-1 rounded-md"
-                          title="Đóng / Hủy"
-                        >
-                          <X size={16} />
-                        </button>
-                      </div>
-
-                      {speechState === 'recording' && (
-                        <div className="space-y-2">
-                          <div className="text-sm italic text-foreground/80 min-h-[32px] p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-border">
-                            {speechTranscript || 'Đang thu âm... Hãy nói câu hỏi hoặc yêu cầu canh tác của bạn.'}
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full bg-danger animate-ping inline-block" />
-                              Nói rõ ràng bằng tiếng Việt (giọng Bắc, Trung, Nam)
-                            </span>
-                            <button
-                              type="button"
-                              onClick={stopSpeechRecognition}
-                              className="px-3 py-1.5 bg-danger hover:bg-danger/90 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm"
-                            >
-                              <Square size={13} fill="currentColor" /> Dừng thu âm
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {speechState === 'processing' && (
-                        <div className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
-                          <RefreshCw size={15} className="animate-spin text-primary" /> Đang hoàn tất chuyển giọng nói thành văn bản...
-                        </div>
-                      )}
-
-                      {speechState === 'transcript_ready' && (
-                        <div className="space-y-2.5">
-                          <textarea
-                            value={speechTranscript}
-                            onChange={(e) => setSpeechTranscript(e.target.value)}
-                            placeholder="Chưa có nội dung nhận diện..."
-                            className="w-full text-sm p-2.5 rounded-xl border border-border bg-slate-50 dark:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
-                            rows={2}
-                          />
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] text-muted-foreground">
-                              💡 Bạn có thể trực tiếp sửa văn bản phía trên trước khi nạp vào câu hỏi.
-                            </span>
-                            <div className="flex items-center gap-2">
                               <button
                                 type="button"
                                 onClick={startSpeechRecognition}
-                                className="px-3 py-1.5 text-xs text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                                className="px-3 py-1 text-xs font-medium bg-primary text-white rounded-lg hover:bg-primary/90"
                               >
-                                Nói lại
-                              </button>
-                              <button
-                                type="button"
-                                onClick={confirmSpeechTranscript}
-                                disabled={!speechTranscript.trim()}
-                                className="px-3 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors flex items-center gap-1 shadow-sm disabled:opacity-50"
-                              >
-                                <Check size={13} /> Xác nhận nạp vào chat
+                                Thử lại
                               </button>
                             </div>
                           </div>
-                        </div>
-                      )}
-
-                      {speechState === 'error' && (
-                        <div className="space-y-2">
-                          <div className="text-sm text-destructive bg-destructive/10 p-2.5 rounded-xl border border-destructive/20 flex items-center gap-2">
-                            <AlertTriangle size={15} className="shrink-0" />
-                            <span>{speechError || 'Không thể thu âm giọng nói.'}</span>
-                          </div>
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={cancelSpeechRecognition}
-                              className="px-3 py-1 text-xs text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
-                            >
-                              Hủy
-                            </button>
-                            <button
-                              type="button"
-                              onClick={startSpeechRecognition}
-                              className="px-3 py-1 text-xs font-medium bg-primary text-white rounded-lg hover:bg-primary/90"
-                            >
-                              Thử lại
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {/* Main Input Box */}
-                <div className="bg-white dark:bg-slate-900 border border-border/80 rounded-[24px] shadow-lg shadow-black/5 p-2 flex items-end gap-2 focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 transition-colors">
-                  <div className="flex gap-1 pb-1 pl-2">
-                    <button
-                      type="button"
-                      onClick={() => openUploadModal(null)}
-                      title="Tải tài liệu PDF/Docx bổ sung vào RAG"
-                      className="p-2 text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
-                    >
-                      <Paperclip size={18} />
-                    </button>
-
-                    <label
-                      title="Gửi ảnh để chẩn đoán bệnh dứa qua Edge Impulse"
-                      className="p-2 text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
-                    >
-                      <ImageIcon size={18} />
-                      <input id="chat-image-file-input" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-                    </label>
-
-                    <button
-                      type="button"
-                      onClick={toggleSpeechRecognition}
-                      title={isListening ? "Dừng ghi âm" : "Nói để nhập văn bản (Tiếng Việt)"}
-                      className={cn(
-                        "p-2 rounded-full transition-colors relative",
-                        isListening
-                          ? "bg-danger text-white motion-safe:animate-pulse shadow-md shadow-danger/30"
-                          : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
-                      )}
-                    >
-                      {isListening ? <MicOff size={18} /> : <Mic size={18} />}
-                      {isListening && (
-                        <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                          <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-danger opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-danger"></span>
-                        </span>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => { setVoiceMinimized(false); setIsVoiceModalOpen(true); }}
-                      title="Mở Chế độ Hội thoại Giọng nói Trực tiếp (ChatGPT Voice / Gemini Live Style)"
-                      className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-full transition-all relative group"
-                    >
-                      <Radio size={18} className="motion-safe:animate-pulse" />
-                      <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                        <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                      </span>
-                    </button>
-                  </div>
-
-                  <textarea
-                    className="flex-1 max-h-48 min-h-[44px] bg-transparent border-0 resize-none py-3 px-2 text-[14px] focus:outline-none focus:ring-0 custom-scrollbar leading-relaxed"
-                    placeholder="Hỏi về triệu chứng bệnh Wilt, độ ẩm đất, lịch tưới, quy trình dứa MD2..."
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        if (!isStreaming) handleSend();
-                      }
-                    }}
-                    disabled={isStreaming}
-                    rows={1}
-                    style={{ overflowY: input.split('\n').length > 1 ? 'auto' : 'hidden' }}
-                  />
-
-                  <div className="pb-1 pr-1 flex items-center gap-1">
-                    {isStreaming ? (
-                      <button onClick={handleStop} className="p-2.5 bg-danger text-white rounded-full hover:bg-red-600 transition-colors shadow-sm" title="Dừng sinh phản hồi">
-                        <Square size={16} fill="currentColor" />
-                      </button>
-                    ) : (
-                      <button onClick={handleSend} disabled={!input.trim() && !imageBase64} className={cn("p-2.5 rounded-full transition-colors", (input.trim() || imageBase64) ? "bg-primary text-white shadow-md hover:bg-primary-hover" : "bg-slate-100 dark:bg-slate-800 text-muted-foreground")} title="Gửi câu hỏi">
-                        <Send size={16} className={(input.trim() || imageBase64) ? "ml-0.5" : ""} />
-                      </button>
+                        )}
+                      </motion.div>
                     )}
-                  </div>
-                </div>
+                  </AnimatePresence>
 
-                <div className="text-center text-[11px] text-muted-foreground">
-                  Farm AI Agent cung cấp khuyến nghị dựa trên cẩm nang nông học chuyên sâu.
+                  {/* Main Input Box */}
+                  <div className="bg-white dark:bg-slate-900 border border-border/80 rounded-[24px] shadow-lg shadow-black/5 p-2 flex items-end gap-2 focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 transition-colors">
+                    <div className="flex gap-1 pb-1 pl-2">
+                      <button
+                        type="button"
+                        onClick={() => openUploadModal(null)}
+                        title="Tải tài liệu PDF/Docx bổ sung vào RAG"
+                        className="p-2 text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+                      >
+                        <Paperclip size={18} />
+                      </button>
+
+                      <label
+                        title="Gửi ảnh để chẩn đoán bệnh dứa qua Edge Impulse"
+                        className="p-2 text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
+                      >
+                        <ImageIcon size={18} />
+                        <input id="chat-image-file-input" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={toggleSpeechRecognition}
+                        title={isListening ? "Dừng ghi âm" : "Nói để nhập văn bản (Tiếng Việt)"}
+                        className={cn(
+                          "p-2 rounded-full transition-colors relative",
+                          isListening
+                            ? "bg-danger text-white motion-safe:animate-pulse shadow-md shadow-danger/30"
+                            : "text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800"
+                        )}
+                      >
+                        {isListening ? <MicOff size={18} /> : <Mic size={18} />}
+                        {isListening && (
+                          <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                            <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-danger opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-danger"></span>
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => { setVoiceMinimized(false); setIsVoiceModalOpen(true); }}
+                        title="Mở Chế độ Hội thoại Giọng nói Trực tiếp (ChatGPT Voice / Gemini Live Style)"
+                        className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-full transition-all relative group"
+                      >
+                        <Radio size={18} className="motion-safe:animate-pulse" />
+                        <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                          <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                      </button>
+                    </div>
+
+                    <textarea
+                      className="flex-1 max-h-48 min-h-[44px] bg-transparent border-0 resize-none py-3 px-2 text-[14px] focus:outline-none focus:ring-0 custom-scrollbar leading-relaxed"
+                      placeholder="Hỏi về triệu chứng bệnh Wilt, độ ẩm đất, lịch tưới, quy trình dứa MD2..."
+                      value={input}
+                      onChange={e => setInput(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          if (!isStreaming) handleSend();
+                        }
+                      }}
+                      disabled={isStreaming || creatingSession}
+                      rows={1}
+                      style={{ overflowY: input.split('\n').length > 1 ? 'auto' : 'hidden' }}
+                    />
+
+                    <div className="pb-1 pr-1 flex items-center gap-1">
+                      {isStreaming ? (
+                        <button onClick={handleStop} className="p-2.5 bg-danger text-white rounded-full hover:bg-red-600 transition-colors shadow-sm" title="Dừng sinh phản hồi">
+                          <Square size={16} fill="currentColor" />
+                        </button>
+                      ) : (
+                        <button onClick={handleSend} disabled={creatingSession||historyLoading||(!input.trim() && !imageBase64)} className={cn("p-2.5 rounded-full transition-colors", (input.trim() || imageBase64) ? "bg-primary text-white shadow-md hover:bg-primary-hover" : "bg-slate-100 dark:bg-slate-800 text-muted-foreground")} title="Gửi câu hỏi">
+                          <Send size={16} className={(input.trim() || imageBase64) ? "ml-0.5" : ""} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-center text-[11px] text-muted-foreground">
+                    Farm AI Agent cung cấp khuyến nghị dựa trên cẩm nang nông học chuyên sâu.
+                  </div>
                 </div>
               </div>
-            </div>
 
             </div>
 

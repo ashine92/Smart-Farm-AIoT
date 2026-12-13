@@ -1,0 +1,342 @@
+{
+  "scope": "REAL Qwen2.5:1.5b and hybrid retrieval, simulated inventory/DB/read handler/command transport",
+  "hardware_rpc_sent": 0,
+  "commands": [],
+  "reads": [],
+  "blocked_network": [],
+  "runs": [
+    {
+      "query": "Bật bơm test trong 1 phút.",
+      "reference": {},
+      "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+      "initial_answer": "Vui lòng chọn đối tượng để tiếp tục yêu cầu ban đầu.",
+      "initial_interaction": {
+        "kind": "selection",
+        "action_id": "[REDACTED]",
+        "status": "PENDING",
+        "title": "Chọn bơm/trạm cho yêu cầu này",
+        "field": "device_id",
+        "choices": [
+          {
+            "id": "020aef4f-12d3-491c-b2b5-f2d32ba763d2",
+            "label": "Trạm B — pump",
+            "farm_name": "Vườn simulator",
+            "channels": [
+              "pump"
+            ]
+          },
+          {
+            "id": "cf760254-b59c-4ff9-a768-0f4e309f0cbc",
+            "label": "Trạm C — pump",
+            "farm_name": "Vườn simulator",
+            "channels": [
+              "pump"
+            ]
+          }
+        ],
+        "farm_id": "0e2594dd-ca5a-42fd-a6de-56c021241bff",
+        "session_id": "3c6a3a32-ac3d-4dc5-a84c-3ba96df4d97f",
+        "confirm_label": "Tiếp tục",
+        "expires_at": "2026-12-08T04:03:29.618793+00:00",
+        "reason_code": "AMBIGUOUS_TARGET"
+      },
+      "commands_before_approval": 0,
+      "passed": false,
+      "error_type": "HTTPException",
+      "error": "409: Kênh bơm được chỉ định không thuộc đối tượng phù hợp đã chọn.",
+      "total_ms": 168672.167,
+      "trace": [
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:1",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 18.723,
+          "candidates": [
+            "device.control",
+            "pump.get_history",
+            "irrigation.analyze_need"
+          ],
+          "query": "Bật bơm test trong 1 phút.",
+          "query_tokens": [
+            "bật",
+            "bat",
+            "bơm",
+            "bom",
+            "test",
+            "trong",
+            "1",
+            "phút",
+            "phut"
+          ],
+          "total_tools_in_catalog": 3,
+          "authorized_tools_count": 3,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 2.01,
+          "top_scores": {
+            "device.control": 0.016393,
+            "pump.get_history": 0.016129,
+            "irrigation.analyze_need": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.392,
+          "duration_ms": 2.797,
+          "retrieval_focus": "full_request"
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:2",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 21.915,
+          "model_call_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:qwen:1",
+          "status": "completed"
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:3",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 113780.074,
+          "transport": "stream",
+          "model_call_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:qwen:1",
+          "status": "completed",
+          "started_offset_ms": 21.885,
+          "ttft_ms": 44954.167,
+          "started_monotonic_ns": 2454381423364,
+          "first_token_monotonic_ns": 2499335590215,
+          "latency_ms": 113758.163,
+          "duration_ms": 113758.163,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 79332028,
+            "prompt_eval_duration": 44142827000,
+            "eval_duration": 68799222000,
+            "total_duration": 113680374530,
+            "prompt_eval_count": 1566,
+            "eval_count": 512
+          }
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:4",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 113780.868,
+          "status": "rejected",
+          "reason": "INVALID_JSON_SCHEMA"
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:5",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 113788.289,
+          "candidates": [
+            "device.control",
+            "pump.get_history",
+            "irrigation.analyze_need"
+          ],
+          "query": "Bật bơm test trong 1 phút.",
+          "query_tokens": [
+            "bật",
+            "bat",
+            "bơm",
+            "bom",
+            "test",
+            "trong",
+            "1",
+            "phút",
+            "phut"
+          ],
+          "total_tools_in_catalog": 3,
+          "authorized_tools_count": 3,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 5.54,
+          "top_scores": {
+            "device.control": 0.016393,
+            "pump.get_history": 0.016129,
+            "irrigation.analyze_need": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.395,
+          "duration_ms": 7.119,
+          "retrieval_focus": "full_request"
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:6",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 113791.52,
+          "model_call_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:qwen:2",
+          "status": "completed"
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:7",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 168600.236,
+          "transport": "stream",
+          "model_call_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:qwen:2",
+          "status": "completed",
+          "started_offset_ms": 113791.51,
+          "ttft_ms": 44004.843,
+          "started_monotonic_ns": 2568151048043,
+          "first_token_monotonic_ns": 2612155891288,
+          "latency_ms": 54808.7,
+          "duration_ms": 54808.7,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 15848743,
+            "prompt_eval_duration": 43294732000,
+            "eval_duration": 10490693000,
+            "total_duration": 54792425787,
+            "prompt_eval_count": 1570,
+            "eval_count": 44
+          }
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:8",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 168600.674,
+          "action": "call_tool",
+          "tool": "device.control",
+          "purpose": "",
+          "proposed_arguments": {
+            "action": "on",
+            "duration_minutes": 1,
+            "channel_id": "pump_control_1234567890abcdefg"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 3.474,
+          "duration_ms": 3.474,
+          "total_decision_ms": 54812.174
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:9",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 168600.837,
+          "status": "capability_accepted",
+          "tool": "device.control",
+          "proposed_capability": "pump_control",
+          "requested_contract": {
+            "requested_acts": [
+              "pump_control"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:10",
+          "phase": "policy",
+          "phase_category": "validation_policy",
+          "phase_label": "Chính sách tương tác / xác nhận",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 168645.031,
+          "tool": "device.control",
+          "tool_call_id": null,
+          "status": "paused",
+          "kind": "selection",
+          "reason": "AMBIGUOUS_TARGET",
+          "target_resolution": {
+            "mode": "inherit",
+            "scope": "device",
+            "context_source": "unspecified",
+            "requested_device_id": null,
+            "capability": "pump_control",
+            "reference": {}
+          }
+        },
+        {
+          "event_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed:ev:11",
+          "phase": "response",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "turn_id": "5f6aa7db-9c63-485b-a8f0-4d48399652ed",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 168645.168,
+          "stop_reason": "WAITING_USER",
+          "turn_duration_ms": 168629.268,
+          "user_wait_ms": null,
+          "remaining_seconds": 131.37
+        }
+      ],
+      "stop_reason": "",
+      "llm_calls": 2,
+      "tool_attempts": 0,
+      "read_executions": 0,
+      "command_executions": 0
+    }
+  ]
+}

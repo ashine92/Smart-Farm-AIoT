@@ -35,8 +35,13 @@ async def lifespan(app: FastAPI):
     # Register all MCP tools for the agent
     from app.mcp.tools import register_all_tools
     register_all_tools()
+    from app.core.tool_evidence import attest_runtime
+    from app.mcp.core.tool_registry import tool_registry
+    app.state.tool_evidence_runtime = attest_runtime(tool_registry.execute)
     
     await init_db()
+    from app.services.pump_cycles import pump_cycle_worker
+    await pump_cycle_worker.start()
     
     # Sync tools to DB
     from app.core.database import get_session_context
@@ -63,7 +68,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log.error(f"Failed to sync MCP tools: {e}")
 
-    # Run knowledge base document auto-sync in background so Uvicorn binds port 8000 immediately (<2s, preventing Nginx 502 on startup)
+    # Optional AI/knowledge work must not block API startup or authentication.
     async def background_kb_auto_sync():
         try:
             from app.rag.knowledge_base.registry import get_knowledge_base_registry
@@ -78,7 +83,10 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             log.warning(f"Could not auto-sync knowledge base documents on startup: {e}")
 
-    asyncio.create_task(background_kb_auto_sync())
+    if not settings.evaluation_budget_enabled:
+        asyncio.create_task(background_kb_auto_sync())
+    else:
+        log.info("Evaluation: automatic document ingestion disabled; use explicitly prepared fixtures")
 
     await recommendation_worker.start()
     
@@ -102,11 +110,12 @@ async def lifespan(app: FastAPI):
         wlog = logging.getLogger("app.warmup")
         # Preload independently: cold embeddings must not delay model warm-up.
         try:
-            import httpx
-            ollama_model = (getattr(settings, "ollama_model", "") or "").strip() or "qwen2.5:1.5b"
+            from app.core.http_client import background_http_client
+            ollama_model = (getattr(settings, "ollama_model", "") or "").strip() or "qwen2.5:7b"
+            warmup_ctx = int(getattr(settings, "ollama_num_ctx", 32768) or 32768)
             ollama_url = f"{settings.ollama_host.rstrip('/')}/api/chat"
-            wlog.info("Warming up Ollama model '%s' at %s...", ollama_model, ollama_url)
-            async with httpx.AsyncClient(timeout=90.0) as client:
+            wlog.info("Warming up Ollama model '%s' (num_ctx=%d) at %s...", ollama_model, warmup_ctx, ollama_url)
+            async with background_http_client(timeout=120.0) as client:
                 resp = await client.post(
                     ollama_url,
                     json={
@@ -114,7 +123,7 @@ async def lifespan(app: FastAPI):
                         "messages": [{"role": "user", "content": "ok"}],
                         "stream": False,
                         "keep_alive": -1,
-                        "options": {"num_predict": 1, "num_ctx": 4096, "temperature": 0.0},
+                        "options": {"num_predict": 1, "num_ctx": warmup_ctx, "temperature": 0.0},
                     },
                 )
                 if resp.status_code == 200:
@@ -126,6 +135,16 @@ async def lifespan(app: FastAPI):
             
     asyncio.create_task(warmup_embedding())
     asyncio.create_task(warmup_ollama())
+
+    async def warmup_approved_knowledge():
+        from app.rag.retrieval.approved_scope import load_scope, async_lexical_evidence
+        try:
+            docs, chunks = await load_scope()
+            if docs:
+                await async_lexical_evidence("warmup", docs, chunks, 1)
+        except Exception as error:
+            logging.getLogger("app.warmup").warning("Approved knowledge warm-up: %s", type(error).__name__)
+    asyncio.create_task(warmup_approved_knowledge())
 
     async def refresh_tool_embeddings():
         # Refresh fingerprints outside chat requests, including catalog changes.
@@ -159,7 +178,9 @@ async def lifespan(app: FastAPI):
 
             if rows:
                 rlog.info("Resuming %d interrupted document extraction(s): %s", len(rows), [r[1] for r in rows])
-                pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
+                pipeline_svc = await asyncio.to_thread(
+                    lambda: KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
+                )
                 for doc_id, doc_title in rows:
                     try:
                         async with get_session_context() as db:
@@ -180,7 +201,9 @@ async def lifespan(app: FastAPI):
                 unindexed_approved = (await db.execute(app_stmt)).all()
 
             if unindexed_approved:
-                pipeline_svc = KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
+                pipeline_svc = await asyncio.to_thread(
+                    lambda: KnowledgePipelineService(rag_pipeline=get_rag_pipeline())
+                )
                 for doc_id, doc_title in unindexed_approved:
                     try:
                         async with get_session_context() as db:
@@ -193,7 +216,8 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             rlog.warning("Interrupted document recovery check failed: %s", e)
 
-    asyncio.create_task(resume_interrupted_document_extractions())
+    if not settings.evaluation_budget_enabled:
+        asyncio.create_task(resume_interrupted_document_extractions())
     
     global sensor_worker_task, pump_worker_task
     sensor_worker_task = asyncio.create_task(
@@ -212,6 +236,7 @@ async def lifespan(app: FastAPI):
         pump_worker_task.cancel()
         await asyncio.gather(pump_worker_task, return_exceptions=True)
     await recommendation_worker.stop()
+    await pump_cycle_worker.stop()
     await close_db()
 
 

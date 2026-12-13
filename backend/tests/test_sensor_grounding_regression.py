@@ -916,3 +916,71 @@ def test_19_before_after_benchmark_metrics_100_percent():
     assert after["temporal_grounding_accuracy_pct"] == 100.0
     assert after["station_attribution_accuracy_pct"] == 100.0
     assert after["llm_inferences_per_simple_sensor_query"] == 0
+
+
+def test_20_target_station_matches_internal_uuid_and_compacted_dict():
+    """
+    AG01 regression: when `target_station` is the internal device UUID (while records
+    carry the ThingsBoard UUID in `device_id`/`tb_device_id` and `provenance.devices`
+    links `id` <-> `tb_id`), projection must retain the station's records for both
+    raw list and compacted `{"items": [...]}` payloads.
+    """
+    from app.agents.operational_results import render_operation
+
+    internal_uuid = "fec0288c-d709-4eaf-a3b1-5d268db1a8de"
+    tb_uuid = "acf22440-d448-11f1-bab1-0dcd09e3d48b"
+    farm_id = "11497658-c7a1-43a8-a1f2-a973af70537a"
+    raw_list = [
+        {
+            "id": "tb-1797121060853-DATA",
+            "device_id": tb_uuid,
+            "tb_device_id": tb_uuid,
+            "station_name": "DATA",
+            "farm_id": farm_id,
+            "is_online": True,
+            "temperature": 32.3,
+            "humidity": 72.8,
+            "soil_moisture": 0.0,
+            "soil_temperature": 0.0,
+            "recorded_at": "13-12-2026 07:17:40",
+            "provenance": {
+                "source": "thingsboard_live",
+                "is_offline_fallback": False,
+                "query_timestamp": "2026-12-13T00:18:01.091739+00:00",
+                "devices": [
+                    {
+                        "id": internal_uuid,
+                        "name": "DATA",
+                        "tb_id": tb_uuid,
+                        "is_online": True,
+                    }
+                ],
+            },
+        }
+    ]
+    compacted = {"items": raw_list, "returned_count": 100, "omitted_count": 99}
+    query = f"Độ ẩm đất đo tại trạm {tb_uuid} của Nông trại Dứa HCM trong 24 giờ qua thế nào?"
+
+    for payload in (raw_list, compacted):
+        for target in (internal_uuid, tb_uuid, "DATA"):
+            proj = project_sensor_results(
+                raw_tool_output=payload,
+                requested_metrics=["soil_moisture"],
+                hours_requested=24,
+                target_station=target,
+                farm_id=farm_id,
+            )
+            assert proj["overall_temporal_status"] == "CURRENT_FRESH"
+            assert proj["stations"] == ["DATA"]
+            assert proj["latest_in_window_by_station"]["DATA"]["metrics"]["soil_moisture"]["value"] == 0.0
+
+    rendered = render_operation(
+        "database.query_sensors",
+        MCPToolResult.json_result(raw_list),
+        args={"farm_id": farm_id, "device_id": internal_uuid, "hours": 24, "sensor_type": "soil_moisture"},
+        query=query,
+    )
+    assert "Không có dữ liệu" not in rendered
+    assert "DATA" in rendered
+    assert "0.0%" in rendered
+    assert "Nhiệt độ không khí" not in rendered

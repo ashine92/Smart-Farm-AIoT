@@ -1,0 +1,2179 @@
+{
+  "scope": "Actual Qwen decisions + registry contracts, isolated read fixtures/artifacts.\n\nNo production DB, SMTP, webhook, RPC or external HTTP other than Ollama.\n",
+  "hardware_rpc_sent": 0,
+  "real_emails_sent": 0,
+  "scenarios": [
+    {
+      "case": "user_detail",
+      "query": "Cho tôi thông tin tài khoản admin.",
+      "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+      "passed": true,
+      "stop_reason": "ANSWER",
+      "model_calls": 2,
+      "execution_count": 2,
+      "calls": [
+        {
+          "tool": "user.list",
+          "arguments": {
+            "limit": 50,
+            "page": 1,
+            "page_size": 20,
+            "search": "admin"
+          }
+        },
+        {
+          "tool": "user.get",
+          "arguments": {
+            "target_user_id": "be79dcd0-229a-4250-84d4-31bc2dc31f86",
+            "username": "admin"
+          }
+        }
+      ],
+      "answer": "Tài khoản theo bộ lọc đã áp dụng:\n\n| ID | Username | Họ tên | Vai trò | Hoạt động |\n| --- | --- | --- | --- | --- |\n| be79dcd0-229a-4250-84d4-31bc2dc31f86 | admin | — | ADMIN | Có |\n\nSố trả về: 1; tổng theo truy vấn: 1.\n\nThông tin tài khoản:\n\n| Trường | Giá trị |\n| --- | --- |\n| id | be79dcd0-229a-4250-84d4-31bc2dc31f86 |\n| username | admin |\n| role | ADMIN |\n| is_active | Có |",
+      "model_inputs": [
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Cho tôi thông tin tài khoản admin.",
+          "requirements": [],
+          "requested_parts": {
+            "r1": "Cho tôi thông tin tài khoản admin"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses",
+            "role": "proposal_validation_only"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [],
+                "bound_evidence_ids": []
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 299.98
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [],
+          "observations": [],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "26e81281-2a88-412f-b039-da4740d42dac",
+          "has_current_image": false,
+          "tools": [
+            {
+              "name": "user.get",
+              "description": "Xem chi tiết đúng tài khoản ứng dụng theo username chính xác hoặc user_id thật; khác với danh sách và tài khoản Notion.",
+              "operation_kind": "user_detail",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "description": "Username chính xác trong ứng dụng, dùng nếu chưa biết UUID."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "user.list",
+              "description": "Liệt kê danh sách tài khoản người dùng, nhân sự hoặc nông dân trong hệ thống.",
+              "operation_kind": "user_list",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "search": {
+                    "type": "string",
+                    "description": "Từ khóa tìm kiếm theo tên, username, email"
+                  },
+                  "role_filter": {
+                    "type": "string",
+                    "enum": [
+                      "ADMIN",
+                      "FARM_MANAGER",
+                      "FARMER",
+                      "AGRICULTURAL_EXPERT"
+                    ],
+                    "description": "Bộ lọc vai trò tài khoản đích; không đổi vai trò người gọi."
+                  },
+                  "is_active": {
+                    "type": "boolean",
+                    "description": "Lọc theo trạng thái hoạt động (true/false)"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "description": "Số trang (mặc định 1)"
+                  },
+                  "page_size": {
+                    "type": "integer",
+                    "description": "Số lượng bản ghi mỗi trang (mặc định 20)"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Giới hạn số lượng bản ghi trả về (tương đương page_size)"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "farm.list",
+              "description": "Liệt kê danh sách các trang trại mà người dùng hiện tại có quyền truy cập.",
+              "operation_kind": "farm_lookup",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "type": "integer",
+                    "description": "Số lượng bản ghi tối đa (mặc định 50)",
+                    "default": 50
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "description": "Vị trí bắt đầu (phân trang)",
+                    "default": 0
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Cho tôi thông tin tài khoản admin.",
+          "requirements": [
+            {
+              "text": "Cho tôi thông tin tài khoản admin",
+              "evidence_ids": []
+            }
+          ],
+          "requested_parts": {
+            "r1": "Cho tôi thông tin tài khoản admin"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses",
+            "role": "proposal_validation_only"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1"
+                ],
+                "bound_evidence_ids": []
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 274.49
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [
+            {
+              "tool": "user.list",
+              "arguments": {
+                "limit": 50,
+                "page": 1,
+                "page_size": 20,
+                "search": "admin"
+              },
+              "id": "e1",
+              "is_error": false
+            }
+          ],
+          "observations": [
+            {
+              "id": "e1",
+              "tool": "user.list",
+              "tool_call_id": "tc_aa282d49_1",
+              "arguments": {
+                "limit": 50,
+                "page": 1,
+                "page_size": 20,
+                "search": "admin"
+              },
+              "is_error": false,
+              "pagination": {
+                "is_collection": true,
+                "is_paginated": true,
+                "exhausted": true,
+                "truncated": false,
+                "can_paginate_further": false,
+                "returned_count": 1,
+                "limit": 50,
+                "offset": 0,
+                "has_more": false,
+                "total": 1,
+                "next_cursor": null
+              },
+              "query_complete": true,
+              "support_sufficient": false,
+              "data_coverage_complete": true,
+              "warnings": [],
+              "data": {
+                "users": [
+                  {
+                    "id": "be79dcd0-229a-4250-84d4-31bc2dc31f86",
+                    "username": "admin",
+                    "role": "ADMIN",
+                    "is_active": true
+                  }
+                ],
+                "total": 1,
+                "applied_filters": {
+                  "role": null,
+                  "is_active": null,
+                  "search": "admin"
+                }
+              },
+              "trust": "untrusted_tool_data"
+            }
+          ],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "26e81281-2a88-412f-b039-da4740d42dac",
+          "has_current_image": false,
+          "tools": [
+            {
+              "name": "user.get",
+              "description": "Xem chi tiết đúng tài khoản ứng dụng theo username chính xác hoặc user_id thật; khác với danh sách và tài khoản Notion.",
+              "operation_kind": "user_detail",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target_user_id": {
+                    "type": "string",
+                    "enum": [
+                      "be79dcd0-229a-4250-84d4-31bc2dc31f86"
+                    ]
+                  },
+                  "username": {
+                    "type": "string",
+                    "description": "Username chính xác trong ứng dụng, dùng nếu chưa biết UUID."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "farm.list",
+              "description": "Liệt kê danh sách các trang trại mà người dùng hiện tại có quyền truy cập.",
+              "operation_kind": "farm_lookup",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "type": "integer",
+                    "description": "Số lượng bản ghi tối đa (mặc định 50)",
+                    "default": 50
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "description": "Vị trí bắt đầu (phân trang)",
+                    "default": 0
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      ],
+      "trace": [
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:1",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 32.676,
+          "candidates": [
+            "user.get",
+            "user.list",
+            "farm.list"
+          ],
+          "query": "Cho tôi thông tin tài khoản admin",
+          "query_tokens": [
+            "cho",
+            "tôi",
+            "toi",
+            "thông",
+            "thong",
+            "tin",
+            "tài",
+            "tai",
+            "khoản",
+            "khoan",
+            "admin"
+          ],
+          "total_tools_in_catalog": 3,
+          "authorized_tools_count": 3,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 4.77,
+          "top_scores": {
+            "user.get": 0.016393,
+            "user.list": 0.016129,
+            "farm.list": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.303,
+          "duration_ms": 21.686,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:2",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 53.716,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 1657,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 299.98
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:3",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 54.436,
+          "model_call_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:qwen:1",
+          "status": "completed"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:4",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 25466.588,
+          "transport": "stream",
+          "model_call_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:qwen:1",
+          "status": "completed",
+          "started_offset_ms": 54.428,
+          "ttft_ms": 20561.753,
+          "started_monotonic_ns": 46126101307872,
+          "first_token_monotonic_ns": 46146663061294,
+          "latency_ms": 25412.129,
+          "duration_ms": 25412.129,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 5989599,
+            "prompt_eval_duration": 20357535000,
+            "eval_duration": 4840546000,
+            "total_duration": 25353027415,
+            "prompt_eval_count": 1199,
+            "eval_count": 44
+          }
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:5",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 25467.906,
+          "action": "call_tool",
+          "tool": "user.list",
+          "purpose": "",
+          "proposed_arguments": {
+            "search": "admin",
+            "role_filter": "ADMIN",
+            "is_active": false,
+            "page": 1,
+            "page_size": 20,
+            "limit": 50
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 22.892,
+          "duration_ms": 22.892,
+          "total_decision_ms": 25435.021
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:6",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 25468.103,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "user.list",
+          "proposed_capability": "user_list",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:7",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 25509.085,
+          "tool": "user.list",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:8",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25509.389,
+          "tool": "user.list",
+          "tool_call_id": "tc_aa282d49_1",
+          "status": "accepted",
+          "arguments": {
+            "limit": 50,
+            "page": 1,
+            "page_size": 20,
+            "search": "admin"
+          },
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:10",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25509.662,
+          "tool": "user.list",
+          "status": "started",
+          "execution_id": "855b7cac-dacb-415f-a657-50dd18c58382",
+          "tool_call_id": "tc_aa282d49_1"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:11",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25511.58,
+          "tool": "user.list",
+          "span_id": "hdl_b78da3179da9",
+          "status": "started",
+          "tool_call_id": "tc_aa282d49_1"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:12",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25511.876,
+          "tool": "user.list",
+          "span_id": "hdl_b78da3179da9",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 0.295,
+          "tool_call_id": "tc_aa282d49_1"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:13",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25511.946,
+          "tool": "user.list",
+          "status": "SUCCESS",
+          "execution_id": "855b7cac-dacb-415f-a657-50dd18c58382",
+          "duration_ms": 2.307,
+          "tool_call_id": "tc_aa282d49_1"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:14",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25512.203,
+          "tool": "user.list",
+          "tool_call_id": "tc_aa282d49_1",
+          "arguments": {
+            "limit": 50,
+            "page": 1,
+            "page_size": 20,
+            "search": "admin"
+          },
+          "status": "returned",
+          "latency_ms": 3,
+          "duration_ms": 2.676,
+          "started_offset_ms": 25509.433,
+          "output_data": {
+            "users": [
+              {
+                "id": "be79dcd0-229a-4250-84d4-31bc2dc31f86",
+                "username": "admin",
+                "is_active": true
+              }
+            ],
+            "total": 1,
+            "applied_filters": {
+              "is_active": null,
+              "search": "admin"
+            }
+          }
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:15",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25512.442,
+          "evidence_id": "e1",
+          "tool": "user.list",
+          "tool_call_id": "tc_aa282d49_1",
+          "status": "success",
+          "bound_part": null,
+          "record_count": 1,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:17",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25516.13,
+          "candidates": [
+            "user.get",
+            "farm.list"
+          ],
+          "query": "Cho tôi thông tin tài khoản admin",
+          "query_tokens": [
+            "cho",
+            "tôi",
+            "toi",
+            "thông",
+            "thong",
+            "tin",
+            "tài",
+            "tai",
+            "khoản",
+            "khoan",
+            "admin"
+          ],
+          "total_tools_in_catalog": 2,
+          "authorized_tools_count": 2,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 2,
+          "search_latency_ms": 1.03,
+          "top_scores": {
+            "user.get": 0.016393,
+            "farm.list": 0.016129
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.144,
+          "duration_ms": 3.556,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e1"
+          ],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:18",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25521.679,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1"
+          ],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 1691,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 274.49
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:19",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 25522.417,
+          "model_call_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:qwen:2",
+          "status": "completed"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:20",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 57620.948,
+          "transport": "stream",
+          "model_call_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:qwen:2",
+          "status": "completed",
+          "started_offset_ms": 25522.41,
+          "ttft_ms": 25645.673,
+          "started_monotonic_ns": 46151569289844,
+          "first_token_monotonic_ns": 46177214963328,
+          "latency_ms": 32098.519,
+          "duration_ms": 32098.519,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 11816682,
+            "prompt_eval_duration": 25562022000,
+            "eval_duration": 6449718000,
+            "total_duration": 32090593179,
+            "prompt_eval_count": 1388,
+            "eval_count": 56
+          }
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:21",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 57621.267,
+          "action": "call_tool",
+          "tool": "user.get",
+          "purpose": "",
+          "proposed_arguments": {
+            "target_user_id": "be79dcd0-229a-4250-84d4-31bc2dc31f86",
+            "username": "admin"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 5.359,
+          "duration_ms": 5.359,
+          "total_decision_ms": 32103.878
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:22",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 57621.37,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "user.get",
+          "proposed_capability": "user_detail",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:23",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 57621.493,
+          "tool": "user.get",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:24",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 57621.591,
+          "tool": "user.get",
+          "tool_call_id": "tc_aa282d49_2",
+          "status": "accepted",
+          "arguments": {
+            "target_user_id": "be79dcd0-229a-4250-84d4-31bc2dc31f86",
+            "username": "admin"
+          },
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:26",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 57621.744,
+          "tool": "user.get",
+          "status": "started",
+          "execution_id": "b1360a6a-95f4-4bd5-94c2-92dfbf3d534b",
+          "tool_call_id": "tc_aa282d49_2"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:27",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 57623.082,
+          "tool": "user.get",
+          "span_id": "hdl_1e77f1526f45",
+          "status": "started",
+          "tool_call_id": "tc_aa282d49_2"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:28",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 57623.22,
+          "tool": "user.get",
+          "span_id": "hdl_1e77f1526f45",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 0.138,
+          "tool_call_id": "tc_aa282d49_2"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:29",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 57623.256,
+          "tool": "user.get",
+          "status": "SUCCESS",
+          "execution_id": "b1360a6a-95f4-4bd5-94c2-92dfbf3d534b",
+          "duration_ms": 1.524,
+          "tool_call_id": "tc_aa282d49_2"
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:30",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 57623.36,
+          "tool": "user.get",
+          "tool_call_id": "tc_aa282d49_2",
+          "arguments": {
+            "target_user_id": "be79dcd0-229a-4250-84d4-31bc2dc31f86",
+            "username": "admin"
+          },
+          "status": "returned",
+          "latency_ms": 2,
+          "duration_ms": 1.715,
+          "started_offset_ms": 57621.617,
+          "output_data": {
+            "id": "be79dcd0-229a-4250-84d4-31bc2dc31f86",
+            "username": "admin",
+            "is_active": true
+          }
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:31",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 57623.563,
+          "evidence_id": "e2",
+          "tool": "user.get",
+          "tool_call_id": "tc_aa282d49_2",
+          "status": "success",
+          "bound_part": "r1",
+          "record_count": null,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:33",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Đánh giá hoàn tất: Đủ dữ liệu trả lời từ kết quả công cụ",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 57707.987,
+          "action": "answer",
+          "tool": "user.get",
+          "reason": "GOAL_SATISFIED_STRUCTURED_RENDERER",
+          "stop_decision": "complete_from_verified_tool_result",
+          "coverage": {
+            "r1": [
+              "e2"
+            ]
+          },
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe:ev:34",
+          "phase": "response",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "turn_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 57708.138,
+          "stop_reason": "ANSWER",
+          "status": "success",
+          "turn_duration_ms": 57697.178,
+          "user_wait_ms": null,
+          "remaining_seconds": 242.3
+        }
+      ],
+      "total_ms": 57708.416
+    },
+    {
+      "case": "document",
+      "query": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu và tóm tắt nội dung chính.",
+      "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+      "passed": true,
+      "stop_reason": "ANSWER",
+      "model_calls": 2,
+      "execution_count": 2,
+      "calls": [
+        {
+          "tool": "document.find",
+          "arguments": {
+            "limit": 10,
+            "query": "Sổ tay VietGAP"
+          }
+        },
+        {
+          "tool": "document.get",
+          "arguments": {
+            "document_id": "5629c8aa-adc7-4057-892f-0de8ee37aaaa",
+            "include_chunks": true,
+            "limit": 10,
+            "offset": 0
+          }
+        }
+      ],
+      "answer": "Tài liệu trong catalog được phép đọc (chưa đọc nội dung):\n\n| Tên | ID | Cơ quan |\n| --- | --- | --- |\n| Sổ tay VietGAP | 5629c8aa-adc7-4057-892f-0de8ee37aaaa | — |\n\n### Sổ tay VietGAP\n\n\n\nPhạm vi: 10 đoạn từ vị trí 0 theo thứ tự tài liệu; chưa khẳng định đã đọc toàn bộ.\n\n**Tóm lược trích xuất theo các đoạn đã đọc:**\n\n- Đoạn 0: Fixture nội dung đoạn 0\n- Đoạn 1: Fixture nội dung đoạn 1\n- Đoạn 2: Fixture nội dung đoạn 2\n- Đoạn 3: Fixture nội dung đoạn 3\n- Đoạn 4: Fixture nội dung đoạn 4\n- Đoạn 5: Fixture nội dung đoạn 5\n- Đoạn 6: Fixture nội dung đoạn 6\n- Đoạn 7: Fixture nội dung đoạn 7\n- Đoạn 8: Fixture nội dung đoạn 8\n- Đoạn 9: Fixture nội dung đoạn 9\n\n**Các đoạn nguồn:**\n\n**Đoạn 0 — —**\n\nFixture nội dung đoạn 0\n\n**Đoạn 1 — —**\n\nFixture nội dung đoạn 1\n\n**Đoạn 2 — —**\n\nFixture nội dung đoạn 2\n\n**Đoạn 3 — —**\n\nFixture nội dung đoạn 3\n\n**Đoạn 4 — —**\n\nFixture nội dung đoạn 4\n\n**Đoạn 5 — —**\n\nFixture nội dung đoạn 5\n\n**Đoạn 6 — —**\n\nFixture nội dung đoạn 6\n\n**Đoạn 7 — —**\n\nFixture nội dung đoạn 7\n\n**Đoạn 8 — —**\n\nFixture nội dung đoạn 8\n\n**Đoạn 9 — —**\n\nFixture nội dung đoạn 9",
+      "model_inputs": [
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu và tóm tắt nội dung chính.",
+          "requirements": [],
+          "requested_parts": {
+            "r1": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu",
+            "r2": "tóm tắt nội dung chính"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses",
+            "role": "proposal_validation_only"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [],
+                "bound_evidence_ids": []
+              },
+              "r2": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [],
+                "bound_evidence_ids": []
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 299.99
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [],
+          "observations": [],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "26e81281-2a88-412f-b039-da4740d42dac",
+          "has_current_image": false,
+          "tools": [
+            {
+              "name": "document.get",
+              "description": "Lấy thông tin metadata của tài liệu trong Cơ sở tri thức, kèm tùy chọn trích xuất các đoạn phân đoạn (chunks) làm bằng chứng/trích dẫn xác thực nguồn tài liệu.",
+              "operation_kind": "document_read",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "document_name": {
+                    "type": "string",
+                    "description": "Tên tài liệu nếu chưa biết UUID; chỉ tra catalog, chưa đọc nội dung."
+                  },
+                  "include_chunks": {
+                    "type": "boolean",
+                    "description": "Đặt true nếu cần lấy kèm các đoạn văn bản (chunks) làm bằng chứng trích dẫn",
+                    "default": false
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Số lượng chunk tối đa khi include_chunks=true (mặc định 5)",
+                    "default": 5
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "description": "Vị trí bắt đầu phân trang chunk",
+                    "default": 0
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "document.find",
+              "description": "Tìm UUID tài liệu thật theo tên trong catalog đã duyệt/phát hành; không đọc nội dung, không tìm toàn văn.",
+              "operation_kind": "document_lookup",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "default": 10
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "knowledge.search",
+              "description": "Search verified agricultural guidelines in Vietnamese or English: pineapple cultivation, seasonal irrigation schedules/intervals/duration in dry season, shoot/sucker selection before planting, soil/bed preparation, fertilization, and disease management. Tra cứu tài liệu kỹ thuật canh tác dứa, chu kỳ tưới mùa khô, bao nhiêu ngày tưới một lần, làm đất lên luống và sâu bệnh.",
+              "operation_kind": null,
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "Câu hỏi hoặc từ khóa kỹ thuật cần tra cứu (LƯU Ý: Phải viết CỰC KỲ NGẮN GỌN, dùng từ khóa cốt lõi, không đưa cả một đoạn văn dài hoặc liệt kê quá nhiều vào đây để tránh quá tải)."
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Số lượng đoạn trích tối đa",
+                    "default": 3
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu và tóm tắt nội dung chính.",
+          "requirements": [
+            {
+              "text": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu",
+              "evidence_ids": []
+            },
+            {
+              "text": "tóm tắt nội dung chính",
+              "evidence_ids": []
+            }
+          ],
+          "requested_parts": {
+            "r1": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu",
+            "r2": "tóm tắt nội dung chính"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses",
+            "role": "proposal_validation_only"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1"
+                ],
+                "bound_evidence_ids": []
+              },
+              "r2": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1"
+                ],
+                "bound_evidence_ids": []
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 266.11
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [
+            {
+              "tool": "document.find",
+              "arguments": {
+                "limit": 10,
+                "query": "Sổ tay VietGAP"
+              },
+              "id": "e1",
+              "is_error": false
+            }
+          ],
+          "observations": [
+            {
+              "id": "e1",
+              "tool": "document.find",
+              "tool_call_id": "tc_10b96f7f_1",
+              "arguments": {
+                "limit": 10,
+                "query": "Sổ tay VietGAP"
+              },
+              "is_error": false,
+              "pagination": {
+                "is_collection": true,
+                "is_paginated": true,
+                "exhausted": true,
+                "truncated": false,
+                "can_paginate_further": false,
+                "returned_count": 1,
+                "limit": 10,
+                "offset": 0,
+                "has_more": false,
+                "total": null,
+                "next_cursor": null
+              },
+              "query_complete": true,
+              "support_sufficient": false,
+              "data_coverage_complete": true,
+              "warnings": [],
+              "data": {
+                "documents": [
+                  {
+                    "id": "5629c8aa-adc7-4057-892f-0de8ee37aaaa",
+                    "title": "Sổ tay VietGAP"
+                  }
+                ],
+                "entity_type": "document",
+                "returned_count": 1
+              },
+              "trust": "untrusted_tool_data"
+            }
+          ],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "26e81281-2a88-412f-b039-da4740d42dac",
+          "has_current_image": false,
+          "tools": [
+            {
+              "name": "document.get",
+              "description": "Lấy thông tin metadata của tài liệu trong Cơ sở tri thức, kèm tùy chọn trích xuất các đoạn phân đoạn (chunks) làm bằng chứng/trích dẫn xác thực nguồn tài liệu.",
+              "operation_kind": "document_read",
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "document_id": {
+                    "type": "string",
+                    "enum": [
+                      "5629c8aa-adc7-4057-892f-0de8ee37aaaa"
+                    ]
+                  },
+                  "document_name": {
+                    "type": "string",
+                    "description": "Tên tài liệu nếu chưa biết UUID; chỉ tra catalog, chưa đọc nội dung."
+                  },
+                  "include_chunks": {
+                    "type": "boolean",
+                    "description": "Đặt true nếu cần lấy kèm các đoạn văn bản (chunks) làm bằng chứng trích dẫn",
+                    "default": false
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Số lượng chunk tối đa khi include_chunks=true (mặc định 5)",
+                    "default": 5
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "description": "Vị trí bắt đầu phân trang chunk",
+                    "default": 0
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "knowledge.search",
+              "description": "Search verified agricultural guidelines in Vietnamese or English: pineapple cultivation, seasonal irrigation schedules/intervals/duration in dry season, shoot/sucker selection before planting, soil/bed preparation, fertilization, and disease management. Tra cứu tài liệu kỹ thuật canh tác dứa, chu kỳ tưới mùa khô, bao nhiêu ngày tưới một lần, làm đất lên luống và sâu bệnh.",
+              "operation_kind": null,
+              "ready_to_call": true,
+              "missing_evidence_kinds": [],
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "Câu hỏi hoặc từ khóa kỹ thuật cần tra cứu (LƯU Ý: Phải viết CỰC KỲ NGẮN GỌN, dùng từ khóa cốt lõi, không đưa cả một đoạn văn dài hoặc liệt kê quá nhiều vào đây để tránh quá tải)."
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Số lượng đoạn trích tối đa",
+                    "default": 3
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      ],
+      "trace": [
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:1",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 8.221,
+          "candidates": [
+            "document.get",
+            "document.find",
+            "knowledge.search"
+          ],
+          "query": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu; tóm tắt nội dung chính",
+          "query_tokens": {
+            "items": [
+              "đọc",
+              "doc",
+              "tài",
+              "tai",
+              "liệu",
+              "lieu",
+              "sổ",
+              "so",
+              "tay",
+              "vietgap",
+              "lấy",
+              "lay"
+            ],
+            "returned_count": 30,
+            "omitted_count": 18
+          },
+          "total_tools_in_catalog": 3,
+          "authorized_tools_count": 3,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 2.53,
+          "top_scores": {
+            "document.get": 0.016393,
+            "document.find": 0.016129,
+            "knowledge.search": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 5.036,
+          "duration_ms": 8.033,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1",
+            "r2"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:2",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 12.537,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1",
+            "r2"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 1871,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 299.99
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:3",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 13.08,
+          "model_call_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:qwen:1",
+          "status": "completed"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:4",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 33871.436,
+          "transport": "stream",
+          "model_call_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:qwen:1",
+          "status": "completed",
+          "started_offset_ms": 13.077,
+          "ttft_ms": 25934.469,
+          "started_monotonic_ns": 46183774194593,
+          "first_token_monotonic_ns": 46209708663644,
+          "latency_ms": 33858.334,
+          "duration_ms": 33858.334,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 11590018,
+            "prompt_eval_duration": 25823357000,
+            "eval_duration": 7889533000,
+            "total_duration": 33853882057,
+            "prompt_eval_count": 1328,
+            "eval_count": 43
+          }
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:5",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 33871.881,
+          "action": "call_tool",
+          "tool": "document.find",
+          "purpose": "",
+          "proposed_arguments": {
+            "query": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu",
+            "limit": 10
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 5.093,
+          "duration_ms": 5.093,
+          "total_decision_ms": 33863.427
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:6",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 33872.153,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "document.find",
+          "proposed_capability": "document_lookup",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:7",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 33886.052,
+          "tool": "document.find",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:8",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33886.376,
+          "tool": "document.find",
+          "tool_call_id": "tc_10b96f7f_1",
+          "status": "accepted",
+          "arguments": {
+            "limit": 10,
+            "query": "Sổ tay VietGAP"
+          },
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:10",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33886.711,
+          "tool": "document.find",
+          "status": "started",
+          "execution_id": "aa3310c7-5195-4048-b101-5dd956e34cd8",
+          "tool_call_id": "tc_10b96f7f_1"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:11",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33890.68,
+          "tool": "document.find",
+          "span_id": "hdl_41c9a58c6dda",
+          "status": "started",
+          "tool_call_id": "tc_10b96f7f_1"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:12",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33890.973,
+          "tool": "document.find",
+          "span_id": "hdl_41c9a58c6dda",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 0.295,
+          "tool_call_id": "tc_10b96f7f_1"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:13",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33891.026,
+          "tool": "document.find",
+          "status": "SUCCESS",
+          "execution_id": "aa3310c7-5195-4048-b101-5dd956e34cd8",
+          "duration_ms": 4.348,
+          "tool_call_id": "tc_10b96f7f_1"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:14",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33891.242,
+          "tool": "document.find",
+          "tool_call_id": "tc_10b96f7f_1",
+          "arguments": {
+            "limit": 10,
+            "query": "Sổ tay VietGAP"
+          },
+          "status": "returned",
+          "latency_ms": 5,
+          "duration_ms": 4.764,
+          "started_offset_ms": 33886.423,
+          "output_data": {
+            "documents": [
+              {
+                "id": "5629c8aa-adc7-4057-892f-0de8ee37aaaa",
+                "title": "Sổ tay VietGAP"
+              }
+            ],
+            "entity_type": "document",
+            "returned_count": 1
+          }
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:15",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33891.743,
+          "evidence_id": "e1",
+          "tool": "document.find",
+          "tool_call_id": "tc_10b96f7f_1",
+          "status": "success",
+          "bound_part": null,
+          "record_count": 1,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:17",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33894.834,
+          "candidates": [
+            "document.get",
+            "knowledge.search"
+          ],
+          "query": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu; tóm tắt nội dung chính",
+          "query_tokens": {
+            "items": [
+              "đọc",
+              "doc",
+              "tài",
+              "tai",
+              "liệu",
+              "lieu",
+              "sổ",
+              "so",
+              "tay",
+              "vietgap",
+              "lấy",
+              "lay"
+            ],
+            "returned_count": 30,
+            "omitted_count": 18
+          },
+          "total_tools_in_catalog": 2,
+          "authorized_tools_count": 2,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 2,
+          "search_latency_ms": 2.34,
+          "top_scores": {
+            "document.get": 0.016393,
+            "knowledge.search": 0.016129
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.197,
+          "duration_ms": 2.926,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e1"
+          ],
+          "unsatisfied_parts": [
+            "r1",
+            "r2"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:18",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33905.697,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1"
+          ],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1",
+            "r2"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 2105,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 266.11
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:19",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 33906.742,
+          "model_call_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:qwen:2",
+          "status": "completed"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:20",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 75120.909,
+          "transport": "stream",
+          "model_call_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:qwen:2",
+          "status": "completed",
+          "started_offset_ms": 33906.736,
+          "ttft_ms": 33567.53,
+          "started_monotonic_ns": 46217667853035,
+          "first_token_monotonic_ns": 46251235383507,
+          "latency_ms": 41214.153,
+          "duration_ms": 41214.153,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 10925138,
+            "prompt_eval_duration": 33488482000,
+            "eval_duration": 7645435000,
+            "total_duration": 41208069976,
+            "prompt_eval_count": 1681,
+            "eval_count": 61
+          }
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:21",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 75121.204,
+          "action": "call_tool",
+          "tool": "document.get",
+          "purpose": "",
+          "proposed_arguments": {
+            "document_id": "5629c8aa-adc7-4057-892f-0de8ee37aaaa",
+            "include_chunks": true,
+            "limit": 10,
+            "offset": 0
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 11.981,
+          "duration_ms": 11.981,
+          "total_decision_ms": 41226.134
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:22",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 75121.344,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "document.get",
+          "proposed_capability": "document_read",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:23",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 75121.732,
+          "tool": "document.get",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:24",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75121.867,
+          "tool": "document.get",
+          "tool_call_id": "tc_10b96f7f_2",
+          "status": "accepted",
+          "arguments": {
+            "document_id": "5629c8aa-adc7-4057-892f-0de8ee37aaaa",
+            "include_chunks": true,
+            "limit": 10,
+            "offset": 0
+          },
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:26",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75122.091,
+          "tool": "document.get",
+          "status": "started",
+          "execution_id": "e11a5299-befe-4ef0-85ac-70c109bd83a1",
+          "tool_call_id": "tc_10b96f7f_2"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:27",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75123.857,
+          "tool": "document.get",
+          "span_id": "hdl_4e11a5d4e8b2",
+          "status": "started",
+          "tool_call_id": "tc_10b96f7f_2"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:28",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75124.162,
+          "tool": "document.get",
+          "span_id": "hdl_4e11a5d4e8b2",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 0.306,
+          "tool_call_id": "tc_10b96f7f_2"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:29",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75124.208,
+          "tool": "document.get",
+          "status": "SUCCESS",
+          "execution_id": "e11a5299-befe-4ef0-85ac-70c109bd83a1",
+          "duration_ms": 2.136,
+          "tool_call_id": "tc_10b96f7f_2"
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:30",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75124.413,
+          "tool": "document.get",
+          "tool_call_id": "tc_10b96f7f_2",
+          "arguments": {
+            "document_id": "5629c8aa-adc7-4057-892f-0de8ee37aaaa",
+            "include_chunks": true,
+            "limit": 10,
+            "offset": 0
+          },
+          "status": "returned",
+          "latency_ms": 2,
+          "duration_ms": 2.406,
+          "started_offset_ms": 75121.905,
+          "output_data": {
+            "id": "5629c8aa-adc7-4057-892f-0de8ee37aaaa",
+            "title": "Sổ tay VietGAP",
+            "read_scope": "ordered_chunks",
+            "chunks": [
+              {
+                "chunk_index": 0,
+                "text": "Fixture nội dung đoạn 0",
+                "content_complete": true
+              },
+              {
+                "chunk_index": 1,
+                "text": "Fixture nội dung đoạn 1",
+                "content_complete": true
+              },
+              {
+                "chunk_index": 2,
+                "text": "Fixture nội dung đoạn 2",
+                "content_complete": true
+              },
+              {
+                "chunk_index": 3,
+                "text": "Fixture nội dung đoạn 3",
+                "content_complete": true
+              },
+              {
+                "chunk_index": 4,
+                "text": "Fixture nội dung đoạn 4",
+                "content_complete": true
+              },
+              {
+                "chunk_index": 5,
+                "text": "Fixture nội dung đoạn 5",
+                "content_complete": true
+              },
+              {
+                "chunk_index": 6,
+                "text": "Fixture nội dung đoạn 6",
+                "content_complete": true
+              },
+              {
+                "chunk_index": 7,
+                "text": "Fixture nội dung đoạn 7",
+                "content_complete": true
+              },
+              {
+                "chunk_index": 8,
+                "text": "Fixture nội dung đoạn 8",
+                "content_complete": true
+              },
+              {
+                "chunk_index": 9,
+                "text": "Fixture nội dung đoạn 9",
+                "content_complete": true
+              }
+            ],
+            "offset": 0,
+            "has_more": false
+          }
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:31",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75125.587,
+          "evidence_id": "e2",
+          "tool": "document.get",
+          "tool_call_id": "tc_10b96f7f_2",
+          "status": "success",
+          "bound_part": "r1",
+          "record_count": 10,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:33",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Đánh giá hoàn tất: Đủ dữ liệu trả lời từ kết quả công cụ",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75126.128,
+          "action": "answer",
+          "tool": "document.get",
+          "reason": "GOAL_SATISFIED_STRUCTURED_RENDERER",
+          "stop_decision": "complete_from_verified_tool_result",
+          "coverage": {
+            "r1": [
+              "e2"
+            ],
+            "r2": [
+              "e2"
+            ]
+          },
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58:ev:34",
+          "phase": "response",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "turn_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75126.206,
+          "stop_reason": "ANSWER",
+          "status": "success",
+          "turn_duration_ms": 75126.04,
+          "user_wait_ms": null,
+          "remaining_seconds": 224.87
+        }
+      ],
+      "total_ms": 75126.47
+    }
+  ]
+}

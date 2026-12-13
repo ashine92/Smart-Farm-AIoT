@@ -137,6 +137,7 @@ class TestIoTControlTool:
             action="on",
             device_type="pump",
             soil_moisture_pct=22.0,
+            forecast_rain_mm=0.0,  # Explicit safe weather fixture before testing confirmation.
             is_confirmed=False,  # Not confirmed yet
         )
         assert res.status == ToolStatus.PARTIAL_SUCCESS

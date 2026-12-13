@@ -1,0 +1,1221 @@
+[
+  {
+    "name": "database.query_sensors",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "Farm UUID (optional, inferred from context)"
+        },
+        "hours": {
+          "type": "integer",
+          "description": "Hours of history to query",
+          "default": 24
+        },
+        "sensor_type": {
+          "type": "string",
+          "description": "Optional sensor type filter"
+        },
+        "device_id": {
+          "type": "string",
+          "description": "Optional monitoring station / ThingsBoard device ID or name (e.g. 'SENSOR_2', 'sensor', 'ALL')"
+        }
+      },
+      "required": []
+    },
+    "handler": "(farm_id: Optional[str] = None, hours: int = 24, sensor_type: Optional[str] = None, device_id: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.database_tool",
+    "source_file": "/app/app/mcp/tools/database_tool.py",
+    "source_sha256": "dff3912189108cb72cf561fb3c1e617b2b7adeb39a302393ef3b9b9f68a40066",
+    "permission": "telemetry.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "sensor_tool.get_latest_telemetry",
+      "sensor_tool.get_telemetry_history"
+    ],
+    "operation_kind": "sensor_read",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "database.get_devices",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "Farm UUID (optional, inferred from context)"
+        },
+        "status": {
+          "type": "string",
+          "description": "Optional status filter"
+        }
+      },
+      "required": []
+    },
+    "handler": "(farm_id: Optional[str] = None, status: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.database_tool",
+    "source_file": "/app/app/mcp/tools/database_tool.py",
+    "source_sha256": "dff3912189108cb72cf561fb3c1e617b2b7adeb39a302393ef3b9b9f68a40066",
+    "permission": "device.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": "device_inventory",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "pump.get_history",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "Farm UUID (tùy chọn)"
+        },
+        "device_id": {
+          "type": "string",
+          "description": "Mã thiết bị bơm (tùy chọn)"
+        },
+        "days": {
+          "type": "integer",
+          "description": "Số ngày lịch sử cần truy vấn (mặc định 7)",
+          "default": 7
+        },
+        "hours": {
+          "type": "integer",
+          "description": "Số giờ lịch sử cần truy vấn (tùy chọn, ưu tiên hơn days nếu được cung cấp)"
+        },
+        "start_ts": {
+          "type": "integer",
+          "minimum": 0,
+          "x-backend-owned": true
+        },
+        "end_ts": {
+          "type": "integer",
+          "minimum": 0,
+          "x-backend-owned": true
+        },
+        "channel_id": {
+          "type": "string",
+          "x-backend-owned": true
+        }
+      },
+      "required": []
+    },
+    "handler": "(farm_id: Optional[str] = None, device_id: Optional[str] = None, days: int = 7, hours: Optional[int] = None, start_ts: Optional[int] = None, end_ts: Optional[int] = None, channel_id: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.database_tool",
+    "source_file": "/app/app/mcp/tools/database_tool.py",
+    "source_sha256": "dff3912189108cb72cf561fb3c1e617b2b7adeb39a302393ef3b9b9f68a40066",
+    "permission": "device.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "irrigation.pump_history",
+      "database.get_pump_history"
+    ],
+    "operation_kind": "history_read",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "database.get_alarms",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "Farm UUID (optional, inferred from context)"
+        },
+        "severity": {
+          "type": "string",
+          "description": "Optional severity filter"
+        }
+      },
+      "required": []
+    },
+    "handler": "(farm_id: Optional[str] = None, severity: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.database_tool",
+    "source_file": "/app/app/mcp/tools/database_tool.py",
+    "source_sha256": "dff3912189108cb72cf561fb3c1e617b2b7adeb39a302393ef3b9b9f68a40066",
+    "permission": "alarm.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": "alarm_read",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "device.control",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "description": "Device UUID or identifier"
+        },
+        "action": {
+          "type": "string",
+          "description": "Action to perform: 'on' or 'off'"
+        },
+        "farm_id": {
+          "type": "string",
+          "description": "Farm UUID (optional, inferred from context)"
+        },
+        "soil_moisture_pct": {
+          "type": "number",
+          "description": "Optional current soil moisture (% VWC) for safety interlock validation"
+        },
+        "forecast_rain_mm": {
+          "type": "number",
+          "description": "Optional forecast rainfall (mm) for safety interlock validation"
+        },
+        "duration_minutes": {
+          "type": "number",
+          "description": "Optional pump runtime duration in minutes (max 60)"
+        },
+        "channel_id": {
+          "type": "string",
+          "description": "Resolved device control channel ID"
+        },
+        "control_binding_hash": {
+          "type": "string",
+          "description": "Resolved device control binding fingerprint"
+        }
+      },
+      "required": [
+        "device_id",
+        "action"
+      ]
+    },
+    "handler": "(device_id: str, action: str, farm_id: Optional[str] = None, soil_moisture_pct: Optional[float] = None, forecast_rain_mm: Optional[float] = None, duration_minutes: Optional[float] = None, channel_id: Optional[str] = None, control_binding_hash: Optional[str] = None, context: Optional[Dict[str, Any]] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.database_tool",
+    "source_file": "/app/app/mcp/tools/database_tool.py",
+    "source_sha256": "dff3912189108cb72cf561fb3c1e617b2b7adeb39a302393ef3b9b9f68a40066",
+    "permission": "device.control",
+    "confirmation": true,
+    "side_effect": true,
+    "risk": "L2",
+    "availability": "READY",
+    "aliases": [
+      "iot.pump_start",
+      "iot.pump_stop"
+    ],
+    "operation_kind": "pump_control",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "knowledge.search",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Câu hỏi hoặc từ khóa kỹ thuật cần tra cứu (LƯU Ý: Phải viết CỰC KỲ NGẮN GỌN, dùng từ khóa cốt lõi, không đưa cả một đoạn văn dài hoặc liệt kê quá nhiều vào đây để tránh quá tải)."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Số lượng đoạn trích tối đa",
+          "default": 3
+        },
+        "doc_ids": {
+          "type": "array",
+          "description": "Danh sách ID tài liệu được chọn để lọc (tùy chọn)"
+        },
+        "project_ids": {
+          "type": "array",
+          "description": "Danh sách ID của knowledge project (tùy chọn)"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "handler": "(query: str, limit: int = 3, doc_ids: Optional[list] = None, project_ids: Optional[list] = None, farm_id: Optional[str] = None, top_k: Optional[int] = None, **_extra_kwargs: Any) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.rag_tool",
+    "source_file": "/app/app/mcp/tools/rag_tool.py",
+    "source_sha256": "6c250f1dacef75961edc317ecea660246f0eec071703d78043d8aea2233fb4f8",
+    "permission": "kb.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "kb.search",
+      "rag_tool.search_knowledge",
+      "knowledge_base.search"
+    ],
+    "operation_kind": "document_lookup",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "weather.get_current",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của nông trại (tùy chọn, tự động lấy từ nông trại đang chọn)"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Vĩ độ tùy chọn (bỏ trống để tự lấy GPS của nông trại)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Kinh độ tùy chọn (bỏ trống để tự lấy GPS của nông trại)"
+        }
+      },
+      "required": []
+    },
+    "handler": "(latitude: Optional[float] = None, longitude: Optional[float] = None, farm_id: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.weather_tool",
+    "source_file": "/app/app/mcp/tools/weather_tool.py",
+    "source_sha256": "28b5038afa4848538bf4865ad5e2873e03556f3f95846bb218a651a6c39d1949",
+    "permission": null,
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": "weather_read",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "weather.get_forecast",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của nông trại (tùy chọn, tự động lấy từ nông trại đang chọn)"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Vĩ độ tùy chọn (bỏ trống để tự lấy GPS của nông trại)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Kinh độ tùy chọn (bỏ trống để tự lấy GPS của nông trại)"
+        },
+        "days": {
+          "type": "integer",
+          "description": "Số ngày dự báo (1-7, mặc định 5)",
+          "default": 5
+        },
+        "granularity": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "hourly"
+          ],
+          "default": "daily",
+          "description": "daily: theo ngày; hourly: theo giờ"
+        },
+        "hours_ahead": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 72,
+          "default": 24,
+          "description": "Số giờ dự báo khi granularity=hourly"
+        }
+      },
+      "required": []
+    },
+    "handler": "(latitude: Optional[float] = None, longitude: Optional[float] = None, days: int = 5, farm_id: Optional[str] = None, granularity: str = 'daily', hours_ahead: int = 24) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.weather_tool",
+    "source_file": "/app/app/mcp/tools/weather_tool.py",
+    "source_sha256": "28b5038afa4848538bf4865ad5e2873e03556f3f95846bb218a651a6c39d1949",
+    "permission": null,
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": "weather_read",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "notification.send",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Notification type: email, webhook"
+        },
+        "recipient": {
+          "type": "string",
+          "description": "Recipient (email or webhook URL)"
+        },
+        "subject": {
+          "type": "string",
+          "description": "Subject line"
+        },
+        "message": {
+          "type": "string",
+          "description": "Message body"
+        }
+      },
+      "required": [
+        "type",
+        "recipient",
+        "subject",
+        "message"
+      ]
+    },
+    "handler": "(type: str, recipient: str, subject: str, message: str) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.notification_tool",
+    "source_file": "/app/app/mcp/tools/notification_tool.py",
+    "source_sha256": "f1cc557fb22f1f888e04d13078beef90ab1022f2a9eecafd33d1a44962fab8c2",
+    "permission": "alarm.manage",
+    "confirmation": true,
+    "side_effect": true,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": "email_send",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "notification.list",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của trang trại (tùy chọn)"
+        },
+        "unread_only": {
+          "type": "boolean",
+          "description": "Chỉ lấy thông báo chưa đọc",
+          "default": false
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Số lượng tối đa (mặc định 20)",
+          "default": 20
+        }
+      },
+      "required": []
+    },
+    "handler": "(farm_id: Optional[str] = None, unread_only: bool = False, limit: int = 20) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.notification_tool",
+    "source_file": "/app/app/mcp/tools/notification_tool.py",
+    "source_sha256": "f1cc557fb22f1f888e04d13078beef90ab1022f2a9eecafd33d1a44962fab8c2",
+    "permission": "alarm.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "system.list_notifications"
+    ],
+    "operation_kind": "notification_list",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "notification.mark_read",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "notification_id": {
+          "type": "string",
+          "description": "UUID của thông báo"
+        }
+      },
+      "required": [
+        "notification_id"
+      ]
+    },
+    "handler": "(notification_id: str) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.notification_tool",
+    "source_file": "/app/app/mcp/tools/notification_tool.py",
+    "source_sha256": "f1cc557fb22f1f888e04d13078beef90ab1022f2a9eecafd33d1a44962fab8c2",
+    "permission": "alarm.view",
+    "confirmation": false,
+    "side_effect": true,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "system.mark_notification_read"
+    ],
+    "operation_kind": "notification_mark_read",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "report.generate",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Tiêu đề của báo cáo"
+        },
+        "content_markdown": {
+          "type": "string",
+          "description": "Nội dung báo cáo chi tiết định dạng Markdown chuẩn (bảng biểu, số liệu, phân tích)"
+        },
+        "report_format": {
+          "type": "string",
+          "description": "Định dạng kết xuất: 'markdown' (hiển thị trực tiếp trong chat), 'pdf' hoặc 'excel'",
+          "enum": [
+            "markdown",
+            "pdf",
+            "excel"
+          ],
+          "default": "markdown"
+        },
+        "summary": {
+          "type": "string",
+          "description": "Tóm tắt ngắn gọn báo cáo (1-2 câu)"
+        }
+      },
+      "required": [
+        "title",
+        "content_markdown"
+      ]
+    },
+    "handler": "(title: str, content_markdown: str, report_format: str = 'markdown', summary: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.filesystem_tool",
+    "source_file": "/app/app/mcp/tools/filesystem_tool.py",
+    "source_sha256": "117128f251889d0ce48003586a55af64424372cc4dee344d0d70d67c15002dd9",
+    "permission": "farm_log.create",
+    "confirmation": false,
+    "side_effect": true,
+    "risk": "L1",
+    "availability": "READY",
+    "aliases": [
+      "filesystem.write_report",
+      "report.write"
+    ],
+    "operation_kind": null,
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "web.search",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Từ khóa tìm kiếm (ví dụ: 'giá dứa MD2 Tiền Giang tuần này', 'quy định nhập khẩu dứa EU 2026')"
+        },
+        "max_results": {
+          "type": "integer",
+          "description": "Số lượng kết quả tối đa (mặc định 5)",
+          "default": 5
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "handler": "(query: str, max_results: int = 5, limit: Optional[int] = None, farm_id: Optional[str] = None, official_only: bool = False, **_extra_kwargs) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.web_search",
+    "source_file": "/app/app/mcp/tools/web_search.py",
+    "source_sha256": "b0ef776bcea2240ee806b8689690a787131e3a979c60d986540caadc63de7e96",
+    "permission": "ai.web_search.use",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": null,
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "classify_pineapple_disease",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "image_id": {
+          "type": "string",
+          "description": "ID hoặc đường dẫn tệp ảnh lá/cây dứa cần chẩn đoán"
+        },
+        "image_url": {
+          "type": "string",
+          "description": "URL hoặc Base64 Data URI của ảnh cây dứa cần phân tích"
+        },
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của nông trại (tùy chọn)"
+        },
+        "zone_id": {
+          "type": "string",
+          "description": "Mã lô/khu vực trồng dứa (tùy chọn)"
+        },
+        "crop_type": {
+          "type": "string",
+          "description": "Giống dứa (mặc định: Ananas comosus cv. MD2)"
+        }
+      },
+      "required": []
+    },
+    "handler": "(image_id: Optional[str] = None, image_url: Optional[str] = None, image_data: Optional[str] = None, farm_id: Optional[str] = None, zone_id: Optional[str] = None, crop_type: Optional[str] = 'Ananas comosus cv. MD2') -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.vision_tool",
+    "source_file": "/app/app/mcp/tools/vision_tool.py",
+    "source_sha256": "bfe80f83372b2631c955410d11ae2f58df0461f730d748c7964a689925beae6f",
+    "permission": null,
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": null,
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "irrigation.analyze_need",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "ID nông trại (UUID)"
+        },
+        "plot_id": {
+          "type": "string",
+          "description": "Mã định danh lô/vùng canh tác (ví dụ: 'MD2_ZONE_01')",
+          "default": "MD2_ZONE_01"
+        },
+        "date": {
+          "type": "string",
+          "description": "Ngày cần phân tích (YYYY-MM-DD). Mặc định là ngày hiện tại."
+        },
+        "include_forecast": {
+          "type": "boolean",
+          "description": "Có tính toán lượng mưa dự báo để hoãn tưới hay không (mặc định: true)",
+          "default": true
+        },
+        "irrigated_area_m2": {
+          "type": "number",
+          "description": "Diện tích khu vực tưới tính bằng m² để tính thể tích nước (m³)"
+        },
+        "flow_rate_m3_h": {
+          "type": "number",
+          "description": "Lưu lượng máy bơm tính bằng m³/giờ để tính thời gian tưới"
+        },
+        "simulated_days": {
+          "type": "integer",
+          "description": "Số ngày mô phỏng cân bằng nước lịch sử (3-30 ngày, mặc định: 7)",
+          "default": 7
+        }
+      },
+      "required": []
+    },
+    "handler": "(farm_id: Optional[str] = None, plot_id: Optional[str] = 'MD2_ZONE_01', date: Optional[str] = None, include_forecast: bool = True, irrigated_area_m2: Optional[float] = None, flow_rate_m3_h: Optional[float] = None, simulated_days: int = 7, **kwargs) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.irrigation_tool",
+    "source_file": "/app/app/mcp/tools/irrigation_tool.py",
+    "source_sha256": "92d3ff6db9e001f1a80e074a06c5a47ab87d5fd17e2a2a48989c19bf7f954a9c",
+    "permission": "irrigation.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "irrigation.calculate_balance",
+      "fao56_tool.calculate_crop_water_balance",
+      "fao56.calculate"
+    ],
+    "operation_kind": "irrigation_analysis",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "vietgap.get_form",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "form_code": {
+          "type": "string",
+          "description": "Mã biểu mẫu VietGAP cần lấy: 'C1', 'C2', 'C3', hoặc 'C4'",
+          "enum": [
+            "C1",
+            "C2",
+            "C3",
+            "C4"
+          ]
+        },
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của nông trại (tùy chọn, tự động lấy theo context)"
+        },
+        "plot_reference": {
+          "type": "string",
+          "description": "Mã lô/thửa để lọc dữ liệu (áp dụng cho C3, C4, ví dụ: 'Lô D01')"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Lọc từ ngày (YYYY-MM-DD)"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Lọc đến ngày (YYYY-MM-DD)"
+        }
+      },
+      "required": [
+        "form_code"
+      ]
+    },
+    "handler": "(form_code: str, farm_id: Optional[str] = None, plot_reference: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.vietgap_tool",
+    "source_file": "/app/app/mcp/tools/vietgap_tool.py",
+    "source_sha256": "62f390b771896cd8ad98284d6da385bcf0bddd4dfd791ef6010ed38e33b3c365",
+    "permission": "vietgap.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "vietgap.view_form",
+      "vietgap.read"
+    ],
+    "operation_kind": "record_form",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "vietgap.create_draft",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "form_code": {
+          "type": "string",
+          "description": "Mã biểu mẫu: 'C1', 'C2', 'C3', hoặc 'C4'",
+          "enum": [
+            "C1",
+            "C2",
+            "C3",
+            "C4"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "description": "Dữ liệu bản ghi cần nhập (các trường tương ứng với biểu mẫu TCVN)"
+        },
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của nông trại"
+        }
+      },
+      "required": [
+        "form_code",
+        "data"
+      ]
+    },
+    "handler": "(form_code: str, data: Dict[str, Any], farm_id: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.vietgap_tool",
+    "source_file": "/app/app/mcp/tools/vietgap_tool.py",
+    "source_sha256": "62f390b771896cd8ad98284d6da385bcf0bddd4dfd791ef6010ed38e33b3c365",
+    "permission": "vietgap.create",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L1",
+    "availability": "READY",
+    "aliases": [
+      "vietgap.draft_record"
+    ],
+    "operation_kind": "draft_create",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "vietgap.confirm_record",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "form_code": {
+          "type": "string",
+          "description": "Mã biểu mẫu: 'C1', 'C2', 'C3', hoặc 'C4'",
+          "enum": [
+            "C1",
+            "C2",
+            "C3",
+            "C4"
+          ]
+        },
+        "draft_data": {
+          "type": "object",
+          "description": "Dữ liệu bản ghi đã được người dùng xem và đồng ý"
+        },
+        "confirmation_token": {
+          "type": "string",
+          "description": "Mã token xác nhận được sinh ra từ bước vietgap.create_draft"
+        },
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của nông trại"
+        }
+      },
+      "required": [
+        "form_code",
+        "draft_data",
+        "confirmation_token"
+      ]
+    },
+    "handler": "(form_code: str, draft_data: Dict[str, Any], confirmation_token: str, farm_id: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.vietgap_tool",
+    "source_file": "/app/app/mcp/tools/vietgap_tool.py",
+    "source_sha256": "62f390b771896cd8ad98284d6da385bcf0bddd4dfd791ef6010ed38e33b3c365",
+    "permission": "vietgap.create",
+    "confirmation": true,
+    "side_effect": true,
+    "risk": "L2",
+    "availability": "READY",
+    "aliases": [
+      "vietgap.save_record"
+    ],
+    "operation_kind": "record_confirm",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "vietgap.check_completeness",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của nông trại"
+        }
+      },
+      "required": []
+    },
+    "handler": "(farm_id: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.vietgap_tool",
+    "source_file": "/app/app/mcp/tools/vietgap_tool.py",
+    "source_sha256": "62f390b771896cd8ad98284d6da385bcf0bddd4dfd791ef6010ed38e33b3c365",
+    "permission": "vietgap.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "vietgap.audit_compliance"
+    ],
+    "operation_kind": "record_completeness",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "table.query",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Câu hỏi hoặc từ khóa đối tượng cần tra cứu trong bảng."
+        },
+        "operation": {
+          "type": "string",
+          "description": "Loại phép toán xác định: 'lookup', 'sum', 'avg', 'min', 'max', 'compare', 'count', 'filter', 'cross_page_lookup', 'cross_page_aggregation'",
+          "default": "lookup",
+          "enum": [
+            "lookup",
+            "sum",
+            "avg",
+            "min",
+            "max",
+            "compare",
+            "count",
+            "filter",
+            "cross_page_lookup",
+            "cross_page_aggregation"
+          ]
+        },
+        "target_column": {
+          "type": "string",
+          "description": "Tên cột cần tra cứu hoặc tính toán (ví dụ: 'Kc', 'Khối lượng chồi (gam)', 'K2O', 'Thời gian')."
+        },
+        "row_query": {
+          "type": "string",
+          "description": "Tên hàng hoặc giai đoạn cần tra (ví dụ: 'Giữa vụ', 'Chồi ngọn', 'Bón lót')."
+        },
+        "row_query_2": {
+          "type": "string",
+          "description": "Đối tượng thứ hai (khi sử dụng operation='compare')."
+        },
+        "table_id": {
+          "type": "string",
+          "description": "ID bảng cụ thể (nếu đã biết từ kết quả tìm kiếm trước)."
+        },
+        "doc_ids": {
+          "type": "array",
+          "description": "Danh sách ID tài liệu được chọn để lọc (tùy chọn)."
+        },
+        "project_ids": {
+          "type": "array",
+          "description": "Danh sách ID của knowledge project (tùy chọn)."
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "handler": "(query: str, operation: str = 'lookup', target_column: Optional[str] = None, row_query: Optional[str] = None, row_query_2: Optional[str] = None, table_id: Optional[str] = None, doc_ids: Optional[List[str]] = None, project_ids: Optional[List[str]] = None, filters: Optional[List[Dict[str, Any]]] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.table_tool",
+    "source_file": "/app/app/mcp/tools/table_tool.py",
+    "source_sha256": "22df5cc77e6090c955b488219d0bf366b9c043f030137c1da46cfdeeebc5ff24",
+    "permission": "kb.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": null,
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "toc.query",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Tên chương, mục hoặc nội dung cần tra trong mục lục."
+        },
+        "doc_id": {
+          "type": "string",
+          "description": "ID tài liệu (tùy chọn)."
+        },
+        "section_number": {
+          "type": "string",
+          "description": "Số hiệu mục cần tìm (ví dụ: '2.4.3', 'II', 'Chương III')."
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "handler": "(query: str, doc_id: Optional[str] = None, section_number: Optional[str] = None, **kwargs: Any) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.toc_tool",
+    "source_file": "/app/app/mcp/tools/toc_tool.py",
+    "source_sha256": "fcb119bcaac3b6b69fa41202152d16b121e4c05f0b740c9c0bb808671e1342a0",
+    "permission": "kb.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": "document_toc",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "system.search_tools",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Mô tả hành động hoặc dữ liệu cần xử lý"
+        },
+        "top_k": {
+          "type": "integer",
+          "description": "Số lượng công cụ cần tìm",
+          "default": 5
+        },
+        "category": {
+          "type": "string",
+          "description": "Lọc theo danh mục (iot, vietgap, research, weather...)"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "handler": "(query: str, top_k: int = 5, category: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.system_search_tool",
+    "source_file": "/app/app/mcp/tools/system_search_tool.py",
+    "source_sha256": "ed760360ad6677fbc1bff3922ee8cf3ce50613ec9722d531f7e3fc612ca79288",
+    "permission": null,
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": null,
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "farm.list",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "description": "Số lượng bản ghi tối đa (mặc định 50)",
+          "default": 50
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Vị trí bắt đầu (phân trang)",
+          "default": 0
+        }
+      },
+      "required": []
+    },
+    "handler": "(limit: int = 50, offset: int = 0) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.farm_tool",
+    "source_file": "/app/app/mcp/tools/farm_tool.py",
+    "source_sha256": "87225e3bb131a51a088d771bc7aba547a31816cfd03132677e0e3707655b61c6",
+    "permission": "farm.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": "farm_lookup",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "farm.get",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của trang trại (tùy chọn nếu đã chọn farm)"
+        }
+      },
+      "required": []
+    },
+    "handler": "(farm_id: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.farm_tool",
+    "source_file": "/app/app/mcp/tools/farm_tool.py",
+    "source_sha256": "87225e3bb131a51a088d771bc7aba547a31816cfd03132677e0e3707655b61c6",
+    "permission": "farm.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "farm_location_get",
+      "farm.get_location"
+    ],
+    "operation_kind": "farm_profile",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "farm_location_update",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "latitude": {
+          "type": "number",
+          "description": "Vĩ độ WGS84 trong khoảng [-90.0, 90.0]"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Kinh độ WGS84 trong khoảng [-180.0, 180.0]"
+        },
+        "farm_id": {
+          "type": "string",
+          "description": "UUID của trang trại (tùy chọn nếu đã chọn farm)"
+        },
+        "location_name": {
+          "type": "string",
+          "description": "Tên địa chỉ hoặc địa danh mới (tùy chọn)"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Lý do cập nhật tọa độ"
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude"
+      ]
+    },
+    "handler": "(latitude: float, longitude: float, farm_id: Optional[str] = None, location_name: Optional[str] = None, reason: Optional[str] = None) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.farm_tool",
+    "source_file": "/app/app/mcp/tools/farm_tool.py",
+    "source_sha256": "87225e3bb131a51a088d771bc7aba547a31816cfd03132677e0e3707655b61c6",
+    "permission": "farm.manage",
+    "confirmation": true,
+    "side_effect": true,
+    "risk": "L2",
+    "availability": "READY",
+    "aliases": [
+      "farm.update_location"
+    ],
+    "operation_kind": "farm_location_update",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "user.list",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Từ khóa tìm kiếm theo tên, username, email"
+        },
+        "role": {
+          "type": "string",
+          "description": "Lọc theo vai trò: ADMIN, FARM_MANAGER, FARMER, AGRICULTURAL_EXPERT"
+        },
+        "is_active": {
+          "type": "boolean",
+          "description": "Lọc theo trạng thái hoạt động (true/false)"
+        },
+        "page": {
+          "type": "integer",
+          "description": "Số trang (mặc định 1)"
+        },
+        "page_size": {
+          "type": "integer",
+          "description": "Số lượng bản ghi mỗi trang (mặc định 20)"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Giới hạn số lượng bản ghi trả về (tương đương page_size)"
+        }
+      },
+      "required": []
+    },
+    "handler": "(search: Optional[str] = None, role: Optional[str] = None, is_active: Optional[bool] = None, page: int = 1, page_size: int = 20, limit: Optional[int] = None, **kwargs: Any) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.user_tool",
+    "source_file": "/app/app/mcp/tools/user_tool.py",
+    "source_sha256": "dfa1b295203144119dc75fbc479b8f8793de97de90c3dfd0d378697094701802",
+    "permission": "user.manage",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": "user_list",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "user.get",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "description": "UUID của người dùng cần tra cứu"
+        }
+      },
+      "required": [
+        "user_id"
+      ]
+    },
+    "handler": "(user_id: str) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.user_tool",
+    "source_file": "/app/app/mcp/tools/user_tool.py",
+    "source_sha256": "dfa1b295203144119dc75fbc479b8f8793de97de90c3dfd0d378697094701802",
+    "permission": "user.manage",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [],
+    "operation_kind": "user_detail",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  },
+  {
+    "name": "document.get",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "document_id": {
+          "type": "string",
+          "description": "UUID của tài liệu cần tra cứu"
+        },
+        "include_chunks": {
+          "type": "boolean",
+          "description": "Đặt true nếu cần lấy kèm các đoạn văn bản (chunks) làm bằng chứng trích dẫn",
+          "default": false
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Số lượng chunk tối đa khi include_chunks=true (mặc định 5)",
+          "default": 5
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Vị trí bắt đầu phân trang chunk",
+          "default": 0
+        }
+      },
+      "required": [
+        "document_id"
+      ]
+    },
+    "handler": "(document_id: str, include_chunks: bool = False, limit: int = 5, offset: int = 0) -> app.mcp.core.types.MCPToolResult",
+    "handler_module": "app.mcp.tools.document_tool",
+    "source_file": "/app/app/mcp/tools/document_tool.py",
+    "source_sha256": "5d7882370d8f42f6fab3a58c96b6037bdf7c76a2b8fde4858f5bea2f921b36fa",
+    "permission": "kb.view",
+    "confirmation": false,
+    "side_effect": false,
+    "risk": "L0",
+    "availability": "READY",
+    "aliases": [
+      "document.get_chunks",
+      "document.get_detail"
+    ],
+    "operation_kind": "document_read",
+    "findings": [],
+    "scope_review": "PENDING_HANDLER_REVIEW",
+    "live_execution": "NOT_EXECUTED"
+  }
+]

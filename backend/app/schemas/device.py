@@ -53,8 +53,11 @@ class PumpControlRequest(BaseModel):
     device_id: Optional[str] = None
     tb_device_id: Optional[str] = None
     action_id: Optional[str] = None
+    session_id: Optional[str] = Field(None,max_length=100)
     soil_moisture_pct: Optional[float] = None
     manual_override: Optional[bool] = False
+    channel_id: Optional[str] = None
+    duration_minutes: Optional[float] = Field(None, ge=1/60, le=60)
 
 
 class PumpControlResponse(BaseModel):
@@ -65,6 +68,9 @@ class PumpControlResponse(BaseModel):
     """
 
     enabled: bool
+    cycle: Optional[Dict[str, Any]] = None
+    session_id: Optional[str] = None
+    confirmation_details: Optional[dict] = None
     status: str = "executed"  # "pending_confirmation" | "acknowledged" | "executed" | "observed"
     execution_state: str = "acknowledged"  # "requested" | "acknowledged" | "observed" | "pending_confirmation"
     requested: bool = True
@@ -75,7 +81,17 @@ class PumpControlResponse(BaseModel):
     tb_device_id: Optional[str] = None
     soil_moisture_pct: Optional[float] = None
     manual_override: Optional[bool] = False
+    command_seq: Optional[int] = None
+    acknowledged_at: Optional[str] = None
     message: Optional[str] = None
+
+
+class PumpDeclineRequest(BaseModel):
+    """Decline the current user's session-bound pump confirmation."""
+
+    model_config = ConfigDict(extra="forbid")
+    action_id: str = Field(min_length=1)
+    session_id: str = Field(min_length=1, max_length=100)
 
 
 class DeviceUpdate(BaseModel):

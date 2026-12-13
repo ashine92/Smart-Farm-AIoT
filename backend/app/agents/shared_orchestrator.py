@@ -76,6 +76,7 @@ def format_simple_operational_tool_response(
     parsed_res: Any,
     raw_text: str,
     applied_defaults: List[str],
+    args=None,
 ) -> Optional[str]:
     """
     Deterministic zero-LLM formatter for straightforward operational lookups
@@ -98,7 +99,10 @@ def format_simple_operational_tool_response(
             f"| 🌡️ Nhiệt độ không khí | {temp}°C |\n"
             f"| 💧 Độ ẩm không khí | {hum}% |\n"
             f"| 🌧️ Lượng mưa | {rain} mm |\n"
-            f"| 💨 Tốc độ gió | {wind} km/h |{defaults_note}"
+            f"| 💨 Tốc độ gió | {wind} km/h |{defaults_note}\n\n"
+            f"Thời điểm nguồn: {parsed_res.get('observed_at') or 'chưa được nguồn cung cấp'}. "
+            f"Múi giờ: {parsed_res.get('timezone') or 'chưa được nguồn xác nhận'}. "
+            f"Nguồn: {parsed_res.get('source') or 'chưa được xác nhận'}."
         )
 
     if tool_name == "weather.get_forecast" and isinstance(parsed_res, dict):
@@ -111,7 +115,11 @@ def format_simple_operational_tool_response(
             ]
             for item in parsed_res.get("forecast", [])[:72]:
                 rows.append(f"| {item.get('datetime', 'N/A')} | {item.get('temperature', 'N/A')} | {item.get('humidity', 'N/A')} | {item.get('condition', 'N/A')} |")
-            return "\n".join(rows) + defaults_note
+            coverage = parsed_res.get('coverage') or {}
+            note = f"\n\nMúi giờ: {parsed_res.get('timezone') or 'chưa được nguồn xác nhận'}. Nguồn: {parsed_res.get('source') or 'chưa xác nhận'}."
+            if coverage.get('complete') is False:
+                note += f" Chưa đủ độ phủ: có {coverage.get('returned')} / {coverage.get('requested')} mốc thời gian yêu cầu."
+            return "\n".join(rows) + defaults_note + note
         days = parsed_res.get("forecast") or parsed_res.get("daily") or []
         if isinstance(days, list) and days:
             farm_lbl = parsed_res.get("farm_name") or "Nông trại"
@@ -128,11 +136,16 @@ def format_simple_operational_tool_response(
                     rain = d.get("rain_mm", d.get("rainfall", d.get("precipitation_sum", 0)))
                     cond = d.get("condition") or d.get("description") or "N/A"
                     rows.append(f"| {dt} | {tmin} – {tmax} | {rain} | {cond} |")
-            return "\n".join(rows) + defaults_note
+            coverage = parsed_res.get('coverage') or {}
+            note = f"\n\nMúi giờ: {parsed_res.get('timezone') or 'chưa được nguồn xác nhận'}. Nguồn: {parsed_res.get('source') or 'chưa xác nhận'}."
+            if coverage.get('complete') is False:
+                note += f" Chưa đủ độ phủ: có {coverage.get('returned')} / {coverage.get('requested')} ngày yêu cầu."
+            return "\n".join(rows) + defaults_note + note
 
     if tool_name == "database.get_devices" and isinstance(parsed_res, list):
         if not parsed_res:
-            return "Hiện chưa có thiết bị IoT nào được đăng ký tại trang trại này."
+            return (f"Không có thiết bị khớp bộ lọc status={args['status']}; chưa suy ra không có thiết bị đăng ký."
+                    if args and args.get('status') else 'Chưa tìm thấy thiết bị trong kết quả truy vấn tại trang trại này.')
         rows = [
             "### 📡 Danh sách thiết bị IoT tại trang trại\n",
             "| Tên thiết bị | Loại | Trạng thái | Lần kết nối cuối |",
@@ -521,6 +534,7 @@ async def execute_non_llm_or_deterministic_route(
                 "duration_ms": tool_dur_ms,
                 "status": "error" if getattr(tool_res, "isError", False) else "success",
                 "source": "shared_direct_tool",
+                "provenance": getattr(tool_res, 'provenance', None),
                 "farm_id_source": farm_target_source,
                 "result_preview": json.dumps(tool_registry._redact_sensitive(parsed_res), ensure_ascii=False)[:4000] if parsed_res is not None else evidence_text[:4000],
                 "response": tool_registry._redact_sensitive(parsed_res) if parsed_res is not None else evidence_text[:4000],
@@ -764,15 +778,8 @@ async def _persist_turn_message(
     try:
         async with get_session_context() as db_session:
             repo = ChatHistoryRepository(db_session)
-            await repo.add_message(
-                session_id=session_id,
-                user_id=user_id,
-                role="assistant",
-                content=content,
-                trace_data=tool_trace if tool_trace else None,
-                metrics=metrics,
-                token_count=token_count,
-            )
+            from app.services.chat_interaction_history import persist_assistant
+            await persist_assistant(repo, session_id, user_id, content, tool_trace, metrics, token_count)
             await db_session.commit()
     except Exception as save_err:
         logger.exception("Failed to persist assistant reply for session %s", session_id)

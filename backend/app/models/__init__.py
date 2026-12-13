@@ -54,6 +54,7 @@ from app.models.pricing import (  # noqa: F401
     PriceApprovalAudit,
 )
 from app.models.report_schedule import ReportSchedule, ReportScheduleExecution  # noqa: F401
+from app.models.governance import GovernanceEvent  # noqa: F401
 from app.models.vietgap import (  # noqa: F401
     VietGAPC1Assessment,
     VietGAPC2InputMaterial,

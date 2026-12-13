@@ -110,7 +110,8 @@ api.interceptors.response.use(
           }
         } catch (refreshError) {
           processQueue(refreshError);
-          if (!getAuthSession() || getAuthSession().refreshToken === refreshToken) clearAuthAndRedirect();
+          const rejected = [401,403].includes(refreshError.response?.status);
+          if (!getAuthSession() || (rejected && getAuthSession().refreshToken === refreshToken)) clearAuthAndRedirect();
           return Promise.reject(refreshError);
         } finally {
           isRefreshing = false;
@@ -136,7 +137,11 @@ api.interceptors.response.use(
         message = error.response.data.message;
       }
 
-      return Promise.reject(new Error(message));
+      const normalizedError = new Error(message);
+      // Login distinguishes unavailable services from rejected credentials.
+      normalizedError.response = { status: error.response.status };
+      normalizedError.code = error.code;
+      return Promise.reject(normalizedError);
     }
     return Promise.reject(error);
   }
@@ -144,9 +149,7 @@ api.interceptors.response.use(
 
 function clearAuthAndRedirect() {
   clearAuthSession();
-  if (window.location.pathname !== '/login') {
-    window.location.href = '/login';
-  }
+  // SessionLifecycle owns SPA navigation. No document reload on background fetch.
 }
 
 export default api;

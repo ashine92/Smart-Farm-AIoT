@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import api from '../lib/api';
+import {requestPumpControl} from '../lib/pumpControl';
+import PumpCycleStatus from '../components/PumpCycleStatus';
 import { useTelemetryWebSocket } from '../hooks/useTelemetry';
 import useStore from '../store/useStore';
 import toast from 'react-hot-toast';
@@ -252,54 +254,53 @@ export default function Dashboard() {
   const formatValue = (value, unit = '') => value == null ? '--' : `${Number(value).toFixed(1)}${unit}`;
   const pumpIsOn = current.pump == null ? null : Number(current.pump) === 1;
   const [pumpCommandPending, setPumpCommandPending] = useState(false);
+  const pumpSeqRef = useRef(0);
+  const pumpQueueRef = useRef(Promise.resolve());
+  const historySeqRef = useRef(0);
 
-  const handlePumpControl = async (targetState) => {
-    if (pumpCommandPending) return;
+  const handlePumpControl = (targetState) => {
+    if (pumpCommandPending) return pumpQueueRef.current;
+    const cmdSeq = ++pumpSeqRef.current;
     setPumpCommandPending(true);
-
+    const desired = Boolean(targetState);
     const targetTbId = selectedDevice?.metadata?.thingsboard_id || selectedDevice?.metadata?.thingsboard_device_id;
     const targetDevId = selectedDevice?.id;
     const stationName = selectedDevice?.name || 'Trạm hiện tại';
 
-    try {
-      const payload = {
-        enabled: Boolean(targetState),
-        device_id: targetDevId,
-        tb_device_id: targetTbId,
-        soil_moisture_pct: current.soil != null ? Number(current.soil) : 25.0,
-        manual_override: true,
-      };
+    setHistoryLatest(prev => ({ ...(prev || {}), pump: desired ? 1 : 0, timestamp: Date.now() }));
 
-      let response = await api.post('/devices/pump', payload);
+    pumpQueueRef.current = pumpQueueRef.current
+      .catch(() => {})
+      .then(async () => {
+        try {
+          const payload = {
+            enabled: desired,
+            device_id: targetDevId,
+            tb_device_id: targetTbId,
+          };
 
-      // Nếu hệ thống kích hoạt yêu cầu xác nhận 2 bước, tự động gửi bước xác nhận hoàn tất thao tác UI
-      if (response?.data?.data?.status === 'pending_confirmation' && response?.data?.data?.action_id) {
-        const confirmPayload = { ...payload, action_id: response.data.data.action_id };
-        response = await api.post('/devices/pump', confirmPayload);
-      } else if (response?.data?.status === 'pending_confirmation' && response?.data?.action_id) {
-        const confirmPayload = { ...payload, action_id: response.data.action_id };
-        response = await api.post('/devices/pump', confirmPayload);
-      }
+          const response = await requestPumpControl(api, payload, () => true);
+          if (response.status === 'declined') { toast.info('Đã từ chối; chưa gửi lệnh bật bơm.'); return; }
 
-      const enabled = response?.data?.data?.enabled ?? response?.data?.enabled ?? targetState;
-      const numVal = enabled ? 1 : 0;
-
-      // Cập nhật state cục bộ cho trạm ngay lập tức
-      useStore.getState().updateTelemetry({ ...useStore.getState().telemetry, pump: numVal });
-      setHistoryLatest(prev => ({ ...(prev || {}), pump: numVal }));
-
-      useStore.getState().addActivity({
-        message: `Đã gửi lệnh ${targetState ? 'BẬT' : 'TẮT'} máy bơm tới ${stationName} qua ThingsBoard`,
-        type: targetState ? 'success' : 'info'
+          if (cmdSeq === pumpSeqRef.current) {
+            useStore.getState().addActivity({
+              message: `Đã gửi lệnh ${desired ? 'BẬT' : 'TẮT'} máy bơm tới ${stationName} qua ThingsBoard`,
+              type: desired ? 'success' : 'info'
+            });
+          }
+          toast.success(`Đã ${desired ? 'BẬT' : 'TẮT'} máy bơm (${stationName}).`);
+        } catch (error) {
+          console.error('Không thể điều khiển máy bơm:', error?.response?.status || 'request_failed');
+          const errMsg = error.response?.data?.detail || error.message || 'Lỗi kết nối';
+          toast.error(`Không thể gửi lệnh máy bơm cho ${stationName}: ${errMsg}`);
+        } finally {
+          if (cmdSeq === pumpSeqRef.current) {
+            setPumpCommandPending(false);
+          }
+        }
       });
-      toast.success(`Lệnh ${targetState ? 'BẬT' : 'TẮT'} máy bơm (${stationName}) đã được ThingsBoard tiếp nhận.`);
-    } catch (error) {
-      console.error('Không thể điều khiển máy bơm:', error);
-      const errMsg = error.response?.data?.detail || error.message || 'Lỗi kết nối';
-      toast.error(`Không thể gửi lệnh máy bơm cho ${stationName}: ${errMsg}`);
-    } finally {
-      setPumpCommandPending(false);
-    }
+
+    return pumpQueueRef.current;
   };
 
   const togglePump = () => {
@@ -433,7 +434,12 @@ export default function Dashboard() {
   // Fetch telemetry history specifically for the active station
   useEffect(() => {
     let isCancelled = false;
+    let activeController = null;
     const fetchHistoryData = async () => {
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      const seq = ++historySeqRef.current;
       const cfg = tabConfig[activeTab];
       const to = new Date();
       const from = new Date(to.getTime() - cfg.rangeHours * 60 * 60 * 1000);
@@ -441,7 +447,7 @@ export default function Dashboard() {
         const params = {
           from: from.toISOString(),
           to: to.toISOString(),
-          limit: 10000
+          limit: 2000
         };
         if (selectedDevice?.id) {
           params.device_id = selectedDevice.id;
@@ -451,8 +457,8 @@ export default function Dashboard() {
           params.tb_device_id = tbId;
         }
 
-        const response = await api.get('/hardware/history', { params });
-        if (isCancelled) return;
+        const response = await api.get('/hardware/history', { params, signal: controller.signal });
+        if (isCancelled || controller.signal.aborted || seq !== historySeqRef.current) return;
         const items = response?.data?.items || response?.items || [];
         const fmt = cfg.format;
         const formattedData = items
@@ -506,18 +512,26 @@ export default function Dashboard() {
     const refreshTimer = setInterval(fetchHistoryData, 30000);
     return () => {
       isCancelled = true;
+      activeController?.abort();
       if (refreshTimer) clearInterval(refreshTimer);
     };
   }, [activeTab, farmId, selectedDeviceId]);
 
-  // Realtime live reading append (only if matching the selected station)
+  // Realtime live reading append (only if matching the selected station & monotonically newer)
   useEffect(() => {
     if (!isMatchingLive) return;
     const liveTemp = liveData?.sht_temp ?? (liveData?.temperature !== 0 ? liveData?.temperature : null);
     const liveHum = liveData?.sht_hum ?? (liveData?.humidity !== 0 ? liveData?.humidity : null);
 
     if (liveData?.pump != null) {
-      setHistoryLatest(prev => ({ ...(prev || {}), pump: liveData.pump }));
+      const liveTs = typeof liveData.timestamp === 'number'
+        ? (liveData.timestamp < 1e10 ? liveData.timestamp * 1000 : liveData.timestamp)
+        : Date.parse(liveData.recorded_at || liveData.timestamp || '') || 0;
+      setHistoryLatest(prev => {
+        const prevTs = prev?.timestamp ? Number(prev.timestamp) : 0;
+        if (prevTs > 0 && liveTs > 0 && liveTs < prevTs) return prev;
+        return { ...(prev || {}), pump: liveData.pump, ...(liveTs ? { timestamp: liveTs } : {}) };
+      });
     }
 
     if (liveTemp == null && liveHum == null) return;
@@ -638,14 +652,14 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="agri-dashboard space-y-6 pb-12">
 
       {/* ─── 1. TOP HEADER SECTION ────────────────────────────────────────── */}
       <motion.div
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 25 }}
-        className="flex flex-col md:flex-row md:items-end justify-between gap-4"
+        className="agri-page-heading flex flex-col md:flex-row md:items-end justify-between gap-4"
       >
         <div className="flex-1">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-1">
@@ -745,7 +759,7 @@ export default function Dashboard() {
 
       {/* ── UNIFIED MODULE TABS (Bảng điều khiển - Quản lý thiết bị) ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/80 pb-4">
-        <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-border shadow-inner">
+        <div className="agri-tabs inline-flex">
           <button
             type="button"
             onClick={() => handleMainTabChange('monitoring')}
@@ -801,6 +815,7 @@ export default function Dashboard() {
         <DeviceManagement embedded={true} farmId={farmId} onSwitchTab={handleMainTabChange} />
       )}
 
+      {activeMainTab === 'monitoring' && <PumpCycleStatus farmId={farmId}/>}
       {/* ── FARM LOCATION & LEAFLET MAP MODAL ──────────────────────────────── */}
       <FarmLocationModal
         isOpen={isLocationModalOpen}

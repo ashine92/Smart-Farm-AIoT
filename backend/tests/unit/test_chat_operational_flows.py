@@ -22,6 +22,32 @@ F1,F2,D1,D2 = [UUID(f'11497658-c7a1-43a8-a1f2-a973af70537{i}') for i in range(4)
 GPS = 'Cập nhật GPS trang trại thành vĩ độ 10.8231, kinh độ 106.6297, lý do ‘Kiểm thử GPS’.'
 HISTORY = 'Xem lịch sử bật tắt của bơm trong 7 ngày qua.'
 CONTROL = 'Bật bơm test <device_id> trong 5 phút.'
+
+@pytest.mark.asyncio
+async def test_pump_parameter_edit_creates_new_approval_before_rpc(scope,runtime):
+    from app.api.v1.chat import confirm_action,ActionConfirmRequest
+    from fastapi import HTTPException
+    initial=await tool_registry.execute('device.control',{'farm_id':str(F1),'device_id':str(D1),'action':'on','duration_minutes':5})
+    first=json.loads(initial.content[0]['text'])
+    db=NS(execute=AsyncMock(return_value=NS(scalars=lambda:NS(all=lambda:[F1,F2]))))
+    user=NS(id=scope.user_id,role='ADMIN',farm_id=F1)
+    request=ActionConfirmRequest(action_id=first['action_id'],session_id=scope.conversation_id,
+        pump_preview=True,pump_action='on',duration_seconds=5)
+    response=await confirm_action(request,user,db)
+    new=response['interaction'];assert new['action_id']!=first['action_id']
+    assert new['duration_minutes']==5/60 and get_pending_action(first['action_id']).status=='CANCELLED'
+    runtime.rpc.assert_not_awaited()
+    with pytest.raises(HTTPException):await confirm_action(request,user,db)
+    confirmed=await confirm_action(ActionConfirmRequest(action_id=new['action_id'],session_id=scope.conversation_id),user,db)
+    assert confirmed['status']=='EXECUTED'
+    runtime.rpc.assert_awaited_once()
+    assert runtime.rpc.call_args.kwargs['duration_minutes']==5/60
+    from pathlib import Path
+    output=Path(__file__).resolve().parents[2]/'reports/agent-p0'
+    output.mkdir(parents=True,exist_ok=True)
+    (output/'pump-preview.json').write_text(json.dumps({'scope':'Actual registry/approval/interlock; mocked RPC simulator only',
+        'initial':first['interaction'],'revised':new,'confirmed':confirmed},ensure_ascii=False,default=str),encoding='utf-8')
+    with pytest.raises(HTTPException):await confirm_action(ActionConfirmRequest(action_id=new['action_id'],session_id=scope.conversation_id),user,db)
 IRRIGATION = 'Hôm nay trang trại có cần tưới không? Diện tích tưới 1.000 m², lưu lượng bơm 5 m³/giờ.'
 
 @pytest.fixture
@@ -31,6 +57,31 @@ def scope():
     token=current_tool_context.set(ctx)
     yield ctx
     current_tool_context.reset(token)
+
+
+@pytest.mark.asyncio
+async def test_failed_preview_preserves_previous_approval(scope,runtime):
+    from app.api.v1.chat import confirm_action,ActionConfirmRequest
+    initial=await tool_registry.execute('device.control',{'farm_id':str(F1),'device_id':str(D1),'action':'on','duration_minutes':5})
+    data=json.loads(initial.content[0]['text'])
+    runtime.safety.return_value=90
+    db=NS(execute=AsyncMock(return_value=NS(scalars=lambda:NS(all=lambda:[F1,F2]))))
+    response=await confirm_action(ActionConfirmRequest(action_id=data['action_id'],session_id=scope.conversation_id,
+        pump_preview=True,pump_action='on',duration_seconds=10),NS(id=scope.user_id,role='ADMIN',farm_id=F1),db)
+    assert response['status']=='PENDING'
+    assert get_pending_action(data['action_id']).status=='PENDING'
+    assert 'quá ẩm' in response['message']
+    runtime.rpc.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_off_duration_preview_preserves_duration_and_discloses_later_on(scope,runtime):
+    result=await tool_registry.execute('device.control',{'farm_id':str(F1),'device_id':str(D1),'action':'off','duration_minutes':5/60})
+    data=json.loads(result.content[0]['text'])
+    assert data['status']=='pending_confirmation'
+    assert data['interaction']['reversal_action']=='on'
+    assert data['interaction']['duration_minutes']==5/60
+    runtime.rpc.assert_not_awaited()
 
 @pytest.fixture
 def inventory():
@@ -47,10 +98,14 @@ def test_all_five_current_turn_routes(scope,inventory,snapshot):
     assert gps.resolved_arguments=={'latitude':10.8231,'longitude':106.6297,'reason':'Kiểm thử GPS','farm_id':str(F1)}
     scope.selected_device_id=str(D2)
     history=plan_operation(HISTORY,scope,inventory,snapshot)
-    assert history.resolved_arguments=={'farm_id':str(F1),'device_id':str(D2),'days':7}
+    args = history.resolved_arguments
+    assert {k: args[k] for k in ('farm_id', 'device_id', 'days')} == {'farm_id':str(F1),'device_id':str(D2),'days':7}
+    assert args['channel_id'] == 'pump' and args['end_ts']-args['start_ts'] == 7*86400000
     assert not history.needs_confirmation
     control=plan_operation(CONTROL,scope,inventory,snapshot)
-    assert control.resolved_arguments=={'farm_id':str(F1),'device_id':str(D2),'action':'on','duration_minutes':5}
+    assert {k:control.resolved_arguments[k] for k in ('farm_id','device_id','action')}=={'farm_id':str(F1),'device_id':str(D2),'action':'on'}
+    assert 'duration_minutes' not in control.resolved_arguments
+    assert control.resolved_arguments['channel_id']=='pump'
     irrigation=plan_operation(IRRIGATION,scope,inventory,snapshot)
     assert irrigation.primary_tool_name=='irrigation.analyze_need'
     assert irrigation.resolved_arguments['irrigated_area_m2']==1000 and irrigation.resolved_arguments['flow_rate_m3_h']==5
@@ -74,7 +129,8 @@ def test_selections_keep_parameters_and_only_pumps(scope,inventory,snapshot):
     assert interaction['kind']=='selection' and interaction['confirm_label']=='Xem lịch sử'
     assert {x['id'] for x in interaction['choices']}=={str(D1),str(D2)}
     pending=get_pending_action(interaction['action_id'])
-    assert pending.arguments=={'days':7,'farm_id':str(F1)}
+    assert pending.arguments['days'] == 7 and pending.arguments['farm_id'] == str(F1)
+    assert pending.arguments['end_ts']-pending.arguments['start_ts'] == 7*86400000
     args,next_selection,error=resolve_target(pending.tool_name,{**pending.arguments,'device_id':str(D2)},scope,inventory)
     assert not next_selection and not error and args['days']==7 and args['device_id']==str(D2)
     scope.active_farm_id=None
@@ -95,7 +151,7 @@ def test_explicit_device_wins_and_foreign_is_blocked(scope,inventory,snapshot):
     assert route.mode==RouteMode.CLARIFY and 'không thuộc' in route.response_message
     inventory.devices=[]
     scope.selected_device_id=None
-    assert 'chưa có bơm' in plan_operation(HISTORY,scope,inventory,snapshot).response_message
+    assert 'mapping/capability' in plan_operation(HISTORY,scope,inventory,snapshot).response_message
 
 
 @pytest.fixture
@@ -115,15 +171,18 @@ def runtime(scope,monkeypatch):
     monkeypatch.setattr('app.core.database.get_session_context',db)
     monkeypatch.setattr('app.mcp.tools.farm_tool.get_session_context',db)
     monkeypatch.setattr('app.mcp.core.operational_policy.load_target',AsyncMock(side_effect=target))
-    monkeypatch.setattr('app.mcp.core.operational_policy.current_rain',AsyncMock(return_value=None))
+    monkeypatch.setattr('app.mcp.core.operational_policy.current_rain',AsyncMock(return_value=0.0))
     safety=AsyncMock(return_value=25.0)
     monkeypatch.setattr('app.mcp.core.operational_policy.current_safety',safety)
     repo=MagicMock();repo.return_value.get_by_id=AsyncMock(return_value=farm)
     monkeypatch.setattr('app.mcp.tools.farm_tool.FarmRepository',repo)
     weather=NS(invalidate_cache=AsyncMock())
     monkeypatch.setattr('app.services.weather.get_weather_service',lambda:weather)
-    rpc=AsyncMock(return_value={'status':'transport_accepted','observed':False})
+    rpc=AsyncMock(return_value={'status':'transport_accepted','observed':False,'is_simulated':True})
     monkeypatch.setattr('app.services.device_command_service.DeviceCommandService._dispatch_rpc',rpc)
+    async def simulated_control(self,device_id,enabled,db_device,channel_id=None,duration_minutes=None,**kwargs):
+        return await self._dispatch_rpc(device_id=device_id,enabled=enabled,db_device=db_device,channel_id=channel_id,duration_minutes=duration_minutes)
+    monkeypatch.setattr('app.services.device_command_service.DeviceCommandService._dispatch_control',simulated_control)
     async def execute(name,arguments,timeout=30,context=None):
         return await tool_registry._execute_internal(name,arguments,timeout,context,current_tool_context.get())
     monkeypatch.setattr(tool_registry,'execute',AsyncMock(side_effect=execute))
@@ -190,12 +249,18 @@ async def test_pump_missing_or_changed_safety(scope,runtime,after_card):
         data=json.loads(result.content[0]['text'])
         runtime.safety.return_value=90
         result=await tool_registry.confirm_and_execute(data['action_id'],'confirm')
-    assert result.isError
-    message=render_operation('device.control',result)
-    assert 'BLOCKED_INTERLOCK' not in message and 'interlocks=' not in message
-    assert 'quá ẩm' in message if after_card else 'độ ẩm đất mới' in message
-    assert json.loads(result.content[0]['text'])['error_code']
-    runtime.rpc.assert_not_awaited()
+    if after_card:
+        assert result.isError
+        assert 'quá ẩm' in render_operation('device.control',result)
+        runtime.rpc.assert_not_awaited()
+    else:
+        assert not result.isError
+        data=json.loads(result.content[0]['text'])
+        assert data['interaction']['warnings']
+        runtime.rpc.assert_not_awaited()
+        confirmed=await tool_registry.confirm_and_execute(data['action_id'],'confirm')
+        assert not confirmed.isError
+        runtime.rpc.assert_awaited_once()
 
 @pytest.mark.asyncio
 async def test_pump_reject_never_sends_rpc(scope,runtime):
@@ -254,8 +319,11 @@ async def test_selection_api_keeps_seven_days_and_blocks_replay(scope,inventory,
     from fastapi import HTTPException
     planned=plan_operation(HISTORY,scope,inventory,snapshot)
     calls=[]
-    async def handler(farm_id=None,device_id=None,days=7,hours=None):
+    windows=[]
+    frozen=get_pending_action(planned.interaction['action_id']).arguments.copy()
+    async def handler(farm_id=None,device_id=None,days=7,hours=None,start_ts=None,end_ts=None,channel_id=None):
         calls.append((farm_id,device_id,days))
+        windows.append((start_ts,end_ts,channel_id))
         return MCPToolResult.json_result({'history':[],'days_queried':days})
     monkeypatch.setitem(tool_registry._handlers,'pump.get_history',handler)
     monkeypatch.setattr(EntityVerifier,'load_inventory',AsyncMock(return_value=inventory))
@@ -265,6 +333,7 @@ async def test_selection_api_keeps_seven_days_and_blocks_replay(scope,inventory,
     result=await select_chat_target(request,user,db)
     assert result['status']=='EXECUTED' and '7 ngày' in result['message']
     assert calls==[(str(F1),str(D1),7)]
+    assert windows==[(frozen['start_ts'],frozen['end_ts'],'pump')]
     with pytest.raises(HTTPException):await select_chat_target(request,user,db)
     assert len(calls)==1
 
@@ -313,6 +382,7 @@ async def test_timed_transport_contract_no_untimed_fallback(scope,runtime,monkey
         result=await module.DeviceCommandService()._dispatch_rpc(str(D1),True,runtime.device,duration_minutes=5)
     commands=[body for url,body in posts if '/rpc/' in url]
     assert commands==[{'method':'set_coil','params':{'coil_name':'pump','value':True,'duration_seconds':300}}]
+    assert len(posts)==1  # No extra telemetry or shared-attribute writes.
     assert broadcast.call_args.args[0]['type']=='DEVICE_COMMAND_STATUS'
     assert result.get('observed') is not True
     posts.clear();runtime.device.metadata_['supports_timed_control']=False
@@ -330,6 +400,27 @@ async def test_weather_safety_is_rechecked_after_approval(scope,runtime,monkeypa
     result=await tool_registry.confirm_and_execute(action_id,'confirm')
     assert result.isError and 'mưa lớn' in render_operation('device.control',result)
     runtime.rpc.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_weather_failure_cannot_erase_known_wet_reading(scope,runtime,monkeypatch):
+    runtime.safety.return_value=90
+    monkeypatch.setattr('app.mcp.core.operational_policy.current_rain',AsyncMock(side_effect=RuntimeError('simulated unavailable weather')))
+    result=await tool_registry.execute('device.control',{'farm_id':str(F1),'device_id':str(D1),'action':'on'})
+    assert result.isError and 'quá ẩm' in render_operation('device.control',result)
+    runtime.rpc.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_manual_without_timer_uses_approval_then_single_rpc(scope,runtime):
+    runtime.safety.return_value=None
+    result=await tool_registry.execute('device.control',{'farm_id':str(F1),'device_id':str(D1),'action':'on'})
+    assert not result.isError
+    pending=json.loads(result.content[0]['text'])
+    confirmed=await tool_registry.confirm_and_execute(pending['action_id'],'confirm')
+    assert not confirmed.isError
+    runtime.rpc.assert_awaited_once()
+    assert runtime.rpc.call_args.kwargs['duration_minutes'] is None
 
 @pytest.mark.asyncio
 async def test_irrigation_missing_gps_never_uses_system_location(scope,monkeypatch):
@@ -372,6 +463,6 @@ async def test_selection_then_control_approval_preserves_origin_farm(scope,inven
     result=await select_chat_target(SelectionRequest(action_id=route.interaction['action_id'],choice_id=str(D1),session_id=scope.conversation_id,selected_farm_id=str(F1)),NS(id=scope.user_id,role='ADMIN',farm_id=F1),db)
     assert result['interaction']['kind']=='approval'
     pending=get_pending_action(result['interaction']['action_id'])
-    assert pending.origin_farm_id==str(F1) and pending.arguments['duration_minutes']==5
+    assert pending.origin_farm_id==str(F1) and 'duration_minutes' not in pending.arguments
     assert (await tool_registry.confirm_and_execute(pending.action_id,'confirm')).isError is False
     runtime.rpc.assert_awaited_once()

@@ -6,14 +6,19 @@ Enforces agricultural safety guardrails:
 - Instructs RAG-first for all MD2 VietGAP pineapple agronomy.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from html import unescape
 import asyncio
 import logging
 import re
-from typing import List, Optional
-from urllib.parse import urlparse
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote_plus, urlparse
+import xml.etree.ElementTree as ET
 
 from ddgs import DDGS
+from ddgs.exceptions import DDGSException
+import httpx
 
 from app.mcp.core.tool_registry import tool_registry
 from app.mcp.core.types import MCPToolResult, ToolInputSchema
@@ -21,6 +26,9 @@ from app.citations.web_sources import normalize_web_payload, valid_source_url
 
 logger = logging.getLogger(__name__)
 VIETNAM_TZ = timezone(timedelta(hours=7))
+WEB_SEARCH_BACKENDS = ("duckduckgo", "mojeek", "yahoo")
+_PROVIDER_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="web-search")
+_provider_job: Optional[Tuple[Tuple[str, int], asyncio.Future]] = None
 
 # High-risk agronomic keywords that must NEVER be resolved via open web search
 HIGH_RISK_AGRONOMIC_PATTERNS = [
@@ -65,9 +73,174 @@ def _extract_clean_domain(url: str) -> str:
         return ""
 
 
+def _strip_html(text: str) -> str:
+    clean = re.sub(r"<[^>]+>", " ", unescape(text or ""))
+    return re.sub(r"\s+", " ", clean).strip()
+
+
+def _fallback_http_search(query: str, max_results: int) -> List[Dict[str, Any]]:
+    """Fallback search via RSS feeds and Wikipedia API when DDGS fails inside Docker."""
+    results: List[Dict[str, Any]] = []
+    limit = min(max(max_results * 2, 5), 10)
+    headers = {"User-Agent": "SmartFarmAIoT/1.0 (https://smartfarm.local)"}
+    encoded_q = quote_plus(query)
+    rss_urls = [
+        f"https://news.google.com/rss/search?q={encoded_q}&hl=vi&gl=VN&ceid=VN:vi",
+        f"https://www.bing.com/news/search?q={encoded_q}&format=rss",
+    ]
+    with httpx.Client(timeout=8.0, follow_redirects=True, headers=headers) as client:
+        for rss_url in rss_urls:
+            if len(results) >= limit:
+                break
+            try:
+                resp = client.get(rss_url)
+                if resp.status_code != 200 or not resp.text:
+                    continue
+                root = ET.fromstring(resp.text)
+                for item in root.findall(".//item"):
+                    title = _strip_html(item.findtext("title") or "")
+                    link = (item.findtext("link") or "").strip()
+                    desc = _strip_html(item.findtext("description") or "") or title
+                    pub_date = (item.findtext("pubDate") or "").strip() or None
+                    if not valid_source_url(link) or not title:
+                        continue
+                    results.append({
+                        "title": title,
+                        "href": link,
+                        "body": desc,
+                        "published": pub_date,
+                    })
+                    if len(results) >= limit:
+                        break
+            except Exception as exc:
+                logger.debug("RSS fallback failed for %s: %s", rss_url, exc)
+
+        if len(results) < max_results:
+            for lang in ("vi", "en"):
+                if len(results) >= limit:
+                    break
+                try:
+                    wiki_url = f"https://{lang}.wikipedia.org/w/api.php"
+                    resp = client.get(
+                        wiki_url,
+                        params={
+                            "action": "query",
+                            "list": "search",
+                            "srsearch": query,
+                            "srlimit": max_results,
+                            "format": "json",
+                            "utf8": 1,
+                        },
+                    )
+                    if resp.status_code != 200:
+                        continue
+                    items = ((resp.json() or {}).get("query") or {}).get("search") or []
+                    for entry in items:
+                        title = (entry.get("title") or "").strip()
+                        snippet = _strip_html(entry.get("snippet") or "")
+                        if not title or not snippet:
+                            continue
+                        href = f"https://{lang}.wikipedia.org/wiki/{quote_plus(title.replace(' ', '_'))}"
+                        results.append({
+                            "title": title,
+                            "href": href,
+                            "body": snippet,
+                            "published": entry.get("timestamp"),
+                        })
+                except Exception as exc:
+                    logger.debug("Wikipedia fallback (%s) failed: %s", lang, exc)
+    return results
+
+
 def _search_provider(query: str, max_results: int):
-    with DDGS(timeout=10) as ddgs:
-        return list(ddgs.text(query, max_results=max(max_results * 2, 8), region="vn-vi"))
+    real_ddgs = getattr(DDGS, "__module__", "").startswith("ddgs")
+    ddgs_exc: Optional[Exception] = None
+    try:
+        with DDGS(timeout=10) as ddgs:
+            results = list(
+                ddgs.text(
+                    query,
+                    max_results=min(max(max_results * 2, 6), 10),
+                    region="wt-wt",
+                    backend=",".join(WEB_SEARCH_BACKENDS),
+                )
+            )
+        if results or not real_ddgs:
+            return results
+    except Exception as exc:
+        ddgs_exc = exc
+        if not real_ddgs:
+            raise
+        logger.warning("DDGS search failed (%s); trying HTTP fallback", exc)
+
+    fallback_results = _fallback_http_search(query, max_results)
+    if fallback_results:
+        return fallback_results
+    if ddgs_exc is not None:
+        raise ddgs_exc
+    return []
+
+
+async def _query_provider(query: str, max_results: int):
+    global _provider_job
+    key = (query, max_results)
+    if _provider_job is not None:
+        active_key, active_fut = _provider_job
+        if not active_fut.done():
+            if active_key != key:
+                raise RuntimeError("WORKER_BUSY")
+            return await asyncio.shield(active_fut)
+
+    loop = asyncio.get_running_loop()
+    fut = loop.run_in_executor(_PROVIDER_EXECUTOR, _search_provider, query, max_results)
+    _provider_job = (key, fut)
+
+    def _clear(done_fut):
+        global _provider_job
+        if _provider_job is not None and _provider_job[1] is done_fut:
+            _provider_job = None
+
+    fut.add_done_callback(_clear)
+    return await asyncio.shield(fut)
+
+
+async def verify_publisher(source: Dict[str, Any], client: Optional[httpx.AsyncClient] = None) -> Optional[Dict[str, str]]:
+    if not source or not source.get("is_trusted_source"):
+        return None
+    url = (source.get("url") or "").strip()
+    if not valid_source_url(url):
+        return None
+
+    async def _fetch(active_client: httpx.AsyncClient) -> Optional[Dict[str, str]]:
+        buf = bytearray()
+        async with active_client.stream("GET", url, follow_redirects=True, timeout=5.0) as resp:
+            if resp.status_code >= 400:
+                return None
+            async for chunk in resp.aiter_bytes():
+                buf.extend(chunk)
+                text = buf.decode("utf-8", errors="ignore")
+                match = re.search(
+                    r'<meta[^>]+(?:property|name)=["\']og:site_name["\'][^>]+content=["\']([^"\']+)["\']',
+                    text,
+                    re.I,
+                ) or re.search(
+                    r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']og:site_name["\']',
+                    text,
+                    re.I,
+                )
+                if match:
+                    return {"name": unescape(match.group(1)).strip(), "url": url}
+                if "</head>" in text.lower() or len(buf) >= 16384:
+                    break
+        return None
+
+    try:
+        if client is not None:
+            return await _fetch(client)
+        async with httpx.AsyncClient() as owned:
+            return await _fetch(owned)
+    except Exception:
+        return None
 
 
 async def search_web(
@@ -75,6 +248,7 @@ async def search_web(
     max_results: int = 5,
     limit: Optional[int] = None,
     farm_id: Optional[str] = None,
+    official_only: bool = False,
     **_extra_kwargs,
 ) -> MCPToolResult:
     """
@@ -111,10 +285,10 @@ async def search_web(
                 "suggested_action": "knowledge.search",
             })
 
-    # 2. Execute search with DuckDuckGo
+    # 2. Execute search with single-flight provider + HTTP fallback
     try:
         raw_results = []
-        provider_results = await asyncio.to_thread(_search_provider, clean_query, max_results)
+        provider_results = await _query_provider(clean_query, max_results)
         for r in provider_results:
             url = (r.get("href") or r.get("url") or "").strip()
             if not valid_source_url(url):
@@ -135,6 +309,18 @@ async def search_web(
                 "retrieved_at_iso": retrieved_at_iso,
                 "is_trusted_source": any(domain == dom or domain.endswith("." + dom) for dom in TRUSTED_DOMAINS),
             })
+
+        if official_only:
+            raw_results = [r for r in raw_results if r["is_trusted_source"]]
+            if not raw_results:
+                return MCPToolResult.json_result({
+                    "status": "no_results",
+                    "message": "Không tìm thấy nguồn chính thống (.gov.vn, .edu.vn, fao.org) phù hợp.",
+                    "warnings": ["Không tìm thấy nguồn chính thống đã xác minh cho truy vấn này."],
+                    "results": [],
+                    "query": clean_query,
+                    "retrieved_at": retrieved_at_str,
+                })
 
         if not raw_results:
             return MCPToolResult.json_result({
@@ -157,12 +343,29 @@ async def search_web(
             "retrieved_at": retrieved_at_str,
             "retrieved_at_iso": retrieved_at_iso,
             "provenance": {
-                "engine": "DuckDuckGo",
+                "engine": "DuckDuckGo/RSS/Wiki",
                 "policy": "CONTROLLED_WEB_SEARCH",
                 "trusted_count": sum(1 for r in final_results if r["is_trusted_source"]),
                 "retrieved_at": retrieved_at_str,
             },
         }))
+    except DDGSException as e:
+        if "no results" in str(e).lower():
+            return MCPToolResult.json_result({
+                "status": "no_results",
+                "message": "Không tìm thấy kết quả phù hợp trên Internet.",
+                "results": [],
+                "query": clean_query,
+                "retrieved_at": retrieved_at_str,
+            })
+        logger.error(f"Web search provider error: {e}")
+        return MCPToolResult.json_result({
+            "status": "error",
+            "message": f"Tìm kiếm web thất bại hoặc bị gián đoạn: {str(e)}",
+            "results": [],
+            "query": clean_query,
+            "retrieved_at": retrieved_at_str,
+        })
     except Exception as e:
         logger.error(f"Web search error: {e}")
         return MCPToolResult.json_result({

@@ -1,0 +1,1132 @@
+{
+  "scope": "Read-only SQL inventory + real irrigation tool/Open-Meteo; no control/email; no fixture writes to production",
+  "documents": [
+    {
+      "id": "3210fe68-4339-4d20-aa0d-ec66b9dda718",
+      "title": "[KTCT] Sổ tay Hướng dẫn kỹ thuật canh tác cây dứa theo VietGAP - Cục Trồng trọt Bộ NN&PTNT - 2022",
+      "publisher": null,
+      "chunks": 272
+    },
+    {
+      "id": "13390025-4825-4020-966a-67c0c3193f19",
+      "title": "[KTCT] Quy trình kỹ thuật trồng và chăm sóc cây dứa - UBND tỉnh Lâm Đồng - 2025",
+      "publisher": null,
+      "chunks": 49
+    }
+  ],
+  "farm": {
+    "id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "name": "Nông trại Dứa HCM",
+    "latitude": 10.8231,
+    "longitude": 106.6297,
+    "area_m2": null,
+    "crop_type": "pineapple"
+  },
+  "devices": [
+    {
+      "id": "71720c9a-c138-4a7c-9870-a87b58057648",
+      "type": "sensor_node",
+      "profile": {},
+      "other_metadata_keys": [
+        "farm_id",
+        "protocol",
+        "is_active",
+        "thingsboard_id",
+        "thingsboard_online"
+      ]
+    },
+    {
+      "id": "f240c115-7d73-44c9-b1bb-5fd0a34893f1",
+      "type": "sensor_node",
+      "profile": {},
+      "other_metadata_keys": [
+        "farm_id",
+        "protocol",
+        "is_active",
+        "last_seen",
+        "thingsboard_id",
+        "thingsboard_online"
+      ]
+    },
+    {
+      "id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+      "type": "sensor_node",
+      "profile": {
+        "profile": "stm32_pump_boolean_v1",
+        "channel_id": "pump",
+        "rpc_method": "setValue",
+        "supports_timed_control": false
+      },
+      "other_metadata_keys": [
+        "farm_id",
+        "protocol",
+        "is_active",
+        "last_seen",
+        "pump_control",
+        "thingsboard_id",
+        "thingsboard_online"
+      ]
+    }
+  ],
+  "irrigation": {
+    "is_error": false,
+    "elapsed_ms": 1995.851,
+    "result": {
+      "plot_id": null,
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "farm_name": "Nông trại Dứa HCM",
+      "target_date": "2026-12-08",
+      "timezone": "Asia/Ho_Chi_Minh",
+      "input_provenance": [
+        {
+          "parameter": "crop.Kcm_ini",
+          "value": 0.5,
+          "unit": "-",
+          "source": "FAO-56 Table 12 (Allen et al., 1998, p.110) - Pineapple",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "crop.Kcm_mid",
+          "value": 0.3,
+          "unit": "-",
+          "source": "FAO-56 Table 12 (Allen et al., 1998, p.110) - Pineapple",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "Pineapple Kc is unusually low due to CAM metabolism"
+        },
+        {
+          "parameter": "crop.Kcm_end",
+          "value": 0.3,
+          "unit": "-",
+          "source": "FAO-56 Table 12 (Allen et al., 1998, p.110) - Pineapple",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "crop.Kcb_ini",
+          "value": 0.15,
+          "unit": "-",
+          "source": "FAO-56 Table 17 (Allen et al., 1998) - Pineapple",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "crop.Kcb_mid",
+          "value": 0.25,
+          "unit": "-",
+          "source": "FAO-56 Table 17 (Allen et al., 1998) - Pineapple",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "Pineapple Kcb is low due to CAM (stomata open at night)"
+        },
+        {
+          "parameter": "crop.Kcb_end",
+          "value": 0.25,
+          "unit": "-",
+          "source": "FAO-56 Table 17 (Allen et al., 1998) - Pineapple",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "crop.Lini",
+          "value": 60,
+          "unit": "days",
+          "source": "Estimated from tropical pineapple cultivation guides",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "Varies with planting material type (sucker/crown/slip)"
+        },
+        {
+          "parameter": "crop.Ldev",
+          "value": 120,
+          "unit": "days",
+          "source": "Estimated from tropical pineapple cultivation guides",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "crop.Lmid",
+          "value": 180,
+          "unit": "days",
+          "source": "Estimated from tropical pineapple cultivation guides",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "Chemical flower induction timing affects this duration"
+        },
+        {
+          "parameter": "crop.Lend",
+          "value": 60,
+          "unit": "days",
+          "source": "Estimated from tropical pineapple cultivation guides",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "crop.hini",
+          "value": 0.2,
+          "unit": "m",
+          "source": "Estimated from pineapple cultivation literature",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "crop.hmax",
+          "value": 1.2,
+          "unit": "m",
+          "source": "FAO-56 Table 12 (Allen et al., 1998) - Pineapple",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "crop.Zrini",
+          "value": 0.15,
+          "unit": "m",
+          "source": "Estimated (shallow root system at planting)",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "crop.Zrmax",
+          "value": 0.3,
+          "unit": "m",
+          "source": "FAO-56 Table 22 (Allen et al., 1998) - Pineapple (0.30-0.60 m)",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "FAO-56 range is 0.30-0.60 m; using lower bound (conservative)"
+        },
+        {
+          "parameter": "crop.pbase",
+          "value": 0.5,
+          "unit": "-",
+          "source": "FAO-56 Table 22 (Allen et al., 1998) - Pineapple",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "Pineapple tolerates higher depletion due to CAM metabolism"
+        },
+        {
+          "parameter": "soil.thetaFC",
+          "value": 0.3,
+          "unit": "cm³/cm³",
+          "source": "Default value for loam soil (FAO-56 Table 19)",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "MUST be replaced with site-specific measurement"
+        },
+        {
+          "parameter": "soil.thetaWP",
+          "value": 0.15,
+          "unit": "cm³/cm³",
+          "source": "Default value for loam soil (FAO-56 Table 19)",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "MUST be replaced with site-specific measurement"
+        },
+        {
+          "parameter": "soil.theta0",
+          "value": 0.25,
+          "unit": "cm³/cm³",
+          "source": "Default initial condition (between FC and WP)",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "Initial condition affects early simulation accuracy"
+        },
+        {
+          "parameter": "soil.Ze",
+          "value": 0.1,
+          "unit": "m",
+          "source": "FAO-56 Table 19 & p.144 (Allen et al., 1998)",
+          "source_type": "default",
+          "calibration_status": "LITERATURE_REFERENCE",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "soil.REW",
+          "value": 8.0,
+          "unit": "mm",
+          "source": "FAO-56 Table 19 (Allen et al., 1998) - Loam",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "system.fw",
+          "value": 1.0,
+          "unit": "-",
+          "source": "Default (full surface wetting)",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": "Drip: 0.3-0.5; Sprinkler: 1.0; Surface: 1.0"
+        },
+        {
+          "parameter": "system.efficiency",
+          "value": 0.85,
+          "unit": "-",
+          "source": "Typical drip irrigation efficiency",
+          "source_type": "default",
+          "calibration_status": "ASSUMED",
+          "timestamp": "2026-10-16",
+          "normalization": "as defined in model units",
+          "fallback_reason": "No site-specific configuration available in farm schema",
+          "notes": ""
+        },
+        {
+          "parameter": "location",
+          "value": {
+            "latitude": 10.8231,
+            "longitude": 106.6297
+          },
+          "unit": "degrees",
+          "source": "Farm GPS",
+          "source_type": "configured",
+          "timestamp": null
+        },
+        {
+          "parameter": "elevation",
+          "value": 10.0,
+          "unit": "m",
+          "source": "irrigation_elevation_m",
+          "source_type": "default",
+          "timestamp": null
+        },
+        {
+          "parameter": "area",
+          "value": null,
+          "unit": "m²",
+          "source": "Farm.area_m2",
+          "source_type": "configured",
+          "timestamp": null
+        },
+        {
+          "parameter": "flow",
+          "value": null,
+          "unit": "m³/h",
+          "source": "tool argument",
+          "source_type": "missing",
+          "timestamp": null
+        },
+        {
+          "parameter": "irrigation_history",
+          "value": 0,
+          "unit": "mm/day",
+          "source": "not connected to irrigation events",
+          "source_type": "default",
+          "fallback_reason": "No verified irrigation-depth history loaded; 0 is an assumption, not observed absence of watering"
+        },
+        {
+          "parameter": "sensor",
+          "value": 23.5,
+          "unit": "raw %; VWC unverified",
+          "source": "latest farm telemetry",
+          "source_type": "measured",
+          "quality": "OFFLINE",
+          "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "timestamp": "2026-11-18T09:17:13+00:00",
+          "normalization": "No conversion to root-zone depletion; calibration missing"
+        },
+        {
+          "parameter": "weather.tmax_c",
+          "value": 33.2,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-02",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmin_c",
+          "value": 25.3,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-02",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rhmean_pct",
+          "value": 75.0,
+          "unit": "%",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-02",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.wind_speed_m_s",
+          "value": 1.43,
+          "unit": "m/s",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-02",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.solar_radiation_mj_m2",
+          "value": 18.39,
+          "unit": "MJ/m²/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-02",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rain_mm",
+          "value": 0.2,
+          "unit": "mm/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-02",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmax_c",
+          "value": 33.7,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-03",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmin_c",
+          "value": 25.4,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-03",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rhmean_pct",
+          "value": 77.0,
+          "unit": "%",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-03",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.wind_speed_m_s",
+          "value": 1.02,
+          "unit": "m/s",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-03",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.solar_radiation_mj_m2",
+          "value": 19.03,
+          "unit": "MJ/m²/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-03",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rain_mm",
+          "value": 1.5,
+          "unit": "mm/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-03",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmax_c",
+          "value": 33.5,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-04",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmin_c",
+          "value": 24.9,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-04",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rhmean_pct",
+          "value": 70.0,
+          "unit": "%",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-04",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.wind_speed_m_s",
+          "value": 0.87,
+          "unit": "m/s",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-04",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.solar_radiation_mj_m2",
+          "value": 14.56,
+          "unit": "MJ/m²/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-04",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rain_mm",
+          "value": 0.1,
+          "unit": "mm/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-04",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmax_c",
+          "value": 34.2,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-05",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmin_c",
+          "value": 26.3,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-05",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rhmean_pct",
+          "value": 72.0,
+          "unit": "%",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-05",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.wind_speed_m_s",
+          "value": 0.91,
+          "unit": "m/s",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-05",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.solar_radiation_mj_m2",
+          "value": 19.08,
+          "unit": "MJ/m²/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-05",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rain_mm",
+          "value": 1.0,
+          "unit": "mm/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-05",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmax_c",
+          "value": 33.1,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-06",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmin_c",
+          "value": 26.5,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-06",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rhmean_pct",
+          "value": 78.0,
+          "unit": "%",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-06",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.wind_speed_m_s",
+          "value": 0.96,
+          "unit": "m/s",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-06",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.solar_radiation_mj_m2",
+          "value": 16.77,
+          "unit": "MJ/m²/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-06",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rain_mm",
+          "value": 4.2,
+          "unit": "mm/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-06",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmax_c",
+          "value": 32.6,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-07",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmin_c",
+          "value": 25.3,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-07",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rhmean_pct",
+          "value": 80.0,
+          "unit": "%",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-07",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.wind_speed_m_s",
+          "value": 1.25,
+          "unit": "m/s",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-07",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.solar_radiation_mj_m2",
+          "value": 19.41,
+          "unit": "MJ/m²/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-07",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.rain_mm",
+          "value": 4.8,
+          "unit": "mm/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-07",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=False"
+        },
+        {
+          "parameter": "weather.tmax_c",
+          "value": 34.0,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-08",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=True"
+        },
+        {
+          "parameter": "weather.tmin_c",
+          "value": 25.4,
+          "unit": "°C",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-08",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=True"
+        },
+        {
+          "parameter": "weather.rhmean_pct",
+          "value": 76.0,
+          "unit": "%",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-08",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=True"
+        },
+        {
+          "parameter": "weather.wind_speed_m_s",
+          "value": 1.49,
+          "unit": "m/s",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-08",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=True"
+        },
+        {
+          "parameter": "weather.solar_radiation_mj_m2",
+          "value": 18.84,
+          "unit": "MJ/m²/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-08",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=True"
+        },
+        {
+          "parameter": "weather.rain_mm",
+          "value": 3.3,
+          "unit": "mm/day",
+          "source": "OPEN-METEO",
+          "source_type": "forecast_model",
+          "timestamp": "2026-12-08",
+          "normalization": "open-meteo forecast-model daily aggregate; not station observation; is_forecast=True"
+        }
+      ],
+      "weather_data_source": "OPEN-METEO",
+      "weather_request": {
+        "endpoint": "https://api.open-meteo.com/v1/forecast",
+        "method": "GET",
+        "parameters": {
+          "wind_speed_unit": "ms",
+          "latitude": 10.8231,
+          "longitude": 106.6297,
+          "current": "temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,precipitation,weather_code",
+          "daily": "temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean,relative_humidity_2m_max,relative_humidity_2m_min,wind_speed_10m_mean,precipitation_sum,precipitation_probability_max,shortwave_radiation_sum,et0_fao_evapotranspiration,weather_code",
+          "past_days": 7,
+          "forecast_days": 3,
+          "timezone": "Asia/Ho_Chi_Minh"
+        },
+        "response_units": {
+          "time": "iso8601",
+          "temperature_2m_max": "°C",
+          "temperature_2m_min": "°C",
+          "relative_humidity_2m_mean": "%",
+          "relative_humidity_2m_max": "%",
+          "relative_humidity_2m_min": "%",
+          "wind_speed_10m_mean": "m/s",
+          "precipitation_sum": "mm",
+          "precipitation_probability_max": "%",
+          "shortwave_radiation_sum": "MJ/m²",
+          "et0_fao_evapotranspiration": "mm",
+          "weather_code": "wmo code"
+        },
+        "data_kind": "forecast model with past_days, not station observations",
+        "wind_normalization": "daily mean at 10m, m/s -> FAO56 Eq47 at 2m; floor 0.5 m/s",
+        "fetched_at": "2026-12-08T16:26:21.151652Z"
+      },
+      "model_version": "pyfao56-1.4.3",
+      "calibration_status": "ASSUMED",
+      "data_quality_score": 0.75,
+      "recommendation": {
+        "decision_status": "NO_IRRIGATION_NEEDED",
+        "urgency": "NONE",
+        "rationale_vi": "Theo mô hình với tham số chưa hiệu chuẩn thực địa: Độ ẩm đất vẫn nằm trong vùng nước dễ tiêu (Dr = 2.5 mm < RAW = 12.7 mm). Cây dứa MD2 hấp thụ nước bình thường, không bị stress (Ks = 1.00). Chưa cần tưới. Đây chưa phải xác nhận tình trạng cây/đất thực tế.",
+        "rationale_en": "Root zone water depletion is within readily available storage (Dr = 2.5 mm < RAW = 12.7 mm). Pineapple transpiration is uninhibited (Ks = 1.00). No irrigation needed.",
+        "target_date": "2026-12-08",
+        "root_zone_depletion_mm": 2.51,
+        "readily_available_water_mm": 12.65,
+        "total_available_water_mm": 22.5,
+        "depletion_fraction": 0.111,
+        "water_stress_coefficient_ks": 1.0,
+        "irrigation_quantity": null,
+        "forecast_rain_mm": 9.0,
+        "rain_postpone_applied": true,
+        "sensor_conflict_detected": false,
+        "sensor_notes": "Sensor OFFLINE; relying exclusively on water balance model.",
+        "calibration_status": "ASSUMED",
+        "data_quality_score": 0.75,
+        "warnings": [
+          "Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.",
+          "Cảm biến độ ẩm đất đang ngoại tuyến; quyết định dựa hoàn toàn vào mô hình FAO-56."
+        ],
+        "action_items": [
+          "Duy trì giám sát định kỳ."
+        ]
+      },
+      "latest_daily_water_balance": {
+        "date": "2026-12-08",
+        "year": 2026,
+        "doy": 342,
+        "et0_mm_day": {
+          "value": 4.4569,
+          "unit": "mm/day",
+          "source_type": "COMPUTED",
+          "description": "Reference crop evapotranspiration (ASCE Short Grass)",
+          "uncertainty_note": null
+        },
+        "etc_mm_day": {
+          "value": 3.442,
+          "unit": "mm/day",
+          "source_type": "COMPUTED",
+          "description": "Crop evapotranspiration under standard conditions (ETc = Kc * ET0)",
+          "uncertainty_note": null
+        },
+        "eta_mm_day": {
+          "value": 3.442,
+          "unit": "mm/day",
+          "source_type": "COMPUTED",
+          "description": "Actual crop evapotranspiration adjusted for water stress (ETa = Ks * Kcb + Ke) * ET0",
+          "uncertainty_note": null
+        },
+        "taw_mm": {
+          "value": 22.5,
+          "unit": "mm",
+          "source_type": "COMPUTED",
+          "description": "Total available water in root zone (1000 * (thetaFC - thetaWP) * Zr)",
+          "uncertainty_note": null
+        },
+        "raw_mm": {
+          "value": 12.6522,
+          "unit": "mm",
+          "source_type": "COMPUTED",
+          "description": "Readily available water in root zone (p * TAW)",
+          "uncertainty_note": null
+        },
+        "dr_mm": {
+          "value": 2.5074,
+          "unit": "mm",
+          "source_type": "COMPUTED",
+          "description": "Root zone soil water depletion at end of day",
+          "uncertainty_note": null
+        },
+        "depletion_fraction": {
+          "value": 0.1114,
+          "unit": "-",
+          "source_type": "COMPUTED",
+          "description": "Relative depletion fraction Dr / TAW",
+          "uncertainty_note": null
+        },
+        "ks": {
+          "value": 1.0,
+          "unit": "-",
+          "source_type": "COMPUTED",
+          "description": "Water stress coefficient (Ks = (TAW - Dr) / ((1 - p) * TAW) when Dr > RAW)",
+          "uncertainty_note": null
+        },
+        "rain_mm": {
+          "value": 3.3,
+          "unit": "mm",
+          "source_type": "FORECAST",
+          "description": "Daily rainfall depth",
+          "uncertainty_note": null
+        },
+        "irrigation_mm": {
+          "value": 0.0,
+          "unit": "mm",
+          "source_type": "ASSUMED",
+          "description": "Daily applied irrigation depth",
+          "uncertainty_note": null
+        },
+        "deep_percolation_mm": {
+          "value": 0.0,
+          "unit": "mm",
+          "source_type": "COMPUTED",
+          "description": "Deep drainage loss below root zone",
+          "uncertainty_note": null
+        },
+        "root_depth_m": {
+          "value": 0.15,
+          "unit": "m",
+          "source_type": "COMPUTED",
+          "description": "Simulated dynamic rooting depth",
+          "uncertainty_note": null
+        }
+      },
+      "simulation_history_days": 7,
+      "assumptions": [
+        "Soil parameters (FC, WP, Ze, REW) are assumed generic loam; site soil test recommended."
+      ],
+      "warnings": [
+        "Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.",
+        "IRRIGATION_HISTORY_ASSUMED_ZERO: Chưa nạp lịch sử lượng tưới đã xác minh; ngày hiện tại là tổng hợp mô hình thời tiết, không phải quan trắc đủ ngày. Dr/RAW/Ks không chứng minh độ ẩm thực tế."
+      ],
+      "scientific_disclaimer": "KẾT QUẢ MÔ HÌNH KHOA HỌC FAO-56 ĐƯỢC CUNG CẤP CHO MỤC ĐÍCH HỖ TRỢ RA QUYẾT ĐỊNH (DECISION SUPPORT). CÁC THAM SỐ DỨA MD2 HIỆN ĐƯỢC THAM CHIẾU TỪ TÀI LIỆU FAO-56 VÀ CHƯA ĐƯỢC HIỆU CHUẨN THỰC ĐỊA TẠI NÔNG TRẠI. HỆ THỐNG TUYỆT ĐỐI KHÔNG TỰ ĐỘNG BẬT MÁY BƠM NƯỚC; NGƯỜI VẬN HÀNH CẦN KIỂM TRA THỰC ĐỊA TRƯỚC KHI THỰC HIỆN TƯỚI."
+    }
+  },
+  "document_first_10": {
+    "is_error": false,
+    "result": {
+      "id": "3210fe68-4339-4d20-aa0d-ec66b9dda718",
+      "title": "[KTCT] Sổ tay Hướng dẫn kỹ thuật canh tác cây dứa theo VietGAP - Cục Trồng trọt Bộ NN&PTNT - 2022",
+      "source_type": "file",
+      "chunk_count": 272,
+      "is_active": true,
+      "created_at": "2026-11-27T15:02:47.621008+00:00",
+      "project_id": "81d41aa1-2187-4b4a-932b-6a775fbf7180",
+      "source_url": null,
+      "view_url": "/api/v1/knowledge/documents/3210fe68-4339-4d20-aa0d-ec66b9dda718/pdf",
+      "chunks": [
+        {
+          "id": "12258eeb-bc9a-4068-b5e7-8d8c50b46f92",
+          "chunk_index": 0,
+          "chunk_type": "section",
+          "heading": "Giới thiệu chung",
+          "section_path": [],
+          "qdrant_point_id": "461c4125-4657-4454-b26a-ec212323d64d",
+          "text": "---\ndocument_id: 3210fe68-4339-4d20-aa0d-ec66b9dda718\ntitle: [KTCT] Sổ tay Hướng dẫn kỹ thuật canh tác cây dứa theo VietGAP - Cục Trồng trọt Bộ NN&PTNT - 2022\nauthor: Cục Trồng trọt Bộ NN&PTNT\npublication_date: 2022-01-01\ndocument_type: TECHNICAL_GUIDELINE\noriginal_file: original.pdf\n---",
+          "content_complete": true,
+          "page": null
+        },
+        {
+          "id": "8fa3de64-67d0-4917-b2e5-8c1ca61b10b9",
+          "chunk_index": 1,
+          "chunk_type": "section",
+          "heading": "**CANH TÁC CÂY DỪA THEO VIETGAP**",
+          "section_path": [
+            "**CANH TÁC CÂY DỪA THEO VIETGAP**"
+          ],
+          "qdrant_point_id": "3b7be0c6-29b0-4eec-b8c4-424669b445a2",
+          "text": "### **CANH TÁC CÂY DỪA THEO VIETGAP**\n\n<hr/>\n\nDự án Vùng Thúc đẩy chuỗi giá trị nông sản bền vững trong ASEAN (ASEAN AgriTrade)\n\nlogo: german cooperation\n\nlogo: gíz Deutsche Gesellschaft für Internationale Zusammenarbeit (GIZ) GmbH GIZ\n\nlogo: Bộ Nông nghiệp và Phát triển Nông thôn",
+          "content_complete": true,
+          "page": null
+        },
+        {
+          "id": "679668bc-4802-4f13-8dd9-e81e45202bfc",
+          "chunk_index": 2,
+          "chunk_type": "section",
+          "heading": "**Tổ chức chủ trì thực hiện**",
+          "section_path": [
+            "**CANH TÁC CÂY DỪA THEO VIETGAP**",
+            "**Tổ chức chủ trì thực hiện**"
+          ],
+          "qdrant_point_id": "f79a15b1-9716-4d64-ab2c-97c33f75445a",
+          "text": "### **CANH TÁC CÂY DỪA THEO VIETGAP** > **Tổ chức chủ trì thực hiện**\n\nCục Trồng trọt - Bộ Nông nghiệp và Phát triển nông thôn\n\n<hr/>",
+          "content_complete": true,
+          "page": null
+        },
+        {
+          "id": "520eb555-918c-4670-941b-8fe8c0e7cebf",
+          "chunk_index": 3,
+          "chunk_type": "section",
+          "heading": "**Tập thể biên soạn:**",
+          "section_path": [
+            "**CANH TÁC CÂY DỪA THEO VIETGAP**",
+            "**Tập thể biên soạn:**"
+          ],
+          "qdrant_point_id": "18b70fa4-b12a-4c00-83e5-522528816b18",
+          "text": "### **CANH TÁC CÂY DỪA THEO VIETGAP** > **Tập thể biên soạn:**\n\n**Trường ban:** TS. Lê Văn Đức - Phó Cục trưởng Cục Trồng trọt",
+          "content_complete": true,
+          "page": null
+        },
+        {
+          "id": "d1d650d2-1af3-46e0-9312-43782b079a42",
+          "chunk_index": 4,
+          "chunk_type": "section",
+          "heading": "**Thành viên**",
+          "section_path": [
+            "**CANH TÁC CÂY DỪA THEO VIETGAP**",
+            "**Tập thể biên soạn:**",
+            "**Thành viên**"
+          ],
+          "qdrant_point_id": "a76e272f-57e7-4a5e-b332-fb331485b907",
+          "text": "### **CANH TÁC CÂY DỪA THEO VIETGAP** > **Tập thể biên soạn:** > **Thành viên**\n\nTS. Nguyễn Văn Nghiêm\nTS. Đoàn Văn Lư\nTS. Cao Văn Chí\nTS. Trần Thị Mỹ Hạnh\nThS. Nguyễn Quang Huy\nTS. Đỗ Quốc Mạnh\nTS. Đào Quang Nghị\nTS. Võ Hữu Thoại\nVà các cộng sự\n\n<hr/>",
+          "content_complete": true,
+          "page": null
+        },
+        {
+          "id": "db6e1337-ecc1-44be-b0f0-1960ae5adf5b",
+          "chunk_index": 5,
+          "chunk_type": "section",
+          "heading": "**Bản quyền ảnh**",
+          "section_path": [
+            "**CANH TÁC CÂY DỪA THEO VIETGAP**",
+            "**Bản quyền ảnh**"
+          ],
+          "qdrant_point_id": "6632a4d6-2ae0-400b-88ab-0ade07ffa14b",
+          "text": "### **CANH TÁC CÂY DỪA THEO VIETGAP** > **Bản quyền ảnh**\n\n© Viện Cây ăn quả miền Nam (SOFRI): Trang 21, 25, 26, 60\n© Viện Nghiên cứu Rau quả (FAVRI): Trang 38, 40-45, 47, 50-52, 55, 56, 61\n© Cục Bảo vệ thực vật: Trang 66\n© pixabay.com: Trang bìa, 2, 32, 68\n\n<hr/>\n\nSố tay này do Cục Trồng trọt - Bộ NN&PTNT chủ trì biên soạn và chịu trách nhiệm về nội dung với hỗ trợ kỹ thuật từ Dự án khu vực “Thúc đẩy chuỗi giá trị nông sản bền vững ở ASEAN” do Tổ chức Hợp tác Phát triển Đức (GIZ) thực hiện.",
+          "content_complete": true,
+          "page": null
+        },
+        {
+          "id": "3cc266de-2242-435f-b5bf-dfeb50949b13",
+          "chunk_index": 6,
+          "chunk_type": "section",
+          "heading": "**LỜI CẢM ƠN**",
+          "section_path": [
+            "**LỜI CẢM ƠN**"
+          ],
+          "qdrant_point_id": "544dc74c-ca6e-4083-a8ed-9fbfb499fe5e",
+          "text": "### **LỜI CẢM ƠN**\n\nCác tác giả xin được gửi lời cảm ơn sâu sắc nhất tới Văn phòng tổ chức GIZ tại Hà Nội, Cục Trồng trọt - Bộ Nông nghiệp và Phát triển nông thôn; Chi cục Trồng trọt và Bảo vệ thực vật các tỉnh; các tổ chức cá nhân đã hỗ trợ và góp ý rất nhiều để chúng tôi hoàn thiện Sổ tay này.\n\n**Nhóm tác giả**",
+          "content_complete": true,
+          "page": null
+        },
+        {
+          "id": "1f02bc74-9009-40cb-8905-d6208e9cd134",
+          "chunk_index": 7,
+          "chunk_type": "toc",
+          "heading": "MỤC LỤC",
+          "section_path": [
+            "MỤC LỤC"
+          ],
+          "qdrant_point_id": "96cd3d64-d06d-47bd-8cba-9ca129b06044",
+          "text": "### MỤC LỤC\n\n| LỜI GIỚI THIỆU | 7 |\n| --- | --- |\n| CĂN CỨ XÂY DỰNG TÀI LIỆU | 8 |\n| THUẬT NGỮ VÀ CHỮ VIẾT TẮT | 9 |\n| Chương I: THÔNG TIN CHUNG | 11 |\n| 1.1. Tình hình sản xuất | 11 |\n| 1.2. Tình hình tiêu thụ | 11 |\n| 1.2.1. Sản phẩm | 11 |\n| 1.2.2. Thị trường tiêu thụ | 12 |\n| 1.2.3. Tiêu chuẩn đứa quả tươi | 12 |\n| 1.2.4. Kim ngạch xuất khẩu | 14 |\n| 1.3. Căn cứ xây dựng quy trình | 14 |\n| Chương II: CÁC BỘ TIÊU CHUẨN GAP ĐÃ VÀ ĐANG ÁP DỤNG (AseanGAP; GlobalGAP và VietGAP) | 15 |\n| 2.1. Các thông tin chung về tiêu chuẩn GAP | 15 |\n| 2.2. Bộ tiêu chuẩn GlobalGAP | 16 |\n| 2.3. Bộ tiêu chuẩn AseanGAP | 17 |\n| 2.4. Bộ tiêu chuẩn VietGAP | 18 |\n| 2.4.1. Các yêu cầu cụ thể trong canh tác VietGAP | 19 |\n| 2.4.2. Trình tự thủ tục trong chứng nhận VietGAP đối với cơ sở sản xuất | 28 |",
+          "content_complete": true,
+          "page": null
+        },
+        {
+          "id": "f685607a-15b6-42df-97fc-c3eca7b149dd",
+          "chunk_index": 8,
+          "chunk_type": "toc",
+          "heading": "MỤC LỤC",
+          "section_path": [
+            "MỤC LỤC"
+          ],
+          "qdrant_point_id": "b76def4e-b824-4ea2-9adc-e83659b02621",
+          "text": "### MỤC LỤC\n\n| LỜI GIỚI THIỆU | 7 |\n| --- | --- |\n| 2.4.3. Ghi chép, lưu giữ hồ sơ, truy nguyên nguồn gốc và thu hồi sản phẩm | 30 |\n| Chương III: KỸ THUẬT CANH TÁC ĐÚA THEO VietGAP | 33 |\n| 3.1. Lựa chọn khu vực sản xuất | 33 |\n| 3.1.1. Yêu cầu sinh thái | 33 |\n| 3.1.2. Lựa chọn vùng trồng | 34 |\n| 3.1.3. Đất trồng | 36 |\n| 3.2. Giống và vật liệu trồng | 36 |\n| 3.2.1. Giống đứa và vật liệu trồng phổ biến | 36 |\n| 3.2.2. Giống đứa và vật liệu trồng theo tiêu chuẩn VietGAP | 38 |\n| 3.3. Thiết kế vườn trồng | 39 |\n| 3.3.1. Thu dọn tàn dư vụ trước | 39 |\n| 3.3.2. Làm đất | 39 |\n| 3.3.3. Bón phân lót | 41 |\n| 3.3.4. Đào mương lên liếp | 41 |\n| 3.3.5. Trồng cây chần gió | 41 |\n| 3.3.6. Đắp đê bao | 42 |\n| 3.3.7. Mật độ và khoảng cách | 42 |\n| 3.4. Trồng cây | 43 |\n| 3.4.1. Xử lý chồi giống | 43 |",
+          "content_complete": true,
+          "page": null
+        },
+        {
+          "id": "2c2f7d8e-50ea-4dbb-8838-e79e4a818641",
+          "chunk_index": 9,
+          "chunk_type": "toc",
+          "heading": "MỤC LỤC",
+          "section_path": [
+            "MỤC LỤC"
+          ],
+          "qdrant_point_id": "f4f3799d-9c42-446c-a2e9-f5f227357c43",
+          "text": "### MỤC LỤC\n\n| LỜI GIỚI THIỆU | 7 |\n| --- | --- |\n| 3.4.2. Cách trồng | 43 |",
+          "content_complete": true,
+          "page": null
+        }
+      ],
+      "returned_chunks": 10,
+      "offset": 0,
+      "has_more": true,
+      "read_scope": "ordered_chunks",
+      "warnings": []
+    }
+  },
+  "toc": {
+    "is_error": false,
+    "result": {
+      "document_id": "3210fe68-4339-4d20-aa0d-ec66b9dda718",
+      "total_matches": 2,
+      "matches": [
+        {
+          "entry_id": "toc_044",
+          "number": "3.6",
+          "title": "Quản lý nước tưới và độ ẩm",
+          "section_path": [
+            "Chương III: KỸ THUẬT CANH TÁC DỨA THEO VietGAP",
+            "Quản lý nước tưới và độ ẩm"
+          ],
+          "level": 2,
+          "target_printed_page": 48,
+          "target_pdf_page": 49,
+          "resolution_status": "resolved",
+          "source_pdf_page": 5
+        },
+        {
+          "entry_id": "toc_045",
+          "number": "3.6.1",
+          "title": "Quản lý nước tưới",
+          "section_path": [
+            "Chương III: KỸ THUẬT CANH TÁC DỨA THEO VietGAP",
+            "Quản lý nước tưới và độ ẩm",
+            "Quản lý nước tưới"
+          ],
+          "level": 3,
+          "target_printed_page": 48,
+          "target_pdf_page": 49,
+          "resolution_status": "resolved",
+          "source_pdf_page": 5
+        }
+      ],
+      "source": "structured_toc_json"
+    }
+  }
+}

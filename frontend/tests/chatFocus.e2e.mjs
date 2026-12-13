@@ -42,7 +42,7 @@ try {
       };
     });
     const history=Array.from({length:25},(_,i)=>({id:`msg-${i}`,role:'assistant',content:`Tin nhắn ${i+1}\n\n`+'Nội dung kiểm tra vị trí đọc và bố cục. '.repeat(35)}));
-    let actions=[{kind:'approval',action_id:'focus-approval',session_id:'focus-session',status:'PENDING',title:'Bật bơm kiểm thử',farm_name:'Vườn kiểm thử',device_name:'Bơm kiểm thử',duration_minutes:5,confirm_label:'Xác nhận bật bơm',expires_at:new Date(Date.now()+600000).toISOString()}];
+    let actions=[{kind:'approval',action_id:'focus-approval',session_id:'focus-session',assistant_message_id:'msg-24',status:'PENDING',title:'Bật bơm kiểm thử',farm_name:'Vườn kiểm thử',device_name:'Bơm kiểm thử',duration_minutes:5,confirm_label:'Xác nhận bật bơm',expires_at:new Date(Date.now()+300000).toISOString()}];
     const rejects=[];
     await page.route('https://**/*', route=>route.abort());
     await page.route('**/api/v1/**', async route=>{

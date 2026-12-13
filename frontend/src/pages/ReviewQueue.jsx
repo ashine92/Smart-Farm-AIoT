@@ -273,12 +273,12 @@ export default function ReviewQueue() {
     }
     
     try {
-      const payload = { decision, note: reviewNote };
+      const payload = { decision, note: reviewNote, expected_hash: contentHash };
       await api.post(`/knowledge/documents/${selectedDoc.id}/approval`, payload);
       
       const labels = {
-        'APPROVE': 'Đã phê duyệt (APPROVED) và xuất bản (PUBLISHED) lên Knowledge Base',
-        'DENY': 'Đã từ chối duyệt và xóa toàn bộ dữ liệu + metadata của tài liệu'
+        'APPROVE': 'Đã duyệt nội dung; đang lập chỉ mục trước khi xuất bản',
+        'DENY': 'Đã từ chối và loại khỏi truy hồi; giữ lịch sử thẩm định'
       };
       toast.success(labels[decision] || `Đã xử lý: ${decision}`);
       setSelectedDoc(null);

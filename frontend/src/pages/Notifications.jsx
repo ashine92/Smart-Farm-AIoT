@@ -227,7 +227,7 @@ export default function Notifications() {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-card/70 backdrop-blur-md border border-border/60 rounded-2xl p-6 shadow-sm">
+      <div className="agri-page-heading">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold">
@@ -251,7 +251,7 @@ export default function Notifications() {
           </div>
 
           {/* Tab Selector */}
-          <div className="flex items-center gap-2 bg-muted/60 p-1.5 rounded-xl border border-border/50">
+          <div className="agri-tabs flex flex-wrap items-center gap-2 min-w-0">
             <button
               onClick={() => setSearchParams({ tab: 'inbox' })}
               className={cn(

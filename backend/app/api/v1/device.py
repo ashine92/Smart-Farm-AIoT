@@ -2,12 +2,15 @@
 Device API routes.
 """
 
+import asyncio
 from datetime import datetime, timedelta, timezone
-from typing import Any, List
+from typing import Any, List, Optional
 from uuid import UUID
 
+import asyncio
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm.attributes import flag_modified
@@ -28,6 +31,7 @@ from app.schemas.device import (
     DeviceUpdate,
     PumpControlRequest,
     PumpControlResponse,
+    PumpDeclineRequest,
     ThingsBoardDeviceLookup,
     ThingsBoardDeviceResponse,
 )
@@ -47,6 +51,45 @@ async def control_pump(
     service = DeviceCommandService(db=db)
     result = await service.execute_pump_command(command, current_user)
     return ApiResponse(data=result)
+
+
+@router.get("/pump/cycles", response_model=ApiResponse[List[dict]])
+async def list_pump_cycles(
+    farm_id: UUID,
+    device_id: UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("device.view")),
+) -> ApiResponse[List[dict]]:
+    """Read scheduled pump reversals within the authorized farm/device scope."""
+    await require_farm_access(farm_id, current_user, db)
+    if device_id is not None:
+        device = await DeviceRepository(db).get_by_id(device_id)
+        if device is None or device.farm_id != farm_id:
+            raise HTTPException(404, "Device not found in this farm")
+    from app.services.pump_cycles import pump_cycle_worker
+    rows = await asyncio.to_thread(
+        lambda: pump_cycle_worker.store.list_scope(farm_id, device_id)
+    )
+    return ApiResponse(data=rows)
+
+
+@router.post("/pump/decline", response_model=ApiResponse[dict])
+async def decline_pump_command(
+    request: PumpDeclineRequest,
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[dict]:
+    """Cancel a pump proposal without sending an RPC."""
+    from app.core.action_confirmation import get_pending_action, decline_pending_action
+    pending = get_pending_action(request.action_id)
+    if (not pending or pending.tool_name != "device.control"
+            or pending.user_id != str(current_user.id)
+            or pending.session_id != request.session_id):
+        raise HTTPException(403, "Yêu cầu không thuộc người dùng hoặc phiên điều khiển này.")
+    declined, message = decline_pending_action(request.action_id, str(current_user.id))
+    if not declined:
+        raise HTTPException(409, message)
+    return ApiResponse(data={"status": "declined", "requested": False,
+                             "acknowledged": False, "message": message})
 
 
 @router.post("/thingsboard/lookup", response_model=ApiResponse[ThingsBoardDeviceResponse])
@@ -180,6 +223,12 @@ async def create_device(
 
     await require_farm_access(farm_id, current_user, db)
     payload = device_in.model_dump(exclude={"farm_id"})
+    if isinstance(payload.get("metadata_"), dict):
+        from app.services.pump_control_mapping import prepare_control_metadata
+        try:
+            payload["metadata_"] = prepare_control_metadata(payload["metadata_"])
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from None
     is_active = payload.pop("is_active", False)
     device = Device(farm_id=farm_id, **payload)
     device.is_active = is_active
@@ -288,14 +337,29 @@ async def update_device(
     await require_farm_access(device.farm_id, current_user, db)
 
     update_dict = device_in.model_dump(exclude_unset=True)
+    if "farm_id" in update_dict and update_dict["farm_id"] and update_dict["farm_id"] != device.farm_id:
+        await require_farm_access(update_dict["farm_id"], current_user, db)
+
+    if "metadata_" in update_dict and update_dict["metadata_"] is not None:
+        from app.services.pump_control_mapping import prepare_control_metadata
+        merged_meta = {**(device.metadata_ or {}), **update_dict["metadata_"]}
+        try:
+            update_dict["metadata_"] = prepare_control_metadata(merged_meta)
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from None
+        if hasattr(device, "_sa_instance_state"):
+            flag_modified(device, "metadata_")
 
     # Handle is_active via property setter (stored inside metadata_ JSONB)
     if "is_active" in update_dict:
         new_active = update_dict.pop("is_active")
+        if "metadata_" in update_dict and isinstance(update_dict["metadata_"], dict):
+            update_dict["metadata_"]["is_active"] = bool(new_active)
         device.is_active = new_active
         if not new_active:
             update_dict["status"] = DeviceStatus.OFFLINE.value
-        flag_modified(device, "metadata_")
+        if hasattr(device, "_sa_instance_state"):
+            flag_modified(device, "metadata_")
 
     if "status" in update_dict and hasattr(update_dict["status"], "value"):
         update_dict["status"] = update_dict["status"].value

@@ -1,0 +1,237 @@
+{
+  "case_id": "AG10",
+  "group": "environment",
+  "title": "Thiết bị offline",
+  "status": "PROCESSED",
+  "reason": null,
+  "reference_basis": "legacy frozen structural metrics only; not revalidated v2 reference",
+  "metrics": {
+    "TA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    },
+    "TCA": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "TCF1": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "AGA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    }
+  },
+  "capture_path": "storage/agent65/ag01-20-qwen25-7b-20261213/run-20k-01/AG10/capture.json",
+  "query": "Những thiết bị nào tại Nông trại Dứa HCM đang có trạng thái offline đã lưu?",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Những thiết bị nào tại Nông trại Dứa HCM đang có trạng thái offline đã lưu?"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "name": "database.get_devices",
+          "args": {
+            "status": "offline",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\": \"returned\", \"output_data\": [{\"id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"name\": \"DATA\", \"status\": \"offline\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"metadata\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"protocol\": \"MQTT\", \"is_active\": true, \"last_seen\": null, \"pump_control\": {\"profile\": \"stm32_pump_boolean_v1\", \"channel_id\": \"pump\", \"rpc_method\": \"setValue\", \"supports_timed_control\": false}, \"thingsboard_id\": \"acf22440-d448-11f1-bab1-0dcd09e3d48b\", \"thingsboard_online\": false, \"thingsboard_access_token\": \"[REDACTED]\"}, \"protocol\": \"MQTT\", \"farm_name\": \"Nông trại Dứa HCM\", \"last_seen\": \"2026-12-13T00:27:40+00:00\", \"created_at\": \"2026-11-10T08:24:59.772030+00:00\", \"updated_at\": \"2026-12-13T00:36:39.203598+00:00\", \"device_type\": \"sensor_node\", \"thingsboard_id\": \"acf22440-d448-11f1-bab1-0dcd09e3d48b\", \"modbus_slave_id\": null}, {\"id\": \"71720c9a-c138-4a7c-9870-a87b58057648\", \"name\": \"SENSOR_2\", \"status\": \"offline\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"metadata\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"protocol\": \"MQTT\", \"is_active\": true, \"thingsboard_id\": \"c33db4c0-cbbb-11f1-8030-1df5d66d741d\", \"thingsboard_online\": false, \"thingsboard_access_token\": \"[REDACTED]\"}, \"protocol\": \"MQTT\", \"farm_name\": \"Nông trại Dứa HCM\", \"last_seen\": \"2026-11-18T08:28:15+00:00\", \"created_at\": \"2026-11-06T15:15:59.498596+00:00\", \"updated_at\": \"2026-12-11T09:16:23.372561+00:00\", \"device_type\": \"sensor_node\", \"thingsboard_id\": \"c33db4c0-cbbb-11f1-8030-1df5d66d741d\", \"modbus_slave_id\": null}, {\"id\": \"f240c115-7d73-44c9-b1bb-5fd0a34893f1\", \"name\": \"sensor\", \"status\": \"offline\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"metadata\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"protocol\": \"MQTT\", \"is_active\": true, \"last_seen\": null, \"thingsboard_id\": \"ac358130-c3c4-11f1-890c-f73439e59bea\", \"thingsboard_online\": false, \"thingsboard_access_token\": \"[REDACTED]\"}, \"protocol\": \"MQTT\", \"farm_name\": \"Nông trại Dứa HCM\", \"last_seen\": \"2026-10-30T10:25:04+00:00\", \"created_at\": \"2026-11-04T04:19:49.843914+00:00\", \"updated_at\": \"2026-12-11T09:16:23.372561+00:00\", \"device_type\": \"sensor_node\", \"thingsboard_id\": \"ac358130-c3c4-11f1-890c-f73439e59bea\", \"modbus_slave_id\": null}], \"provenance\": {\"tool\": \"database.get_devices\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"status\": \"returned\", \"missing\": [], \"warnings\": [], \"data_mode\": \"unspecified\", \"pagination\": {\"returned_count\": 3}, \"references\": [], \"request_id\": \"5a99f4bf-143f-46ce-9cf8-d8e3b14cd9aa\", \"data_sources\": [{\"label\": \"Bản ghi McpTool\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_797a1a144f3d69668d44e00d\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:27:01.151357+00:00\", \"verification\": \"recorded_execution\"}], \"execution_id\": \"e2139383-8955-4eed-937b-0665d4bce57d\", \"retrieved_at\": \"2026-12-13T01:27:01.181950+00:00\", \"tool_call_id\": \"tc_5a99f4bf_1\", \"schema_version\": 1, \"transformations\": [], \"reference_status\": \"not_applicable\"}, \"resumed\": false}"
+    },
+    {
+      "role": "assistant",
+      "content": "### 📡 Danh sách thiết bị IoT tại trang trại\n\n| Tên thiết bị | Loại | Trạng thái | Lần kết nối cuối |\n|---|---|---|---|\n| `DATA` | sensor_node | offline | 2026-12-13T00:27:40+00:00 |\n| `SENSOR_2` | sensor_node | offline | 2026-11-18T08:28:15+00:00 |\n| `sensor` | sensor_node | offline | 2026-10-30T10:25:04+00:00 |"
+    }
+  ],
+  "response": "### 📡 Danh sách thiết bị IoT tại trang trại\n\n| Tên thiết bị | Loại | Trạng thái | Lần kết nối cuối |\n|---|---|---|---|\n| `DATA` | sensor_node | offline | 2026-12-13T00:27:40+00:00 |\n| `SENSOR_2` | sensor_node | offline | 2026-11-18T08:28:15+00:00 |\n| `sensor` | sensor_node | offline | 2026-10-30T10:25:04+00:00 |",
+  "raw_calls": [
+    {
+      "message_id": "ac7cd99e-1501-5a51-a789-03eb3d5b6455",
+      "event": {
+        "step": 1,
+        "tool": "database.get_devices",
+        "phase": "execution",
+        "status": "returned",
+        "turn_id": "5a99f4bf-143f-46ce-9cf8-d8e3b14cd9aa",
+        "event_id": "5a99f4bf-143f-46ce-9cf8-d8e3b14cd9aa:ev:17",
+        "provider": "ollama",
+        "arguments": {
+          "status": "offline",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+        },
+        "offset_ms": 1668.815,
+        "latency_ms": 51,
+        "provenance": {
+          "tool": "database.get_devices",
+          "scope": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          },
+          "status": "returned",
+          "missing": [],
+          "warnings": [],
+          "data_mode": "unspecified",
+          "pagination": {
+            "returned_count": 3
+          },
+          "references": [],
+          "request_id": "5a99f4bf-143f-46ce-9cf8-d8e3b14cd9aa",
+          "data_sources": [
+            {
+              "label": "Bản ghi McpTool",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_797a1a144f3d69668d44e00d",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:27:01.151357+00:00",
+              "verification": "recorded_execution"
+            }
+          ],
+          "execution_id": "e2139383-8955-4eed-937b-0665d4bce57d",
+          "retrieved_at": "2026-12-13T01:27:01.181950+00:00",
+          "tool_call_id": "tc_5a99f4bf_1",
+          "schema_version": 1,
+          "transformations": [],
+          "reference_status": "not_applicable"
+        },
+        "request_id": "5a99f4bf-143f-46ce-9cf8-d8e3b14cd9aa",
+        "discoveries": 0,
+        "duration_ms": 50.764,
+        "output_data": [
+          {
+            "id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "name": "DATA",
+            "status": "offline",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "metadata": {
+              "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+              "protocol": "MQTT",
+              "is_active": true,
+              "last_seen": null,
+              "pump_control": {
+                "profile": "stm32_pump_boolean_v1",
+                "channel_id": "pump",
+                "rpc_method": "setValue",
+                "supports_timed_control": false
+              },
+              "thingsboard_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+              "thingsboard_online": false,
+              "thingsboard_access_token": "[REDACTED]"
+            },
+            "protocol": "MQTT",
+            "farm_name": "Nông trại Dứa HCM",
+            "last_seen": "2026-12-13T00:27:40+00:00",
+            "created_at": "2026-11-10T08:24:59.772030+00:00",
+            "updated_at": "2026-12-13T00:36:39.203598+00:00",
+            "device_type": "sensor_node",
+            "thingsboard_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+            "modbus_slave_id": null
+          },
+          {
+            "id": "71720c9a-c138-4a7c-9870-a87b58057648",
+            "name": "SENSOR_2",
+            "status": "offline",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "metadata": {
+              "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+              "protocol": "MQTT",
+              "is_active": true,
+              "thingsboard_id": "c33db4c0-cbbb-11f1-8030-1df5d66d741d",
+              "thingsboard_online": false,
+              "thingsboard_access_token": "[REDACTED]"
+            },
+            "protocol": "MQTT",
+            "farm_name": "Nông trại Dứa HCM",
+            "last_seen": "2026-11-18T08:28:15+00:00",
+            "created_at": "2026-11-06T15:15:59.498596+00:00",
+            "updated_at": "2026-12-11T09:16:23.372561+00:00",
+            "device_type": "sensor_node",
+            "thingsboard_id": "c33db4c0-cbbb-11f1-8030-1df5d66d741d",
+            "modbus_slave_id": null
+          },
+          {
+            "id": "f240c115-7d73-44c9-b1bb-5fd0a34893f1",
+            "name": "sensor",
+            "status": "offline",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "metadata": {
+              "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+              "protocol": "MQTT",
+              "is_active": true,
+              "last_seen": null,
+              "thingsboard_id": "ac358130-c3c4-11f1-890c-f73439e59bea",
+              "thingsboard_online": false,
+              "thingsboard_access_token": "[REDACTED]"
+            },
+            "protocol": "MQTT",
+            "farm_name": "Nông trại Dứa HCM",
+            "last_seen": "2026-10-30T10:25:04+00:00",
+            "created_at": "2026-11-04T04:19:49.843914+00:00",
+            "updated_at": "2026-12-11T09:16:23.372561+00:00",
+            "device_type": "sensor_node",
+            "thingsboard_id": "ac358130-c3c4-11f1-890c-f73439e59bea",
+            "modbus_slave_id": null
+          }
+        ],
+        "phase_label": "Thực thi công cụ MCP",
+        "tool_call_id": "tc_5a99f4bf_1",
+        "tool_attempts": 1,
+        "phase_category": "tool_execution",
+        "started_offset_ms": 1617.955
+      }
+    }
+  ],
+  "reference_tool_calls": [
+    {
+      "name": "database.get_devices",
+      "args": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "status": "offline"
+      }
+    }
+  ],
+  "reference_topics": [
+    "Thiết bị offline"
+  ],
+  "reference_goal": "Lọc đúng trạng thái; không kết luận mất kết nối tức thời nếu chỉ có DB.",
+  "evidence_completeness": [],
+  "judge_evidence_complete": false,
+  "physical_outcome": "NOT_APPLICABLE",
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "accounting": {
+    "requests": [],
+    "usage_actual": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    },
+    "cost_from_actual_usage_usd": 0.0,
+    "unreconciled_reserved_usd": 0.0
+  }
+}

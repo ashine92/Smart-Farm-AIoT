@@ -53,7 +53,9 @@ async def get_document(
         result = await session.execute(query)
         doc = result.scalar_one_or_none()
 
-        if not doc:
+        from app.mcp.tools.document_scope import document_visible
+        ctx=current_tool_context.get()
+        if not document_visible(doc,ctx.user_id,ctx.user_role):
             return MCPToolResult.error(f"Không tìm thấy tài liệu với ID: {document_id}")
 
         doc_data: Dict[str, Any] = {
@@ -65,6 +67,8 @@ async def get_document(
             "created_at": doc.created_at.isoformat() if doc.created_at else None,
             "project_id": str(doc.project_id) if hasattr(doc, "project_id") and doc.project_id else None,
         }
+        from app.citations.provenance import document_reference
+        document_reference(doc)
 
         # If evidence chunks are requested (or when called via document.get_chunks alias)
         if include_chunks:
@@ -77,6 +81,10 @@ async def get_document(
             )
             chunks_res = await session.execute(chunks_query)
             chunks = chunks_res.scalars().all()
+            for chunk in chunks:
+                metadata=chunk.metadata_ or {}
+                document_reference(doc,chunk_id=str(chunk.id),snippet=metadata.get('text') or chunk.text_preview,
+                                   page=metadata.get('page'),section=chunk.section_path)
 
             doc_data["chunks"] = [
                 {

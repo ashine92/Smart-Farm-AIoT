@@ -277,6 +277,27 @@ async def analyze_irrigation_need(
     elevation = farm_profile["elevation_m"]
     final_area = irrigated_area_m2 if (irrigated_area_m2 and irrigated_area_m2 > 0) else farm_profile["area_m2"]
     final_flow_rate = flow_rate_m3_h if (flow_rate_m3_h and flow_rate_m3_h > 0) else None
+    input_sources = {'irrigated_area_m2':'authenticated_api_input' if irrigated_area_m2 else 'registered_farm_area',
+                     'flow_rate_m3_h':'authenticated_api_input' if flow_rate_m3_h else 'missing'}
+    if getattr(ctx, '_original_request', None) is not None:
+        from app.agents.irrigation_inputs import positive
+        from app.agents.operational_requests import irrigation_slots
+        literal = irrigation_slots(ctx._original_request)
+        grant = getattr(ctx, '_irrigation_verified_inputs', {})
+        trusted = grant if grant.get('farm_id')==str(farm_id) else {}
+        area = literal.get('irrigated_area_m2', trusted.get('irrigated_area_m2'))
+        flow = literal.get('flow_rate_m3_h', trusted.get('flow_rate_m3_h'))
+        final_area = area if positive(area) else farm_profile['area_m2']
+        final_flow_rate = flow if positive(flow) else None
+        input_sources = dict(getattr(ctx, '_irrigation_input_provenance', {}))
+        if not positive(final_area) or not positive(final_flow_rate):
+            from app.agents.irrigation_inputs import request_missing
+            safe = {'farm_id':str(farm_id),'plot_id':plot_id,'date':str(target_dt),
+                    'include_forecast':include_forecast,'simulated_days':simulated_days}
+            if positive(final_area):safe['irrigated_area_m2']=final_area
+            if positive(final_flow_rate):safe['flow_rate_m3_h']=final_flow_rate
+            return MCPToolResult.json_result({'status':'clarification_required',
+                'interaction':request_missing(safe,ctx),'message':'Cần bổ sung diện tích/lưu lượng thực trước khi tính lượng nước và thời gian.'})
 
     # 3. Retrieve weather dataset
     lookback = max(3, min(30, simulated_days))
@@ -333,6 +354,8 @@ async def analyze_irrigation_need(
     latest_res = fao_output.latest_result
     output_payload = {
         "plot_id": plot_id or "MD2_ZONE_01",
+        "include_forecast": include_forecast,
+        "input_provenance": input_sources,
         "farm_id": farm_profile["farm_id"],
         "farm_name": farm_profile["name"],
         "target_date": str(target_dt),

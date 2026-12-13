@@ -1,5 +1,6 @@
 """ThingsBoard telemetry reader for dashboard history."""
 
+import asyncio
 import json
 import logging
 from datetime import datetime, timezone
@@ -48,6 +49,13 @@ def _metadata_value(payload: dict | None, *keys: str):
             if alt in payload and payload.get(alt) not in (None, ""):
                 return payload.get(alt)
     return None
+
+
+def thingsboard_device_id(device):
+    meta = getattr(device, 'metadata_', None) or {}
+    value = _metadata_value(meta, 'thingsboard_id', 'thingsboard_device_id', 'tb_device_id',
+                            'device_id', 'thingsboardDeviceId', 'tbId') or getattr(device, 'tb_id', None)
+    return str(value) if value else None
 
 
 def _device_status_is_online(device: Device) -> bool:
@@ -149,7 +157,7 @@ async def resolve_active_thingsboard_device(db=None, farm_id: UUID | None = None
         if not device.is_active:
             continue
         metadata = device.metadata_ if isinstance(device.metadata_, dict) else {}
-        device_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
+        device_id = thingsboard_device_id(device)
         if not device_id:
             continue
         access_token = _metadata_value(metadata, "access_token", "thingsboard_access_token", "device_access_token", "tb_access_token", "token")
@@ -180,7 +188,7 @@ SENSOR_ALIASES = {
     "npk_p": ("phosphorus", "npk_p", "soil_phosphorus", "P", "p"),
     "npk_k": ("potassium", "npk_k", "soil_potassium", "K", "k"),
     "light": ("light", "light_level", "Light"),
-    "pump": ("pump", "pump_status", "pumpState", "setValue", "setPump"),
+    "pump": ("pump", "pump_status", "pumpState", "pumpStatus", "pump_state", "setValue", "setPump"),
 }
 
 
@@ -192,7 +200,11 @@ def _sensor_values(payload: dict) -> dict:
             value = payload.get(alias, normalized.get(alias.lower()))
             if value is not None:
                 try:
-                    values[field] = float(value)
+                    parsed = _parse_pump_value(value) if field == 'pump' else float(value)
+                    if parsed is not None:
+                        values[field] = parsed
+                    elif field == 'pump':
+                        continue
                 except (TypeError, ValueError):
                     logger.warning("Ignoring non-numeric sensor value for %s", field)
                 break
@@ -274,7 +286,7 @@ async def _thingsboard_history(
 
 
 
-def _parse_pump_value(raw_val) -> float:
+def _parse_pump_value(raw_val) -> float | None:
     """Normalize ThingsBoard pump telemetry values (bool/str/int/float) to 1.0 or 0.0."""
     if isinstance(raw_val, bool):
         return 1.0 if raw_val else 0.0
@@ -284,9 +296,11 @@ def _parse_pump_value(raw_val) -> float:
     if s in ("false", "0", "0.0", "off", "close", "closed", "disabled"):
         return 0.0
     try:
-        return 1.0 if float(s) > 0.5 else 0.0
+        import math
+        value = float(s)
+        return (1.0 if value > 0.5 else 0.0) if math.isfinite(value) else None
     except (TypeError, ValueError):
-        return 0.0
+        return None
 
 
 def compute_pump_runtime_analytics(
@@ -655,7 +669,7 @@ async def get_hardware_history(
         if getattr(d, "id", None):
             devices_by_id[d.id] = d
         metadata = d.metadata_ if isinstance(d.metadata_, dict) else {}
-        tb_id = _metadata_value(metadata, "thingsboard_id", "tb_device_id", "device_id", "thingsboardDeviceId", "tbId")
+        tb_id = thingsboard_device_id(d)
         if not tb_id:
             continue
         if tb_device_id and str(tb_device_id).upper() != "ALL":
@@ -715,8 +729,14 @@ async def get_hardware_history(
         tb_id: {"has_pump": False, "latest_ts": None} for _, tb_id in active_tb_devices
     }
 
+    from app.services.pump_sources import configured_channels
+    configured_pump_tb_ids = {tb_id for dev, tb_id in active_tb_devices if configured_channels(dev)}
+
     def _merge_series(series: dict, dev_obj: Device, tb_id_key: str) -> None:
+        from app.services.pump_sources import observed_channels
         stats = device_stats.setdefault(tb_id_key, {"has_pump": False, "latest_ts": None})
+        is_pump_station = not configured_pump_tb_ids or tb_id_key in configured_pump_tb_ids or bool(tb_device_id)
+        stats['has_pump'] = stats['has_pump'] or bool(configured_channels(dev_obj)) or (is_pump_station and bool(observed_channels(series)))
         dev_uuid = getattr(dev_obj, "id", None)
         dev_ts_map = per_device_points.setdefault(dev_uuid, {}) if dev_uuid else None
         for field, aliases in SENSOR_ALIASES.items():
@@ -742,8 +762,11 @@ async def get_hardware_history(
                             "devices_reported": set(),
                         }
                     if field == "pump":
-                        stats["has_pump"] = True
-                        points_by_key[pt_key][field] = _parse_pump_value(raw_val)
+                        if not is_pump_station:
+                            continue
+                        parsed = _parse_pump_value(raw_val)
+                        if parsed is not None:
+                            points_by_key[pt_key][field] = parsed
                     else:
                         try:
                             val_float = float(raw_val)
@@ -758,8 +781,8 @@ async def get_hardware_history(
                     points_by_key[pt_key]["devices_reported"].add(dev_obj.name)
 
     async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
-        for dev, tb_id in active_tb_devices:
-            url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
+        async def _fetch_window(dev_obj, tb_id_key):
+            url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id_key}/values/timeseries"
             try:
                 resp = await client.get(
                     url,
@@ -771,33 +794,38 @@ async def get_hardware_history(
                     },
                     headers={"X-Authorization": f"Bearer {token}"},
                 )
-                if resp.status_code != 200:
-                    continue
-                _merge_series(resp.json(), dev, tb_id)
+                if resp.status_code == 200:
+                    return dev_obj, tb_id_key, resp.json()
             except Exception as e:
-                logger.error("Error querying telemetry for device %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
+                logger.error("Error querying telemetry for device %s (%s): %s", getattr(dev_obj, "name", "unknown"), tb_id_key, e)
+            return dev_obj, tb_id_key, None
+
+        for dev_obj, tb_id_key, series in await asyncio.gather(*(_fetch_window(d, tid) for d, tid in active_tb_devices)):
+            if series:
+                _merge_series(series, dev_obj, tb_id_key)
 
     # Fallback to latest available history if time window returned empty (e.g. offline since past days)
     is_historical_window_fallback = False
     if not points_by_key:
         is_historical_window_fallback = True
         async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
-            for dev, tb_id in active_tb_devices:
-                url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
+            async def _fetch_latest_fb(dev_obj, tb_id_key):
+                url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id_key}/values/timeseries"
                 try:
                     resp = await client.get(
                         url,
-                        params={
-                            "keys": keys_param,
-                            "limit": limit,
-                        },
+                        params={"keys": keys_param, "limit": limit},
                         headers={"X-Authorization": f"Bearer {token}"},
                     )
-                    if resp.status_code != 200:
-                        continue
-                    _merge_series(resp.json(), dev, tb_id)
+                    if resp.status_code == 200:
+                        return dev_obj, tb_id_key, resp.json()
                 except Exception as e:
-                    logger.error("Error in fallback historical query for %s (%s): %s", getattr(dev, "name", "unknown"), tb_id, e)
+                    logger.error("Error in fallback historical query for %s (%s): %s", getattr(dev_obj, "name", "unknown"), tb_id_key, e)
+                return dev_obj, tb_id_key, None
+
+            for dev_obj, tb_id_key, series in await asyncio.gather(*(_fetch_latest_fb(d, tid) for d, tid in active_tb_devices)):
+                if series:
+                    _merge_series(series, dev_obj, tb_id_key)
 
     # If ThingsBoard Cloud returned no points (outage / network failure), fall back to PostgreSQL public.telemetry
     if not points_by_key:
@@ -872,49 +900,60 @@ async def get_hardware_history(
             latest_merged["recorded_at"] = pt["recorded_at"]
             latest_merged["timestamp"] = pt.get("timestamp")
 
-    # If pump or key sensor wasn't reported inside the time window, query latest single value
-    async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
-        for dev, tb_id in active_tb_devices:
-            needed = (
-                latest_merged["pump"] is None
-                or any(latest_merged.get(k) is None for k in ("soil_moisture", "ph", "ec", "soil_temp", "temperature", "humidity"))
-            )
-            if needed:
+    # If pump or key sensor wasn't reported inside the time window, query latest single value concurrently
+    needed = (
+        latest_merged["pump"] is None
+        or any(latest_merged.get(k) is None for k in ("soil_moisture", "ph", "ec", "soil_temp", "temperature", "humidity"))
+    )
+    if needed and not is_historical_window_fallback:
+        async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
+            async def _fetch_latest_single(dev_obj, tb_id_key):
                 try:
-                    url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id}/values/timeseries"
+                    url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{tb_id_key}/values/timeseries"
                     resp = await client.get(
                         url,
                         params={"keys": keys_param, "limit": 1},
                         headers={"X-Authorization": f"Bearer {token}"},
                     )
                     if resp.status_code == 200:
-                        series = resp.json()
-                        stats = device_stats.setdefault(tb_id, {"has_pump": False, "latest_ts": None})
-                        for field, aliases in SENSOR_ALIASES.items():
-                            for alias in aliases:
-                                pts = series.get(alias, [])
-                                if pts and pts[0].get("value") is not None and str(pts[0].get("value")).strip() not in ("", "None", "null"):
-                                    raw_val = pts[0].get("value")
-                                    pt_ts = int(pts[0]["ts"]) if pts[0].get("ts") else None
-                                    if pt_ts and (stats["latest_ts"] is None or pt_ts > stats["latest_ts"]):
-                                        stats["latest_ts"] = pt_ts
-                                    if field == "pump":
-                                        stats["has_pump"] = True
-                                        if latest_merged.get("pump") is None:
-                                            latest_merged[field] = _parse_pump_value(raw_val)
-                                        break
-                                    elif latest_merged.get(field) is None:
-                                        try:
-                                            latest_merged[field] = float(raw_val)
-                                            if latest_merged["recorded_at"] is None and pt_ts:
-                                                dt = datetime.fromtimestamp(pt_ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
-                                                latest_merged["recorded_at"] = dt.strftime("%d-%m-%Y %H:%M:%S")
-                                                latest_merged["timestamp"] = pt_ts
-                                            break
-                                        except (TypeError, ValueError):
-                                            continue
+                        return dev_obj, tb_id_key, resp.json()
                 except Exception:
                     pass
+                return dev_obj, tb_id_key, None
+
+            for dev, tb_id, series in await asyncio.gather(*(_fetch_latest_single(d, tid) for d, tid in active_tb_devices)):
+                if not series:
+                    continue
+                is_pump_station = not configured_pump_tb_ids or tb_id in configured_pump_tb_ids or bool(tb_device_id)
+                stats = device_stats.setdefault(tb_id, {"has_pump": False, "latest_ts": None})
+                for field, aliases in SENSOR_ALIASES.items():
+                    for alias in aliases:
+                        pts = series.get(alias, [])
+                        if pts and pts[0].get("value") is not None and str(pts[0].get("value")).strip() not in ("", "None", "null"):
+                            raw_val = pts[0].get("value")
+                            pt_ts = int(pts[0]["ts"]) if pts[0].get("ts") else None
+                            if pt_ts and (stats["latest_ts"] is None or pt_ts > stats["latest_ts"]):
+                                stats["latest_ts"] = pt_ts
+                            if field == "pump":
+                                if not is_pump_station:
+                                    continue
+                                parsed = _parse_pump_value(raw_val)
+                                if parsed is None:
+                                    continue
+                                stats["has_pump"] = True
+                                if latest_merged.get("pump") is None:
+                                    latest_merged[field] = parsed
+                                break
+                            elif latest_merged.get(field) is None:
+                                try:
+                                    latest_merged[field] = float(raw_val)
+                                    if latest_merged["recorded_at"] is None and pt_ts:
+                                        dt = datetime.fromtimestamp(pt_ts / 1000, tz=timezone.utc).astimezone(VIETNAM_TZ)
+                                        latest_merged["recorded_at"] = dt.strftime("%d-%m-%Y %H:%M:%S")
+                                        latest_merged["timestamp"] = pt_ts
+                                    break
+                                except (TypeError, ValueError):
+                                    continue
 
     pump_analytics = compute_pump_runtime_analytics(
         items, start, end, latest_pump_value=latest_merged.get("pump")
@@ -924,6 +963,8 @@ async def get_hardware_history(
     devices_payload = []
     for d, tb_id in active_tb_devices:
         stats = device_stats.get(tb_id, {})
+        from app.services.pump_sources import configured_channels
+        channels = configured_channels(d)
         latest_ts = stats.get("latest_ts")
         dev_type = d.device_type.value if hasattr(d.device_type, "value") else str(getattr(d, "device_type", "") or "")
         devices_payload.append({
@@ -931,7 +972,8 @@ async def get_hardware_history(
             "name": getattr(d, "name", "Station"),
             "tb_id": tb_id,
             "device_type": dev_type,
-            "has_pump": bool(stats.get("has_pump", False)),
+            "has_pump": bool(stats.get("has_pump", False) or channels),
+            "pump_channels": channels or ([{'id': 'pump', 'label': 'Bơm'}] if stats.get('has_pump') else []),
             "latest_ts": latest_ts,
             "is_online": bool(latest_ts and (now_ms - latest_ts) <= online_timeout_ms),
         })

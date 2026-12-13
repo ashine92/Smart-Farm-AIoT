@@ -252,6 +252,7 @@ class ReportService:
         warning_count = sum(1 for a in alarms if str(a.severity).lower() in ("warning", "medium"))
 
         aggs = []
+        aggregate_error = False
         try:
             agg_stmt = select(TelemetryAggregate).where(
                 TelemetryAggregate.farm_id == farm.id,
@@ -261,6 +262,7 @@ class ReportService:
             agg_res = await db.execute(agg_stmt)
             aggs = agg_res.scalars().all()
         except Exception as ex:
+            aggregate_error = True
             await db.rollback()
             logger.warning("Telemetry aggregate table query skipped (schema fallback)", error=str(ex))
 
@@ -283,26 +285,23 @@ class ReportService:
                     f"{rec.humidity_avg:.1f}" if rec.humidity_avg is not None else "N/A",
                     f"{rec.soil_moisture_avg:.1f}" if rec.soil_moisture_avg is not None else "N/A",
                     f"{rec.ec_avg:.2f}" if rec.ec_avg is not None else "N/A",
-                    "Đạt ngưỡng tối ưu" if (rec.soil_moisture_avg or 0) >= 60 else "Thiếu hụt ẩm",
-                    "Bình thường",
+                    "Chưa có kết quả FAO-56 cho bản ghi này",
+                    "Xem thống kê cảnh báo theo kỳ; chưa đối chiếu từng số đo",
                 ])
         else:
-            # Fallback or synthetic sensor log row for empty range
+            # Empty/unavailable data must never create a synthetic observation.
             rows.append([
-                from_date.strftime("%Y-%m-%d %H:%M"),
-                "28.5",
-                "75.0",
-                "62.4",
-                "1.15",
-                "Cân bằng nước tối ưu (FAO-56)",
-                f"Phát hiện {len(alarms)} sự kiện bất thường",
+                "Không truy xuất được số đo trong kỳ" if aggregate_error else "Không có số đo trong kỳ",
+                "N/A", "N/A", "N/A", "N/A",
+                "Chưa đủ dữ liệu để kết luận FAO-56",
+                f"{len(alarms)} cảnh báo ghi nhận trong kỳ; không suy ra trạng thái từng số đo",
             ])
 
         metadata = [
             ("Mã trang trại", str(farm.id)[:8]),
             ("Tên trang trại", farm.name),
             ("Địa điểm vùng trồng", farm.location or "Chưa cập nhật"),
-            ("Giống canh tác", "Dứa MD2 (Pineapple MD2)"),
+            ("Giống canh tác", getattr(farm,'crop_type',None) or "Chưa cập nhật"),
             ("Khung thời gian", f"{from_date.strftime('%d/%m/%Y')} — {to_date.strftime('%d/%m/%Y')}"),
         ]
 
@@ -310,7 +309,7 @@ class ReportService:
             ("Tổng số sự kiện cảnh báo", str(len(alarms))),
             ("Cảnh báo nghiêm trọng (Critical)", str(critical_count)),
             ("Cảnh báo nhắc nhở (Warning)", str(warning_count)),
-            ("Tình trạng tưới tiêu FAO-56", "Đảm bảo cân bằng ẩm độ tầng rễ"),
+            ("Tình trạng tưới tiêu FAO-56", "Chưa có bằng chứng mô hình theo kỳ báo cáo"),
         ]
 
         return ReportData(

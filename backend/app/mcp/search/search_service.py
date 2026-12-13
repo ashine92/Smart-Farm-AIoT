@@ -23,6 +23,14 @@ logger = logging.getLogger(__name__)
 # Domain-specific Vietnamese agricultural synonym & intent mappings
 AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     # Soil moisture & telemetry
+    "thông số cảm biến": ["database.query_sensors", "telemetry", "sensor"],
+    "chỉ số cảm biến": ["database.query_sensors", "telemetry", "sensor"],
+    "số đo cảm biến": ["database.query_sensors", "telemetry", "sensor"],
+    "số liệu cảm biến": ["database.query_sensors", "telemetry", "sensor"],
+    "dữ liệu cảm biến": ["database.query_sensors", "telemetry", "sensor"],
+    "thông số nông trại": ["database.query_sensors", "telemetry"],
+    "cảm biến hiện tại": ["database.query_sensors", "telemetry"],
+    "quan trắc": ["database.query_sensors", "telemetry"],
     "độ ẩm đất": ["database.query_sensors", "soil_moisture", "telemetry", "cảm biến đất", "thingsboard"],
     "đo ẩm": ["database.query_sensors", "soil_moisture"],
     "độ ẩm": ["database.query_sensors", "telemetry"],
@@ -36,6 +44,8 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     "bơm tưới": ["device.control", "irrigation.analyze_need", "bơm", "tưới"],
     "bật bơm": ["device.control"],
     "tắt bơm": ["device.control"],
+    "nút bơm": ["device.control"],
+    "công tắc bơm": ["device.control"],
     "nhu cầu nước": ["irrigation.analyze_need", "fao56"],
     "cân bằng nước": ["irrigation.analyze_need", "fao56"],
     "fao56": ["irrigation.analyze_need"],
@@ -50,15 +60,23 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     "bao nhiêu ngày": ["knowledge.search"],
     "tưới bao lâu": ["knowledge.search"],
     "lên luống": ["knowledge.search"],
+    "cách trồng": ["knowledge.search"],
+    "kỹ thuật trồng": ["knowledge.search"],
+    "kỹ thuật canh tác": ["knowledge.search"],
+    "canh tác": ["knowledge.search"],
+    "chăm sóc dứa": ["knowledge.search"],
+    "cây dứa": ["knowledge.search"],
+    "dứa md2": ["knowledge.search"],
+    "hướng dẫn": ["knowledge.search"],
 
     # VietGAP Cultivation Journal (C.1 - C.4)
     "nhật ký": ["vietgap.create_draft", "vietgap.get_form", "vietgap.confirm_record"],
-    "vietgap": ["vietgap.get_form", "vietgap.create_draft", "vietgap.check_completeness"],
-    "bón phân": ["vietgap.create_draft", "vietgap.get_form"],
+    "vietgap": ["knowledge.search", "vietgap.get_form", "vietgap.create_draft", "vietgap.check_completeness"],
+    "bón phân": ["knowledge.search", "vietgap.create_draft", "vietgap.get_form"],
     "phun thuốc": ["vietgap.create_draft", "vietgap.get_form"],
     "thu hoạch": ["vietgap.create_draft", "forecast.predict_yield"],
-    "làm đất": ["vietgap.create_draft", "vietgap.get_form"],
-    "giống dứa": ["vietgap.create_draft", "vietgap.get_form"],
+    "làm đất": ["knowledge.search", "vietgap.create_draft", "vietgap.get_form"],
+    "giống dứa": ["knowledge.search", "vietgap.create_draft", "vietgap.get_form"],
     "vật tư": ["vietgap.create_draft", "vietgap.check_completeness"],
 
     # Pineapple diseases & RAG Knowledge
@@ -125,6 +143,8 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     "internet": ["web.search"],
     "google": ["web.search"],
     "thị trường": ["web.search"],
+    "giá cả": ["web.search"],
+    "tin tức": ["web.search"],
     "vi khí hậu": ["weather.get_forecast"],
     "môi trường nhà màng": ["weather.get_forecast"],
     "năng suất": ["forecast.predict_yield"],
@@ -139,11 +159,19 @@ AGRONOMIC_TOOL_SYNONYMS: Dict[str, List[str]] = {
     "tạo công cụ": ["system.request_tool_creation"],
 
     # Location & Coordinates
-    "tọa độ": ["farm_location_get", "farm_location_update"],
-    "vị trí": ["farm_location_get", "farm_location_update"],
+    "tọa độ": ["farm_location_update", "farm_location_get"],
+    "vị trí": ["farm_location_update", "farm_location_get"],
     "chuyển vị trí": ["farm_location_update"],
     "đổi tọa độ": ["farm_location_update"],
-    "gps": ["farm_location_get", "farm_location_update"],
+    "thay đổi tọa độ": ["farm_location_update"],
+    "đổi gps": ["farm_location_update"],
+    "thay đổi gps": ["farm_location_update"],
+    "cập nhật gps": ["farm_location_update"],
+    "chỉnh gps": ["farm_location_update"],
+    "sửa gps": ["farm_location_update"],
+    "vĩ độ": ["farm_location_update"],
+    "kinh độ": ["farm_location_update"],
+    "gps": ["farm_location_update", "farm_location_get"],
 }
 
 
@@ -285,7 +313,7 @@ class ToolSearchService:
         tools = [t for t in all_tools if t.name != "system.search_tools" and t.availability_status == "READY"]
         self._known_external_tools.update({t.name: t for t in tools if t.source_type == "EXTERNAL"})
         lexical, meta = self.search_tools(query, tools, context, top_k=max(1, len(tools)),
-                                          expand_query=False, include_pinned=False)
+                                          expand_query=True, include_pinned=False)
         authorized = {t.name: t for t in tools if self._check_permission(t, context)}
         meta["retrieval_method"] = "bm25"
         semantic = []
@@ -313,6 +341,69 @@ class ToolSearchService:
         for ranking in ([t.name for t in lexical], semantic):
             for rank, name in enumerate(ranking, 1):
                 fused[name] = fused.get(name, 0.0) + 1.0 / (60 + rank)
+        # Telemetry-first policy for live/field sensor reading queries (never route live sensor checks to knowledge.search)
+        from app.agents.intent_router import is_agronomic_knowledge_query
+        from app.sensors.sensor_registry import extract_requested_metrics
+
+        norm_q_no_acc = remove_vietnamese_accents(normalize_search_text(query))
+        is_knowledge_q = is_agronomic_knowledge_query(query) or any(
+            kw in norm_q_no_acc
+            for kw in (
+                "thich hop", "phu hop", "ly tuong", "toi uu", "tieu chuan",
+                "khuyen nghi", "tu van", "so sanh", "cach trong", "ky thuat", "quy trinh",
+            )
+        )
+        is_device_list_q = any(
+            kw in norm_q_no_acc
+            for kw in ("liet ke", "danh sach", "co nhung", "bao nhieu thiet bi", "bao nhieu cam bien", "thiet bi nao", "cam bien nao")
+        )
+        has_live_sensor_intent = (
+            not is_knowledge_q
+            and not is_device_list_q
+            and (
+                any(
+                    kw in norm_q_no_acc
+                    for kw in (
+                        "thong so cam bien", "chi so cam bien", "so do cam bien", "so lieu cam bien",
+                        "du lieu cam bien", "cam bien hien tai", "cam bien moi nhat", "quan trac",
+                        "thong so moi truong", "thong so nong trai", "sensor data", "latest sensor",
+                    )
+                )
+                or (
+                    "cam bien" in norm_q_no_acc
+                    and any(kw in norm_q_no_acc for kw in ("hien tai", "moi nhat", "gan nhat", "thong so", "chi so", "du lieu", "so do", "gio qua"))
+                )
+                or (
+                    bool(extract_requested_metrics(query, allow_history_fallback=False))
+                    and any(kw in norm_q_no_acc for kw in ("hien tai", "moi nhat", "gan nhat", "gio qua", "ngay qua", "do tai", "do duoc", "tram"))
+                    and not any(kw in norm_q_no_acc for kw in ("du bao", "thoi tiet", "tuoi", "fao", "bom"))
+                )
+            )
+        )
+        if has_live_sensor_intent and "database.query_sensors" in fused:
+            top_score = max(fused.values(), default=0.0)
+            if fused["database.query_sensors"] <= top_score:
+                fused["database.query_sensors"] = top_score + 0.005
+        elif is_knowledge_q and "knowledge.search" in fused and "database.query_sensors" in fused:
+            if fused["database.query_sensors"] >= fused["knowledge.search"]:
+                fused["knowledge.search"] = fused["database.query_sensors"] + 0.005
+
+        # RAG-first policy: prioritize knowledge.search over web.search unless query explicitly asks for web/news/market prices
+        norm_q = normalize_search_text(query)
+        explicit_web = any(
+            kw in norm_q
+            for kw in (
+                "internet", "google", "tren mang", "tren web", "tim web", "tra web",
+                "web search", "tin tuc", "gia ca", "gia dua", "thi truong", "xuat khau",
+            )
+        )
+        if explicit_web and "web.search" in fused:
+            top_score = max(fused.values(), default=0.0)
+            if fused["web.search"] <= top_score:
+                fused["web.search"] = top_score + 0.005
+        elif not explicit_web and "knowledge.search" in fused and "web.search" in fused:
+            if fused["web.search"] >= fused["knowledge.search"]:
+                fused["knowledge.search"] = fused["web.search"] + 0.005
         names = sorted(fused, key=lambda name: fused[name], reverse=True)[:max(1, top_k)]
         meta["top_scores"] = {name: round(fused[name], 6) for name in names}
         meta["top_k"] = top_k

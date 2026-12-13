@@ -1,0 +1,426 @@
+{
+  "scope": "Selected passing real Qwen runs against isolated fixture handlers; not production chat end-to-end. Earlier failures remain in source reports.",
+  "real_hardware_rpc_sent": 0,
+  "real_emails_sent": 0,
+  "scenarios": [
+    {
+      "case": "user_list",
+      "query": "Liệt kê tối đa 10 tài khoản đang hoạt động có vai trò farmer.",
+      "request_id": "e2201cbe-fa6c-4e54-b8e1-68940f92e57f",
+      "passed": true,
+      "stop_reason": "ANSWER",
+      "model_calls": 1,
+      "execution_count": 1,
+      "total_ms": 136273.453,
+      "source_report": "operational_17_qwen_last_verified.json",
+      "calls": [
+        {
+          "tool": "user.list",
+          "arguments": {
+            "is_active": true,
+            "limit": 10,
+            "page": 1,
+            "page_size": 10,
+            "role_filter": "FARMER",
+            "search": ""
+          }
+        }
+      ],
+      "timeline": [
+        {
+          "phase": "retrieval",
+          "step": 1,
+          "duration_ms": 83.191,
+          "query": "Liệt kê tối đa 10 tài khoản đang hoạt động có vai trò farmer"
+        },
+        {
+          "phase": "model",
+          "step": 1,
+          "duration_ms": 135727.204,
+          "ttft_ms": 128883.625,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 1,
+          "tool": "user.list",
+          "tool_call_id": "tc_e2201cbe_1",
+          "duration_ms": 107.366,
+          "status": "returned"
+        }
+      ]
+    },
+    {
+      "case": "user_detail",
+      "query": "Cho tôi thông tin tài khoản admin.",
+      "request_id": "aa282d49-afb8-4b49-bfd0-965eb72812fe",
+      "passed": true,
+      "stop_reason": "ANSWER",
+      "model_calls": 2,
+      "execution_count": 2,
+      "total_ms": 57708.416,
+      "source_report": "operational_17_qwen_verified.json",
+      "calls": [
+        {
+          "tool": "user.list",
+          "arguments": {
+            "limit": 50,
+            "page": 1,
+            "page_size": 20,
+            "search": "admin"
+          }
+        },
+        {
+          "tool": "user.get",
+          "arguments": {
+            "target_user_id": "be79dcd0-229a-4250-84d4-31bc2dc31f86",
+            "username": "admin"
+          }
+        }
+      ],
+      "timeline": [
+        {
+          "phase": "retrieval",
+          "step": 1,
+          "duration_ms": 21.686,
+          "query": "Cho tôi thông tin tài khoản admin"
+        },
+        {
+          "phase": "model",
+          "step": 1,
+          "duration_ms": 25412.129,
+          "ttft_ms": 20561.753,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 1,
+          "tool": "user.list",
+          "tool_call_id": "tc_aa282d49_1",
+          "duration_ms": 2.676,
+          "status": "returned"
+        },
+        {
+          "phase": "retrieval",
+          "step": 2,
+          "duration_ms": 3.556,
+          "query": "Cho tôi thông tin tài khoản admin"
+        },
+        {
+          "phase": "model",
+          "step": 2,
+          "duration_ms": 32098.519,
+          "ttft_ms": 25645.673,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 2,
+          "tool": "user.get",
+          "tool_call_id": "tc_aa282d49_2",
+          "duration_ms": 1.715,
+          "status": "returned"
+        }
+      ]
+    },
+    {
+      "case": "document",
+      "query": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu và tóm tắt nội dung chính.",
+      "request_id": "10b96f7f-a40d-402a-8cdf-0c7017253b58",
+      "passed": true,
+      "stop_reason": "ANSWER",
+      "model_calls": 2,
+      "execution_count": 2,
+      "total_ms": 75126.47,
+      "source_report": "operational_17_qwen_verified.json",
+      "calls": [
+        {
+          "tool": "document.find",
+          "arguments": {
+            "limit": 10,
+            "query": "Sổ tay VietGAP"
+          }
+        },
+        {
+          "tool": "document.get",
+          "arguments": {
+            "document_id": "5629c8aa-adc7-4057-892f-0de8ee37aaaa",
+            "include_chunks": true,
+            "limit": 10,
+            "offset": 0
+          }
+        }
+      ],
+      "timeline": [
+        {
+          "phase": "retrieval",
+          "step": 1,
+          "duration_ms": 8.033,
+          "query": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu; tóm tắt nội dung chính"
+        },
+        {
+          "phase": "model",
+          "step": 1,
+          "duration_ms": 33858.334,
+          "ttft_ms": 25934.469,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 1,
+          "tool": "document.find",
+          "tool_call_id": "tc_10b96f7f_1",
+          "duration_ms": 4.764,
+          "status": "returned"
+        },
+        {
+          "phase": "retrieval",
+          "step": 2,
+          "duration_ms": 2.926,
+          "query": "Đọc tài liệu Sổ tay VietGAP, lấy tối đa 10 đoạn đầu; tóm tắt nội dung chính"
+        },
+        {
+          "phase": "model",
+          "step": 2,
+          "duration_ms": 41214.153,
+          "ttft_ms": 33567.53,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 2,
+          "tool": "document.get",
+          "tool_call_id": "tc_10b96f7f_2",
+          "duration_ms": 2.406,
+          "status": "returned"
+        }
+      ]
+    },
+    {
+      "case": "report",
+      "query": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”, gồm dữ liệu cảm biến mới nhất và cảnh báo hiện có.",
+      "request_id": "8a9e1aa7-064c-435a-bf78-f9b7da38694e",
+      "passed": true,
+      "stop_reason": "ANSWER",
+      "model_calls": 3,
+      "execution_count": 3,
+      "total_ms": 80102.956,
+      "source_report": "operational_17_qwen_report_verified.json",
+      "calls": [
+        {
+          "tool": "database.query_sensors",
+          "arguments": {
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "hours": 24,
+            "sensor_type": "all"
+          }
+        },
+        {
+          "tool": "database.get_alarms",
+          "arguments": {
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "severity": "all"
+          }
+        },
+        {
+          "tool": "report.generate",
+          "arguments": {
+            "content_markdown": "Trang trại: 2d732619-e288-4fd6-bdef-c0397f97d8f0\n\nNguồn e1 — database.query_sensors\n\n### Kết quả truy vấn: Dữ liệu cảm biến IoT\n\n- **Trạng thái dữ liệu:** **Dữ liệu trong khung 24 giờ yêu cầu**\n- **Thời điểm truy vấn:** 08/12/2026 23:30:28 (khung truy vấn 24 giờ)\n- **Nguồn dữ liệu:** thingsboard_live (nông trại 2d732619-e288-4fd6-bdef-c0397f97d8f0)\n- **Lưu ý thiết bị:** Các trạm quan trắc hiện ở trạng thái **Offline** (is_online: false); dưới đây là bản ghi gần nhất đã đồng bộ.\n\n#### Giá trị ghi nhận theo từng trạm quan trắc\n- Trạm **unknown_device** (mã thiết bị unknown_device, trạng thái Offline): Nhiệt độ không khí: **27.0°C**, Độ ẩm đất: **0.0%**, ghi nhận lúc 08/12/2026 17:00:00 (cách đây 6 giờ 30 phút).\n\nNguồn e2 — database.get_alarms\n\nKhông có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.",
+            "farm_id": "2d732619-e288-4fd6-bdef-c0397f97d8f0",
+            "report_format": "markdown",
+            "summary": "Dữ liệu cảm biến mới nhất và cảnh báo hiện có.",
+            "title": "TEST — Tổng hợp nông trại"
+          }
+        }
+      ],
+      "timeline": [
+        {
+          "phase": "retrieval",
+          "step": 1,
+          "duration_ms": 19.232,
+          "query": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,; dữ liệu cảm biến mới nhất; cảnh báo hiện có"
+        },
+        {
+          "phase": "model",
+          "step": 1,
+          "duration_ms": 22178.742,
+          "ttft_ms": 17227.329,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 1,
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_8a9e1aa7_1",
+          "duration_ms": 3.327,
+          "status": "returned"
+        },
+        {
+          "phase": "retrieval",
+          "step": 2,
+          "duration_ms": 1.767,
+          "query": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,; cảnh báo hiện có; dữ kiện: farm_id=2d732619-e288-4fd6-bdef-c0397f97d8f0"
+        },
+        {
+          "phase": "model",
+          "step": 2,
+          "duration_ms": 28431.97,
+          "ttft_ms": 23874.201,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 2,
+          "tool": "database.get_alarms",
+          "tool_call_id": "tc_8a9e1aa7_2",
+          "duration_ms": 3.362,
+          "status": "returned"
+        },
+        {
+          "phase": "retrieval",
+          "step": 3,
+          "duration_ms": 12.152,
+          "query": "Tạo báo cáo Markdown tên “TEST — Tổng hợp nông trại”,"
+        },
+        {
+          "phase": "model",
+          "step": 3,
+          "duration_ms": 29236.792,
+          "ttft_ms": 24426.409,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 3,
+          "tool": "report.generate",
+          "tool_call_id": "tc_8a9e1aa7_3",
+          "duration_ms": 9.524,
+          "status": "returned"
+        }
+      ]
+    },
+    {
+      "case": "draft",
+      "query": "Tạo bản nháp ghi nhận C3 cho trang trại.",
+      "request_id": "59104414-e89b-47bb-bf26-a0a0061e14b3",
+      "passed": true,
+      "stop_reason": "CLARIFY",
+      "model_calls": 1,
+      "execution_count": 1,
+      "total_ms": 18455.424,
+      "source_report": "operational_17_qwen_corrected.json",
+      "calls": [
+        {
+          "tool": "vietgap.create_draft",
+          "arguments": {
+            "data": {},
+            "farm_id": "6c5e2f42-e338-40a1-b7a5-3962445198ca",
+            "form_code": "C3"
+          }
+        }
+      ],
+      "timeline": [
+        {
+          "phase": "retrieval",
+          "step": 1,
+          "duration_ms": 3.713,
+          "query": "Tạo bản nháp ghi nhận C3 cho trang trại"
+        },
+        {
+          "phase": "model",
+          "step": 1,
+          "duration_ms": 18420.121,
+          "ttft_ms": 15516.646,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 1,
+          "tool": "vietgap.create_draft",
+          "tool_call_id": "tc_59104414_1",
+          "duration_ms": 5.916,
+          "status": "returned"
+        }
+      ]
+    },
+    {
+      "case": "email",
+      "query": "Gửi email tới .Nguyen Anh với tiêu đề “TEST cảnh báo”, nội dung “Đây là thông báo kiểm thử”.",
+      "request_id": "0f881adb-420c-420a-aac9-9c8b66679a5a",
+      "passed": true,
+      "stop_reason": "CLARIFY",
+      "model_calls": 1,
+      "execution_count": 1,
+      "total_ms": 18653.141,
+      "source_report": "operational_17_qwen_final.json",
+      "calls": [],
+      "timeline": [
+        {
+          "phase": "retrieval",
+          "step": 1,
+          "duration_ms": 5.721,
+          "query": "Gửi email tới .Nguyen Anh với tiêu đề “TEST cảnh báo”, nội dung “Đây là thông báo kiểm thử”"
+        },
+        {
+          "phase": "model",
+          "step": 1,
+          "duration_ms": 18546.239,
+          "ttft_ms": 13589.26,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 1,
+          "tool": "notification.send",
+          "tool_call_id": "tc_0f881adb_1",
+          "duration_ms": 77.616,
+          "status": "returned"
+        }
+      ]
+    },
+    {
+      "case": "notification",
+      "query": "Hiển thị tối đa 10 thông báo chưa đọc của tôi tại trang trại hiện tại.",
+      "request_id": "a26143e2-349e-4ff1-8e3b-5a15067ff2d0",
+      "passed": true,
+      "stop_reason": "ANSWER",
+      "model_calls": 1,
+      "execution_count": 1,
+      "total_ms": 9847.237,
+      "source_report": "operational_17_qwen_final.json",
+      "calls": [
+        {
+          "tool": "notification.list",
+          "arguments": {
+            "farm_id": "4e4eff3b-e34f-4f5f-82e8-589003fded3d",
+            "limit": 10,
+            "unread_only": true
+          }
+        }
+      ],
+      "timeline": [
+        {
+          "phase": "retrieval",
+          "step": 1,
+          "duration_ms": 1.529,
+          "query": "Hiển thị tối đa 10 thông báo chưa đọc của tôi tại trang trại hiện tại"
+        },
+        {
+          "phase": "model",
+          "step": 1,
+          "duration_ms": 9829.896,
+          "ttft_ms": 7585.976,
+          "status": "completed"
+        },
+        {
+          "phase": "execution",
+          "step": 1,
+          "tool": "notification.list",
+          "tool_call_id": "tc_a26143e2_1",
+          "duration_ms": 2.91,
+          "status": "returned"
+        }
+      ]
+    }
+  ]
+}

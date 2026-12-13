@@ -218,3 +218,64 @@ def test_fao56_formatter_explicitly_guards_null_duration_against_hallucination()
     assert "CHƯA XÁC ĐỊNH" in formatted
     assert "TUYỆT ĐỐI KHÔNG tự ước tính" in formatted
     assert "KHÔNG chứa quy định chu kỳ bao nhiêu ngày tưới 1 lần" in formatted
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query", [
+    "Thông số cảm biến nông trại hiện tại",
+    "Thông số cảm biến nông trại hiện tại thế nào?",
+    "Cho tôi xem thông số cảm biến nông trại hiện tại",
+    "Thông số môi trường nông trại hiện tại",
+    "Độ ẩm đất đo tại trạm acf22440-d448-11f1-bab1-0dcd09e3d48b của Nông trại Dứa HCM trong 24 giờ qua thế nào?",
+])
+async def test_current_farm_sensor_queries_use_database_query_sensors_not_knowledge_search(query):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from app.agents.action_contract import current_action_contract
+    from app.agents.completion_contract import required_outcome
+    from app.mcp.core.context import ToolExecutionContext
+    from app.mcp.core.tool_registry import ToolRegistry
+    from app.mcp.search.search_service import ToolSearchService
+    from app.mcp.tools.database_tool import register_database_tools
+    from app.mcp.tools.rag_tool import register_rag_tools
+
+    route = IntentRouter.route(query)
+    assert route.intent in (Intent.LATEST_TELEMETRY, Intent.TELEMETRY_HISTORY)
+
+    contract = current_action_contract([query])
+    assert contract.acts == {"sensor_read"}
+    assert contract.accepts("sensor_read")
+    assert not contract.accepts("document_lookup")
+    assert required_outcome(query) == "sensor_read"
+
+    registry = ToolRegistry()
+    with (
+        patch("app.mcp.tools.database_tool.tool_registry", registry),
+        patch("app.mcp.tools.rag_tool.tool_registry", registry),
+    ):
+        register_database_tools()
+        register_rag_tools()
+
+    tools = registry.list_tools()
+    ctx = ToolExecutionContext(
+        user_id=uuid4(),
+        user_role="farmer",
+        permissions={"telemetry.view", "kb.view", "device.view"},
+    )
+    # Even if dense embeddings favor knowledge.search, hybrid ranking must select database.query_sensors #1.
+    semantic = SimpleNamespace(
+        rank=AsyncMock(
+            return_value={
+                t.name: (0.95 if t.name == "knowledge.search" else 0.7 if t.name == "database.query_sensors" else 0.4)
+                for t in tools
+            }
+        )
+    )
+    service = ToolSearchService(semantic_index=semantic)
+    ranked_bm25, _ = service.search_tools(query, all_tools=tools, context=ctx, top_k=3, include_pinned=False)
+    assert ranked_bm25[0].name == "database.query_sensors"
+
+    ranked_hybrid, _ = await service.search_tools_hybrid(query, all_tools=tools, context=ctx, top_k=3)
+    assert ranked_hybrid[0].name == "database.query_sensors"

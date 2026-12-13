@@ -1,11 +1,11 @@
 import asyncio
-import httpx
 import logging
 import time
 from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.database import get_session_context
+from app.core.http_client import background_http_client
 from app.core.tb_auth import get_tb_token
 from app.models.device import Device
 from app.services.telemetry_service import _metadata_value
@@ -142,7 +142,7 @@ async def fetch_and_broadcast_live_data():
             start_ts = end_ts - 120000
             latest_by_key = {}
 
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with background_http_client(timeout=10.0) as client:
                 for device_id in device_ids:
                     url = (
                         f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
@@ -162,19 +162,14 @@ async def fetch_and_broadcast_live_data():
                     data = response.json()
 
                     for key in SENSOR_KEYS.split(","):
+                        if key in ("pump", "pump_status"):
+                            continue
                         point = _latest_sensor_point(data.get(key) or [])
                         if point is None:
                             continue
                         prev = latest_by_key.get(key)
                         if prev is None or point["ts"] > prev["ts"]:
                             latest_by_key[key] = point
-
-                    pump_status_point = _latest_sensor_point(data.get("pump_status") or [])
-                    if pump_status_point is not None:
-                        prev = latest_by_key.get("pump")
-                        if prev is None or pump_status_point["ts"] > prev["ts"]:
-                            latest_by_key["pump"] = pump_status_point
-                            latest_by_key["pump_status"] = pump_status_point
 
                     sht_temp_point = _latest_sensor_point(data.get("sht_temp") or [])
                     if sht_temp_point is not None:
@@ -220,7 +215,7 @@ async def monitor_pump_state_rapidly():
     last_db_refresh: float = 0.0
     logger.info("Khởi động rapid pump monitor worker đa trạm (chu kỳ 6s, keep-alive)")
 
-    async with httpx.AsyncClient(timeout=4.0) as client:
+    async with background_http_client(timeout=4.0) as client:
         while True:
             try:
                 now = time.time()
@@ -271,18 +266,6 @@ async def monitor_pump_state_rapidly():
                                             "thingsboard_device_id": target_id,
                                             "timestamp": int(pump_pts[0]["ts"]),
                                         })
-                                        try:
-                                            attr_url = (
-                                                f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/"
-                                                f"{target_id}/SHARED_SCOPE"
-                                            )
-                                            await client.post(
-                                                attr_url,
-                                                json={"pump": val, "pump_status": bool(val)},
-                                                headers=headers,
-                                            )
-                                        except Exception as attr_err:
-                                            logger.debug("Lỗi đồng bộ shared attribute pump: %s", attr_err)
                                     last_known_pump[target_id] = val
                         except Exception as dev_err:
                             logger.debug("Error checking pump for %s: %s", target_id, dev_err)

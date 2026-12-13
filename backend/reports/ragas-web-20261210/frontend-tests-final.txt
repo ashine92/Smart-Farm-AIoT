@@ -1,0 +1,370 @@
+TAP version 13
+# Subtest: remembered login survives reload without extending the original three-hour session
+ok 1 - remembered login survives reload without extending the original three-hour session
+  ---
+  duration_ms: 12.965695
+  ...
+# Subtest: session storage works when remember-me is disabled
+ok 2 - session storage works when remember-me is disabled
+  ---
+  duration_ms: 0.734486
+  ...
+# Subtest: session-only identity and approval token share one validated store
+ok 3 - session-only identity and approval token share one validated store
+  ---
+  duration_ms: 0.872522
+  ...
+# Subtest: an expired access token can refresh within the fixed session deadline
+ok 4 - an expired access token can refresh within the fixed session deadline
+  ---
+  duration_ms: 1.16196
+  ...
+# Subtest: refresh cannot extend the deadline or restore a logged-out session
+ok 5 - refresh cannot extend the deadline or restore a logged-out session
+  ---
+  duration_ms: 0.943487
+  ...
+# Subtest: idle session logs out at exactly three hours and removes both storage types
+ok 6 - idle session logs out at exactly three hours and removes both storage types
+  ---
+  duration_ms: 12.964
+  ...
+# Subtest: focus rechecks expiry when a sleeping tab has delayed its timeout
+ok 7 - focus rechecks expiry when a sleeping tab has delayed its timeout
+  ---
+  duration_ms: 43.696746
+  ...
+# Subtest: legacy or malformed tokens do not grant a login-page bypass
+ok 8 - legacy or malformed tokens do not grant a login-page bypass
+  ---
+  duration_ms: 1.498224
+  ...
+# Subtest: logout in another tab is reflected immediately
+ok 9 - logout in another tab is reflected immediately
+  ---
+  duration_ms: 1.208539
+  ...
+# Subtest: API expiry clears auth for SPA navigation without document reload or refresh
+ok 10 - API expiry clears auth for SPA navigation without document reload or refresh
+  ---
+  duration_ms: 17.54203
+  ...
+# Subtest: API refresh retries a request and preserves the fixed session deadline
+ok 11 - API refresh retries a request and preserves the fixed session deadline
+  ---
+  duration_ms: 4.569584
+  ...
+# Subtest: a delayed API refresh cannot revive a session that expired during the request
+ok 12 - a delayed API refresh cannot revive a session that expired during the request
+  ---
+  duration_ms: 43.713258
+  ...
+# Subtest: temporary refresh outage preserves a valid session and never replays the request
+ok 13 - temporary refresh outage preserves a valid session and never replays the request
+  ---
+  duration_ms: 4.10251
+  ...
+# Subtest: resume keeps presentation trace on owner A, isolates B and ignores late final replay
+ok 14 - resume keeps presentation trace on owner A, isolates B and ignores late final replay
+  ---
+  duration_ms: 11.155371
+  ...
+# Subtest: Conflict responses retain authoritative expiry or ongoing execution
+ok 15 - Conflict responses retain authoritative expiry or ongoing execution
+  ---
+  duration_ms: 0.516748
+  ...
+# Subtest: Backend interaction updates are keyed by action; read selection uses select endpoint
+ok 16 - Backend interaction updates are keyed by action; read selection uses select endpoint
+  ---
+  duration_ms: 1.324352
+  ...
+# Subtest: Console diagnostics exclude tokens, images and raw arguments
+ok 17 - Console diagnostics exclude tokens, images and raw arguments
+  ---
+  duration_ms: 0.672473
+  ...
+# Subtest: updates retain action order and frozen ownership/parameters
+ok 18 - updates retain action order and frozen ownership/parameters
+  ---
+  duration_ms: 0.377755
+  ...
+# Subtest: late approval A updates A only after B exists; repeated responses do not append messages/results
+ok 19 - late approval A updates A only after B exists; repeated responses do not append messages/results
+  ---
+  duration_ms: 0.580403
+  ...
+# Subtest: foreign sessions/actions cannot attach to latest message
+ok 20 - foreign sessions/actions cannot attach to latest message
+  ---
+  duration_ms: 0.716068
+  ...
+# Subtest: restored metadata and duplicate snapshots reconcile without losing final state
+ok 21 - restored metadata and duplicate snapshots reconcile without losing final state
+  ---
+  duration_ms: 0.345959
+  ...
+# Subtest: approval receipt does not imply execution; errors retain authoritative status
+ok 22 - approval receipt does not imply execution; errors retain authoritative status
+  ---
+  duration_ms: 1.032595
+  ...
+# Subtest: child selection/approval inherits identity, not parent coordinates or choices
+ok 23 - child selection/approval inherits identity, not parent coordinates or choices
+  ---
+  duration_ms: 1.280722
+  ...
+# Subtest: message keys are created once and survive updates
+ok 24 - message keys are created once and survive updates
+  ---
+  duration_ms: 19.50375
+  ...
+# Subtest: terminal finalized continuation cannot be overwritten by a late contradictory timeout payload
+ok 25 - terminal finalized continuation cannot be overwritten by a late contradictory timeout payload
+  ---
+  duration_ms: 0.349905
+  ...
+# Subtest: Selection renders choices and preserves read action label
+ok 26 - Selection renders choices and preserves read action label
+  ---
+  duration_ms: 47.683745
+  ...
+# Subtest: Approval renders zero GPS, duration and processing state
+ok 27 - Approval renders zero GPS, duration and processing state
+  ---
+  duration_ms: 1.89811
+  ...
+# Subtest: Expired and consumed cards cannot offer execution buttons
+ok 28 - Expired and consumed cards cannot offer execution buttons
+  ---
+  duration_ms: 28.670484
+  ...
+# Subtest: approved/unknown/cancelled states never claim successful execution or offer another submit
+ok 29 - approved/unknown/cancelled states never claim successful execution or offer another submit
+  ---
+  duration_ms: 2.049302
+  ...
+# Subtest: Reproduced 11-phase trace partitions into 1 MCP business execution and distinct non-step_N phases
+ok 30 - Reproduced 11-phase trace partitions into 1 MCP business execution and distinct non-step_N phases
+  ---
+  duration_ms: 13.796708
+  ...
+# Subtest: Started -> completed events and repeated snapshots merge idempotently into 1 row per tool_call_id
+ok 31 - Started -> completed events and repeated snapshots merge idempotently into 1 row per tool_call_id
+  ---
+  duration_ms: 4.138693
+  ...
+# Subtest: Two distinct tool_call_ids remain two separate execution rows even for the same tool
+ok 32 - Two distinct tool_call_ids remain two separate execution rows even for the same tool
+  ---
+  duration_ms: 9.767804
+  ...
+# Subtest: Two chat turns never mix trace events or snapshots across request_ids
+ok 33 - Two chat turns never mix trace events or snapshots across request_ids
+  ---
+  duration_ms: 1.294213
+  ...
+# Subtest: Duration extraction and formatting distinguish missing, genuine 0ms, sub-ms, ms, and >=15s seconds
+ok 34 - Duration extraction and formatting distinguish missing, genuine 0ms, sub-ms, ms, and >=15s seconds
+  ---
+  duration_ms: 0.61557
+  ...
+# Subtest: model_request/model, registry, and handler spans merge cleanly and never stay stuck in Đang xử lý on completion or timeout
+ok 35 - model_request/model, registry, and handler spans merge cleanly and never stay stuck in Đang xử lý on completion or timeout
+  ---
+  duration_ms: 2.074412
+  ...
+# Subtest: cancelled execution closes its row without reporting success
+ok 36 - cancelled execution closes its row without reporting success
+  ---
+  duration_ms: 0.377125
+  ...
+# Subtest: MessageExecutionDrawer renders 1 MCP execution (not 11 MCP steps) and separates orchestration phases
+ok 37 - MessageExecutionDrawer renders 1 MCP execution (not 11 MCP steps) and separates orchestration phases
+  ---
+  duration_ms: 41.447618
+  ...
+# Subtest: LatencyWaterfallChart renders missing (running & completed), genuine 0ms, and >0ms durations accurately and keeps distinct tool_call_ids separate
+ok 38 - LatencyWaterfallChart renders missing (running & completed), genuine 0ms, and >0ms durations accurately and keeps distinct tool_call_ids separate
+  ---
+  duration_ms: 6.230865
+  ...
+# Subtest: exact nine-event incident renders one execution and never sums overlapping model/decision time
+ok 39 - exact nine-event incident renders one execution and never sums overlapping model/decision time
+  ---
+  duration_ms: 5.051978
+  ...
+# Subtest: restored messages without trace render instead of crashing the conversation
+ok 40 - restored messages without trace render instead of crashing the conversation
+  ---
+  duration_ms: 20.002935
+  ...
+# Subtest: mapping block is rendered as blocked, not successful validation or tool execution
+ok 41 - mapping block is rendered as blocked, not successful validation or tool execution
+  ---
+  duration_ms: 5.186555
+  ...
+# Subtest: cancelled tool renders a failure without a completed success badge
+ok 42 - cancelled tool renders a failure without a completed success badge
+  ---
+  duration_ms: 2.25484
+  ...
+# Subtest: workspace is scoped to user/login, per tab, and only keeps drafts/pointer, never executable state
+ok 43 - workspace is scoped to user/login, per tab, and only keeps drafts/pointer, never executable state
+  ---
+  duration_ms: 13.528404
+  ...
+# Subtest: changing sessions preserves each composer without mixing selection
+ok 44 - changing sessions preserves each composer without mixing selection
+  ---
+  duration_ms: 1.791492
+  ...
+# Subtest: ordinary tabs have separate attachment/workspace namespaces that survive reload
+ok 45 - ordinary tabs have separate attachment/workspace namespaces that survive reload
+  ---
+  duration_ms: 41.57106
+  ...
+# Subtest: corrupt storage is safe, fields are validated, and quota failure is disclosed to caller
+ok 46 - corrupt storage is safe, fields are validated, and quota failure is disclosed to caller
+  ---
+  duration_ms: 1.117288
+  ...
+# Subtest: visibility/freeze diagnostics record lifecycle without navigation or replay
+ok 47 - visibility/freeze diagnostics record lifecycle without navigation or replay
+  ---
+  duration_ms: 0.932708
+  ...
+# Subtest: server profile hydrates after reopen and explicit removal keeps unrelated metadata
+ok 48 - server profile hydrates after reopen and explicit removal keeps unrelated metadata
+  ---
+  duration_ms: 3.528482
+  ...
+# Subtest: ordinary device edit preserves pump channels, control binding and unrelated metadata
+ok 49 - ordinary device edit preserves pump channels, control binding and unrelated metadata
+  ---
+  duration_ms: 0.920274
+  ...
+# Subtest: verified profile selection sends profile only and cannot declare arbitrary RPC or timed support
+ok 50 - verified profile selection sends profile only and cannot declare arbitrary RPC or timed support
+  ---
+  duration_ms: 12.481051
+  ...
+# Subtest: actual structured metrics, units, warnings; no prose parsing or control buttons
+ok 51 - actual structured metrics, units, warnings; no prose parsing or control buttons
+  ---
+  duration_ms: 436.236209
+  ...
+# Subtest: zero, null and explicit applicability never coalesce
+ok 52 - zero, null and explicit applicability never coalesce
+  ---
+  duration_ms: 17.218087
+  ...
+# Subtest: irrigation-needed values and lack of calibration are independent
+ok 53 - irrigation-needed values and lack of calibration are independent
+  ---
+  duration_ms: 37.475358
+  ...
+# Subtest: missing metrics, insufficient data, technical warnings and errors remain honest
+ok 54 - missing metrics, insufficient data, technical warnings and errors remain honest
+  ---
+  duration_ms: 29.153832
+  ...
+# Subtest: presentation survives repeated snapshots, preserves other blocks, isolated by owner
+ok 55 - presentation survives repeated snapshots, preserves other blocks, isolated by owner
+  ---
+  duration_ms: 1.868176
+  ...
+# Subtest: old standalone structured history works; other tools/failure/prose remain readable
+ok 56 - old standalone structured history works; other tools/failure/prose remain readable
+  ---
+  duration_ms: 32.414819
+  ...
+# Subtest: progress is collapsed after actual completion; timeout/block/pending never success
+ok 57 - progress is collapsed after actual completion; timeout/block/pending never success
+  ---
+  duration_ms: 18.44219
+  ...
+# Subtest: irrigation ledger labels measured, estimated and missing portions without control actions
+ok 58 - irrigation ledger labels measured, estimated and missing portions without control actions
+  ---
+  duration_ms: 59.396473
+  ...
+# Subtest: Pending server response requires a second explicit human action; frozen target/session survives
+ok 59 - Pending server response requires a second explicit human action; frozen target/session survives
+  ---
+  duration_ms: 14.606479
+  ...
+# Subtest: Reject only declines the original action; no confirmed control request
+ok 60 - Reject only declines the original action; no confirmed control request
+  ---
+  duration_ms: 1.908477
+  ...
+# Subtest: Network/error responses are not retried or rendered as success
+ok 61 - Network/error responses are not retried or rendered as success
+  ---
+  duration_ms: 1.395797
+  ...
+# Subtest: sources are attached to the owner request and duplicate snapshots do not duplicate receipts
+ok 62 - sources are attached to the owner request and duplicate snapshots do not duplicate receipts
+  ---
+  duration_ms: 7.896501
+  ...
+# Subtest: same source merges consumers but observation time/version remains distinct
+ok 63 - same source merges consumers but observation time/version remains distinct
+  ---
+  duration_ms: 2.588442
+  ...
+# Subtest: no automatic URL fetch, unsafe URLs and private arbitrary endpoints are rejected
+ok 64 - no automatic URL fetch, unsafe URLs and private arbitrary endpoints are rejected
+  ---
+  duration_ms: 4.894506
+  ...
+# Subtest: UI distinguishes data sources, declarations and unavailable measurement time while hiding internal method jargon; zero is kept
+ok 65 - UI distinguishes data sources, declarations and unavailable measurement time while hiding internal method jargon; zero is kept
+  ---
+  duration_ms: 40.875683
+  ...
+# Subtest: legacy, empty, failed and missing metadata render honestly without inventing sources
+ok 66 - legacy, empty, failed and missing metadata render honestly without inventing sources
+  ---
+  duration_ms: 4.549534
+  ...
+# Subtest: provider time without an offset is preserved rather than interpreted in browser timezone
+ok 67 - provider time without an offset is preserved rather than interpreted in browser timezone
+  ---
+  duration_ms: 4.826477
+  ...
+# Subtest: provenance reuses legacy source rows without promoting declarations or discarding technical data
+ok 68 - provenance reuses legacy source rows without promoting declarations or discarding technical data
+  ---
+  duration_ms: 3.971641
+  ...
+# Subtest: streaming execution is not classified as legacy provenance and omits noisy missing-source banner
+ok 69 - streaming execution is not classified as legacy provenance and omits noisy missing-source banner
+  ---
+  duration_ms: 2.97457
+  ...
+# Subtest: focus/visibility/poll share one pending request; next refresh reads fresh data
+ok 70 - focus/visibility/poll share one pending request; next refresh reads fresh data
+  ---
+  duration_ms: 15.813136
+  ...
+# Subtest: account change aborts old request and late response cannot update new identity
+ok 71 - account change aborts old request and late response cannot update new identity
+  ---
+  duration_ms: 11.110754
+  ...
+# Subtest: unmount cancellation and logout discard late response; 503 never becomes empty success or auto-retry
+ok 72 - unmount cancellation and logout discard late response; 503 never becomes empty success or auto-retry
+  ---
+  duration_ms: 3.928019
+  ...
+1..72
+# tests 72
+# suites 0
+# pass 72
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7755.463032

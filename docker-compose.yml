@@ -75,15 +75,18 @@ services:
     environment:
       - OLLAMA_KEEP_ALIVE=-1
       - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_KV_CACHE_TYPE=q8_0
+      - OLLAMA_CONTEXT_LENGTH=${OLLAMA_NUM_CTX:-32768}
     volumes:
       - ollama_data:/root/.ollama
-    #    deploy:
-    #      resources:
-    #        reservations:
-    #          devices:
-    #            - driver: nvidia
-    #              count: all
-    #              capabilities: [gpu]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     networks:
       - smartfarm
 
@@ -109,7 +112,10 @@ services:
       - THINGSBOARD_DEVICE_TOKEN=${THINGSBOARD_DEVICE_TOKEN}
       - THINGSBOARD_DEVICE_ID=${THINGSBOARD_DEVICE_ID:-ac358130-c3c4-11f1-890c-f73439e59bea}
       - OLLAMA_HOST=http://ollama:11434
-      - OLLAMA_MODEL=
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5:7b}
+      - OLLAMA_NUM_CTX=${OLLAMA_NUM_CTX:-32768}
+      - QWEN_TOOL_SELECTION_NUM_CTX=${QWEN_TOOL_SELECTION_NUM_CTX:-32768}
+      - MAX_CONTEXT_TOKENS=${MAX_CONTEXT_TOKENS:-24576}
       - QDRANT_URL=http://qdrant:6333
       - KNOWLEDGE_BASE_DIR=/knowledge_base
       - KNOWLEDGE_REVIEW_DIR=storage/knowledge/review
@@ -137,6 +143,12 @@ services:
       - ./docs:/docs
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
     networks:
       - smartfarm
 
@@ -182,11 +194,15 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: smartfarm-frontend
+    # Stable local demo: no Vite HMR websocket that reloads a background chat
+    # after a dev-server reconnect. Source updates apply on explicit restart.
+    command: [ "sh", "-c", "if [ ! -f dist/index.html ]; then npm run build; fi && npm run preview -- --host 0.0.0.0 --port 3000" ]
     restart: unless-stopped
     ports:
       - "3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     volumes:
       - ./frontend:/app
       - /app/node_modules
@@ -205,8 +221,10 @@ services:
     volumes:
       - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - backend
-      - frontend
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
     networks:
       - smartfarm
 

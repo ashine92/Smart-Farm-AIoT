@@ -34,12 +34,12 @@ export default function PublicTraceability() {
 
     const fetchBatch = async () => {
       try {
-        const response = await fetch(`/api/v1/batches/${batchCode}`);
+        const response = await fetch(`/api/v1/batches/${encodeURIComponent(batchCode)}/public`);
         if (!response.ok) {
           throw new Error('Lô hàng không tồn tại hoặc đã bị xoá.');
         }
         const data = await response.json();
-        setBatch(data);
+        setBatch({...data,name:data.product_name,crop:data.variety || 'Chưa xác minh giống',created_date:data.published_at,timeline_events:data.timeline || []});
       } catch (err) {
         setError(err.message);
       } finally {
@@ -52,7 +52,7 @@ export default function PublicTraceability() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-background flex items-center justify-center p-4">
+      <div className="agri-public min-h-screen flex items-center justify-center p-4">
         <div className="w-10 h-10 border-4 border-primary/30 border-t-primary rounded-full motion-safe:animate-spin"></div>
       </div>
     );
@@ -60,7 +60,7 @@ export default function PublicTraceability() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-background flex flex-col items-center justify-center p-4 text-center">
+      <div className="agri-public min-h-screen flex flex-col items-center justify-center p-4 text-center">
         <div className="w-20 h-20 bg-red-100 dark:bg-red-900/20 text-red-500 rounded-full flex items-center justify-center mb-6 shadow-sm">
           <Activity size={32} />
         </div>
@@ -77,7 +77,7 @@ export default function PublicTraceability() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-background overflow-hidden relative">
+    <div className="agri-public min-h-screen overflow-hidden relative">
       <div className="noise-overlay" />
       
       {/* Header */}
@@ -107,10 +107,11 @@ export default function PublicTraceability() {
               <div className="flex items-center gap-3 mb-2">
                 <h1 className="text-3xl font-bold tracking-tight text-foreground">{batch.name}</h1>
                 <span className="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-primary/10 text-primary border border-primary/20">
-                  Xác thực nguồn gốc
+                  {batch.simulated ? 'SIMULATED — dữ liệu mô phỏng' : 'Dữ liệu được chủ farm công khai'}
                 </span>
               </div>
               <p className="text-muted-foreground text-lg mb-6">Mã lô hàng: <strong className="text-foreground">{batch.batch_code}</strong></p>
+              <p className="text-sm text-muted-foreground mb-4">{batch.disclaimer}</p>
               
               <div className="grid grid-cols-2 gap-4 mb-8">
                 <div className="bg-slate-100 dark:bg-slate-800/50 p-4 rounded-xl border border-border/50">

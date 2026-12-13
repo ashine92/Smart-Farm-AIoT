@@ -12,7 +12,8 @@ from pydantic import BaseModel, Field
 class IrrigationAnalyzeRequest(BaseModel):
     """Request schema for irrigation need analysis."""
     farm_id: Optional[UUID] = Field(None, description="Farm identifier")
-    plot_id: Optional[str] = Field("MD2_ZONE_01", description="Plot or zone identifier")
+    plot_id: Optional[str] = Field(None, description="Configured plot or zone identifier")
+    zone_id: Optional[str] = None
     target_date: Optional[date] = Field(None, description="Analysis date (defaults to today)")
     include_forecast: bool = Field(True, description="Whether to evaluate weather forecast")
     irrigated_area_m2: Optional[float] = Field(None, gt=0, description="Plot area in m² override")
@@ -109,11 +110,12 @@ class FAO56DailyResultSchema(BaseModel):
     irrigation_mm: ValueWithProvenanceSchema
     deep_percolation_mm: ValueWithProvenanceSchema
     root_depth_m: ValueWithProvenanceSchema
+    irrigation_net_mm: Optional[ValueWithProvenanceSchema] = None
 
 
 class IrrigationAnalysisResponse(BaseModel):
     """Full response containing both calculation results and agronomic recommendation."""
-    plot_id: str
+    plot_id: Optional[str] = None
     farm_id: Optional[str] = None
     status: str
     recommendation: IrrigationRecommendationResponse
@@ -124,6 +126,13 @@ class IrrigationAnalysisResponse(BaseModel):
     calibration_status: str
     model_version: str = "pyfao56-1.4.3"
     timestamp: str
+    zone_id: Optional[str] = None
+    irrigation_history: Optional[Dict[str, Any]] = None
+    daily_water_balance: List[Dict[str, Any]] = Field(default_factory=list)
+    timezone: Optional[str] = None
+    analysis_as_of: Optional[str] = None
+    input_provenance: List[Dict[str, Any]] = Field(default_factory=list)
+    weather_data_source: Optional[str] = None
 
 
 class CropParametersResponse(BaseModel):

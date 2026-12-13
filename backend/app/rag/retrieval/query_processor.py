@@ -25,6 +25,32 @@ class QueryProcessor:
         " nếu ", " thì ", " giai đoạn ", " quy trình ", " ngoài ra "
     ]
 
+    OTHER_CROP_MARKERS = (
+        ("xà lách", "lettuce"),
+        ("cà chua", "tomato"),
+        ("lúa", "rice"),
+        ("cà phê", "coffee"),
+        ("sầu riêng", "durian"),
+        ("thanh long", "dragon fruit"),
+    )
+
+    @classmethod
+    def supports_explicit_crop(cls, query: str, candidate_text: str) -> bool:
+        """Reject off-crop chunks when user explicitly asks about pineapple (or another specific crop)."""
+        q = (query or "").casefold()
+        c = (candidate_text or "").casefold()
+        if not q or not c:
+            return True
+        asks_pineapple = any(term in q for term in ("dứa", "khóm", "thơm", "pineapple", "md2", "queen"))
+        if asks_pineapple:
+            has_pineapple = any(term in c for term in ("dứa", "khóm", "thơm", "pineapple", "ananas", "md2", "queen"))
+            if has_pineapple:
+                return True
+            for vi_term, en_term in cls.OTHER_CROP_MARKERS:
+                if vi_term in c or en_term in c:
+                    return False
+        return True
+
     def __init__(
         self,
         enabled: Optional[bool] = None,

@@ -377,7 +377,7 @@ export default function VietGAPRecords() {
   // Safely compute completeness summary stats
   const completenessScore = typeof completeness?.overall_compliance === 'number'
     ? Math.round(completeness.overall_compliance * (completeness.overall_compliance <= 1 ? 100 : 1))
-    : (completeness?.completeness_score ?? 100);
+    : (completeness?.completeness_score ?? null);
 
   const formsList = Array.isArray(completeness?.forms) ? completeness.forms : [];
   const c1Count = formsList.find(f => f.form_code === 'C1')?.total_records ?? completeness?.breakdown?.c1_assessment?.count ?? 0;
@@ -584,7 +584,7 @@ export default function VietGAPRecords() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-gray-50 dark:bg-gray-800/60 p-3 rounded-lg border border-gray-200 dark:border-gray-700 mb-4">
             <div><span className="font-semibold text-gray-700 dark:text-gray-300">Sản phẩm & giống:</span> {headerInfo?.product_name_variety || safeRecords[0]?.product_name_variety || safeRecords[0]?.crop_variety || 'Dứa Cayen / MD2'}</div>
             <div><span className="font-semibold text-gray-700 dark:text-gray-300">Mã lô/thửa:</span> {filterPlot || headerInfo?.plot_reference || safeRecords[0]?.plot_reference || safeRecords[0]?.plot_code || 'Lô A1 (Thửa số 01)'}</div>
-            <div><span className="font-semibold text-gray-700 dark:text-gray-300">Diện tích:</span> {headerInfo?.area_ha ? `${headerInfo.area_ha} ha` : (safeRecords[0]?.area_m2 ? `${(safeRecords[0].area_m2 / 10000).toFixed(1)} ha` : '1.0 ha')}</div>
+            <div><span className="font-semibold text-gray-700 dark:text-gray-300">Diện tích:</span> {headerInfo?.area_ha != null ? `${headerInfo.area_ha} ha` : (safeRecords[0]?.area_m2 != null ? `${(safeRecords[0].area_m2 / 10000).toFixed(1)} ha` : 'Chưa có dữ liệu')}</div>
             <div><span className="font-semibold text-gray-700 dark:text-gray-300">Ngày gieo/trồng:</span> {headerInfo?.planting_date || safeRecords[0]?.planting_date || '15/01/2026'}</div>
           </div>
         )}

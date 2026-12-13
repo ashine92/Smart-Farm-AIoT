@@ -1,0 +1,17 @@
+Aggregate  (cost=723.18..723.19 rows=1 width=16) (actual time=15.038..15.043 rows=1 loops=1)
+  Buffers: shared hit=627
+  ->  Hash Join  (cost=8.28..697.59 rows=5118 width=24) (actual time=0.100..5.995 rows=5118 loops=1)
+        Hash Cond: (c.document_id = d.id)
+        Buffers: shared hit=627
+        ->  Seq Scan on knowledge_chunks c  (cost=0.00..670.18 rows=5118 width=40) (actual time=0.036..2.007 rows=5118 loops=1)
+              Buffers: shared hit=619
+        ->  Hash  (cost=8.15..8.15 rows=10 width=16) (actual time=0.039..0.042 rows=10 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=8
+              ->  Seq Scan on knowledge_documents d  (cost=0.00..8.15 rows=10 width=16) (actual time=0.014..0.027 rows=10 loops=1)
+                    Filter: (is_active AND (NOT is_superseded) AND ((approval_status)::text = 'APPROVED'::text) AND ((publication_status)::text = 'PUBLISHED'::text))
+                    Buffers: shared hit=8
+Planning:
+  Buffers: shared hit=358
+Planning Time: 6.168 ms
+Execution Time: 15.241 ms

@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional, Union, Dict, Any
 
-from pydantic import field_validator
+from pydantic import field_validator, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -111,16 +111,16 @@ class Settings(BaseSettings):
 
     # Ollama
     ollama_host: str = "http://localhost:11434"
-    ollama_model: str = "qwen2.5:1.5b"
+    ollama_model: str = "qwen2.5:7b"
 
     @field_validator("ollama_model", mode="before")
     @classmethod
     def validate_ollama_model(cls, v: Any) -> str:
         if not v or not str(v).strip():
-            return "qwen2.5:1.5b"
+            return "qwen2.5:7b"
         return str(v).strip()
     ollama_timeout: int = 120
-    ollama_num_ctx: int = 8192
+    ollama_num_ctx: int = 32768
 
     # Azure OpenAI (Microsoft Foundry)
     azure_openai_endpoint: str = ""
@@ -128,6 +128,28 @@ class Settings(BaseSettings):
     azure_openai_model: str = "gpt-5"
     azure_openai_api_version: str = "2024-12-01-preview"
     default_llm_provider: str = "ollama"  # "azure" or "ollama"
+
+    # Evaluation only. Judge never participates in business chat or tool routing.
+    evaluation_budget_enabled: bool = False
+    pump_cycle_ledger_path: str = 'storage/pump_cycles.sqlite3'
+    ragas_judge_provider: str = "azure"
+    ragas_judge_enabled: bool = False
+    ragas_judge_model: str = "gpt-5-mini"
+    ragas_azure_deployment: str = ""
+    ragas_azure_endpoint: str = ""
+    ragas_azure_api_key: str = ""
+    ragas_azure_api_version: str = "2024-12-01-preview"
+    ragas_judge_concurrency: int = Field(default=2, ge=1, le=2)
+    ragas_judge_input_token_cap: int = Field(default=10_000, ge=1, le=100_000)
+    ragas_judge_429_retries: int = Field(default=0, ge=0, le=3)
+    ragas_embedding_provider: str = "local"
+    ragas_embedding_model: str = "BAAI/bge-m3"
+    ragas_ledger_path: str = "storage/evaluation/budget.sqlite3"
+    ragas_pricing_snapshot: str = ""
+    email_test_mode: bool = False
+    email_test_allowed_recipients: str = ""
+    email_test_max_messages: int = Field(default=3, ge=0, le=10)
+    email_test_ledger_path: str = "storage/evaluation/email.sqlite3"
 
     # Qdrant Vector Database
     qdrant_url: str = "http://localhost:6333"
@@ -137,6 +159,7 @@ class Settings(BaseSettings):
     # Embedding Model (BGE-M3)
     embedding_model: str = "BAAI/bge-m3"
     embedding_device: str = "cpu"  # "cpu" or "cuda"
+    embedding_cpu_batch_size: int = Field(default=1,ge=1,le=4)
 
     # RAG Retrieval
     top_k: int = 10
@@ -173,13 +196,13 @@ class Settings(BaseSettings):
 
     # Evidence Aggregation & Budgeting
     aggregation_enabled: bool = True
-    max_context_tokens: int = 4096
+    max_context_tokens: int = 24576
 
     # Agent Memory
     memory_min_confidence: float = 0.7
     memory_retrieval_limit: int = 5
     memory_summary_message_threshold: int = 20
-    memory_max_context_tokens: int = 300
+    memory_max_context_tokens: int = 1024
     memory_extraction_enabled: bool = True
 
 
@@ -192,6 +215,9 @@ class Settings(BaseSettings):
     thingsboard_request_timeout_seconds: float = 10.0
     thingsboard_snapshot_interval_seconds: int = 300
     telemetry_reporting_interval_seconds: int = 300  # Field cycle: 5 minutes (300s)
+    pump_history_page_size: int = 1000
+    pump_history_max_pages: int = 20
+    pump_history_timeout_seconds: float = 20
     telemetry_fresh_interval_multiplier: float = 2.0  # 2x cycle = 600s (10 min) max fresh age (tolerates 1 missed packet)
     telemetry_online_timeout_seconds: int = 360  # 1.2x cycle = 360s (6 min) device online heartbeat timeout
     thingsboard_snapshot_hours: int = 24
@@ -272,20 +298,27 @@ class Settings(BaseSettings):
     tool_search_embedding_timeout: float = 3.0
     tool_search_semantic_min_score: float = 0.3
     tool_search_embedding_cache: str = "storage/mcp/tool_embeddings.json"
-    qwen_tool_selection_num_ctx: int = 4096
+    qwen_tool_selection_num_ctx: int = 32768
     qwen_tool_selection_timeout: float = 150.0
     qwen_decision_streaming: bool = True  # Measure real first generated token; never expose partial decision JSON.
-    qwen_shortlist_top_k: int = 3
-    qwen_max_tool_calls: int = 5
+    qwen_shortlist_top_k: int = 5
     qwen_max_decisions: int = 9
     qwen_max_discoveries: int = 1
     qwen_max_invalid_decisions: int = 2
-    qwen_decision_max_tokens: int = 512
+    qwen_max_capability_redecisions: int = 1
+    qwen_decision_max_tokens: int = 1024
     qwen_retrieval_timeout: float = 10.0
     qwen_tool_timeout: float = 30.0
-    qwen_turn_timeout: float = 300.0
-    llm_tool_selection_max_tokens: int = 128
-    llm_synthesis_max_tokens: int = 768
+    qwen_finalization_reserve: float = Field(default=30.0, ge=0)
+    qwen_finalization_timeout: float = Field(default=25.0, gt=0)
+    safety_soil_moisture_limit_pct: float = Field(default=38.0,gt=0,le=100)
+    safety_rain_limit_mm: float = Field(default=15.0,gt=0)
+    safety_sensor_max_age_seconds: int = Field(default=600,gt=0,le=1800)
+    safety_weather_max_age_seconds: int = Field(default=10800,gt=0,le=10800)
+    public_traceability_base_url: str = "http://localhost"
+    qwen_turn_timeout: float = Field(default=300.0, ge=0, description="Total active seconds per query; 0 disables the overall deadline.")
+    llm_tool_selection_max_tokens: int = 256
+    llm_synthesis_max_tokens: int = 1536
 
     ai_speech_enabled: bool = True
     ai_speech_provider: str = "browser"  # 'browser', 'local', 'azure'

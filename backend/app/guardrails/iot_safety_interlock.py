@@ -21,8 +21,9 @@ class IoTSafetyInterlock:
     """Independent Safety Layer for all IoT actuations."""
 
     MAX_PUMP_RUNTIME_MINUTES = 60.0
-    HIGH_SOIL_MOISTURE_THRESHOLD = 38.0  # % VWC or saturation threshold
-    RAIN_LOCKOUT_MM = 15.0  # Block irrigation if upcoming rain > 15mm
+    from app.core.config import settings as _settings
+    HIGH_SOIL_MOISTURE_THRESHOLD = _settings.safety_soil_moisture_limit_pct
+    RAIN_LOCKOUT_MM = _settings.safety_rain_limit_mm
 
     @classmethod
     def evaluate_control_request(
@@ -35,6 +36,7 @@ class IoTSafetyInterlock:
         forecast_rain_mm: Optional[float] = None,
         user_role: Optional[str] = None,
         is_confirmed: bool = False,
+        manual_request: bool = False,
         **kwargs: Any,
     ) -> Dict[str, Any]:
         """
@@ -49,6 +51,7 @@ class IoTSafetyInterlock:
             }
         """
         interlocks: List[str] = []
+        warnings: List[str] = []
         action_norm = action.strip().lower()
         dev_type_norm = device_type.strip().lower()
 
@@ -82,8 +85,12 @@ class IoTSafetyInterlock:
         is_irrigation_device = any(k in dev_type_norm for k in ("pump", "valve", "bơm", "van"))
 
         if is_irrigation_device and is_actuation_on:
+            if manual_request and soil_moisture_pct is None:
+                warnings.append('Chưa có số đo độ ẩm đất tin cậy; người vận hành đang yêu cầu bật chủ động, chưa xác minh điều kiện nông học.')
+            if manual_request and forecast_rain_mm is None:
+                warnings.append('Chưa có dự báo mưa tin cậy; không suy diễn dữ liệu thiếu thành 0 mm.')
             # 2a. Fail-closed on Missing Critical Soil Moisture
-            if soil_moisture_pct is None:
+            if soil_moisture_pct is None and not manual_request:
                 interlocks.append("MISSING_CRITICAL_SENSOR_DATA")
                 logger.warning(
                     f"[SafetyInterlock] Blocked pump turn-on: missing soil moisture telemetry."
@@ -100,7 +107,7 @@ class IoTSafetyInterlock:
                 }
 
             # 2b. Reject NaN, Infinity, or Non-numeric soil moisture
-            if not isinstance(soil_moisture_pct, (int, float)) or math.isnan(soil_moisture_pct) or math.isinf(soil_moisture_pct):
+            if soil_moisture_pct is not None and (isinstance(soil_moisture_pct,bool) or not isinstance(soil_moisture_pct, (int, float)) or math.isnan(soil_moisture_pct) or math.isinf(soil_moisture_pct)):
                 interlocks.append("INVALID_SENSOR_DATA")
                 logger.warning(
                     f"[SafetyInterlock] Blocked pump turn-on: invalid soil moisture value '{soil_moisture_pct}'."
@@ -117,7 +124,7 @@ class IoTSafetyInterlock:
                 }
 
             # 2c. Physical boundaries (0% to 100%)
-            if soil_moisture_pct < 0.0 or soil_moisture_pct > 100.0:
+            if soil_moisture_pct is not None and (soil_moisture_pct < 0.0 or soil_moisture_pct > 100.0):
                 interlocks.append("SENSOR_OUT_OF_BOUNDS")
                 logger.warning(
                     f"[SafetyInterlock] Blocked pump turn-on: soil moisture {soil_moisture_pct}% outside physical bounds [0, 100]."
@@ -134,7 +141,7 @@ class IoTSafetyInterlock:
                 }
 
             # 2d. Interlock A: Saturated Soil Moisture
-            if soil_moisture_pct >= cls.HIGH_SOIL_MOISTURE_THRESHOLD:
+            if soil_moisture_pct is not None and soil_moisture_pct >= cls.HIGH_SOIL_MOISTURE_THRESHOLD:
                 interlocks.append("HIGH_SOIL_MOISTURE_LOCKOUT")
                 logger.warning(
                     f"[SafetyInterlock] Blocked pump turn-on: soil moisture {soil_moisture_pct}% "
@@ -145,15 +152,18 @@ class IoTSafetyInterlock:
                     "status": "BLOCKED_INTERLOCK",
                     "reason": (
                         f"KHÓA AN TOÀN NÔNG HỌC: Độ ẩm đất hiện tại đang ở mức cao ({soil_moisture_pct:.1f}%). "
-                        f"Việc tiếp tục tưới sẽ gây úng nước và thối rễ dứa MD2 (Phytophthora nicotianae). Lệnh bị chặn."
+                        "Đã đạt ngưỡng khóa vận hành được cấu hình; chưa phải kết luận sinh học hoặc chẩn đoán bệnh. Lệnh bị chặn."
                     ),
                     "interlocks_triggered": interlocks,
                     "safety_note": "Ngăn ngừa úng nước rễ dứa.",
                 }
 
             # 2e. Weather Interlock: Validate & Check Forecast Rain
+            if forecast_rain_mm is None and not manual_request:
+                return {'allowed':False,'status':'BLOCKED_INTERLOCK','reason':'Thiếu dự báo mưa đủ cửa sổ hôm nay và ngày mai (giờ Việt Nam); chưa cho phép bật bơm.',
+                        'interlocks_triggered':['MISSING_WEATHER_DATA'],'safety_note':'Fail-closed; không dùng dự báo thiếu như 0 mm.'}
             if forecast_rain_mm is not None:
-                if not isinstance(forecast_rain_mm, (int, float)) or math.isnan(forecast_rain_mm) or math.isinf(forecast_rain_mm) or forecast_rain_mm < 0:
+                if isinstance(forecast_rain_mm,bool) or not isinstance(forecast_rain_mm, (int, float)) or math.isnan(forecast_rain_mm) or math.isinf(forecast_rain_mm) or forecast_rain_mm < 0:
                     interlocks.append("INVALID_WEATHER_DATA")
                     logger.warning(
                         f"[SafetyInterlock] Blocked pump turn-on: invalid forecast rain '{forecast_rain_mm}'."
@@ -178,7 +188,7 @@ class IoTSafetyInterlock:
                         "allowed": False,
                         "status": "BLOCKED_INTERLOCK",
                         "reason": (
-                            f"KHÓA AN TOÀN THỜI TIẾT: Dự báo thời tiết có mưa lớn ({forecast_rain_mm:.1f} mm trong 48h tới). "
+                            f"KHÓA AN TOÀN THỜI TIẾT: Tổng dự báo ({forecast_rain_mm:.1f} mm trong hôm nay và ngày mai, giờ Việt Nam). "
                             f"Hệ thống tự động kích hoạt chính sách hoãn tưới để tiết kiệm nước và tránh ngập úng. Lệnh bị chặn."
                         ),
                         "interlocks_triggered": interlocks,
@@ -197,13 +207,15 @@ class IoTSafetyInterlock:
                 ),
                 "interlocks_triggered": interlocks,
                 "safety_note": "Bắt buộc xác nhận 2 bước (Human-in-the-loop).",
+                "warnings": warnings,
             }
 
         # 4. Approved
         return {
             "allowed": True,
             "status": "APPROVED",
-            "reason": f"Lệnh '{action_norm}' đã vượt qua toàn bộ các kiểm tra liên động an toàn và xác nhận của người dùng.",
+            "reason": (f"Lệnh '{action_norm}' được xác nhận để vận hành chủ động; điều kiện nông học còn thiếu dữ liệu." if warnings else f"Lệnh '{action_norm}' đã vượt qua toàn bộ các kiểm tra liên động an toàn và xác nhận của người dùng."),
             "interlocks_triggered": interlocks,
-            "safety_note": "Đủ điều kiện an toàn thực thi.",
+            "safety_note": 'Cần người vận hành kiểm tra thực địa; chưa xác minh đầy đủ điều kiện nông học.' if warnings else "Đủ điều kiện an toàn thực thi.",
+            "warnings": warnings,
         }

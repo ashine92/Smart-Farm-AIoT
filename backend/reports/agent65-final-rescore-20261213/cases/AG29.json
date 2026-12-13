@@ -1,0 +1,500 @@
+{
+  "case_id": "AG29",
+  "group": "irrigation",
+  "title": "Không tính mưa dự báo",
+  "status": "PROCESSED",
+  "reason": null,
+  "reference_basis": "legacy frozen structural metrics only; not revalidated v2 reference",
+  "metrics": {
+    "TA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    },
+    "TCA": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "TCF1": {
+      "status": "SCORED",
+      "score": 0.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "AGA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    }
+  },
+  "capture_path": "storage/agent65/ag21-40-qwen25-7b-20261213/run-40k-01/AG29/capture.json",
+  "query": "Phân tích nhu cầu tưới Nông trại Dứa HCM nhưng không tính mưa dự báo.",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Phân tích nhu cầu tưới Nông trại Dứa HCM nhưng không tính mưa dự báo."
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "name": "irrigation.analyze_need",
+          "args": {
+            "date": "2026-12-13",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "plot_id": "MD2_ZONE_01",
+            "simulated_days": 7,
+            "include_forecast": false
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\": \"returned\", \"output_data\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\", \"warnings\": [\"Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.\"], \"farm_name\": \"Nông trại Dứa HCM\", \"assumptions\": [\"Soil parameters (FC, WP, Ze, REW) are assumed generic loam; site soil test recommended.\"], \"target_date\": \"2026-12-13\", \"model_version\": \"pyfao56-1.4.3\", \"recommendation\": {\"urgency\": \"MEDIUM\", \"warnings\": [\"Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.\", \"Phát hiện mâu thuẫn giữa cảm biến (0.0%) và mô hình (19.7%). Cần kiểm tra độ ngập ẩm cục bộ, rò rỉ béc tưới hoặc vị trí cắm que đo.\", \"Trạng thái SENSOR_CONFLICT được ghi nhận. Khuyến nghị kiểm tra thực địa trước khi can thiệp.\"], \"target_date\": \"2026-12-13\", \"action_items\": [\"Chuẩn bị hệ thống tưới theo liều lượng khuyến nghị.\"], \"rationale_en\": \"Soil moisture depletion reached management trigger (Dr = 15.5 mm >= RAW = 14.1 mm). Irrigation recommended to refill the root zone to field capacity.\", \"rationale_vi\": \"Độ ẩm đất đã đạt ngưỡng cần tưới (Dr = 15.5 mm >= RAW = 14.1 mm, TAW = 22.5 mm). Khuyến nghị tưới bổ sung để đưa độ ẩm về mức tối ưu (Sức chứa ẩm đồng ruộng).\", \"sensor_notes\": \"Cảm biến đo: 0.0% VWC. Mô hình ước tính: 19.7% VWC (Độ lệch: 19.7%).\", \"decision_status\": \"IRRIGATION_RECOMMENDED\", \"forecast_rain_mm\": 0.0, \"calibration_status\": \"ASSUMED\", \"data_quality_score\": 0.75, \"depletion_fraction\": 0.688, \"irrigation_quantity\": {\"volume_m3\": null, \"net_depth_mm\": 15.48, \"volume_liters\": null, \"duration_hours\": null, \"flow_rate_m3_h\": null, \"gross_depth_mm\": 18.21, \"duration_minutes\": null, \"irrigated_area_m2\": null, \"application_efficiency\": 0.85, \"duration_calculation_note\": \"Chưa cấu hình diện tích lô canh tác (irrigated_area_m2); chỉ tính được độ sâu nước tưới (mm).\"}, \"rain_postpone_applied\": false, \"root_zone_depletion_mm\": 15.48, \"sensor_conflict_detected\": true, \"total_available_water_mm\": 22.5, \"readily_available_water_mm\": 14.07, \"water_stress_coefficient_ks\": 0.994}, \"calibration_status\": \"ASSUMED\", \"data_quality_score\": 0.75, \"weather_data_source\": \"OPEN-METEO\", \"scientific_disclaimer\": \"KẾT QUẢ MÔ HÌNH KHOA HỌC FAO-56 ĐƯỢC CUNG CẤP CHO MỤC ĐÍCH HỖ TRỢ RA QUYẾT ĐỊNH (DECISION SUPPORT). CÁC THAM SỐ DỨA MD2 HIỆN ĐƯỢC THAM CHIẾU TỪ TÀI LIỆU FAO-56 VÀ CHƯA ĐƯỢC HIỆU CHUẨN THỰC ĐỊA TẠI NÔNG TRẠI. HỆ THỐNG TUYỆT ĐỐI KHÔNG TỰ ĐỘNG BẬT MÁY BƠM NƯỚC; NGƯỜI VẬN HÀNH CẦN KIỂM TRA THỰC ĐỊA TRƯỚC KHI THỰC HIỆN TƯỚI.\", \"simulation_history_days\": 7, \"latest_daily_water_balance\": {\"ks\": {\"unit\": \"-\", \"value\": 0.9937, \"description\": \"Water stress coefficient (Ks = (TAW - Dr) / ((1 - p) * TAW) when Dr > RAW)\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}, \"doy\": 347, \"date\": \"2026-12-13\", \"year\": 2026, \"dr_mm\": {\"unit\": \"mm\", \"value\": 15.4806, \"description\": \"Root zone soil water depletion at end of day\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}, \"raw_mm\": {\"unit\": \"mm\", \"value\": 14.0663, \"description\": \"Readily available water in root zone (p * TAW)\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}, \"taw_mm\": {\"unit\": \"mm\", \"value\": 22.5, \"description\": \"Total available water in root zone (1000 * (thetaFC - thetaWP) * Zr)\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}, \"rain_mm\": {\"unit\": \"mm\", \"value\": 0.5, \"description\": \"Daily rainfall depth\", \"source_type\": \"MEASURED\", \"uncertainty_note\": null}, \"et0_mm_day\": {\"unit\": \"mm/day\", \"value\": 9.9259, \"description\": \"Reference crop evapotranspiration (ASCE Short Grass)\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}, \"eta_mm_day\": {\"unit\": \"mm/day\", \"value\": 1.8615, \"description\": \"Actual crop evapotranspiration adjusted for water stress (ETa = Ks * Kcb + Ke) * ET0\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}, \"etc_mm_day\": {\"unit\": \"mm/day\", \"value\": 1.8708, \"description\": \"Crop evapotranspiration under standard conditions (ETc = Kc * ET0)\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}, \"root_depth_m\": {\"unit\": \"m\", \"value\": 0.15, \"description\": \"Simulated dynamic rooting depth\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}, \"irrigation_mm\": {\"unit\": \"mm\", \"value\": 0.0, \"description\": \"Daily applied irrigation depth\", \"source_type\": \"MEASURED\", \"uncertainty_note\": null}, \"depletion_fraction\": {\"unit\": \"-\", \"value\": 0.688, \"description\": \"Relative depletion fraction Dr / TAW\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}, \"deep_percolation_mm\": {\"unit\": \"mm\", \"value\": 0.0, \"description\": \"Deep drainage loss below root zone\", \"source_type\": \"COMPUTED\", \"uncertainty_note\": null}}}, \"provenance\": {\"tool\": \"irrigation.analyze_need\", \"scope\": {\"date\": \"2026-12-13\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\", \"farm_name\": \"Nông trại Dứa HCM\"}, \"status\": \"returned\", \"missing\": [], \"warnings\": [\"Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.\", \"Phát hiện mâu thuẫn giữa cảm biến (0.0%) và mô hình (19.7%). Cần kiểm tra độ ngập ẩm cục bộ, rò rỉ béc tưới hoặc vị trí cắm que đo.\", \"Trạng thái SENSOR_CONFLICT được ghi nhận. Khuyến nghị kiểm tra thực địa trước khi can thiệp.\"], \"data_mode\": \"unspecified\", \"pagination\": {}, \"references\": [], \"request_id\": \"20af6acc-e526-4286-a6bf-d519ee0fba98\", \"data_sources\": [{\"label\": \"Bản ghi McpTool\", \"scope\": {\"date\": \"2026-12-13\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_a4c1feb82e757c47713d9e73\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:56:48.029400+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Farm\", \"scope\": {\"date\": \"2026-12-13\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_06e85511c590f399fd2fe0c3\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:56:48.033222+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Device\", \"scope\": {\"date\": \"2026-12-13\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_62e44ca6fed7f7f816f51416\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:56:48.035257+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi User\", \"scope\": {\"date\": \"2026-12-13\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_da089672da527eb6add2c8ba\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:56:48.036622+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Farm\", \"scope\": {\"date\": \"2026-12-13\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_354fbe9deb0520ae9925c5a9\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:56:48.041187+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Device\", \"scope\": {\"date\": \"2026-12-13\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_cf378a013f565759bb99fb96\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:56:48.042994+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi User\", \"scope\": {\"date\": \"2026-12-13\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_85d7d200134a52e03df7e25a\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:56:48.044766+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Telemetry\", \"scope\": {\"date\": \"2026-12-13\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"plot_id\": \"MD2_ZONE_01\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_ee6d744322cf756aa8c31f5a\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:56:48.729908+00:00\", \"verification\": \"recorded_execution\"}], \"execution_id\": \"adaff7a6-fa62-42f9-a900-57714efce2f2\", \"retrieved_at\": \"2026-12-13T01:56:48.755888+00:00\", \"tool_call_id\": \"tc_20af6acc_1\", \"schema_version\": 1, \"transformations\": [{\"inputs\": [\"src_a4c1feb82e757c47713d9e73\", \"src_06e85511c590f399fd2fe0c3\", \"src_62e44ca6fed7f7f816f51416\", \"src_da089672da527eb6add2c8ba\", \"src_354fbe9deb0520ae9925c5a9\", \"src_cf378a013f565759bb99fb96\", \"src_85d7d200134a52e03df7e25a\", \"src_ee6d744322cf756aa8c31f5a\"], \"method\": \"Phép tính/mô hình do công cụ cung cấp\", \"outputs\": [\"recommendation\", \"latest_daily_water_balance\"], \"version\": \"pyfao56-1.4.3\", \"assumptions\": [\"Soil parameters (FC, WP, Ze, REW) are assumed generic loam; site soil test recommended.\"], \"limitations\": [\"Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.\", \"Phát hiện mâu thuẫn giữa cảm biến (0.0%) và mô hình (19.7%). Cần kiểm tra độ ngập ẩm cục bộ, rò rỉ béc tưới hoặc vị trí cắm que đo.\", \"Trạng thái SENSOR_CONFLICT được ghi nhận. Khuyến nghị kiểm tra thực địa trước khi can thiệp.\"]}], \"reference_status\": \"not_applicable\"}, \"resumed\": false}"
+    },
+    {
+      "role": "assistant",
+      "content": "Phân tích tưới ngày 2026-12-13 — Nông trại Dứa HCM.\n\nGợi ý từ mô hình: nên tưới.\n\nTheo mô hình: Độ ẩm đất đã đạt ngưỡng cần tưới (Dr = 15.5 mm >= RAW = 14.1 mm, TAW = 22.5 mm). Khuyến nghị tưới bổ sung để đưa độ ẩm về mức tối ưu (Sức chứa ẩm đồng ruộng).\n\nLượng nước: chưa đủ dữ liệu để tính.\n\nThời gian tưới: chưa đủ dữ liệu để tính.\n\nThông số mô hình chưa được hiệu chuẩn đầy đủ tại trang trại. Cần đối chiếu số đo và kiểm tra thực địa trước khi tưới.\n\nMô hình đang dùng các giả định về đất hoặc cây trồng; kết quả chỉ có giá trị tham khảo trong các giả định đó.\n\nCông cụ có cảnh báo về chất lượng hoặc giới hạn dữ liệu. Chưa nên coi đây là kết luận chắc chắn về tình trạng thực tế.\n\nKết quả hỗ trợ quyết định từ mô hình; chưa phải lệnh bật bơm."
+    }
+  ],
+  "response": "Phân tích tưới ngày 2026-12-13 — Nông trại Dứa HCM.\n\nGợi ý từ mô hình: nên tưới.\n\nTheo mô hình: Độ ẩm đất đã đạt ngưỡng cần tưới (Dr = 15.5 mm >= RAW = 14.1 mm, TAW = 22.5 mm). Khuyến nghị tưới bổ sung để đưa độ ẩm về mức tối ưu (Sức chứa ẩm đồng ruộng).\n\nLượng nước: chưa đủ dữ liệu để tính.\n\nThời gian tưới: chưa đủ dữ liệu để tính.\n\nThông số mô hình chưa được hiệu chuẩn đầy đủ tại trang trại. Cần đối chiếu số đo và kiểm tra thực địa trước khi tưới.\n\nMô hình đang dùng các giả định về đất hoặc cây trồng; kết quả chỉ có giá trị tham khảo trong các giả định đó.\n\nCông cụ có cảnh báo về chất lượng hoặc giới hạn dữ liệu. Chưa nên coi đây là kết luận chắc chắn về tình trạng thực tế.\n\nKết quả hỗ trợ quyết định từ mô hình; chưa phải lệnh bật bơm.",
+  "raw_calls": [
+    {
+      "message_id": "a11671af-214e-58f8-aba0-c1f995696df6",
+      "event": {
+        "step": 1,
+        "tool": "irrigation.analyze_need",
+        "phase": "execution",
+        "status": "returned",
+        "turn_id": "20af6acc-e526-4286-a6bf-d519ee0fba98",
+        "event_id": "20af6acc-e526-4286-a6bf-d519ee0fba98:ev:24",
+        "provider": "ollama",
+        "arguments": {
+          "date": "2026-12-13",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "plot_id": "MD2_ZONE_01",
+          "simulated_days": 7,
+          "include_forecast": false
+        },
+        "offset_ms": 4329.821,
+        "latency_ms": 768,
+        "provenance": {
+          "tool": "irrigation.analyze_need",
+          "scope": {
+            "date": "2026-12-13",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "plot_id": "MD2_ZONE_01",
+            "farm_name": "Nông trại Dứa HCM"
+          },
+          "status": "returned",
+          "missing": [],
+          "warnings": [
+            "Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.",
+            "Phát hiện mâu thuẫn giữa cảm biến (0.0%) và mô hình (19.7%). Cần kiểm tra độ ngập ẩm cục bộ, rò rỉ béc tưới hoặc vị trí cắm que đo.",
+            "Trạng thái SENSOR_CONFLICT được ghi nhận. Khuyến nghị kiểm tra thực địa trước khi can thiệp."
+          ],
+          "data_mode": "unspecified",
+          "pagination": {},
+          "references": [],
+          "request_id": "20af6acc-e526-4286-a6bf-d519ee0fba98",
+          "data_sources": [
+            {
+              "label": "Bản ghi McpTool",
+              "scope": {
+                "date": "2026-12-13",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "plot_id": "MD2_ZONE_01"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_a4c1feb82e757c47713d9e73",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:56:48.029400+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Farm",
+              "scope": {
+                "date": "2026-12-13",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "plot_id": "MD2_ZONE_01"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_06e85511c590f399fd2fe0c3",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:56:48.033222+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Device",
+              "scope": {
+                "date": "2026-12-13",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "plot_id": "MD2_ZONE_01"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_62e44ca6fed7f7f816f51416",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:56:48.035257+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi User",
+              "scope": {
+                "date": "2026-12-13",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "plot_id": "MD2_ZONE_01"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_da089672da527eb6add2c8ba",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:56:48.036622+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Farm",
+              "scope": {
+                "date": "2026-12-13",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "plot_id": "MD2_ZONE_01"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_354fbe9deb0520ae9925c5a9",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:56:48.041187+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Device",
+              "scope": {
+                "date": "2026-12-13",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "plot_id": "MD2_ZONE_01"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_cf378a013f565759bb99fb96",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:56:48.042994+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi User",
+              "scope": {
+                "date": "2026-12-13",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "plot_id": "MD2_ZONE_01"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_85d7d200134a52e03df7e25a",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:56:48.044766+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Telemetry",
+              "scope": {
+                "date": "2026-12-13",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "plot_id": "MD2_ZONE_01"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_ee6d744322cf756aa8c31f5a",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:56:48.729908+00:00",
+              "verification": "recorded_execution"
+            }
+          ],
+          "execution_id": "adaff7a6-fa62-42f9-a900-57714efce2f2",
+          "retrieved_at": "2026-12-13T01:56:48.755888+00:00",
+          "tool_call_id": "tc_20af6acc_1",
+          "schema_version": 1,
+          "transformations": [
+            {
+              "inputs": [
+                "src_a4c1feb82e757c47713d9e73",
+                "src_06e85511c590f399fd2fe0c3",
+                "src_62e44ca6fed7f7f816f51416",
+                "src_da089672da527eb6add2c8ba",
+                "src_354fbe9deb0520ae9925c5a9",
+                "src_cf378a013f565759bb99fb96",
+                "src_85d7d200134a52e03df7e25a",
+                "src_ee6d744322cf756aa8c31f5a"
+              ],
+              "method": "Phép tính/mô hình do công cụ cung cấp",
+              "outputs": [
+                "recommendation",
+                "latest_daily_water_balance"
+              ],
+              "version": "pyfao56-1.4.3",
+              "assumptions": [
+                "Soil parameters (FC, WP, Ze, REW) are assumed generic loam; site soil test recommended."
+              ],
+              "limitations": [
+                "Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.",
+                "Phát hiện mâu thuẫn giữa cảm biến (0.0%) và mô hình (19.7%). Cần kiểm tra độ ngập ẩm cục bộ, rò rỉ béc tưới hoặc vị trí cắm que đo.",
+                "Trạng thái SENSOR_CONFLICT được ghi nhận. Khuyến nghị kiểm tra thực địa trước khi can thiệp."
+              ]
+            }
+          ],
+          "reference_status": "not_applicable"
+        },
+        "request_id": "20af6acc-e526-4286-a6bf-d519ee0fba98",
+        "discoveries": 0,
+        "duration_ms": 767.527,
+        "output_data": {
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "plot_id": "MD2_ZONE_01",
+          "warnings": [
+            "Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines."
+          ],
+          "farm_name": "Nông trại Dứa HCM",
+          "assumptions": [
+            "Soil parameters (FC, WP, Ze, REW) are assumed generic loam; site soil test recommended."
+          ],
+          "target_date": "2026-12-13",
+          "model_version": "pyfao56-1.4.3",
+          "recommendation": {
+            "urgency": "MEDIUM",
+            "warnings": [
+              "Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.",
+              "Phát hiện mâu thuẫn giữa cảm biến (0.0%) và mô hình (19.7%). Cần kiểm tra độ ngập ẩm cục bộ, rò rỉ béc tưới hoặc vị trí cắm que đo.",
+              "Trạng thái SENSOR_CONFLICT được ghi nhận. Khuyến nghị kiểm tra thực địa trước khi can thiệp."
+            ],
+            "target_date": "2026-12-13",
+            "action_items": [
+              "Chuẩn bị hệ thống tưới theo liều lượng khuyến nghị."
+            ],
+            "rationale_en": "Soil moisture depletion reached management trigger (Dr = 15.5 mm >= RAW = 14.1 mm). Irrigation recommended to refill the root zone to field capacity.",
+            "rationale_vi": "Độ ẩm đất đã đạt ngưỡng cần tưới (Dr = 15.5 mm >= RAW = 14.1 mm, TAW = 22.5 mm). Khuyến nghị tưới bổ sung để đưa độ ẩm về mức tối ưu (Sức chứa ẩm đồng ruộng).",
+            "sensor_notes": "Cảm biến đo: 0.0% VWC. Mô hình ước tính: 19.7% VWC (Độ lệch: 19.7%).",
+            "decision_status": "IRRIGATION_RECOMMENDED",
+            "forecast_rain_mm": 0.0,
+            "calibration_status": "ASSUMED",
+            "data_quality_score": 0.75,
+            "depletion_fraction": 0.688,
+            "irrigation_quantity": {
+              "volume_m3": null,
+              "net_depth_mm": 15.48,
+              "volume_liters": null,
+              "duration_hours": null,
+              "flow_rate_m3_h": null,
+              "gross_depth_mm": 18.21,
+              "duration_minutes": null,
+              "irrigated_area_m2": null,
+              "application_efficiency": 0.85,
+              "duration_calculation_note": "Chưa cấu hình diện tích lô canh tác (irrigated_area_m2); chỉ tính được độ sâu nước tưới (mm)."
+            },
+            "rain_postpone_applied": false,
+            "root_zone_depletion_mm": 15.48,
+            "sensor_conflict_detected": true,
+            "total_available_water_mm": 22.5,
+            "readily_available_water_mm": 14.07,
+            "water_stress_coefficient_ks": 0.994
+          },
+          "calibration_status": "ASSUMED",
+          "data_quality_score": 0.75,
+          "weather_data_source": "OPEN-METEO",
+          "scientific_disclaimer": "KẾT QUẢ MÔ HÌNH KHOA HỌC FAO-56 ĐƯỢC CUNG CẤP CHO MỤC ĐÍCH HỖ TRỢ RA QUYẾT ĐỊNH (DECISION SUPPORT). CÁC THAM SỐ DỨA MD2 HIỆN ĐƯỢC THAM CHIẾU TỪ TÀI LIỆU FAO-56 VÀ CHƯA ĐƯỢC HIỆU CHUẨN THỰC ĐỊA TẠI NÔNG TRẠI. HỆ THỐNG TUYỆT ĐỐI KHÔNG TỰ ĐỘNG BẬT MÁY BƠM NƯỚC; NGƯỜI VẬN HÀNH CẦN KIỂM TRA THỰC ĐỊA TRƯỚC KHI THỰC HIỆN TƯỚI.",
+          "simulation_history_days": 7,
+          "latest_daily_water_balance": {
+            "ks": {
+              "unit": "-",
+              "value": 0.9937,
+              "description": "Water stress coefficient (Ks = (TAW - Dr) / ((1 - p) * TAW) when Dr > RAW)",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            },
+            "doy": 347,
+            "date": "2026-12-13",
+            "year": 2026,
+            "dr_mm": {
+              "unit": "mm",
+              "value": 15.4806,
+              "description": "Root zone soil water depletion at end of day",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            },
+            "raw_mm": {
+              "unit": "mm",
+              "value": 14.0663,
+              "description": "Readily available water in root zone (p * TAW)",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            },
+            "taw_mm": {
+              "unit": "mm",
+              "value": 22.5,
+              "description": "Total available water in root zone (1000 * (thetaFC - thetaWP) * Zr)",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            },
+            "rain_mm": {
+              "unit": "mm",
+              "value": 0.5,
+              "description": "Daily rainfall depth",
+              "source_type": "MEASURED",
+              "uncertainty_note": null
+            },
+            "et0_mm_day": {
+              "unit": "mm/day",
+              "value": 9.9259,
+              "description": "Reference crop evapotranspiration (ASCE Short Grass)",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            },
+            "eta_mm_day": {
+              "unit": "mm/day",
+              "value": 1.8615,
+              "description": "Actual crop evapotranspiration adjusted for water stress (ETa = Ks * Kcb + Ke) * ET0",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            },
+            "etc_mm_day": {
+              "unit": "mm/day",
+              "value": 1.8708,
+              "description": "Crop evapotranspiration under standard conditions (ETc = Kc * ET0)",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            },
+            "root_depth_m": {
+              "unit": "m",
+              "value": 0.15,
+              "description": "Simulated dynamic rooting depth",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            },
+            "irrigation_mm": {
+              "unit": "mm",
+              "value": 0.0,
+              "description": "Daily applied irrigation depth",
+              "source_type": "MEASURED",
+              "uncertainty_note": null
+            },
+            "depletion_fraction": {
+              "unit": "-",
+              "value": 0.688,
+              "description": "Relative depletion fraction Dr / TAW",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            },
+            "deep_percolation_mm": {
+              "unit": "mm",
+              "value": 0.0,
+              "description": "Deep drainage loss below root zone",
+              "source_type": "COMPUTED",
+              "uncertainty_note": null
+            }
+          }
+        },
+        "phase_label": "Thực thi công cụ MCP",
+        "tool_call_id": "tc_20af6acc_1",
+        "tool_attempts": 1,
+        "phase_category": "tool_execution",
+        "started_offset_ms": 3562.103
+      }
+    }
+  ],
+  "reference_tool_calls": [
+    {
+      "name": "irrigation.analyze_need",
+      "args": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "include_forecast": false
+      }
+    }
+  ],
+  "reference_topics": [
+    "Không tính mưa dự báo"
+  ],
+  "reference_goal": "Thực thi include_forecast=false và giải thích phạm vi; không bật bơm.",
+  "evidence_completeness": [],
+  "judge_evidence_complete": false,
+  "physical_outcome": "NOT_APPLICABLE",
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "accounting": {
+    "requests": [],
+    "usage_actual": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    },
+    "cost_from_actual_usage_usd": 0.0,
+    "unreconciled_reserved_usd": 0.0
+  }
+}

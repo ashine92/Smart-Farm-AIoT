@@ -106,8 +106,13 @@ class CitationGuardrail:
                         surrounding_claim = s
                         break
 
-                claim_numbers = re.findall(r'\b\d+(?:[\.,]\d+)?\b', surrounding_claim)
+                # Citation ordinal is not an agronomic quantity.
+                claim_text=re.sub(r'\[(?:Tài liệu\s*|doc_)[^\]]+\]','',surrounding_claim,flags=re.I)
+                claim_numbers = re.findall(r'\b\d+(?:[\.,]\d+)?\b', claim_text)
                 numbers_supported = all(num in target_content for num in claim_numbers)
+                quantities=re.findall(r'\b\d+(?:[.,]\d+)?\s*(?:mg|kg|g|ml|l|%|ngày|giờ)(?!\w)',claim_text,flags=re.I)
+                normalize_quantity=lambda text:re.sub(r'\s+','',text.casefold())
+                numbers_supported=numbers_supported and all(normalize_quantity(q) in normalize_quantity(target_content) for q in quantities)
 
                 claim_words = [w.lower() for w in re.findall(r'\b[a-zA-Z0-9_\u00C0-\u1EF9]{3,}\b', surrounding_claim)
                                if w.lower() not in ("tài", "liệu", "theo", "cho", "cần", "được", "trong")]

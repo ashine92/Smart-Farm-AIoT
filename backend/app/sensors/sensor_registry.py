@@ -744,8 +744,8 @@ def _resolve_station_identity(
         if not isinstance(dev, dict):
             continue
         d_name = str(dev.get("name") or "").strip()
-        d_tb = str(dev.get("tb_id") or dev.get("thingsboard_id") or "").strip()
-        d_id = str(dev.get("id") or dev.get("device_id") or "").strip()
+        d_tb = str(dev.get("tb_id") or dev.get("thingsboard_id") or dev.get("tb_device_id") or "").strip()
+        d_id = str(dev.get("id") or dev.get("device_id") or dev.get("device_uuid") or "").strip()
         if d_name:
             by_name[d_name.lower()] = dev
         if d_tb:
@@ -818,7 +818,13 @@ def project_sensor_results(
         raw_records = raw_tool_output.get("data")
         if not isinstance(raw_records, list):
             raw_records = raw_tool_output.get("items") if isinstance(raw_tool_output.get("items"), list) else []
-        raw_meta = raw_tool_output.get("metadata") if isinstance(raw_tool_output.get("metadata"), dict) else raw_tool_output
+        meta_obj = raw_tool_output.get("metadata") if isinstance(raw_tool_output.get("metadata"), dict) else raw_tool_output
+        first_prov = (
+            raw_records[0].get("provenance")
+            if (raw_records and isinstance(raw_records[0], dict) and isinstance(raw_records[0].get("provenance"), dict))
+            else {}
+        )
+        raw_meta = {**first_prov, **meta_obj}
     elif isinstance(raw_tool_output, list):
         raw_records = raw_tool_output
         first_prov = (
@@ -882,14 +888,18 @@ def project_sensor_results(
         st_name = station_info["station_name"]
         dev_id = station_info["device_id"]
 
-        # Optional target_station filter
+        # Optional target_station filter (matches station name, ThingsBoard UUID, or internal device UUID)
         if target_station and str(target_station).upper() != "ALL":
             t_low = strip_accents(str(target_station).strip())
-            if (
-                t_low not in strip_accents(st_name)
-                and t_low != strip_accents(dev_id)
-                and t_low != strip_accents(str(station_info.get("tb_device_id") or ""))
-            ):
+            candidate_ids = {
+                strip_accents(dev_id),
+                strip_accents(str(station_info.get("tb_device_id") or "")),
+                strip_accents(str(station_info.get("device_uuid") or "")),
+                strip_accents(str(rec.get("device_id") or "")),
+                strip_accents(str(rec.get("device_uuid") or "")),
+                strip_accents(str(rec.get("tb_device_id") or "")),
+            } - {""}
+            if t_low not in strip_accents(st_name) and t_low not in candidate_ids:
                 continue
 
         # Parse measurement timestamp
@@ -981,7 +991,16 @@ def project_sensor_results(
         if isinstance(d, dict) and d.get("name"):
             st = str(d.get("name")).strip()
             if target_station and str(target_station).upper() != "ALL":
-                if strip_accents(str(target_station)) not in strip_accents(st):
+                t_low = strip_accents(str(target_station).strip())
+                d_ids = {
+                    strip_accents(str(d.get("id") or "")),
+                    strip_accents(str(d.get("device_id") or "")),
+                    strip_accents(str(d.get("device_uuid") or "")),
+                    strip_accents(str(d.get("tb_id") or "")),
+                    strip_accents(str(d.get("thingsboard_id") or "")),
+                    strip_accents(str(d.get("tb_device_id") or "")),
+                } - {""}
+                if t_low not in strip_accents(st) and t_low not in d_ids:
                     continue
             if st and st not in stations_seen:
                 stations_seen.append(st)

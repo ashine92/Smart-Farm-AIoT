@@ -221,7 +221,26 @@ _pending_actions: Dict[str, PendingAction] = {}
 def list_user_interactions(user_id, session_id):
     with _lock:
         ids = [key for key, item in _pending_actions.items() if item.user_id == str(user_id) and item.session_id == str(session_id) and getattr(item, 'interaction', None)]
-    return [{**get_pending_action(key).interaction, 'status':get_pending_action(key).status} for key in ids]
+    return [public_interaction(get_pending_action(key)) for key in ids]
+
+
+def turn_owner(session_id, request_id):
+    if not session_id or not request_id:
+        return {}
+    return {"session_id": str(session_id), "request_id": str(request_id), "turn_id": str(request_id),
+            "assistant_message_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"smartfarm-chat:{session_id}:{request_id}"))}
+
+
+def public_interaction(pending):
+    """Ownership is server metadata, never inferred from LLM text."""
+    payload = copy.deepcopy(getattr(pending, "interaction", {}) or {})
+    payload.update(turn_owner(pending.session_id, getattr(pending, "request_key", None)))
+    if getattr(pending, "assistant_message_id", None):
+        payload["assistant_message_id"] = pending.assistant_message_id
+    payload.update(action_id=pending.action_id, status=pending.status, session_id=pending.session_id)
+    if getattr(pending, "tool_call_id", None):
+        payload["tool_call_id"] = pending.tool_call_id
+    return payload
 
 
 def create_pending_action(
@@ -247,7 +266,7 @@ def create_pending_action(
     with _lock:
         if request_key:
             for prior in _pending_actions.values():
-                if getattr(prior, 'request_key', None) == request_key and prior.user_id == str(user_id) and prior.tool_name == tool_name and prior.param_hash == digest and prior.expires_at > datetime.now(timezone.utc):
+                if getattr(prior, 'request_key', None) == request_key and prior.session_id == (str(session_id) if session_id else None) and prior.user_id == str(user_id) and prior.tool_name == tool_name and prior.param_hash == digest and prior.expires_at > datetime.now(timezone.utc):
                     return prior.action_id
         _pending_actions[action_id] = PendingAction(
             action_id=action_id,
@@ -265,11 +284,17 @@ def create_pending_action(
             workflow_id=workflow_id,
         )
         _pending_actions[action_id].request_key = request_key
+        _pending_actions[action_id].evaluation_case_key = getattr(ctx,'_evaluation_case_key',None)
+        _pending_actions[action_id].assistant_message_id = turn_owner(session_id, request_key).get("assistant_message_id")
         _pending_actions[action_id].origin_farm_id = str(ctx.active_farm_id) if ctx and ctx.active_farm_id else None
     logger.info(
         f"[ActionConfirmation] Created pending action for tool={tool_name}, "
         f"risk={_pending_actions[action_id].risk_level}, target={_pending_actions[action_id].target}"
     )
+    from app.citations.provenance import record_source
+    record_source('pending_action','Đề xuất chờ người dùng xác nhận',state='pending_approval',
+        scope={k:arguments[k] for k in ('farm_id','device_id','channel_id','duration_minutes','action','latitude','longitude') if k in arguments},
+        limitations=['Đề xuất chưa phải thực thi; approval không thay thế interlock.'])
     return action_id
 
 
@@ -377,6 +402,7 @@ def validate_and_consume_action(
     device_id: Optional[str] = None,
     action: Optional[str] = None,
     session_id: Optional[str] = None,
+    arguments: Optional[dict] = None,
 ) -> Tuple[bool, Optional[str], Optional[PendingAction]]:
     """
     Atomically validate and consume a pending confirmation token.
@@ -433,10 +459,14 @@ def validate_and_consume_action(
             return False, f"Mã xác nhận dành cho thao tác '{target_action}', không thể thực hiện thao tác '{action}'.", None
 
         # Session binding (if present)
-        if session_id and pending.session_id and pending.session_id != str(session_id):
+        if pending.session_id and pending.session_id != str(session_id):
             return False, "Mã xác nhận không khớp với phiên hội thoại hiện tại.", None
 
         # Parameter tamper verification
+        if arguments is not None:
+            supplied_hash = hashlib.sha256(json.dumps(arguments, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+            if supplied_hash != pending.param_hash:
+                return False, 'Tham số hoặc mapping đã thay đổi. Cần tạo xác nhận mới.', None
         current_args_str = json.dumps(pending.arguments, sort_keys=True, default=str)
         current_hash = hashlib.sha256(current_args_str.encode("utf-8")).hexdigest()
         if hasattr(pending, "param_hash") and pending.param_hash and current_hash != pending.param_hash:
@@ -460,5 +490,6 @@ def has_execution_grant(tool_name, arguments):
     ctx_user = __import__('app.mcp.core.context', fromlist=['current_tool_context']).current_tool_context.get()
     if not ctx_user or str(ctx_user.user_id) != pending.user_id:
         return False
+    if pending.session_id and pending.session_id!=str(ctx_user.conversation_id):return False
     digest = hashlib.sha256(json.dumps(pending.arguments, sort_keys=True, default=str).encode('utf-8')).hexdigest()
     return digest == pending.param_hash and all(arguments.get(k) == v for k, v in pending.arguments.items())

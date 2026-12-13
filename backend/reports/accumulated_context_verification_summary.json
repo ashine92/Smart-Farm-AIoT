@@ -1,0 +1,353 @@
+{
+  "scope": "Real Qwen2.5:1.5b; actual QwenTurn/registry contracts; simulated read handlers/DB/classifier/RAG; not full browser/API end-to-end",
+  "hardware_rpc_sent": 0,
+  "outbound_http": "Only configured Ollama host allowed",
+  "embedding": "Isolated verifier catalog not warm; explicit BM25 fallback",
+  "cases": [
+    {
+      "case": "single",
+      "source": "backend/reports/accumulated_qwen_final_checks.json",
+      "passed": true,
+      "request_id": "4d121cb3-6d1f-42bc-96e1-20ef99827320",
+      "reason": "ANSWER",
+      "total_ms": 35031.092,
+      "model_calls": 1,
+      "handler_calls": 1,
+      "tools": [
+        "farm.list"
+      ],
+      "model_spans": [
+        {
+          "model_call_id": "4d121cb3-6d1f-42bc-96e1-20ef99827320:qwen:1",
+          "duration_ms": 34831.195,
+          "ttft_ms": 32245.099
+        }
+      ],
+      "retrieval_spans": [
+        {
+          "step": 1,
+          "query": "Liệt kê các trang trại tôi được phép truy cập, tối đa 10 trang trại",
+          "candidates": [
+            "farm.list"
+          ],
+          "duration_ms": 31.631,
+          "retrieval_method": "bm25",
+          "semantic_fallback_reason": "catalog_not_ready"
+        }
+      ],
+      "execution_spans": [
+        {
+          "tool": "farm.list",
+          "tool_call_id": "tc_4d121cb3_1",
+          "duration_ms": 4.699,
+          "status": "returned"
+        }
+      ],
+      "decision_contexts": [
+        {
+          "step": 1,
+          "evidence_ids": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "prompt_tokens": 1127
+        }
+      ],
+      "evidence_ids": [
+        "e1"
+      ]
+    },
+    {
+      "case": "dependent",
+      "source": "backend/reports/accumulated_qwen_final_checks.json",
+      "passed": true,
+      "request_id": "5add2e9d-bf0e-46c5-bdb0-e87e67bc8614",
+      "reason": "ANSWER",
+      "total_ms": 50321.873,
+      "model_calls": 2,
+      "handler_calls": 2,
+      "tools": [
+        "classify_pineapple_disease",
+        "knowledge.search"
+      ],
+      "model_spans": [
+        {
+          "model_call_id": "5add2e9d-bf0e-46c5-bdb0-e87e67bc8614:qwen:1",
+          "duration_ms": 24761.214,
+          "ttft_ms": 21534.248
+        },
+        {
+          "model_call_id": "5add2e9d-bf0e-46c5-bdb0-e87e67bc8614:qwen:2",
+          "duration_ms": 25427.711,
+          "ttft_ms": 21273.551
+        }
+      ],
+      "retrieval_spans": [
+        {
+          "step": 1,
+          "query": "Phân loại bệnh trong ảnh hiện tại; tra cứu hướng kiểm tra có nguồn đúng nhãn ảnh",
+          "candidates": [
+            "classify_pineapple_disease",
+            "knowledge.search"
+          ],
+          "duration_ms": 3.318,
+          "retrieval_method": "bm25",
+          "semantic_fallback_reason": "catalog_not_ready"
+        },
+        {
+          "step": 2,
+          "query": "tra cứu hướng kiểm tra có nguồn đúng nhãn ảnh; dữ kiện: predicted_class=Fusarium",
+          "candidates": [
+            "knowledge.search"
+          ],
+          "duration_ms": 3.526,
+          "retrieval_method": "bm25",
+          "semantic_fallback_reason": "catalog_not_ready"
+        }
+      ],
+      "execution_spans": [
+        {
+          "tool": "classify_pineapple_disease",
+          "tool_call_id": "tc_5add2e9d_1",
+          "duration_ms": 1.977,
+          "status": "returned"
+        },
+        {
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_5add2e9d_2",
+          "duration_ms": 3.812,
+          "status": "returned"
+        }
+      ],
+      "decision_contexts": [
+        {
+          "step": 1,
+          "evidence_ids": [],
+          "missing_parts": [
+            "r1",
+            "r2"
+          ],
+          "prompt_tokens": 1580
+        },
+        {
+          "step": 2,
+          "evidence_ids": [
+            "e1"
+          ],
+          "missing_parts": [
+            "r2"
+          ],
+          "prompt_tokens": 1734
+        }
+      ],
+      "evidence_ids": [
+        "e1",
+        "e2"
+      ]
+    },
+    {
+      "case": "service_error",
+      "source": "backend/reports/accumulated_qwen_final_checks.json",
+      "passed": true,
+      "request_id": "09daa8d6-4178-4789-828a-be13ee695594",
+      "reason": "CANNOT_COMPLETE",
+      "total_ms": 64013.8,
+      "model_calls": 2,
+      "handler_calls": 1,
+      "tools": [
+        "weather.get_current"
+      ],
+      "model_spans": [
+        {
+          "model_call_id": "09daa8d6-4178-4789-828a-be13ee695594:qwen:1",
+          "duration_ms": 23791.895,
+          "ttft_ms": 10321.788
+        },
+        {
+          "model_call_id": "09daa8d6-4178-4789-828a-be13ee695594:qwen:2",
+          "duration_ms": 40152.301,
+          "ttft_ms": 34611.174
+        }
+      ],
+      "retrieval_spans": [
+        {
+          "step": 1,
+          "query": "Cho biết thời tiết hiện tại của trang trại",
+          "candidates": [
+            "weather.get_current"
+          ],
+          "duration_ms": 1.45,
+          "retrieval_method": "bm25",
+          "semantic_fallback_reason": "catalog_not_ready"
+        },
+        {
+          "step": 2,
+          "query": "Cho biết thời tiết hiện tại của trang trại",
+          "candidates": [
+            "weather.get_current"
+          ],
+          "duration_ms": 1.122,
+          "retrieval_method": "bm25",
+          "semantic_fallback_reason": "catalog_not_ready"
+        }
+      ],
+      "execution_spans": [
+        {
+          "tool": "weather.get_current",
+          "tool_call_id": "tc_09daa8d6_1",
+          "duration_ms": 14.53,
+          "status": "error"
+        }
+      ],
+      "decision_contexts": [
+        {
+          "step": 1,
+          "evidence_ids": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "prompt_tokens": 1098
+        },
+        {
+          "step": 2,
+          "evidence_ids": [
+            "e1"
+          ],
+          "missing_parts": [
+            "r1"
+          ],
+          "prompt_tokens": 1418
+        }
+      ],
+      "evidence_ids": [
+        "e1"
+      ]
+    },
+    {
+      "case": "accumulated",
+      "source": "backend/reports/accumulated_qwen_three_step_verified.json",
+      "passed": true,
+      "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+      "reason": "ANSWER",
+      "total_ms": 153919.223,
+      "model_calls": 3,
+      "handler_calls": 3,
+      "tools": [
+        "classify_pineapple_disease",
+        "knowledge.search",
+        "farm.get"
+      ],
+      "model_spans": [
+        {
+          "model_call_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:qwen:1",
+          "duration_ms": 22461.426,
+          "ttft_ms": 18776.625
+        },
+        {
+          "model_call_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:qwen:2",
+          "duration_ms": 53015.79,
+          "ttft_ms": 44596.45
+        },
+        {
+          "model_call_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:qwen:3",
+          "duration_ms": 78085.837,
+          "ttft_ms": 73795.142
+        }
+      ],
+      "retrieval_spans": [
+        {
+          "step": 1,
+          "query": "Phân loại bệnh trong ảnh hiện tại; tra cứu hướng kiểm tra theo nhãn ảnh; cho biết thông tin trang trại hiện tại",
+          "candidates": [
+            "classify_pineapple_disease",
+            "knowledge.search",
+            "farm.get"
+          ],
+          "duration_ms": 18.696,
+          "retrieval_method": "bm25",
+          "semantic_fallback_reason": "catalog_not_ready"
+        },
+        {
+          "step": 2,
+          "query": "tra cứu hướng kiểm tra theo nhãn ảnh; cho biết thông tin trang trại hiện tại; dữ kiện: predicted_class=Fusarium",
+          "candidates": [
+            "farm.get",
+            "knowledge.search"
+          ],
+          "duration_ms": 2.46,
+          "retrieval_method": "bm25",
+          "semantic_fallback_reason": "catalog_not_ready"
+        },
+        {
+          "step": 3,
+          "query": "cho biết thông tin trang trại hiện tại",
+          "candidates": [
+            "farm.get"
+          ],
+          "duration_ms": 1.947,
+          "retrieval_method": "bm25",
+          "semantic_fallback_reason": "catalog_not_ready"
+        }
+      ],
+      "execution_spans": [
+        {
+          "tool": "classify_pineapple_disease",
+          "tool_call_id": "tc_198cd88b_1",
+          "duration_ms": 6.022,
+          "status": "returned"
+        },
+        {
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_198cd88b_2",
+          "duration_ms": 6.18,
+          "status": "returned"
+        },
+        {
+          "tool": "farm.get",
+          "tool_call_id": "tc_198cd88b_3",
+          "duration_ms": 11.148,
+          "status": "returned"
+        }
+      ],
+      "decision_contexts": [
+        {
+          "step": 1,
+          "evidence_ids": [],
+          "missing_parts": [
+            "r1",
+            "r2",
+            "r3"
+          ],
+          "prompt_tokens": 1741
+        },
+        {
+          "step": 2,
+          "evidence_ids": [
+            "e1"
+          ],
+          "missing_parts": [
+            "r2",
+            "r3"
+          ],
+          "prompt_tokens": 1919
+        },
+        {
+          "step": 3,
+          "evidence_ids": [
+            "e1",
+            "e2"
+          ],
+          "missing_parts": [
+            "r3"
+          ],
+          "prompt_tokens": 2005
+        }
+      ],
+      "evidence_ids": [
+        "e1",
+        "e2",
+        "e3"
+      ]
+    }
+  ]
+}

@@ -7,7 +7,7 @@ from enum import Enum
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ToolInputSchema(BaseModel):
@@ -46,6 +46,7 @@ class MCPTool(BaseModel):
     server_id: Optional[str] = None
     remote_tool_name: Optional[str] = None
     availability_status: str = "READY"
+    operation_kind: Optional[str] = None
 
 
 class MCPToolResult(BaseModel):
@@ -53,6 +54,14 @@ class MCPToolResult(BaseModel):
 
     content: List[Dict[str, Any]] = Field(default_factory=list)
     isError: bool = False
+    provenance: Optional[Dict[str, Any]] = None
+
+    @model_validator(mode='after')
+    def public_content(self):
+        from app.core.public_data import redact
+        self.content = redact(self.content)
+        self.provenance = redact(self.provenance)
+        return self
 
     @classmethod
     def text(cls, text: str) -> "MCPToolResult":

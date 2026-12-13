@@ -216,9 +216,11 @@ class KnowledgePipelineService:
 
         if doc.approval_status != ApprovalStatus.APPROVED:
             raise ValueError("Document must be APPROVED before publishing.")
+        approved_hash=(doc.metadata_ or {}).get('approved_content_hash')
+        if not approved_hash or not doc.reviewed_by_user_id:raise ValueError('REVIEW_VERSION_REQUIRED')
 
         # Immediately mark as PUBLISHED and promote to GOLD_VERIFIED once approved by AGRICULTURAL_EXPERT
-        doc.publication_status = PublicationStatus.PUBLISHED
+        doc.publication_status = PublicationStatus.DRAFT
         doc.trust_tier = TrustTier.GOLD_VERIFIED.value
         doc.published_at = doc.published_at or datetime.utcnow()
         meta_init = dict(doc.metadata_ or {})
@@ -261,15 +263,6 @@ class KnowledgePipelineService:
                 doc.normalized_markdown_path = shared_content
                 await db.commit()
         except Exception as e:
-            if existing_chunks > 0:
-                logger.info("Document %s already has %d chunks; keeping PUBLISHED status.", document_id, existing_chunks)
-                doc.chunk_count = existing_chunks
-                doc.embedding_status = EmbeddingStatus.COMPLETED
-                doc.publication_status = PublicationStatus.PUBLISHED
-                doc.error_code = None
-                doc.error_message = None
-                await db.commit()
-                return
             logger.error(f"Storage promotion failed for {document_id}: {e}", exc_info=True)
             doc.error_code = "STORAGE_PROMOTION_FAILED"
             doc.error_message = str(e)
@@ -278,30 +271,22 @@ class KnowledgePipelineService:
 
         # ── Step 2: Index into Qdrant ──
         try:
-            if existing_chunks > 0 and (not shared_content or not os.path.exists(shared_content)):
-                doc.chunk_count = existing_chunks
-                doc.embedding_status = EmbeddingStatus.COMPLETED
-                doc.publication_status = PublicationStatus.PUBLISHED
-                doc.indexed_at = doc.indexed_at or datetime.utcnow()
-                doc.error_code = None
-                doc.error_message = None
-                await db.commit()
-                return
-
             doc.embedding_status = EmbeddingStatus.PROCESSING
             await db.commit()
 
             if not shared_content or not os.path.exists(shared_content):
                 raise FileNotFoundError("Shared content.md not found after promotion.")
+            import hashlib
+            if hashlib.sha256(Path(shared_content).read_bytes()).hexdigest()!=approved_hash:
+                raise ValueError('REVIEWED_CONTENT_CHANGED')
 
             # Ensure shared content.md has all HTML tables and <sub>/<sup> artifacts cleaned before chunking & embedding into Qdrant
             try:
                 raw_shared = Path(shared_content).read_text(encoding="utf-8", errors="ignore")
                 if "<table" in raw_shared.lower() or "<sub" in raw_shared.lower() or "<sup" in raw_shared.lower():
-                    cleaned_shared = self.normalizer.normalize(raw_shared)
-                    Path(shared_content).write_text(cleaned_shared, encoding="utf-8")
+                    raise ValueError('NORMALIZATION_REQUIRES_REVIEW: Không sửa nội dung sau phê duyệt.')
             except Exception as norm_err:
-                logger.debug("Shared content cleanup skipped for %s: %s", document_id, norm_err)
+                raise ValueError('NORMALIZATION_REQUIRES_REVIEW') from norm_err
 
             metadata = dict(doc.metadata_ or {})
             metadata["title"] = doc.title
@@ -323,6 +308,9 @@ class KnowledgePipelineService:
                 doc_id=str(doc.id),
                 metadata=metadata
             )
+            await db.refresh(doc)
+            if chunks_created<=0 or doc.approval_status!=ApprovalStatus.APPROVED or (doc.metadata_ or {}).get('approved_content_hash')!=approved_hash:
+                raise ValueError('INDEX_PUBLICATION_VERSION_CONFLICT')
 
             doc.chunk_count = chunks_created
             doc.embedding_status = EmbeddingStatus.COMPLETED
@@ -375,16 +363,10 @@ class KnowledgePipelineService:
             await db.rollback()
             doc = await db.get(KnowledgeDocument, document_id)
             if doc:
-                if existing_chunks > 0:
-                    doc.chunk_count = existing_chunks
-                    doc.embedding_status = EmbeddingStatus.COMPLETED
-                    doc.publication_status = PublicationStatus.PUBLISHED
-                    doc.error_code = None
-                    doc.error_message = None
-                else:
-                    doc.embedding_status = EmbeddingStatus.FAILED
-                    doc.error_code = "INDEXING_FAILED"
-                    doc.error_message = str(e)[:250]
+                doc.publication_status=PublicationStatus.DRAFT
+                doc.embedding_status = EmbeddingStatus.FAILED
+                doc.error_code = "INDEXING_FAILED"
+                doc.error_message = str(e)[:250]
                 await db.commit()
 
     async def _supersede_older_versions(
@@ -485,6 +467,7 @@ class KnowledgePipelineService:
             raise ValueError(f"Document {document_id} not found in database.")
 
         # 1. Soft-delete in DB first to ensure it disappears from Search immediately
+        cleanup_errors=[]
         doc.is_active = False
         await db.commit()
 
@@ -495,6 +478,7 @@ class KnowledgePipelineService:
             await db.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == doc.id))
             await db.commit()
         except Exception as chunk_err:
+            cleanup_errors.append('postgresql_chunks')
             logger.error(f"PostgreSQL chunk cleanup failed during hard delete of {document_id}: {chunk_err}")
 
         # 2. Delete from Qdrant
@@ -503,6 +487,7 @@ class KnowledgePipelineService:
             await self.rag_pipeline.vector_store.delete_by_doc_id(str(doc.id))
         except Exception as e:
             logger.error(f"Qdrant cleanup failed during hard delete of {document_id}: {e}")
+            cleanup_errors.append('qdrant')
 
         # 3. Delete from Local Fallback Index
         try:
@@ -511,6 +496,7 @@ class KnowledgePipelineService:
                     await self.rag_pipeline.retriever.fallback_search.remove_document(str(doc.id))
         except Exception as e:
             logger.error(f"Fallback index cleanup failed during hard delete of {document_id}: {e}")
+            cleanup_errors.append('fallback')
 
         # 4. Remove physical files and remove from knowledge_base/metadata/documents.jsonl
         try:
@@ -531,8 +517,14 @@ class KnowledgePipelineService:
                 logger.error(f"Failed to remove {document_id} from documents.jsonl: {reg_err}")
         except Exception as e:
             logger.error(f"Filesystem cleanup failed during hard delete of {document_id}: {e}")
+            cleanup_errors.append('filesystem')
 
         # 5. Permanently delete DB Record and metadata
+        if cleanup_errors:
+            doc.embedding_status=EmbeddingStatus.FAILED
+            doc.metadata_={**(doc.metadata_ or {}),'cleanup_failed':True,'cleanup_targets':cleanup_errors}
+            await db.commit()
+            raise RuntimeError('Tài liệu đã bị loại khỏi truy hồi; một số nơi lưu chưa được dọn: '+', '.join(cleanup_errors))
         await db.delete(doc)
         await db.commit()
         logger.info(f"Hard delete completed successfully for {document_id}")

@@ -56,6 +56,7 @@ class FarmAgent:
         self.kernel = Kernel()
         self.active_provider: str = getattr(self.settings, "default_llm_provider", "ollama")
         self._stop_events: Dict[str, asyncio.Event] = {}
+        self._request_stop_events = {}
         self._memory_tasks: set[asyncio.Task] = set()
         self._setup_services()
         self._setup_plugins()
@@ -68,9 +69,11 @@ class FarmAgent:
         # Always register Ollama (local fallback)
         try:
             model_id = (getattr(self.settings, "ollama_model", "") or "").strip() or "qwen2.5:1.5b"
+            from app.agents.ollama_timing import timed_ollama_client
             ollama_service = OllamaChatCompletion(
                 ai_model_id=model_id,
                 host=self.settings.ollama_host,
+                client=timed_ollama_client(self.settings.ollama_host),
                 service_id="ollama",
             )
             self.kernel.add_service(ollama_service)
@@ -86,8 +89,10 @@ class FarmAgent:
         if azure_key and azure_endpoint:
             try:
                 from semantic_kernel.connectors.ai.open_ai import AzureChatCompletion
+                from app.core.evaluation_clients import azure_task_client
 
                 azure_service = AzureChatCompletion(
+                    async_client=azure_task_client(self.settings),
                     deployment_name=azure_model,
                     endpoint=azure_endpoint,
                     api_key=azure_key,
@@ -168,10 +173,12 @@ class FarmAgent:
     # ------------------------------------------------------------------
     # Stop Control
     # ------------------------------------------------------------------
-    def request_stop(self, session_id: str) -> None:
+    def request_stop(self, session_id: str, request_id: Optional[str] = None) -> None:
         """Signal the agent to stop generating for a given session."""
-        if session_id in self._stop_events:
-            self._stop_events[session_id].set()
+        event = (getattr(self, "_request_stop_events", {}).get((session_id, request_id))
+                 if request_id else self._stop_events.get(session_id))
+        if event is not None:
+            event.set()
             logger.info(f"Stop requested for session {session_id}")
 
     def _is_stopped(self, session_id: str) -> bool:
@@ -380,6 +387,10 @@ class FarmAgent:
             )
 
         db_history = list(execution_context.conversation_context.db_history)
+        request_stop_key = (session_id, execution_context.identity.request_id)
+        if not hasattr(self, "_request_stop_events"):
+            self._request_stop_events = {}
+        self._request_stop_events[request_stop_key] = stop_event
         if tool_context is None:
             tool_context = execution_context.to_tool_context()
         if execution_context.farm_context.active_farm_id:
@@ -418,7 +429,7 @@ class FarmAgent:
             # Retrieve memory context (with fast timeout so sensor/tool queries never stall)
             memory_context = ""
             from app.agents.intent_router import is_conversational_greeting
-            if self.active_provider != "ollama" and not is_conversational_greeting(user_message):
+            if self.active_provider not in {"ollama","azure"} and not is_conversational_greeting(user_message):
                 try:
                     from app.memory.service import MemoryService
                     memory_service = MemoryService(self.settings)
@@ -428,8 +439,8 @@ class FarmAgent:
                         )
                 except Exception as e:
                     logger.debug(f"Memory retrieval skipped/timed out: {e}")
-            elif self.active_provider == "ollama":
-                logger.debug("Skipping conversation memory retrieval for model-directed Ollama turn")
+            elif self.active_provider in {"ollama","azure"}:
+                logger.debug("Using request execution context for shared model-directed turn")
             else:
                 logger.info(f"[FarmAgent] ⚡ Fast-tracking conversational greeting: '{user_message}' (bypassed BGE-M3 vector memory search)")
 
@@ -447,12 +458,12 @@ class FarmAgent:
             token_ctx = current_tool_context.set(tool_context) if tool_context else None
 
             try:
-                if self.active_provider == "ollama":
-                    # Qwen owns data acquisition decisions. Do not consult the
-                    # keyword/intent/workflow routers on this path.
-                    from app.agents.qwen_loop import stream_qwen_turn
+                if self.active_provider in {"ollama","azure"}:
+                    # Both providers propose structured decisions; this backend
+                    # loop alone validates, authorizes and executes tools.
+                    from app.agents.qwen_loop import stream_model_turn
                     yield "[AGENT_EXEC_CONTEXT]" + json.dumps(execution_context.to_public_ui_summary(), ensure_ascii=False) + "[/AGENT_EXEC_CONTEXT]"
-                    async for chunk in stream_qwen_turn(
+                    async for chunk in stream_model_turn(
                         self, chat_service, execution_context, user_message, stop_event,
                         selected_tools=selected_tools, selected_doc_ids=selected_doc_ids, image_data=image_data,
                     ):
@@ -546,7 +557,10 @@ class FarmAgent:
                         current_tool_context.reset(token_ctx)
                     except Exception:
                         pass
-                self._stop_events.pop(session_id, None)
+                if self._stop_events.get(session_id) is stop_event:
+                    self._stop_events.pop(session_id, None)
+                if self._request_stop_events.get(request_stop_key) is stop_event:
+                    self._request_stop_events.pop(request_stop_key, None)
 
     # ==================================================================
     # OLLAMA PATH: Deterministic Router → 3-Lane Dispatch
@@ -833,6 +847,7 @@ class FarmAgent:
                     "result_preview": json.dumps(tool_registry._redact_sensitive(parsed_res), ensure_ascii=False)[:4000] if parsed_res is not None else evidence_text[:4000],
                     "response": tool_output_payload,
                     "output_data": tool_output_payload,
+                    "provenance": getattr(tool_res, 'provenance', None),
                 })
 
                 from app.agents.knowledge_fallback import maybe_fallback_to_web, parse_tool_result
@@ -958,6 +973,7 @@ class FarmAgent:
                                         "result_preview": rag_ev_txt[:4000],
                                         "response": rag_parsed if rag_parsed is not None else rag_ev_txt[:4000],
                                         "output_data": rag_parsed if rag_parsed is not None else rag_ev_txt[:4000],
+                                        "provenance": getattr(rag_res, 'provenance', None),
                                     })
                                 except Exception as rag_enrich_err:
                                     logger.debug(f"Auxiliary RAG retrieval for analytical sensor query skipped: {rag_enrich_err}")
@@ -2175,6 +2191,7 @@ class FarmAgent:
             "total_tokens": "UNKNOWN",
             "source": "PROVIDER_UNAVAILABLE",
         }
+        azure_failure = None
 
         try:
             response_stream = chat_service.get_streaming_chat_message_content(
@@ -2199,16 +2216,19 @@ class FarmAgent:
                     yield chunk.content
 
         except Exception as cloud_err:
-            logger.error(f"[Azure] Native tool calling failure: {cloud_err}", exc_info=True)
+            from app.services.chat_stream_failure import failure_receipt
+            azure_failure = failure_receipt(cloud_err, provider="azure", session_id=session_id,
+                request_id=getattr(active_tool_context, "request_id", None) or session_id)
+            logger.error("[Azure] Native tool calling failure type=%s code=%s", type(cloud_err).__name__, azure_failure["error_code"])
             self._log_observability(
                 request_id=request_id,
                 provider=self.active_provider,
                 model=self._get_active_model_name(),
                 agent_phase=AgentState.MODEL_ERROR.value,
-                error_status=str(cloud_err),
+                error_status=azure_failure["error_code"],
             )
-            yield f"\n\n❌ **Lỗi kết nối Azure OpenAI API:** `{str(cloud_err)}`"
-            full_response = f"Lỗi thực thi Azure OpenAI API: {str(cloud_err)}"
+            full_response = azure_failure["error"]
+            yield full_response
         finally:
             current_native_tool_traces.reset(trace_token)
 
@@ -2242,8 +2262,12 @@ class FarmAgent:
         if azure_clean_final != azure_raw_clean:
             yield f"\n\n[AGENT_SANITIZED_CONTENT]{json.dumps(azure_clean_final, ensure_ascii=False)}[/AGENT_SANITIZED_CONTENT]\n"
         yield f"\n\n[AGENT_CITATIONS]{json.dumps(azure_verified_citations, ensure_ascii=False)}[/AGENT_CITATIONS]\n"
-        if tool_trace:
-            trace_json = json.dumps(tool_trace, ensure_ascii=False)
+        public_trace = list(tool_trace)
+        if azure_failure:
+            public_trace.append({"phase": "response", "status": "error", "stop_reason": azure_failure["error_code"],
+                "request_id": azure_failure["request_id"], "event_id": azure_failure["request_id"] + ":terminal-error"})
+        if public_trace:
+            trace_json = json.dumps(public_trace, ensure_ascii=False)
             yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
 
         total_time = round(time.time() - iter_start, 2)
@@ -2256,6 +2280,10 @@ class FarmAgent:
                 real_total = azure_token_usage.get("total_tokens")
                 adv_names = [t.name for t in active_tools]
                 azure_llm_calls = 1 + (1 if tool_trace else 0)
+                if getattr(self.settings, "evaluation_budget_enabled", False):
+                    from app.core.evaluation_budget import BudgetLedger
+                    azure_llm_calls = sum(r["category"] == "task" and r["case_key"] == session_id
+                        for r in BudgetLedger(self.settings.ragas_ledger_path).snapshot()["requests"])
                 conf_state = (
                     "REQUESTED_PENDING_CONFIRMATION"
                     if "[ACTION_REQUIRED]" in full_response
@@ -2281,16 +2309,18 @@ class FarmAgent:
                     "tool_calling_mode": "native_api",
                     "provider": "azure",
                     "tool_count": len(tool_trace),
-                    "llm_invoked": True,
+                    "llm_invoked": bool(azure_llm_calls),
                     "token_usage": azure_token_usage,
                     "citations": azure_verified_citations,
                     "execution_context": exec_ctx_summary,
+                    "terminal_status": "FAILED" if azure_failure else "COMPLETED",
+                    "stop_reason": azure_failure["error_code"] if azure_failure else "ANSWER",
+                    "api_request_count": azure_llm_calls,
                 }
                 self._log_observability(
                     request_id=session_id,
-                    provider="azure",
                     model=self._get_active_model_name(),
-                    agent_phase=AgentState.COMPLETED.value,
+                    agent_phase=AgentState.MODEL_ERROR.value if azure_failure else AgentState.COMPLETED.value,
                     **azure_obs,
                 )
                 await repo.add_message(
@@ -2298,22 +2328,23 @@ class FarmAgent:
                     user_id=user_id,
                     role="assistant",
                     content=clean_response or "Phản hồi đã xử lý hoàn tất.",
-                    trace_data=tool_trace if tool_trace else None,
+                    trace_data=public_trace if public_trace else None,
                     metrics=azure_obs,
                     token_count=real_total if isinstance(real_total, int) else None,
                 )
                 await db_session.commit()
                 try:
                     from app.memory.reflection_engine import EpisodicReflectionEngine
-                    await EpisodicReflectionEngine.reflect_and_store(
-                        user_message=user_message,
-                        skill_name=skill_decision.selected_skill,
-                        tool_trace=tool_trace,
-                        final_response=clean_response or full_response,
-                        user_id=user_id,
-                        farm_id=farm_id,
-                        session_id=session_id,
-                    )
+                    if not azure_failure:
+                        await EpisodicReflectionEngine.reflect_and_store(
+                            user_message=user_message,
+                            skill_name=skill_decision.selected_skill,
+                            tool_trace=tool_trace,
+                            final_response=clean_response or full_response,
+                            user_id=user_id,
+                            farm_id=farm_id,
+                            session_id=session_id,
+                        )
                 except Exception as ref_err:
                     logger.debug(f"Azure episodic reflection skipped: {ref_err}")
         except Exception as save_err:
@@ -2337,6 +2368,8 @@ class FarmAgent:
             else (getattr(self.settings, "llm_synthesis_max_tokens", 768) or 768)
         )
         if self.active_provider == "azure":
+            if getattr(self.settings, "evaluation_budget_enabled", False) and max_output_tokens is None:
+                eff_max_out = 4096
             from semantic_kernel.connectors.ai.open_ai import OpenAIChatPromptExecutionSettings
             from semantic_kernel.connectors.ai.function_choice_behavior import FunctionChoiceBehavior
             settings = OpenAIChatPromptExecutionSettings(temperature=1.0)
@@ -2349,7 +2382,10 @@ class FarmAgent:
                     pass
             if enable_native_tools:
                 try:
-                    settings.function_choice_behavior = FunctionChoiceBehavior.Auto(auto_invoke_kernel_functions=True)
+                    settings.function_choice_behavior = FunctionChoiceBehavior.Auto(
+                        auto_invoke=True,
+                        maximum_auto_invoke_attempts=5,
+                    )
                 except Exception as e:
                     logger.warning(f"FunctionChoiceBehavior.Auto config notice: {e}")
             return settings

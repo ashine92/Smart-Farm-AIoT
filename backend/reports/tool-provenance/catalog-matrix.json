@@ -1,0 +1,2969 @@
+{
+  "tool_count": 127,
+  "matrix": [
+    {
+      "tool": "classify_pineapple_disease",
+      "aliases": [],
+      "category": "vision",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.READY",
+      "handler": "app/mcp/tools/vision_tool.py",
+      "data_sources_in_code": "HTTP provider (request thực/cache phải được phân biệt); Kho tri thức đã duyệt; Inference ảnh",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "25bdbb61-986c-48d1-b2d3-b835eaba75d3",
+          "request_id": "416bbfee-f026-40b9-9ba4-12053b632c9d",
+          "status": "success",
+          "source_types": [
+            "inference",
+            "input_attachment"
+          ],
+          "providers": [
+            "SIMULATED inference transport"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "database.get_alarms",
+      "aliases": [],
+      "category": "general",
+      "operation_kind": "alarm_read",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/database_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "database.get_devices",
+      "aliases": [],
+      "category": "general",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/database_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "9f2898e1-2e85-484f-8ca4-d86c3563d767",
+          "request_id": "ce36ca2d-8189-4955-8152-a7d8d9debc76",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "PostgreSQL · asyncpg"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        },
+        {
+          "level": "LIVE read-only; not Qwen",
+          "evidence_file": "live-readonly.json",
+          "execution_id": "365b2d41-11dc-4d1a-bd69-19fd0fef4805",
+          "request_id": "c4a8a7b5-8293-4762-b0f5-f8f2af197518",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "PostgreSQL · asyncpg"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "database.query_sensors",
+      "aliases": [
+        "sensor_tool.get_latest_telemetry",
+        "sensor_tool.get_telemetry_history"
+      ],
+      "category": "general",
+      "operation_kind": "sensor_read",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/database_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "device.control",
+      "aliases": [
+        "iot.pump_start",
+        "iot.pump_stop"
+      ],
+      "category": "iot",
+      "operation_kind": "pump_control",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/database_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "a0e0ea2e-8dc8-45e3-b189-3a092950dac0",
+          "request_id": "829d31e9-5d24-4774-8e69-dced591873c3",
+          "status": "pending_confirmation",
+          "source_types": [
+            "command_receipt",
+            "pending_action",
+            "safety_forecast",
+            "safety_policy",
+            "safety_telemetry"
+          ],
+          "providers": [
+            "SIMULATED",
+            "database"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "document.find",
+      "aliases": [],
+      "category": "knowledge",
+      "operation_kind": "document_lookup",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/document_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); Kho tri thức đã duyệt",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "LIVE read-only; not Qwen",
+          "evidence_file": "live-readonly.json",
+          "execution_id": "817d5213-a313-4653-ab95-f3aca19070f0",
+          "request_id": "945e27ec-015e-441f-a4d6-37b83c0175c0",
+          "status": "success",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "postgresql"
+          ],
+          "reference_verification": [
+            "catalog_metadata"
+          ],
+          "source_links": 0,
+          "reference_links": 1
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "document.get",
+      "aliases": [
+        "document.get_chunks",
+        "document.get_detail"
+      ],
+      "category": "knowledge",
+      "operation_kind": "document_read",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/document_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); Kho tri thức đã duyệt",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "fee6c913-9823-4440-86aa-ddf17580a975",
+          "request_id": "50e8c6dd-8f9b-4796-9f4a-c57fb63138ea",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "sqlite"
+          ],
+          "reference_verification": [
+            "catalog_metadata",
+            "retrieved"
+          ],
+          "source_links": 0,
+          "reference_links": 2
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "farm.get",
+      "aliases": [
+        "farm_location_get",
+        "farm.get_location"
+      ],
+      "category": "farm",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/farm_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "3cee1884-4a1a-4ece-a6c8-e4321730bc0a",
+          "request_id": "e9025394-df9f-489c-93e7-011f274b3dc3",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "sqlite"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        },
+        {
+          "level": "LIVE read-only; not Qwen",
+          "evidence_file": "live-readonly.json",
+          "execution_id": "736663e7-1492-4c61-b2d4-24a7dadc6976",
+          "request_id": "d1c044ff-9a69-43cb-956b-bd08a7658d9d",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "postgresql"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "farm.list",
+      "aliases": [],
+      "category": "farm",
+      "operation_kind": "farm_lookup",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/farm_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "LIVE read-only; not Qwen",
+          "evidence_file": "live-readonly.json",
+          "execution_id": "964e4f1e-b992-4c4d-9b87-a1169ed5fcce",
+          "request_id": "396e545d-20d5-494e-b955-d4e56cf6a197",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "postgresql"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "farm_location_update",
+      "aliases": [
+        "farm.update_location"
+      ],
+      "category": "farm",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/farm_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "gdrive-add-comment-reply",
+      "aliases": [
+        "add_comment_reply"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-copy-file",
+      "aliases": [
+        "copy_file"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-create-file",
+      "aliases": [
+        "create_file"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-download-file-content",
+      "aliases": [
+        "download_file_content"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-get-file-metadata",
+      "aliases": [
+        "get_file_metadata"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-get-file-permissions",
+      "aliases": [
+        "get_file_permissions"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-get-shared-drive-metadata",
+      "aliases": [
+        "get_shared_drive_metadata"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-list-file-revisions",
+      "aliases": [
+        "list_file_revisions"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-list-recent-files",
+      "aliases": [
+        "list_recent_files"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-list-shared-drives",
+      "aliases": [
+        "list_shared_drives"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-read-file-content",
+      "aliases": [
+        "read_file_content"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-request-access",
+      "aliases": [
+        "request_access"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-resolve-comment-thread",
+      "aliases": [
+        "resolve_comment_thread"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-search-files",
+      "aliases": [
+        "search_files"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-share-file",
+      "aliases": [
+        "share_file"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-trash-file",
+      "aliases": [
+        "trash_file"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-update-file",
+      "aliases": [
+        "update_file"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "gdrive-upload-file-revision",
+      "aliases": [
+        "upload_file_revision"
+      ],
+      "category": "Google Drive",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "irrigation.analyze_need",
+      "aliases": [
+        "irrigation.calculate_balance",
+        "fao56_tool.calculate_crop_water_balance",
+        "fao56.calculate"
+      ],
+      "category": "irrigation",
+      "operation_kind": "irrigation_analysis",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/irrigation_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); HTTP provider (request thực/cache phải được phân biệt)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "cab5db4c-8615-4f24-be08-f404cbb169c1",
+          "request_id": "1193a819-185c-48d7-a5a2-c7ee0811e18e",
+          "status": "returned",
+          "source_types": [
+            "database",
+            "model_input",
+            "weather"
+          ],
+          "providers": [
+            "Default (full surface wetting)",
+            "Default initial condition (between FC and WP)",
+            "Default value for loam soil (FAO-56 Table 19)",
+            "Estimated (shallow root system at planting)",
+            "Estimated from pineapple cultivation literature",
+            "Estimated from tropical pineapple cultivation guides",
+            "FAO-56 Table 12 (Allen et al., 1998) - Pineapple",
+            "FAO-56 Table 12 (Allen et al., 1998, p.110) - Pineapple",
+            "FAO-56 Table 17 (Allen et al., 1998) - Pineapple",
+            "FAO-56 Table 19 & p.144 (Allen et al., 1998)",
+            "FAO-56 Table 19 (Allen et al., 1998) - Loam",
+            "FAO-56 Table 22 (Allen et al., 1998) - Pineapple",
+            "FAO-56 Table 22 (Allen et al., 1998) - Pineapple (0.30-0.60 m)",
+            "Farm GPS",
+            "Farm.area_m2",
+            "OPEN-METEO",
+            "Open-Meteo",
+            "Typical drip irrigation efficiency",
+            "irrigation_elevation_m",
+            "latest farm telemetry",
+            "not connected to irrigation events",
+            "sqlite",
+            "tool argument"
+          ],
+          "reference_verification": [
+            "declared"
+          ],
+          "source_links": 1,
+          "reference_links": 1
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "knowledge.search",
+      "aliases": [
+        "kb.search",
+        "rag_tool.search_knowledge",
+        "knowledge_base.search"
+      ],
+      "category": "research",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/rag_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); Kho tri thức đã duyệt",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "14ea03e3-faf8-4814-acc6-bfa87c1c18b8",
+          "request_id": "017901ea-6012-4546-a237-507529e76e68",
+          "status": "success",
+          "source_types": [
+            "database",
+            "knowledge_retrieval"
+          ],
+          "providers": [
+            "sqlite"
+          ],
+          "reference_verification": [
+            "retrieved"
+          ],
+          "source_links": 0,
+          "reference_links": 1
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "notification.list",
+      "aliases": [
+        "system.list_notifications"
+      ],
+      "category": "general",
+      "operation_kind": "notification_list",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/notification_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); HTTP provider (request thực/cache phải được phân biệt)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "de5c4c02-a767-4b66-af5e-af0710599ec2",
+          "request_id": "6c30883e-47cc-4e9d-b564-6b96060306ce",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "sqlite"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        },
+        {
+          "level": "LIVE read-only; not Qwen",
+          "evidence_file": "live-readonly.json",
+          "execution_id": "cf4fd8cd-2599-4c9d-8ccc-e09f0f9460a7",
+          "request_id": "151ff355-e970-42c8-9364-aa482db5b100",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "postgresql"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "notification.mark_read",
+      "aliases": [
+        "system.mark_notification_read"
+      ],
+      "category": "general",
+      "operation_kind": "notification_mark_read",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/notification_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); HTTP provider (request thực/cache phải được phân biệt)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "notification.send",
+      "aliases": [],
+      "category": "general",
+      "operation_kind": "email_send",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/notification_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); HTTP provider (request thực/cache phải được phân biệt)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "notion_calendar_cancel_events",
+      "aliases": [
+        "notion-calendar-cancel-events"
+      ],
+      "category": "Manage your time",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_calendar_create_events",
+      "aliases": [
+        "notion-calendar-create-events"
+      ],
+      "category": "Manage your time",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_calendar_list_calendar_resources",
+      "aliases": [
+        "notion-calendar-list-calendar-resources"
+      ],
+      "category": "Manage your time",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_calendar_list_calendars",
+      "aliases": [
+        "notion-calendar-list-calendars"
+      ],
+      "category": "Manage your time",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_calendar_list_contacts",
+      "aliases": [
+        "notion-calendar-list-contacts"
+      ],
+      "category": "Manage your time",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_calendar_list_coworkers_events",
+      "aliases": [
+        "notion-calendar-list-coworkers-events"
+      ],
+      "category": "Manage your time",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_calendar_list_events",
+      "aliases": [
+        "notion-calendar-list-events"
+      ],
+      "category": "Manage your time",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_calendar_update_events",
+      "aliases": [
+        "notion-calendar-update-events"
+      ],
+      "category": "Manage your time",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_check_mcp_next_steps",
+      "aliases": [
+        "notion-check-mcp-next-steps"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.DISABLED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_complete_mcp_setup",
+      "aliases": [
+        "notion-complete-mcp-setup"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_convert_page_to_skill",
+      "aliases": [
+        "notion-convert-page-to-skill"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_convert_to_meetings_database",
+      "aliases": [
+        "notion-convert-to-meetings-database"
+      ],
+      "category": "Manage databases and views",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_create_attachment",
+      "aliases": [
+        "notion-create-attachment"
+      ],
+      "category": "Work with files",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_create_comment",
+      "aliases": [
+        "notion-create-comment"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_create_database",
+      "aliases": [
+        "notion-create-database"
+      ],
+      "category": "Manage databases and views",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_create_file_upload",
+      "aliases": [
+        "notion-create-file-upload"
+      ],
+      "category": "Work with files",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_create_folder",
+      "aliases": [
+        "notion-create-folder"
+      ],
+      "category": "Work with files",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_create_meeting_note",
+      "aliases": [
+        "notion-create-meeting-note"
+      ],
+      "category": "Create and organize pages",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_create_pages",
+      "aliases": [
+        "notion-create-pages"
+      ],
+      "category": "Create and organize pages",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_create_suggested_edit",
+      "aliases": [
+        "notion-create-suggested-edit"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_create_view",
+      "aliases": [
+        "notion-create-view"
+      ],
+      "category": "Manage databases and views",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_delete_comment",
+      "aliases": [
+        "notion-delete-comment"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_delete_databases",
+      "aliases": [
+        "notion-delete-databases"
+      ],
+      "category": "Manage databases and views",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_delete_pages",
+      "aliases": [
+        "notion-delete-pages"
+      ],
+      "category": "Create and organize pages",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_download_attachment",
+      "aliases": [
+        "notion-download-attachment"
+      ],
+      "category": "Work with files",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_download_skill",
+      "aliases": [
+        "notion-download-skill"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_duplicate_page",
+      "aliases": [
+        "notion-duplicate-page"
+      ],
+      "category": "Create and organize pages",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_fetch",
+      "aliases": [
+        "notion-fetch"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_async_task",
+      "aliases": [
+        "notion-get-async-task"
+      ],
+      "category": "Create and organize pages",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_comments",
+      "aliases": [
+        "notion-get-comments"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_enabled_skills",
+      "aliases": [
+        "notion-get-enabled-skills"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_file_download_urls",
+      "aliases": [
+        "notion-get-file-download-urls"
+      ],
+      "category": "Work with files",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_groups",
+      "aliases": [
+        "notion-get-groups"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_self",
+      "aliases": [
+        "notion-get-self"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_session_status",
+      "aliases": [
+        "notion-get-session-status"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_setup_guide",
+      "aliases": [
+        "notion-get-setup-guide"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_sidebar_tabs",
+      "aliases": [
+        "notion-get-sidebar-tabs"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_suggested_edit",
+      "aliases": [
+        "notion-get-suggested-edit"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_teams",
+      "aliases": [
+        "notion-get-teams"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_tool_access",
+      "aliases": [
+        "notion-get-tool-access"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_users",
+      "aliases": [
+        "notion-get-users"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_get_version_changes",
+      "aliases": [
+        "notion-get-version-changes"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_link_meeting_note_to_calendar_event",
+      "aliases": [
+        "notion-link-meeting-note-to-calendar-event"
+      ],
+      "category": "Create and organize pages",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_list_favorite_pages",
+      "aliases": [
+        "notion-list-favorite-pages"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_list_page_backlinks",
+      "aliases": [
+        "notion-list-page-backlinks"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_list_private_pages",
+      "aliases": [
+        "notion-list-private-pages"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_list_recent_pages",
+      "aliases": [
+        "notion-list-recent-pages"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_list_session_events",
+      "aliases": [
+        "notion-list-session-events"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_list_shared_pages",
+      "aliases": [
+        "notion-list-shared-pages"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_memory_search",
+      "aliases": [
+        "notion-memory-search"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_move_pages",
+      "aliases": [
+        "notion-move-pages"
+      ],
+      "category": "Create and organize pages",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_query_data_sources",
+      "aliases": [
+        "notion-query-data-sources"
+      ],
+      "category": "Manage databases and views",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_query_meeting_notes",
+      "aliases": [
+        "notion-query-meeting-notes"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_query_multiple_data_sources",
+      "aliases": [
+        "notion-query-multiple-data-sources"
+      ],
+      "category": "Manage databases and views",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_query_sessions",
+      "aliases": [
+        "notion-query-sessions"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_read_session_event",
+      "aliases": [
+        "notion-read-session-event"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_resolve_suggested_edit",
+      "aliases": [
+        "notion-resolve-suggested-edit"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_restore_pages",
+      "aliases": [
+        "notion-restore-pages"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_restore_version",
+      "aliases": [
+        "notion-restore-version"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_search",
+      "aliases": [
+        "notion-search"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_search_agents",
+      "aliases": [
+        "notion-search-agents"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_search_sessions",
+      "aliases": [
+        "notion-search-sessions"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_send_message_to_session",
+      "aliases": [
+        "notion-send-message-to-session"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_set_comment_reaction",
+      "aliases": [
+        "notion-set-comment-reaction"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_set_discussion_resolved",
+      "aliases": [
+        "notion-set-discussion-resolved"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_show_advanced_analysis_next_steps",
+      "aliases": [
+        "notion-show-advanced-analysis-next-steps"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.DISABLED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_spawn_session",
+      "aliases": [
+        "notion-spawn-session"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_stop_session",
+      "aliases": [
+        "notion-stop-session"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_update_comment",
+      "aliases": [
+        "notion-update-comment"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_update_data_source",
+      "aliases": [
+        "notion-update-data-source"
+      ],
+      "category": "Manage databases and views",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_update_enabled_skills",
+      "aliases": [
+        "notion-update-enabled-skills"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.DISABLED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_update_folder",
+      "aliases": [
+        "notion-update-folder"
+      ],
+      "category": "Work with files",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_update_page",
+      "aliases": [
+        "notion-update-page"
+      ],
+      "category": "Create and organize pages",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_update_page_favorites",
+      "aliases": [
+        "notion-update-page-favorites"
+      ],
+      "category": "Create and organize pages",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_update_sidebar_tabs",
+      "aliases": [
+        "notion-update-sidebar-tabs"
+      ],
+      "category": "Search and read information",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_update_skill_settings",
+      "aliases": [
+        "notion-update-skill-settings"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_update_view",
+      "aliases": [
+        "notion-update-view"
+      ],
+      "category": "Manage databases and views",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_upload_skill",
+      "aliases": [
+        "notion-upload-skill"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_view_version",
+      "aliases": [
+        "notion-view-version"
+      ],
+      "category": "Work together in Notion",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "notion_wait_session",
+      "aliases": [
+        "notion-wait-session"
+      ],
+      "category": "Reuse instructions and delegate work",
+      "operation_kind": null,
+      "source_type": "EXTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": null,
+      "data_sources_in_code": "Plugin/server bên ngoài",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Chưa xác minh provenance nội bộ, schema/provider/khả năng mở nguồn của plugin."
+    },
+    {
+      "tool": "pump.get_history",
+      "aliases": [
+        "irrigation.pump_history",
+        "database.get_pump_history"
+      ],
+      "category": "general",
+      "operation_kind": "history_read",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/database_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "7be1c0ba-9637-4739-9d9b-56b0486ae9ef",
+          "request_id": "be2a39e8-6e7a-43b3-b845-6e72b682dfbb",
+          "status": "OK",
+          "source_types": [
+            "database",
+            "provider_result"
+          ],
+          "providers": [
+            "sqlite",
+            "thingsboard.timeseries"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "report.generate",
+      "aliases": [
+        "filesystem.write_report",
+        "report.write"
+      ],
+      "category": "reporting",
+      "operation_kind": "report_create",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/filesystem_tool.py",
+      "data_sources_in_code": "Kết quả handler; thiếu khai báo nguồn bên trong",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "45e684be-c805-4d62-b3d9-24039d1ba5fa",
+          "request_id": "d2eee45b-9ffe-4699-b9bc-c84caf23a429",
+          "status": "success",
+          "source_types": [
+            "artifact",
+            "database"
+          ],
+          "providers": [
+            "sqlite"
+          ],
+          "reference_verification": [],
+          "source_links": 1,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "system.search_tools",
+      "aliases": [],
+      "category": "system",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.READY",
+      "handler": "app/mcp/tools/system_search_tool.py",
+      "data_sources_in_code": "Kết quả handler; thiếu khai báo nguồn bên trong",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "table.query",
+      "aliases": [],
+      "category": "general",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/table_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); Artifact/tệp nội bộ; Kho tri thức đã duyệt",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "2834d17f-eb0d-4131-bf99-5e2ea982568d",
+          "request_id": "600acb2e-fd7c-4d7d-836e-6bc60d8e05c1",
+          "status": "error",
+          "source_types": [
+            "database",
+            "table_cells"
+          ],
+          "providers": [
+            "sqlite"
+          ],
+          "reference_verification": [
+            "retrieved"
+          ],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "toc.query",
+      "aliases": [],
+      "category": "general",
+      "operation_kind": "document_toc",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/toc_tool.py",
+      "data_sources_in_code": "Artifact/tệp nội bộ",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "fd4f28ad-23c1-4bf9-ad28-af463f71c373",
+          "request_id": "d51ddc29-add1-40f9-9da1-5e133aa6939f",
+          "status": "returned",
+          "source_types": [
+            "database",
+            "document_structure",
+            "provider_result"
+          ],
+          "providers": [
+            "markdown_headings",
+            "sqlite"
+          ],
+          "reference_verification": [
+            "catalog_metadata"
+          ],
+          "source_links": 0,
+          "reference_links": 1
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "user.get",
+      "aliases": [],
+      "category": "user",
+      "operation_kind": "user_detail",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/user_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "user.list",
+      "aliases": [],
+      "category": "user",
+      "operation_kind": "user_list",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/user_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "838464a5-2334-48b9-bcf4-eeac47125f6d",
+          "request_id": "029b61b0-ab03-4c46-be39-06e7aecf38d5",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "sqlite"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        },
+        {
+          "level": "LIVE read-only; not Qwen",
+          "evidence_file": "live-readonly.json",
+          "execution_id": "8f6fe0ee-eb71-4835-8f75-d095035ef051",
+          "request_id": "fbce8641-bc1c-4a9e-b79a-233610647bc4",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "postgresql"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "vietgap.check_completeness",
+      "aliases": [
+        "vietgap.audit_compliance"
+      ],
+      "category": "general",
+      "operation_kind": "record_completeness",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/vietgap_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); Đề xuất chờ xác nhận; không phải execution phần cứng",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "vietgap.confirm_record",
+      "aliases": [
+        "vietgap.save_record"
+      ],
+      "category": "general",
+      "operation_kind": "record_confirm",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/vietgap_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); Đề xuất chờ xác nhận; không phải execution phần cứng",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "vietgap.create_draft",
+      "aliases": [
+        "vietgap.draft_record"
+      ],
+      "category": "general",
+      "operation_kind": "draft_create",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/vietgap_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); Đề xuất chờ xác nhận; không phải execution phần cứng",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "vietgap.get_form",
+      "aliases": [
+        "vietgap.view_form",
+        "vietgap.read"
+      ],
+      "category": "general",
+      "operation_kind": "record_form",
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/vietgap_tool.py",
+      "data_sources_in_code": "Database/service (kiểm tra receipt truy vấn thực); Đề xuất chờ xác nhận; không phải execution phần cứng",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "6cda4421-11a7-4d90-8455-ae7c3bdd5892",
+          "request_id": "1a1179dc-5d3a-4571-816e-11f62457c2ac",
+          "status": "returned",
+          "source_types": [
+            "database"
+          ],
+          "providers": [
+            "sqlite"
+          ],
+          "reference_verification": [
+            "declared"
+          ],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "weather.get_current",
+      "aliases": [],
+      "category": "general",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.READY",
+      "handler": "app/mcp/tools/weather_tool.py",
+      "data_sources_in_code": "HTTP provider (request thực/cache phải được phân biệt)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "21e22637-793e-49a6-aefa-8bf605fb0c27",
+          "request_id": "3ec11058-59c8-4cf5-aee5-31336070aa84",
+          "status": "returned",
+          "source_types": [
+            "weather"
+          ],
+          "providers": [
+            "Open-Meteo"
+          ],
+          "reference_verification": [
+            "declared"
+          ],
+          "source_links": 1,
+          "reference_links": 1
+        },
+        {
+          "level": "LIVE read-only; not Qwen",
+          "evidence_file": "live-readonly.json",
+          "execution_id": "c6a6abeb-9c85-46e9-89f2-4a843eb82ed0",
+          "request_id": "9b77e532-9073-4d06-aed4-93e5a4a5c625",
+          "status": "returned",
+          "source_types": [
+            "weather_cache"
+          ],
+          "providers": [
+            "open-meteo"
+          ],
+          "reference_verification": [],
+          "source_links": 0,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "weather.get_forecast",
+      "aliases": [],
+      "category": "general",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.READY",
+      "handler": "app/mcp/tools/weather_tool.py",
+      "data_sources_in_code": "HTTP provider (request thực/cache phải được phân biệt)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    },
+    {
+      "tool": "web.search",
+      "aliases": [],
+      "category": "knowledge",
+      "operation_kind": null,
+      "source_type": "INTERNAL",
+      "availability": "CatalogToolState.UNAUTHORIZED",
+      "handler": "app/mcp/tools/web_search.py",
+      "data_sources_in_code": "HTTP provider (request thực/cache phải được phân biệt)",
+      "runtime_contract": "registry.execute -> MCPToolResult.provenance (all outcomes)",
+      "existing_metadata": [
+        "producer provenance/input_provenance/model_info/documents/evidence when supplied"
+      ],
+      "references": "Chỉ từ document/chunk đang có trong execution hoặc khai báo phương pháp có nhãn declared; không tự gọi RAG.",
+      "open_source": "Chỉ URL đã cung cấp và qua kiểm tra; nội bộ vẫn cần auth/RBAC. Plugin có thể không cung cấp link.",
+      "runtime_evidence": [
+        {
+          "level": "SIMULATED integration",
+          "evidence_file": "ui-fixtures.json",
+          "execution_id": "2fa7289c-f89b-4053-9612-bc2b82e64409",
+          "request_id": "c863bc08-868a-4479-b4f8-a08fe4c62547",
+          "status": "success",
+          "source_types": [
+            "web_snippet"
+          ],
+          "providers": [
+            "DuckDuckGo"
+          ],
+          "reference_verification": [],
+          "source_links": 1,
+          "reference_links": 0
+        }
+      ],
+      "remaining": "Nguồn trên được khảo sát từ mã module; chỉ receipt execution mới chứng minh đường nào thực sự chạy."
+    }
+  ]
+}

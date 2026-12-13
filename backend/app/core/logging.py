@@ -29,7 +29,8 @@ def setup_logging() -> None:
     if settings.environment == "development":
         # Pretty console output for development
         renderer: structlog.types.Processor = structlog.dev.ConsoleRenderer(
-            colors=True
+            colors=True,
+            exception_formatter=structlog.dev.plain_traceback,
         )
     else:
         # JSON output for production

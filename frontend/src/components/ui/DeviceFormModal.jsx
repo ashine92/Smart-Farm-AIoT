@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Save, Server, Radio, MapPin, CheckCircle2, AlertTriangle, RefreshCw, Activity } from 'lucide-react';
 import api from '../../lib/api';
+import { deviceControlProfile, deviceMetadataForSave } from '../../lib/deviceControlConfig';
 import toast from 'react-hot-toast';
 
 export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, farms = [], currentFarmId = '' }) {
@@ -12,6 +13,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
     farm_id: '',
     thingsboard_id: '',
     thingsboard_access_token: '',
+    control_profile: 'keep',
   });
 
   const [availableFarms, setAvailableFarms] = useState([]);
@@ -60,6 +62,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
         farm_id: selectedFarm,
         thingsboard_id: initialData.metadata?.thingsboard_id || '',
         thingsboard_access_token: initialData.metadata?.thingsboard_access_token || '',
+        control_profile: deviceControlProfile(initialData.metadata),
       });
       if (initialData.status) {
         setTbStatus(prev => ({
@@ -77,6 +80,7 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
         farm_id: defaultFarm,
         thingsboard_id: '',
         thingsboard_access_token: '',
+        control_profile: 'keep',
       });
     }
   }, [initialData, isOpen, currentFarmId, availableFarms]);
@@ -160,14 +164,18 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
       is_active: Boolean(tbStatus.online),
       thingsboard_id: formData.thingsboard_id.trim(),
       thingsboard_access_token: formData.thingsboard_access_token.trim(),
-      metadata: {
-        protocol: formData.protocol,
-        farm_id: formData.farm_id,
-        thingsboard_id: formData.thingsboard_id.trim(),
-        thingsboard_access_token: formData.thingsboard_access_token.trim(),
-        thingsboard_online: tbStatus.online,
-        last_seen: tbStatus.lastSeen,
-      },
+      metadata: deviceMetadataForSave(
+        initialData?.metadata,
+        {
+          protocol: formData.protocol,
+          farm_id: formData.farm_id,
+          thingsboard_id: formData.thingsboard_id.trim(),
+          thingsboard_access_token: formData.thingsboard_access_token.trim(),
+          thingsboard_online: tbStatus.online,
+          last_seen: tbStatus.lastSeen,
+        },
+        formData.control_profile
+      ),
     };
 
     onSave(payload, tbStatus);
@@ -347,6 +355,26 @@ export default function DeviceFormModal({ isOpen, onClose, onSave, initialData, 
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Pump Control Mapping Profile */}
+            <div className="space-y-2 pt-4 border-t border-border/50">
+              <label htmlFor="device-pump-control-profile" className="block text-xs font-medium text-foreground">
+                Điều khiển bơm
+              </label>
+              <select
+                id="device-pump-control-profile"
+                value={formData.control_profile}
+                onChange={e => setFormData({ ...formData, control_profile: e.target.value })}
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="keep">Giữ cấu hình điều khiển hiện tại</option>
+                <option value="stm32_pump_boolean_v1">STM32 Relay Bơm Boolean v1 (setValue + đồng bộ ThingsBoard)</option>
+                <option value="none">Không bật điều khiển bơm trên thiết bị này</option>
+              </select>
+              <p className="text-[11px] text-muted-foreground">
+                Lưu cấu hình không gửi lệnh. Chỉ gán profile cho trạm thực tế có kết nối relay máy bơm.
+              </p>
             </div>
 
             {/* Active Status (Read-Only, Inferred from ThingsBoard) */}

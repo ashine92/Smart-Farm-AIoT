@@ -1,4 +1,5 @@
 import React, { useState, useId, useRef } from 'react';
+import {internalToolNames} from '../lib/toolCatalog';
 import {
   Check,
   ChevronDown,
@@ -8,6 +9,7 @@ import {
 } from 'lucide-react';
 import LatencyWaterfallChart from './LatencyWaterfallChart';
 import { TOOL_DOCS } from '../lib/toolDocs';
+import { partitionTraceForDisplay, formatDurationMs } from '../lib/chatTrace';
 import './ExecutionContextPanel.css';
 
 function stripLeadingEmoji(text = '') {
@@ -170,6 +172,7 @@ export function RoleToolsInspector({
   previewContext = null,
   onToggleTool = null,
   onClearPinnedTools = null,
+  onSelectInternalTools = null,
   onClose = null,
 }) {
   const searchInputId = useId();
@@ -220,6 +223,7 @@ export function RoleToolsInspector({
         </div>
 
         <div className="ec-strip__actions">
+          {onSelectInternalTools && <button type="button" disabled={!internalToolNames(availableTools).length} onClick={onSelectInternalTools} className="ec-ctrl"><span>Chọn các công cụ Internal</span></button>}
           {isPinnedMode && onClearPinnedTools && (
             <button type="button" onClick={onClearPinnedTools} className="ec-ctrl">
               <span>Chuyển về tự động ({availableTools.length})</span>
@@ -667,10 +671,81 @@ export function ExecutionContextLedger({ contextData }) {
   );
 }
 
+export function OrchestrationPhaseLedger({ phases = [] }) {
+  if (!Array.isArray(phases) || phases.length === 0) {
+    return (
+      <div className="wf-empty" style={{ border: 0, borderRadius: 0 }}>
+        Chưa có nhật ký pha điều phối chi tiết cho lượt này.
+      </div>
+    );
+  }
+
+  return (
+    <div className="wf-scroll">
+      <table className="wf-table" aria-label="Nhật ký phân tách các pha điều phối Agent">
+        <thead>
+          <tr>
+            <th>Thứ tự</th>
+            <th>Nhóm pha</th>
+            <th>Hoạt động điều phối</th>
+            <th className="is-num">Độ trễ</th>
+            <th className="is-num">Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody>
+          {phases.map((p) => {
+            const tagVariant =
+              p.categoryKey === 'tool_execution'
+                ? 'ec-tag--accent'
+                : p.categoryKey === 'validation_policy' && p.status === 'error'
+                ? 'ec-tag--err'
+                : '';
+            const chipClass =
+              p.status === 'error'
+                ? 'wf-state-chip--err'
+                : p.status === 'running'
+                ? 'wf-state-chip--running'
+                : 'wf-state-chip--ok';
+            return (
+              <tr key={p.id}>
+                <td className="wf-num-cell wf-num-cell--muted">
+                  {String(p.index).padStart(2, '0')}
+                </td>
+                <td>
+                  <span className={`ec-tag ${tagVariant}`.trim()}>{p.categoryLabel}</span>
+                </td>
+                <td>
+                  <div className="wf-step-text">
+                    <span className="wf-step-title">{p.title}</span>
+                    {(p.detail || p.toolCallId) && (
+                      <span className="wf-step-code">
+                        {[p.toolCallId ? `ID: ${p.toolCallId}` : null, p.detail]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td className="is-num wf-num-cell">{p.durationText}</td>
+                <td className="is-num">
+                  <span className={`wf-state-chip ${chipClass}`}>
+                    <span>{p.statusLabel}</span>
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function MessageExecutionDrawer({
   trace = [],
   executionContext = null,
   totalDurationMs = undefined,
+  requestDurationMs = undefined,
   isActionDisabled = false,
   onRetryStep = null,
   onSkipStep = null,
@@ -678,28 +753,63 @@ export function MessageExecutionDrawer({
   const uid = useId();
   const traceTabRef = useRef(null);
   const ctxTabRef = useRef(null);
+  const phaseTabRef = useRef(null);
 
-  const hasTrace = Array.isArray(trace) && trace.length > 0;
-  const [activeTab, setActiveTab] = useState(hasTrace ? 'trace' : 'context');
+  const { mcpExecutions, orchestrationPhases, hasOrchestrationPhases } = React.useMemo(
+    () => partitionTraceForDisplay(trace),
+    [trace]
+  );
 
-  const effectiveTab = !hasTrace && activeTab === 'trace' && executionContext ? 'context' : activeTab;
+  const hasMcpExecutions = mcpExecutions.length > 0;
+  const responsePhase = (Array.isArray(trace) ? [...trace] : []).reverse().find(item => item?.phase === 'response');
+  const elapsedMs = responsePhase?.turn_duration_ms ?? totalDurationMs;
+  const [activeTab, setActiveTab] = useState(
+    hasMcpExecutions ? 'trace' : hasOrchestrationPhases ? 'phases' : 'context'
+  );
+
+  const availableTabs = [
+    'context',
+    'trace',
+    ...(hasOrchestrationPhases ? ['phases'] : []),
+  ];
+
+  const effectiveTab =
+    activeTab === 'phases' && !hasOrchestrationPhases
+      ? hasMcpExecutions
+        ? 'trace'
+        : 'context'
+      : !hasMcpExecutions && activeTab === 'trace' && !hasOrchestrationPhases && executionContext
+      ? 'context'
+      : activeTab;
 
   const traceTabId = `${uid}-tab-trace`;
   const ctxTabId = `${uid}-tab-context`;
+  const phaseTabId = `${uid}-tab-phases`;
   const panelId = `${uid}-panel`;
+
+  const tabRefMap = {
+    context: ctxTabRef,
+    trace: traceTabRef,
+    phases: phaseTabRef,
+  };
 
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      if (effectiveTab === 'trace') {
-        setActiveTab('context');
-        ctxTabRef.current?.focus();
-      } else {
-        setActiveTab('trace');
-        traceTabRef.current?.focus();
-      }
+      const currIdx = Math.max(0, availableTabs.indexOf(effectiveTab));
+      const delta = e.key === 'ArrowRight' ? 1 : -1;
+      const nextTab = availableTabs[(currIdx + delta + availableTabs.length) % availableTabs.length];
+      setActiveTab(nextTab);
+      tabRefMap[nextTab]?.current?.focus();
     }
   };
+
+  const labelledById =
+    effectiveTab === 'context'
+      ? ctxTabId
+      : effectiveTab === 'phases'
+      ? phaseTabId
+      : traceTabId;
 
   return (
     <details className="wf-drawer not-prose relative z-10">
@@ -710,8 +820,21 @@ export function MessageExecutionDrawer({
           {executionContext && (
             <span className="wf-drawer__count">7 lớp ngữ cảnh</span>
           )}
-          {hasTrace && (
-            <span className="wf-drawer__count">{trace.length} bước MCP</span>
+          {(hasMcpExecutions || hasOrchestrationPhases) && (
+            <span className="wf-drawer__count">
+              {mcpExecutions.length} lần thực thi MCP
+            </span>
+          )}
+          {hasOrchestrationPhases && (
+            <span className="wf-drawer__count">
+              {orchestrationPhases.length} pha điều phối
+            </span>
+          )}
+          {typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) && (
+            <span className="wf-drawer__count">Vòng điều phối: {formatDurationMs(elapsedMs)}</span>
+          )}
+          {typeof requestDurationMs === 'number' && Number.isFinite(requestDurationMs) && (
+            <span className="wf-drawer__count">Yêu cầu HTTP: {formatDurationMs(requestDurationMs)}</span>
           )}
         </div>
         <span className="wf-drawer__hint">Đối chiếu xác thực, định tuyến và độ trễ</span>
@@ -749,8 +872,23 @@ export function MessageExecutionDrawer({
               onClick={() => setActiveTab('trace')}
               className="ec-tab"
             >
-              Tiến trình công cụ MCP ({hasTrace ? trace.length : 0})
+              Thực thi công cụ MCP ({mcpExecutions.length})
             </button>
+            {hasOrchestrationPhases && (
+              <button
+                ref={phaseTabRef}
+                id={phaseTabId}
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'phases'}
+                aria-controls={panelId}
+                tabIndex={effectiveTab === 'phases' ? 0 : -1}
+                onClick={() => setActiveTab('phases')}
+                className="ec-tab"
+              >
+                Nhật ký điều phối ({orchestrationPhases.length})
+              </button>
+            )}
           </div>
 
           {executionContext?.tool_context?.route_reason && (
@@ -763,20 +901,22 @@ export function MessageExecutionDrawer({
         <div
           id={panelId}
           role="tabpanel"
-          aria-labelledby={effectiveTab === 'context' ? ctxTabId : traceTabId}
+          aria-labelledby={labelledById}
         >
           {effectiveTab === 'context' ? (
             <ExecutionContextLedger contextData={executionContext} />
-          ) : !hasTrace ? (
+          ) : effectiveTab === 'phases' ? (
+            <OrchestrationPhaseLedger phases={orchestrationPhases} />
+          ) : !hasMcpExecutions ? (
             <div className="wf-empty" style={{ border: 0, borderRadius: 0 }}>
-              Lượt phản hồi này xử lý trực tiếp, không phát sinh bước gọi công cụ MCP.
+              Lượt phản hồi này không phát sinh lần thực thi công cụ MCP nghiệp vụ nào.
             </div>
           ) : (
             <LatencyWaterfallChart
-              traceData={trace}
-              totalDurationMs={totalDurationMs}
-              title="Tiến trình thực thi công cụ MCP"
-              subtitle="Chọn từng bước để đối chiếu nguồn dữ liệu, tham số đầu vào và kết quả JSON"
+              traceData={mcpExecutions}
+              totalDurationMs={undefined}
+              title="Thực thi công cụ MCP nghiệp vụ"
+              subtitle="Chọn từng lần thực thi để đối chiếu mã định danh, tham số đầu vào và kết quả JSON"
               embedded={true}
               defaultExpandSingle={true}
               isActionDisabled={isActionDisabled}

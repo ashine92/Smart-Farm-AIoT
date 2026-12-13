@@ -1,0 +1,70 @@
+/* Hallmark · built: the project · component edit: chat response and sources · genre: modern-minimal · theme: existing Smart Farm tokens · v2.0.0 */
+/* Critique: reduce oversized Markdown headings; restore compact source rows without changing evidence or chat wiring. */
+:root {
+  --chat-response-text: 0.875rem;
+  --chat-response-title: 1.125rem;
+  --chat-response-section: 1rem;
+  --chat-response-subtitle: 0.875rem;
+  --chat-response-meta: 0.8125rem;
+  --chat-source-subtitle: 0.71875rem;
+  --chat-response-leading: 1.65;
+}
+
+.chat-assistant-message .chat-markdown {
+  font-family: var(--font-body);
+  font-size: var(--chat-response-text);
+  line-height: var(--chat-response-leading);
+  color: var(--ledger-ink);
+}
+.chat-assistant-message .chat-markdown :is(h1,h2,h3,h4,h5,h6) {
+  font-family: var(--font-body);
+  color: var(--ledger-ink);
+  font-weight: 650;
+  line-height: 1.45;
+  margin-block: 1.1em 0.5em;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.chat-assistant-message .chat-markdown h1 { font-size: var(--chat-response-title); }
+.chat-assistant-message .chat-markdown h2 { font-size: var(--chat-response-section); }
+.chat-assistant-message .chat-markdown :is(h1,h2) { text-wrap: balance; }
+.chat-assistant-message .chat-markdown :is(h3,h4,h5,h6) { font-size: var(--chat-response-subtitle); }
+.chat-assistant-message .chat-markdown .markdown-content > :first-child { margin-top: 0; }
+.chat-assistant-message .chat-markdown :is(p,li) { line-height: var(--chat-response-leading); }
+.chat-assistant-message .chat-markdown p { margin-block: 0.6em; }
+.chat-assistant-message .chat-markdown :is(ul,ol) { margin-block: 0.65em; padding-inline-start: 1.4em; }
+.chat-assistant-message .chat-markdown li { margin-block: 0.25em; }
+.chat-assistant-message .chat-markdown table { font-size: var(--chat-response-meta); }
+.chat-assistant-message .chat-markdown strong { font-weight: 650; }
+
+/* Same source-row design as the existing SourcesPanel; metadata stays inside
+   its own disclosure rather than dominating the completed answer. */
+.execution-sources.ag-sources { font-family: var(--font-body); color: var(--ledger-ink); }
+.execution-sources .source-warning { color: var(--ledger-amber-ink); }
+.execution-sources > details > .ag-sources__header-btn { width: 100%; gap: 8px; padding-block: 4px; }
+.execution-sources .ag-sources__heading { font-size: var(--chat-response-meta); }
+.execution-sources > details > summary > .ag-sources__shield { transform: none; }
+.execution-sources .source-entry { padding: 0; border: 0; margin-block: 8px; }
+.execution-sources .ag-source-card__trigger { padding: 8px 12px; flex-wrap: nowrap; gap: 8px; }
+.execution-sources .ag-source-card__trigger .ag-source-card__subtitle { font-size: var(--chat-source-subtitle); }
+.execution-sources .ag-source-card__details { font-size: var(--chat-response-meta); line-height: 1.6; }
+.execution-sources .ag-source-card__details :first-child { margin-top: 0; }
+.execution-sources .ag-source-card summary > svg,
+.execution-sources > details > summary > .ag-sources__chevron { transform: none; }
+.execution-sources .ag-source-card[open] > summary > svg,
+.execution-sources > details[open] > summary > .ag-sources__chevron { transform: rotate(180deg); }
+.execution-sources .source-technical { margin-block: 8px; color: var(--ledger-muted); }
+.execution-sources .source-technical > summary { font-size: var(--chat-response-meta); text-decoration: underline; }
+.execution-sources :is(summary,a,button):focus-visible { outline: 2px solid var(--ledger-focus); outline-offset: 2px; }
+.execution-sources .source-open:active { color: var(--ledger-ink); }
+.execution-sources .source-open { text-decoration: none; }
+.execution-sources button:disabled { opacity: 0.6; cursor: not-allowed; }
+@media(max-width:480px) {
+  .execution-sources > details > summary { align-items: flex-start; }
+  .execution-sources .ag-sources__heading { flex-basis: calc(100% - 28px); }
+  .execution-sources .ag-source-card__trigger { padding: 8px; }
+  .execution-sources .ag-source-card__title { white-space: normal; overflow-wrap: break-word; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .execution-sources :is(.ag-source-card,.ag-source-card__chevron,.ag-sources__chevron) { transition: none; }
+}

@@ -279,7 +279,7 @@ class SelectionRequest(BaseModel):
     model_config = {"extra": "forbid"}
     action_id: str
     choice_id: str
-    session_id: str
+    session_id: Optional[str] = None
     selected_farm_id: Optional[str] = None
 
 
@@ -297,13 +297,13 @@ async def select_chat_target(request: SelectionRequest, current_user: User = Dep
     from app.models.farm import Farm
     from sqlalchemy import select
     pending = get_pending_action(request.action_id)
-    if not pending or pending.user_id != str(current_user.id) or pending.session_id != request.session_id:
+    if not pending or pending.user_id != str(current_user.id) or (request.session_id and pending.session_id != request.session_id):
         raise HTTPException(403, 'Lựa chọn không thuộc cuộc trò chuyện hoặc người dùng này.')
     interaction = getattr(pending, 'interaction', {})
-    if interaction.get('kind') != 'selection' or pending.status != 'PENDING':
+    if interaction.get('kind') not in ('selection','input') or pending.status != 'PENDING':
         raise HTTPException(409, 'Lựa chọn đã hết hạn hoặc đã được xử lý. Vui lòng tạo yêu cầu mới.')
     choice = next((item for item in interaction.get('choices', []) if item['id'] == request.choice_id), None)
-    if not choice:
+    if interaction.get('kind') == 'selection' and not choice:
         raise HTTPException(400, 'Lựa chọn không hợp lệ.')
     if request.selected_farm_id and request.selected_farm_id != getattr(pending, 'origin_farm_id', pending.farm_id):
         raise HTTPException(409, 'Trang trại đang chọn đã thay đổi. Vui lòng tạo yêu cầu mới.')
@@ -321,20 +321,43 @@ async def select_chat_target(request: SelectionRequest, current_user: User = Dep
         raise HTTPException(403, 'Bạn không còn quyền truy cập ngữ cảnh trang trại ban đầu.')
     ctx = ToolExecutionContext(user_id=current_user.id, user_role=current_user.role, permissions=ROLE_PERMISSIONS.get(current_user.role,set()), allowed_farm_ids=allowed, active_farm_id=UUID(origin_farm) if origin_farm else None, conversation_id=pending.session_id, request_id=str(uuid_mod.uuid4()))
     args = dict(pending.arguments)
-    args[interaction['field']] = choice['id']
+    input_claimed = False
+    if interaction.get('kind') == 'input':
+        from app.agents.irrigation_inputs import accept
+        try:
+            args = accept(pending, request.choice_id, ctx)
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+    else:
+        args[interaction['field']] = choice['id']
     inventory = await EntityVerifier.load_inventory()
+    if interaction.get('kind') == 'input':
+        if not update_action_status(pending.action_id, 'EXECUTING'):
+            raise HTTPException(409, 'Đầu vào đã được tiếp nhận. Không gửi lại.')
+        input_claimed = True
     selection_context = current_tool_context.set(ctx)
     try:
         args, next_selection, error = resolve_target(pending.tool_name, args, ctx, inventory,
                                                     require_selection=bool(getattr(pending,'qwen_turn',None)))
+        if not error and not next_selection and pending.tool_name == 'irrigation.analyze_need':
+            from app.agents.irrigation_inputs import bind, request_missing
+            turn = getattr(pending,'qwen_turn',None)
+            ctx._original_request = turn.state.original if turn else ''
+            args = bind(args, ctx._original_request, ctx, inventory)
+            next_selection = request_missing(args, ctx)
+    except Exception:
+        if input_claimed:update_action_status(pending.action_id,'FAILED')
+        raise
     finally:
         current_tool_context.reset(selection_context)
     if error:
+        if input_claimed:update_action_status(pending.action_id,'FAILED')
         raise HTTPException(403, error)
     import hashlib
     if hashlib.sha256(json.dumps(pending.arguments,sort_keys=True,default=str).encode()).hexdigest() != pending.param_hash:
+        if input_claimed:update_action_status(pending.action_id,'FAILED')
         raise HTTPException(409, 'Tham số đã thay đổi. Vui lòng tạo yêu cầu mới.')
-    if not update_action_status(pending.action_id, 'EXECUTING'):
+    if not input_claimed and not update_action_status(pending.action_id, 'EXECUTING'):
         raise HTTPException(409, 'Lựa chọn đã được xử lý.')
     if next_selection:
         update_action_status(pending.action_id, 'EXECUTED')
@@ -436,7 +459,7 @@ async def confirm_action(
     try:
         qwen_turn = getattr(action, 'qwen_turn', None)
         if qwen_turn:
-            if getattr(action, 'qwen_resume_claimed', False) or qwen_turn.stop.is_set() or qwen_turn.state.remaining <= 0:
+            if getattr(action, 'qwen_resume_claimed', False) or qwen_turn.stop.is_set() or (qwen_turn.state.remaining is not None and qwen_turn.state.remaining <= 0):
                 raise HTTPException(409, 'Lượt xử lý đã được tiếp tục hoặc đã dừng. Vui lòng tạo yêu cầu mới.')
             action.qwen_resume_claimed = True
         from app.agents.qwen_loop import execute_pending_call
@@ -555,7 +578,6 @@ async def list_tools(
     from app.core.permissions import ROLE_PERMISSIONS
     from app.services.mcp_tool_service import McpToolService
 
-    await McpToolService(db).sync_registered_tools()
 
     role_str = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
     ctx = ToolExecutionContext(
@@ -565,7 +587,11 @@ async def list_tools(
         active_farm_id=current_user.farm_id,
         allowed_farm_ids={current_user.farm_id} if current_user.farm_id else set(),
     )
-    snap = await unified_tool_catalog.build_snapshot(context=ctx)
+    from app.mcp.core.catalog import CatalogUnavailableError
+    try:
+        snap = await unified_tool_catalog.build_snapshot(context=ctx,db_session=db,include_schemas=False)
+    except CatalogUnavailableError:
+        raise HTTPException(503,detail={'code':'CATALOG_UNAVAILABLE'},headers={'Retry-After':'1'})
     tools = snap.get_usable_tools(include_system_search=False)
     role_label = ROLE_LABELS_VI.get(role_str, role_str)
 

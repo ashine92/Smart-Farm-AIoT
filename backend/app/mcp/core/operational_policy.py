@@ -38,12 +38,19 @@ def public_error(code, message=None):
 
 
 def is_pump(device):
+    from app.services.pump_control_mapping import control_bindings
     kind = str(getattr(device.device_type, 'value', device.device_type)).lower()
     meta = device.metadata_ or {}
-    return kind in {'pump','pump_controller','irrigation_pump'} or (kind == 'actuator' and (meta.get('actuator_type') == 'pump' or 'pump' in device.name.lower() or 'bơm' in device.name.lower()))
+    return (
+        kind in {'pump','pump_controller','irrigation_pump'}
+        or (kind == 'actuator' and (meta.get('actuator_type') == 'pump' or 'pump' in device.name.lower() or 'bơm' in device.name.lower()))
+        or bool(control_bindings(device))
+    )
 
 
 async def load_target(tool, args, ctx):
+    if tool=='pump.get_history' and (not ctx or not {'device.view','telemetry.view'} <= set(ctx.permissions or set())):
+        raise ValueError('FORBIDDEN_PERMISSION')
     try:
         farm_id = UUID(str(args.get('farm_id') or ctx.active_farm_id))
     except (ValueError, TypeError, AttributeError):
@@ -61,8 +68,10 @@ async def load_target(tool, args, ctx):
             except (ValueError, TypeError):
                 raise ValueError('INVALID_TARGET')
             device = (await db.execute(select(Device).where(Device.id == did))).scalars().first()
-            if not device or device.farm_id != farm_id or not is_pump(device):
+            if not device or device.farm_id != farm_id or (tool=='device.control' and not is_pump(device)):
                 raise ValueError('FORBIDDEN_SCOPE')
+            # Read capability is verified by observed_pump_history/discover_channels.
+            # A readable relay on a sensor station does not grant control rights.
         if tool == 'device.control' and not device:
             raise ValueError('INVALID_TARGET')
         return farm, device
@@ -90,11 +99,46 @@ async def current_rain(farm_id):
 
 def approval_display(tool, args, farm, device):
     return {
-        'kind':'approval', 'farm_name':farm.name,
+        'kind':'approval', 'tool_name':tool, 'farm_name':farm.name,
         'device_name':device.name if device else None,
+        'channel_id':args.get('channel_id') if tool == 'device.control' else None,
+        'pump_action':args.get('action') if tool == 'device.control' else None,
         'title':'Cập nhật GPS' if tool == 'farm_location_update' else ('Bật bơm' if args.get('action') == 'on' else 'Tắt bơm'),
         'current_coordinates':{'latitude':farm.latitude,'longitude':farm.longitude} if tool == 'farm_location_update' else None,
         'proposed_coordinates':{'latitude':args.get('latitude'),'longitude':args.get('longitude')} if tool == 'farm_location_update' else None,
         'duration_minutes':args.get('duration_minutes'), 'reason':args.get('reason'),
         'confirm_label':'Xác nhận cập nhật' if tool == 'farm_location_update' else ('Xác nhận bật bơm' if args.get('action') == 'on' else 'Xác nhận tắt bơm'),
     }
+
+
+DATA_WARNINGS = {
+    'TELEMETRY_GAPS_NO_INFERRED_TRANSITIONS': 'Có khoảng trống dữ liệu telemetry; hệ thống không tự suy diễn trạng thái bật/tắt trong khoảng trống.',
+    'HISTORY_TRUNCATED': 'Kết quả lịch sử đã được giới hạn theo kích thước trang dữ liệu.',
+    'INVALID_SAMPLES_IGNORED': 'Một số mẫu có mốc thời gian hoặc giá trị không hợp lệ đã bị bỏ qua.',
+    'EVENT_LOG_COMPLETENESS_UNVERIFIED': 'Nguồn dữ liệu dạng sự kiện chuyển trạng thái chưa xác minh được tính liên tục toàn thời gian.',
+    'METER_CALIBRATED_FLOW_DISAGREEMENT': 'Thể tích đo từ đồng hồ và ước tính từ lưu lượng hiệu chuẩn có sự chênh lệch; hệ thống ưu tiên số đo đồng hồ.',
+    'COUNTER_ROLLOVER_ESTIMATED': 'Đồng hồ lưu lượng quay vòng qua giới hạn modulus; thể tích được ghi nhận dạng ước tính.',
+    'KNOWN_PORTION_ONLY_SCENARIO': 'Chỉ đưa phần lượng tưới có đủ căn cứ vào mô hình cân bằng nước.',
+}
+
+
+def translate_data_warning(warning) -> str:
+    if not warning:
+        return ''
+    text = str(warning).strip()
+    if not text:
+        return ''
+    return DATA_WARNINGS.get(text, text)
+
+
+def translate_data_warnings(warnings) -> list[str]:
+    if not warnings:
+        return []
+    result = []
+    seen = set()
+    for w in warnings:
+        translated = translate_data_warning(w)
+        if translated and translated not in seen:
+            seen.add(translated)
+            result.append(translated)
+    return result

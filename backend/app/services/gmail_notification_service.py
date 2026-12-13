@@ -97,6 +97,12 @@ class GmailNotificationService:
         if not self.validate_recipient(recipient):
             raise ValueError(f"Địa chỉ email người nhận không hợp lệ: '{recipient}'")
 
+        from app.services.email_test_guard import reserve_email, finish_email
+        receipt = reserve_email(recipient, subject, html_body + (plain_body or ""))
+        if receipt is not None:
+            # Ambiguous write timeout must not cause a duplicate test email.
+            max_attempts = 1
+
         # 1. Fetch valid OAuth access token for Gmail
         access_token = await self.oauth_svc.get_valid_access_token(user_id=user_id, service="gmail")
         if not access_token:
@@ -133,6 +139,7 @@ class GmailNotificationService:
                 async with httpx.AsyncClient(timeout=15.0) as client:
                     resp = await client.post(GMAIL_SEND_URL, json=payload, headers=headers)
                     if resp.status_code in (200, 201):
+                        finish_email(receipt, "api_accepted")
                         data = resp.json()
                         msg_id = data.get("id")
                         logger.info(
@@ -160,6 +167,7 @@ class GmailNotificationService:
             if attempt < max_attempts:
                 await asyncio.sleep(0.3 * (2 ** (attempt - 1)))
 
+        finish_email(receipt, "failed")
         return {
             "status": "failed",
             "error": last_error or "Unknown error",

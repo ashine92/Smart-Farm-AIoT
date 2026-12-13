@@ -44,6 +44,8 @@ class EvidenceCandidate(BaseModel):
     title: str
     subtitle: Optional[str] = None
     snippet: str = ""
+    provenance_source_ids: List[str] = Field(default_factory=list)
+    execution_id: Optional[str] = None
 
     # --- RAG Document Provenance (all optional, never fabricated) ---
     document_id: Optional[str] = None
@@ -105,6 +107,43 @@ class VerifiedCitation(EvidenceCandidate):
 
     citation_index: int
     matched_claims: List[str] = Field(default_factory=list)
+
+
+class ProvenanceSource(BaseModel):
+    """Execution receipt, not an assertion that a claim or real-world state is true."""
+    source_id: str
+    source_type: str
+    data_mode: str = 'unspecified'
+    label: str
+    provider: Optional[str] = None
+    verification: str = 'not_verified'
+    state: str = 'not_provided'
+    scope: Dict[str, Any] = Field(default_factory=dict)
+    data_time: Optional[str] = None
+    retrieved_at: Optional[str] = None
+    fields: List[Dict[str, Any]] = Field(default_factory=list)
+    url: Optional[str] = None
+    limitations: List[str] = Field(default_factory=list)
+
+
+class ToolProvenance(BaseModel):
+    """Additive envelope shared by all MCP tools and existing citation transport."""
+    schema_version: int = 1
+    request_id: Optional[str] = None
+    tool_call_id: Optional[str] = None
+    execution_id: str
+    tool: str
+    data_mode: str = 'unspecified'
+    status: str
+    retrieved_at: str
+    scope: Dict[str, Any] = Field(default_factory=dict)
+    data_sources: List[ProvenanceSource] = Field(default_factory=list)
+    references: List[Dict[str, Any]] = Field(default_factory=list)
+    transformations: List[Dict[str, Any]] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
+    pagination: Dict[str, Any] = Field(default_factory=dict)
+    reference_status: str = 'not_provided'
+    missing: List[str] = Field(default_factory=list)
 
 
 class CitationValidationResult(BaseModel):

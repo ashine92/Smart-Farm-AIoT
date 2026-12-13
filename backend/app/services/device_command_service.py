@@ -37,6 +37,12 @@ from app.schemas.device import PumpControlRequest, PumpControlResponse
 logger = logging.getLogger(__name__)
 
 
+def control_error(code, message):
+    error = HTTPException(status_code=409, detail=message)
+    error.error_code = code
+    return error
+
+
 def _clean_id(val: Any) -> Optional[str]:
     """Normalize empty or placeholder identifier strings to None."""
     if val is None:
@@ -49,14 +55,8 @@ def _clean_id(val: Any) -> Optional[str]:
 
 def _extract_device_tb_id(device: Optional[Device]) -> Optional[str]:
     """Extract canonical ThingsBoard device ID from a Device ORM instance."""
-    if not device or not isinstance(getattr(device, "metadata_", None), dict):
-        return None
-    tb_id = (
-        device.metadata_.get("thingsboard_id")
-        or device.metadata_.get("thingsboard_device_id")
-        or device.metadata_.get("tb_device_id")
-    )
-    return _clean_id(tb_id)
+    from app.services.telemetry_service import thingsboard_device_id
+    return _clean_id(thingsboard_device_id(device)) if device else None
 
 
 class DeviceCommandService:
@@ -85,7 +85,8 @@ class DeviceCommandService:
                 detail="Xác thực người dùng không hợp lệ hoặc tài khoản đã bị khóa.",
             )
 
-        if not has_permission(current_user.role, "device.control"):
+        role = getattr(current_user.role, "value", current_user.role)
+        if not has_permission(role, "device.control"):
             logger.warning(
                 "Access denied for device control",
                 extra={
@@ -104,7 +105,7 @@ class DeviceCommandService:
         db_device_by_tb_id: Optional[Device] = None
         target_tb_id: Optional[str] = None
         farm_id = str(current_user.farm_id) if current_user.farm_id else None
-        is_admin = str(current_user.role) == UserRole.ADMIN.value
+        is_admin = role == UserRole.ADMIN.value
 
         cmd_tb_id = _clean_id(getattr(command, "tb_device_id", None))
         cmd_dev_id = _clean_id(getattr(command, "device_id", None))
@@ -166,17 +167,8 @@ class DeviceCommandService:
                     )
 
             # 2c. If no explicit ID was supplied, resolve the default device scoped to the user's farm
-            if db_device is None and not raw_id and all_devices:
-                if farm_id:
-                    for d in all_devices:
-                        if str(d.farm_id) == farm_id:
-                            db_device = d
-                            break
-                if db_device is None and not is_admin:
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Từ chối truy cập (Zero-Trust): Không tìm thấy thiết bị nào thuộc trang trại của bạn.",
-                    )
+            if db_device is None and not raw_id:
+                raise control_error('TARGET_SELECTION_REQUIRED', 'Cần chọn thiết bị/trạm và kênh bơm; không tự chọn thiết bị đầu tiên.')
         else:
             # Stateless / No-DB mode: block non-admin from injecting an arbitrary foreign tb_device_id
             if not is_admin and cmd_tb_id:
@@ -213,35 +205,57 @@ class DeviceCommandService:
                 )
 
         # 2e. Authoritative ThingsBoard ID extraction (always prefer DB metadata over client payload)
-        if db_device is not None:
-            target_tb_id = _extract_device_tb_id(db_device) or str(db_device.id)
-        elif is_admin and cmd_tb_id:
-            target_tb_id = cmd_tb_id
-        else:
-            target_tb_id = explicit_dev_id or self.settings.thingsboard_device_id
+        from app.services.pump_control_mapping import control_binding, control_bindings, mapping_issues, CONFIG_HELP
+        if db_device is None:
+            raise control_error('INVALID_TARGET', 'Chưa xác minh được thiết bị nội bộ và mapping điều khiển. '+CONFIG_HELP)
+        if mapping_issues(db_device):
+            raise control_error('CONTROL_MAPPING_INVALID', 'Mapping thiếu hoặc sai trường: '+','.join(mapping_issues(db_device)))
+        binding = control_binding(db_device, command.channel_id)
+        if not binding:
+            code = 'INVALID_CHANNEL' if command.channel_id else 'CONTROL_CHANNEL_REQUIRED' if control_bindings(db_device) else 'CONTROL_MAPPING_MISSING'
+            raise control_error(code, CONFIG_HELP if code=='CONTROL_MAPPING_MISSING' else 'Cần chọn một kênh điều khiển hợp lệ thuộc đúng thiết bị này.')
+        if not binding.get('tb_device_id'):
+            raise control_error('DEVICE_TRANSPORT_UNCONFIGURED', 'Thiếu ThingsBoard ID của thiết bị.')
+        farm_id = str(db_device.farm_id)
+        target_tb_id = binding['tb_device_id']
 
         target_device_id = str(db_device.id) if db_device else (target_tb_id or "default_pump")
         action = "on" if command.enabled else "off"
+        bound_args = {'device_id':target_device_id,'action':action,'tb_device_id':target_tb_id,
+                      'channel_id':binding['channel_id'],'control_binding_hash':binding['fingerprint'],
+                      'duration_minutes':command.duration_minutes,'manual_override':bool(command.manual_override)}
 
         # 3. Two-Step Human Confirmation
-        if command.enabled:
+        if command.enabled or command.duration_minutes is not None:
             # Turning ON requires confirmation token
             if not command.action_id:
+                self._safety_device_id=target_device_id
+                measured,forecast=await self._get_latest_telemetry_for_interlock(farm_id)
+                preflight=IoTSafetyInterlock.evaluate_control_request(target_device_id,'pump',action,soil_moisture_pct=measured,forecast_rain_mm=forecast,user_role=role,is_confirmed=False,manual_request=True)
+                if preflight['status']!='PENDING_CONFIRMATION':raise control_error(next(iter(preflight.get('interlocks_triggered',[])),'SAFETY_BLOCKED'),preflight['reason'])
                 # Issue new confirmation token
                 action_id = create_pending_action(
                     tool_name="device.control",
-                    arguments={"device_id": target_device_id, "action": action, "tb_device_id": target_tb_id},
+                    arguments=bound_args,
                     user_id=str(current_user.id),
                     farm_id=farm_id or "default",
+                    session_id=command.session_id or str(__import__('uuid').uuid4()),
                 )
+                from app.core.action_confirmation import get_pending_action
+                pending=get_pending_action(action_id)
                 logger.info(
-                    "Generated pending action for pump activation: user=%s, action_id=%s, target=%s",
+                    "Generated pending action for pump activation: user=%s, target=%s",
                     current_user.id,
-                    action_id,
                     target_tb_id,
                 )
                 return PumpControlResponse(
                     enabled=False,
+                    session_id=pending.session_id,
+                    confirmation_details={'farm_id':farm_id,'device_id':target_device_id,'device_name':db_device.name,'channel_id':binding['channel_id'],'duration_minutes':command.duration_minutes,
+                        'initial_action':action,'reversal_action':('off' if command.enabled else 'on') if command.duration_minutes is not None else None,'backend_timed_control':True,
+                        'warnings':preflight.get('warnings',[]),'control_mode':'manual',
+                        'soil_moisture_vwc_pct':measured,'forecast_rain_mm':forecast,'forecast_window':'hôm nay + ngày mai, Asia/Ho_Chi_Minh',
+                        'checked_at':datetime.now(timezone.utc).isoformat(),'rechecked_on_resume':True},
                     status="pending_confirmation",
                     execution_state="pending_confirmation",
                     requested=True,
@@ -250,7 +264,7 @@ class DeviceCommandService:
                     action_id=action_id,
                     device_id=target_device_id,
                     tb_device_id=target_tb_id,
-                    message="Thao tác bật máy bơm yêu cầu xác nhận 2 bước. Vui lòng xác nhận với action_id được cung cấp.",
+                    message="Thao tác máy bơm yêu cầu xác nhận 2 bước. " + ' '.join(preflight.get('warnings',[])),
                 )
 
             # Validate and consume single-use token atomically
@@ -260,12 +274,13 @@ class DeviceCommandService:
                 farm_id=farm_id,
                 device_id=target_device_id,
                 action=action,
+                arguments=bound_args,
+                session_id=command.session_id,
             )
             if not valid:
                 logger.warning(
-                    "Invalid or forged confirmation token: user=%s, action_id=%s, reason=%s",
+                    "Invalid or forged confirmation token: user=%s, reason=%s",
                     current_user.id,
-                    command.action_id,
                     err_reason,
                 )
                 raise HTTPException(
@@ -274,12 +289,11 @@ class DeviceCommandService:
                 )
 
         # 4. Fresh Sensor & Agronomic Safety Interlock
-        if command.enabled and not getattr(command, "manual_override", False):
-            # Retrieve telemetry if not provided
-            if soil_moisture_pct is None:
-                soil_moisture_pct = getattr(command, "soil_moisture_pct", None)
-            if soil_moisture_pct is None:
-                soil_moisture_pct, forecast_rain_mm = await self._get_latest_telemetry_for_interlock(farm_id)
+        if command.enabled:
+            # Neither approval, caller-provided readings nor manual_override are
+            # authority to replace fresh server-owned safety inputs.
+            self._safety_device_id = target_device_id
+            soil_moisture_pct, forecast_rain_mm = await self._get_latest_telemetry_for_interlock(farm_id)
 
             eval_res = IoTSafetyInterlock.evaluate_control_request(
                 device_id=target_device_id,
@@ -287,8 +301,9 @@ class DeviceCommandService:
                 action=action,
                 soil_moisture_pct=soil_moisture_pct,
                 forecast_rain_mm=forecast_rain_mm,
-                user_role=str(current_user.role),
+                user_role=role,
                 is_confirmed=True,
+                manual_request=True,
             )
 
             if not eval_res["allowed"]:
@@ -311,11 +326,17 @@ class DeviceCommandService:
                 )
 
         # 5. Dispatch RPC & Telemetry Update to ThingsBoard Transport
-        tb_res = await self._dispatch_rpc(
-            device_id=target_tb_id or target_device_id,
-            enabled=command.enabled,
-            db_device=db_device,
-        )
+        try:
+            tb_res = await self._dispatch_control(
+                device_id=target_tb_id or target_device_id,
+                enabled=command.enabled,
+                db_device=db_device,
+                channel_id=binding['channel_id'],
+                duration_minutes=command.duration_minutes,
+                user_id=str(current_user.id),approval_id=command.action_id,session_id=command.session_id,
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from None
 
         # 6. Audit Logging
         logger.info(
@@ -333,22 +354,47 @@ class DeviceCommandService:
             requested=True,
             acknowledged=True,
             observed=None,  # Observed state will be confirmed via incoming telemetry
+            cycle=tb_res.get('cycle'),
             action_id=command.action_id,
             device_id=target_device_id,
             tb_device_id=target_tb_id,
-            message=tb_res.get("message", f"Lệnh {action} máy bơm đã được chuyển tới ThingsBoard."),
+            command_seq=tb_res.get('command_seq'),
+            acknowledged_at=tb_res.get('acknowledged_at'),
+            message=(tb_res.get("message") or f"Lệnh {action} máy bơm đã được chuyển tới ThingsBoard.") + (' ' + ' '.join(eval_res.get('warnings',[])) if command.enabled else ''),
         )
 
     async def _get_latest_telemetry_for_interlock(
         self, farm_id: Optional[str]
     ) -> Tuple[Optional[float], Optional[float]]:
-        """Fetch latest soil moisture and forecast rain for interlock validation."""
-        try:
-            from app.services.thingsboard_snapshot import ThingsBoardSnapshotService
-            # In live production, fetch snapshot
-        except Exception:
-            pass
-        return None, None
+        """Fetch latest soil moisture and forecast rain concurrently for interlock validation."""
+        import asyncio
+
+        async def _read_moisture() -> Optional[float]:
+            try:
+                from app.mcp.core.operational_policy import current_safety
+                return await current_safety(UUID(str(farm_id)))
+            except Exception:
+                return None
+
+        async def _read_rain() -> Optional[float]:
+            try:
+                from app.mcp.core.operational_policy import current_rain
+                return await current_rain(UUID(str(farm_id)))
+            except Exception:
+                return None
+
+        moisture, rain = await asyncio.gather(_read_moisture(), _read_rain())
+        return (moisture, rain)
+
+    async def _dispatch_control(self,device_id,enabled,db_device,channel_id=None,duration_minutes=None,user_id=None,approval_id=None,session_id=None):
+        from app.services.pump_cycles import pump_cycle_worker
+        from app.services.pump_control_mapping import control_binding
+        binding=control_binding(db_device,channel_id)
+        if not binding:raise ValueError('CONTROL_MAPPING_MISSING')
+        return await pump_cycle_worker.dispatch(
+            lambda:self._dispatch_rpc(device_id,enabled,db_device=db_device,channel_id=channel_id,duration_minutes=None),
+            device=db_device,binding=binding,enabled=enabled,duration_minutes=duration_minutes,
+            user_id=user_id,approval_id=approval_id,session_id=session_id)
 
     async def _dispatch_rpc(
         self,
@@ -356,18 +402,29 @@ class DeviceCommandService:
         enabled: bool,
         db_device: Optional[Device] = None,
         duration_minutes: Optional[float] = None,
+        channel_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Dispatch RPC to ThingsBoard and update attributes/telemetry."""
-        if enabled and duration_minutes is not None and not (db_device and (db_device.metadata_ or {}).get('supports_timed_control')):
+        from app.services.pump_control_mapping import control_binding
+        binding = control_binding(db_device, channel_id) if db_device else None
+        if not binding:
+            raise ValueError('Thiết bị chưa có mapping RPC điều khiển bơm hợp lệ.')
+        if binding and binding['source'] == 'explicit_mapping' and channel_id is None:
+            raise ValueError('Cần chọn và xác nhận đúng kênh điều khiển trong chat trước khi thực thi mapping RPC.')
+        if enabled and duration_minutes is not None and not (binding and binding['supports_timed_control']):
             raise ValueError('Thiết bị chưa hỗ trợ tự tắt theo thời lượng; không gửi lệnh bật không giới hạn.')
         settings = self.settings
-        if not settings.thingsboard_device_id and not device_id:
+        if not binding.get('tb_device_id'):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Chưa cấu hình ThingsBoard device",
             )
 
-        target_id = _clean_id(device_id) or _clean_id(settings.thingsboard_device_id)
+        target_id = binding['tb_device_id']
+        if _clean_id(device_id) != target_id:
+            raise ValueError('Đích RPC không khớp mapping của thiết bị.')
+        if binding and binding.get('tb_device_id') and target_id != binding['tb_device_id']:
+            raise ValueError('Đích RPC không khớp mapping của thiết bị.')
         if not target_id:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -383,72 +440,73 @@ class DeviceCommandService:
         tb_headers = {"X-Authorization": f"Bearer {tb_token}"}
         pump_num = 1 if enabled else 0
 
-        # 1. Update ThingsBoard Telemetry & Shared Attributes so TB history and devices reflect the new state immediately
-        telemetry_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{target_id}/timeseries/ANY"
-        attributes_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/telemetry/DEVICE/{target_id}/SHARED_SCOPE"
-        attr_payload = {
-            "pump": pump_num,
-            "pump_status": enabled,
-            "setValue": enabled,
-            "setPump": enabled,
-        }
-
-        if enabled and duration_minutes is not None:
-            attr_payload = {'requested_duration_seconds':int(duration_minutes * 60)}
-        telemetry_ok = False
-        attr_ok = False
+        # Synchronize ThingsBoard SHARED_SCOPE desired state alongside oneway RPC.
+        # STM32 firmware (Poll_TB_Pump_State every 10s) actively queries SHARED_SCOPE
+        # `pump` and overrides the physical relay if SHARED_SCOPE is stale; syncing
+        # SHARED_SCOPE prevents the pump from bouncing back after OFF and guarantees
+        # convergence if a single UART/4G RPC packet is missed.
+        # Device telemetry still exclusively owns the observed `pump` timeseries value.
         last_tb_error: Optional[str] = None
+        shared_attr_updated = False
+        base_tb_url = settings.thingsboard_url.rstrip("/")
+        attributes_url = f"{base_tb_url}/api/plugins/telemetry/DEVICE/{target_id}/SHARED_SCOPE"
+        oneway_url = f"{base_tb_url}/api/plugins/rpc/oneway/{target_id}"
 
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        attr_key = binding.get("coil_name") if binding["rpc_method"] == "set_coil" and binding.get("coil_name") else binding["channel_id"]
+        attr_payload: Dict[str, Any] = {attr_key: pump_num}
+        if attr_key != "pump" and binding["channel_id"] == "pump":
+            attr_payload["pump"] = pump_num
+
+        params: Any = {"coil_name": binding["coil_name"], "value": enabled} if binding["rpc_method"] == "set_coil" else enabled
+        if enabled and duration_minutes is not None:
+            params["duration_seconds"] = int(duration_minutes * 60)
+        rpc_payload = {"method": binding["rpc_method"], "params": params}
+
+        rpc_result = None
+        async with httpx.AsyncClient(timeout=settings.thingsboard_request_timeout_seconds) as client:
+            # 1. Update SHARED_SCOPE desired state first so active firmware polling never reverts the relay
+            if not (enabled and duration_minutes is not None):
+                try:
+                    attr_resp = await client.post(attributes_url, json=attr_payload, headers=tb_headers)
+                    if attr_resp.status_code == 401:
+                        refreshed = await get_tb_token(force_refresh=True)
+                        if refreshed:
+                            tb_headers = {"X-Authorization": f"Bearer {refreshed}"}
+                            attr_resp = await client.post(attributes_url, json=attr_payload, headers=tb_headers)
+                    shared_attr_updated = attr_resp.status_code in (200, 201, 202, 204)
+                    if not shared_attr_updated:
+                        logger.warning(
+                            "ThingsBoard SHARED_SCOPE sync returned HTTP %s for device=%s",
+                            attr_resp.status_code,
+                            target_id,
+                        )
+                except httpx.HTTPError as attr_err:
+                    logger.warning(
+                        "ThingsBoard SHARED_SCOPE sync error for device=%s: %s",
+                        target_id,
+                        type(attr_err).__name__,
+                    )
+
+            # 2. Dispatch immediate oneway RPC to Edge Device
             try:
-                ts_resp = await client.post(telemetry_url, json={"pump_command_requested": pump_num}, headers=tb_headers)
-                if ts_resp.status_code == 401:
+                resp = await client.post(oneway_url, json=rpc_payload, headers=tb_headers)
+                if resp.status_code == 401:
                     refreshed = await get_tb_token(force_refresh=True)
                     if refreshed:
                         tb_headers = {"X-Authorization": f"Bearer {refreshed}"}
-                        ts_resp = await client.post(telemetry_url, json={"pump_command_requested": pump_num}, headers=tb_headers)
-                telemetry_ok = ts_resp.status_code in (200, 201, 202, 204)
-                if not telemetry_ok:
-                    last_tb_error = f"timeseries HTTP {ts_resp.status_code}"
-                    logger.warning("ThingsBoard telemetry update returned %s for %s", ts_resp.status_code, target_id)
-
-                attr_resp = await client.post(attributes_url, json=attr_payload, headers=tb_headers)
-                attr_ok = attr_resp.status_code in (200, 201, 202, 204)
-                if not attr_ok:
-                    last_tb_error = f"shared_attributes HTTP {attr_resp.status_code}"
-                    logger.warning("ThingsBoard shared attributes update returned %s for %s", attr_resp.status_code, target_id)
+                        resp = await client.post(oneway_url, json=rpc_payload, headers=tb_headers)
+                if resp.status_code in (200, 202, 204):
+                    rpc_result = {"status": "oneway_dispatched", "method": rpc_payload["method"]}
                 else:
-                    logger.info("ThingsBoard telemetry & shared attributes updated for %s: pump=%s", target_id, pump_num)
-            except Exception as e:
-                last_tb_error = str(e)
-                logger.warning("Could not update ThingsBoard pump telemetry/attributes for %s: %s", target_id, e)
-
-        # 2. Dispatch RPC to Edge Device (oneway signatures supported by STM32 firmware)
-        oneway_url = f"{settings.thingsboard_url.rstrip('/')}/api/plugins/rpc/oneway/{target_id}"
-        rpc_methods = [
-            {"method": "set_coil", "params": {"coil_name": "pump", "value": enabled}},
-            {"method": "setValue", "params": enabled},
-            {"method": "setPump", "params": enabled},
-        ]
-
-        if enabled and duration_minutes is not None:
-            # Only configured timed-capable devices may receive this contract.
-            # Never fall back to an untimed RPC for a timed request.
-            rpc_methods = [{'method':'set_coil', 'params':{'coil_name':'pump', 'value':True, 'duration_seconds':int(duration_minutes * 60)}}]
-
-        rpc_result = None
-        async with httpx.AsyncClient(timeout=3.0) as client:
-            for p in rpc_methods:
-                try:
-                    resp = await client.post(oneway_url, json=p, headers=tb_headers)
-                    if resp.status_code in (200, 202):
-                        rpc_result = {"status": "oneway_dispatched", "method": p["method"]}
-                        break
                     last_tb_error = f"rpc HTTP {resp.status_code}"
-                except Exception as e:
-                    last_tb_error = str(e)
+            except httpx.TimeoutException:
+                last_tb_error = "Hết thời gian chờ ThingsBoard; chưa xác minh lệnh đã được tiếp nhận. Kiểm tra telemetry trước khi gửi lệnh mới."
+                logger.warning("ThingsBoard pump RPC timed out: device=%s", target_id)
+            except httpx.RequestError as e:
+                last_tb_error = f"{type(e).__name__}: không thể kết nối ThingsBoard"
+                logger.warning("ThingsBoard pump RPC transport failed: device=%s, error=%s", target_id, type(e).__name__)
 
-        if rpc_result is None and (not attr_ok or enabled and duration_minutes is not None):
+        if rpc_result is None:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=f"Không thể gửi lệnh điều khiển tới thiết bị ThingsBoard ({target_id}): {last_tb_error or 'Lỗi kết nối'}",
@@ -475,7 +533,7 @@ class DeviceCommandService:
             "raw": {
                 "pump": pump_num,
                 "rpc": rpc_result,
-                "shared_attributes_updated": attr_ok,
-                "telemetry_updated": telemetry_ok,
+                "shared_attributes_updated": shared_attr_updated,
+                "telemetry_updated": False,
             },
         }

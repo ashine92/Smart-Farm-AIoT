@@ -53,7 +53,7 @@ class ModelParameters(BaseModel):
     image_input_height: Optional[int] = 160
     image_channel_count: Optional[int] = 3
     image_resize_mode: Optional[str] = "squash"
-    labels: List[str] = Field(default_factory=lambda: list(EXPECTED_CLASSES))
+    labels: List[str] = Field(default_factory=list)
     has_visual_anomaly_detection: bool = False
     sensorType: Optional[str] = "camera"
 
@@ -214,7 +214,10 @@ class EdgeImpulseInferenceClient:
                             if k.lower().replace(" ", "_") == cls_name.lower().replace(" ", "_"):
                                 matched_val = v
                                 break
-                    scores[cls_name] = round(float(matched_val or 0.0), 4)
+                    import math
+                    if matched_val is None or isinstance(matched_val,bool) or not math.isfinite(float(matched_val)) or not 0<=float(matched_val)<=1:
+                        raise EdgeImpulseInferenceError('MODEL_OUTPUT_INVALID: Thiếu nhãn hoặc confidence ngoài miền [0,1].')
+                    scores[cls_name] = float(matched_val)
 
                 # Determine top prediction
                 sorted_scores = sorted(scores.items(), key=lambda x: x[1], reverse=True)
@@ -244,9 +247,12 @@ class EdgeImpulseInferenceClient:
                 timing_info["total_latency_ms"] = round(timing_info.get("classification", 0) + timing_info.get("dsp", 0) + network_latency_ms, 2)
 
                 model_metadata = {
+                    'model_version':(self._cached_model_info.project.get('deployVersion') or self._cached_model_info.project.get('version')) if self._cached_model_info else None,
+                    'version_status':'reported_by_runtime' if self._cached_model_info else 'unverified',
+                    'labels':list(raw_classification),
                     "resize_mode": result.get("resizeMode", "squash"),
                     "input_dimensions": result.get("resized", {}),
-                    "engine": "Edge Impulse Docker Runtime (Linux x86_64)",
+                    "engine": "Edge Impulse HTTP runtime; không phải inference được xác minh trên STM32",
                 }
 
                 return DiseaseClassificationResult(

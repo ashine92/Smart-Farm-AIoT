@@ -23,6 +23,20 @@ const directory = await mkdtemp(join(tmpdir(),'farm-interaction-render-'));
 const compiled = join(directory,'render.mjs');
 await writeFile(compiled,output[0].code);
 const { render } = await import(pathToFileURL(compiled).href);
+
+test('Pump payload preserves backend preview duration without inventing auto-stop',()=>{
+  const html=render({kind:'approval',tool_name:'device.control',pump_action:'on',duration_minutes:5/60,status:'PENDING',title:'Bật bơm',action_id:'p'});
+  assert.match(html,/Xác nhận gửi lệnh Bật/);assert.match(html,/5 giây/);
+  assert.doesNotMatch(html,/Hành động bơm|Thời lượng bơm \(giây\)|Tạo bản xác nhận mới/);
+  assert.match(html,/Xác nhận/);
+  assert.match(html,/Xác nhận cả hai lệnh/);
+  assert.match(html,/Lệnh bật lại vẫn phải qua kiểm tra an toàn và quyền hiện tại/);
+  assert.doesNotMatch(html,/role="timer"/);
+  const unspecified=render({kind:'approval',tool_name:'device.control',pump_action:'on',status:'PENDING',title:'Bật bơm',action_id:'p-empty'});
+  assert.doesNotMatch(unspecified,/Thời lượng:|role="timer"/);
+  const accepted=render({kind:'approval',tool_name:'device.control',pump_action:'on',status:'EXECUTED',title:'Bật bơm',duration_minutes:5/60,rpc_accepted_at:new Date().toISOString()});
+  assert.match(accepted,/5 giây/);assert.match(accepted,/RPC đã tiếp nhận/);assert.doesNotMatch(accepted,/Đã thực thi/);
+});
 await unlink(compiled);
 await rmdir(directory);
 await bundle.close();
@@ -48,5 +62,16 @@ test('Expired and consumed cards cannot offer execution buttons', () => {
   for (const state of [{status:'EXECUTED'}, {status:'DECLINED'}, {status:'PENDING',expires_at:'2000-01-01T00:00:00Z'}]) {
     const html = render({kind:'approval',title:'Bật bơm',...state});
     assert.doesNotMatch(html,/<button/);
+  }
+});
+
+test('approved/unknown/cancelled states never claim successful execution or offer another submit', () => {
+  const approved = render({ action_id: 'a', kind: 'approval', title: 'GPS', status: 'APPROVED' });
+  assert.match(approved, /Đã phê duyệt, chưa xác minh thực thi/);
+  assert.doesNotMatch(approved, /<button|Đã thực thi thành công/);
+  for (const status of ['UNKNOWN', 'CANCELLED', 'FAILED', 'EXECUTING']) {
+    const html = render({ action_id: 'a', kind: 'approval', title: 'GPS', status });
+    assert.doesNotMatch(html, /<button/);
+    assert.match(html, new RegExp(`data-action-status="${status}"`));
   }
 });

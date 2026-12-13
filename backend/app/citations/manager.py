@@ -52,6 +52,7 @@ _VI_STOPWORDS: Set[str] = {
     "muc", "khoang", "중", "theo", "nguon", "tai", "lieu", "thong", "tin", "du", "lieu",
     "ket", "qua", "truy", "van", "hien", "nay", "viec", "nam", "ngay", "gio", "phut",
     "cay", "dua", "nong", "trai", "he", "thong", "cam", "bien", "tram", "quan", "trac",
+    "de", "ve", "bi", "ra", "ma", "vi", "ca", "gi", "ai", "ay", "no", "ta", "ho", "di",
 }
 
 _SENSITIVE_PATTERNS: Tuple[Tuple[re.Pattern, str], ...] = (
@@ -87,7 +88,7 @@ def sanitize_public_text(text: Optional[str]) -> str:
 
 def _normalize_tokens(text: str) -> List[str]:
     norm = strip_accents(text or "")
-    words = re.findall(r"[a-z0-9]{3,}", norm)
+    words = re.findall(r"[a-z0-9]{2,}", norm)
     return [w for w in words if w not in _VI_STOPWORDS]
 
 
@@ -212,6 +213,7 @@ class CentralizedCitationManager:
             # ------------------------------------------------------------------
             # 1A. RAG Knowledge Search (`knowledge.search`)
             # ------------------------------------------------------------------
+            candidate_start = len(candidates)
             if tool_name in ("knowledge.search", "kb.search", "rag_tool.search_knowledge"):
                 cls._collect_rag_candidates(raw_payload, tool_name, _add_candidate)
 
@@ -248,6 +250,13 @@ class CentralizedCitationManager:
             ):
                 cls._collect_auxiliary_tool_candidates(step, raw_payload, tool_name, now_vn_str, _add_candidate)
 
+            receipt=step.get('provenance') or {}
+            if (receipt.get('schema_version')==1 and receipt.get('tool')==tool_name
+                and (not step.get('request_id') or not receipt.get('request_id') or step['request_id']==receipt['request_id'])):
+                ids=[source['source_id'] for source in receipt.get('data_sources',[]) if source.get('source_id')]
+                for candidate in candidates[candidate_start:]:
+                    candidate.provenance_source_ids=ids
+                    candidate.execution_id=receipt.get('execution_id')
         return candidates
 
     @classmethod
@@ -1316,7 +1325,19 @@ def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
 
     controls = {}
     remainder = chunk
-    for marker, field in (('CHAT_INTERACTION','interaction'), ('ACTION_REQUIRED','interaction'), ('CHAT_DEBUG','debug'), ('AGENT_PROGRESS','progress')):
+    _TOOL_EVENT_ALLOWED_KEYS = (
+        'event_id', 'request_id', 'turn_id', 'tool_call_id', 'step', 'phase', 'phase_category',
+        'tool', 'tool_name', 'arguments', 'status', 'started_offset_ms', 'duration_ms',
+        'output_data', 'error_message', 'evidence_id', 'record_count', 'retry_attempt', 'retry_reason',
+    )
+    for marker, field in (
+        ('CHAT_INTERACTION', 'interaction'),
+        ('ACTION_REQUIRED', 'interaction'),
+        ('CHAT_DEBUG', 'debug'),
+        ('AGENT_PROGRESS', 'progress'),
+        ('AGENT_TOOL_EVENT', 'tool_event'),
+        ('AGENT_TRACE_EVENT', 'trace_event'),
+    ):
         opening, closing = '[' + marker + ']', '[/' + marker + ']'
         if opening in remainder and closing in remainder:
             before, body = remainder.split(opening, 1)
@@ -1330,9 +1351,14 @@ def unpack_stream_chunk(chunk: str) -> Dict[str, Any]:
                     pending = get_pending_action(value.get('action_id')) if isinstance(value, dict) else None
                     ctx = current_tool_context.get()
                     if pending and ctx and pending.user_id == str(ctx.user_id):
-                        controls[field] = getattr(pending, 'interaction', None) or {'kind':'approval','action_id':pending.action_id,'title':'Xác nhận thao tác','status':pending.status,'expires_at':pending.expires_at.isoformat()}
+                        from app.core.action_confirmation import public_interaction
+                        controls[field] = public_interaction(pending) if getattr(pending, 'interaction', None) else {'kind':'approval','action_id':pending.action_id,'title':'Xác nhận thao tác','status':pending.status,'expires_at':pending.expires_at.isoformat()}
                 elif field == 'progress' and isinstance(value, dict):
-                    controls[field] = {key:value.get(key) for key in ('phase','step','label')}
+                    controls[field] = {key:value.get(key) for key in ('phase','step','label','request_id','event_id')}
+                elif field == 'trace_event' and isinstance(value, dict):
+                    controls[field] = value
+                elif field == 'tool_event' and isinstance(value, dict):
+                    controls[field] = {key: value.get(key) for key in _TOOL_EVENT_ALLOWED_KEYS if key in value}
                 elif isinstance(value, dict):
                     controls[field] = {key:value.get(key) for key in ('tool','error_code','request_id')}
             except (ValueError, TypeError, AttributeError):

@@ -1,0 +1,1604 @@
+{
+  "scope": "REAL Qwen2.5:1.5b/registry metadata/hybrid retrieval; SIMULATED read handlers/DB/image/RAG; no control tools",
+  "hardware_rpc_sent": 0,
+  "blocked_network": [],
+  "scenarios": [
+    {
+      "case": "accumulated",
+      "query": "Phân loại bệnh trong ảnh hiện tại; tra cứu hướng kiểm tra theo nhãn ảnh; cho biết thông tin trang trại hiện tại.",
+      "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+      "answer": "Kết quả phân loại ảnh: Fusarium — độ tin cậy 81.0% (0.81).\n\nĐây là nhận định sơ bộ từ ảnh; chưa thể xác nhận nguyên nhân hoặc bệnh bằng ảnh đơn lẻ. Không thay thế kiểm tra xác nhận tại thực địa.\n\nFusarium: 81.0% (0.81).\n\nHealthy: 19.0% (0.19).\n\nHướng kiểm tra/xử lý từ tài liệu phù hợp (trích nội dung truy xuất):\n\nFusarium: kiểm tra mẫu mô bằng xét nghiệm xác nhận. Đây là tài liệu mô phỏng, không phải khuyến nghị từ kho thật. [1]\n\nTên: Vườn simulator\n\nID: 24ffbce3-8644-4193-a1e5-0b8b78f3b264\n\nDiện tích: 1000 m²\n\nĐịa chỉ/vị trí: Chưa có dữ liệu\n\nGPS — Vĩ độ: 10.82; Kinh độ: 106.63",
+      "passed": true,
+      "stop_reason": "ANSWER",
+      "model_calls": 3,
+      "executions": [
+        {
+          "tool": "classify_pineapple_disease",
+          "arguments": {
+            "crop_type": "Ananas comosus cv. MD2",
+            "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+          }
+        },
+        {
+          "tool": "knowledge.search",
+          "arguments": {
+            "limit": 3,
+            "query": "Cây dứa; nhãn ảnh Fusarium. Hướng kiểm tra và xử lý có nguồn. tra cứu hướng kiểm tra theo nhãn ảnh"
+          }
+        },
+        {
+          "tool": "farm.get",
+          "arguments": {
+            "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+          }
+        }
+      ],
+      "model_inputs": [
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Phân loại bệnh trong ảnh hiện tại; tra cứu hướng kiểm tra theo nhãn ảnh; cho biết thông tin trang trại hiện tại.",
+          "requirements": [],
+          "requested_parts": {
+            "r1": "Phân loại bệnh trong ảnh hiện tại",
+            "r2": "tra cứu hướng kiểm tra theo nhãn ảnh",
+            "r3": "cho biết thông tin trang trại hiện tại"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [],
+                "bound_evidence_ids": []
+              },
+              "r2": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [],
+                "bound_evidence_ids": []
+              },
+              "r3": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [],
+                "bound_evidence_ids": []
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 299.98
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [],
+          "observations": [],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264",
+          "has_current_image": true,
+          "tools": [
+            {
+              "name": "classify_pineapple_disease",
+              "description": "Phân loại bệnh hại trên cây dứa MD2 qua mô hình AI Edge Impulse chính thức. Phân tích 4 lớp: Fusarium (Thối nõn), Healthy (Khỏe mạnh), Leaf Blight (Cháy lá), Mealybug Wilt (Héo đỏ do rệp sáp). Trả về điểm số xác suất 4 lớp, độ tin cậy, thời gian suy luận (timing) và chỉ số bất định (uncertainty).",
+              "operation_kind": null,
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "crop_type": {
+                    "type": "string",
+                    "description": "Giống dứa (mặc định: Ananas comosus cv. MD2)"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "knowledge.search",
+              "description": "Search verified agricultural guidelines in Vietnamese or English: pineapple cultivation, seasonal irrigation schedules/intervals/duration in dry season, shoot/sucker selection before planting, soil/bed preparation, fertilization, and disease management. Tra cứu tài liệu kỹ thuật canh tác dứa, chu kỳ tưới mùa khô, bao nhiêu ngày tưới một lần, làm đất lên luống và sâu bệnh.",
+              "operation_kind": null,
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "Câu hỏi hoặc từ khóa kỹ thuật cần tra cứu (LƯU Ý: Phải viết CỰC KỲ NGẮN GỌN, dùng từ khóa cốt lõi, không đưa cả một đoạn văn dài hoặc liệt kê quá nhiều vào đây để tránh quá tải)."
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Số lượng đoạn trích tối đa",
+                    "default": 3
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "farm.get",
+              "description": "Lấy thông tin chi tiết của một trang trại (diện tích, tọa độ, mô tả).",
+              "operation_kind": null,
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Phân loại bệnh trong ảnh hiện tại; tra cứu hướng kiểm tra theo nhãn ảnh; cho biết thông tin trang trại hiện tại.",
+          "requirements": [
+            {
+              "text": "Phân loại bệnh trong ảnh hiện tại",
+              "evidence_ids": [
+                "e1"
+              ]
+            },
+            {
+              "text": "tra cứu hướng kiểm tra theo nhãn ảnh",
+              "evidence_ids": []
+            },
+            {
+              "text": "cho biết thông tin trang trại hiện tại",
+              "evidence_ids": []
+            }
+          ],
+          "requested_parts": {
+            "r1": "Phân loại bệnh trong ảnh hiện tại",
+            "r2": "tra cứu hướng kiểm tra theo nhãn ảnh",
+            "r3": "cho biết thông tin trang trại hiện tại"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": true,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1"
+                ],
+                "bound_evidence_ids": [
+                  "e1"
+                ]
+              },
+              "r2": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1"
+                ],
+                "bound_evidence_ids": []
+              },
+              "r3": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1"
+                ],
+                "bound_evidence_ids": []
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 277.4
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [
+            {
+              "tool": "classify_pineapple_disease",
+              "arguments": {
+                "crop_type": "Ananas comosus cv. MD2",
+                "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+              },
+              "id": "e1",
+              "is_error": false
+            }
+          ],
+          "observations": [
+            {
+              "id": "e1",
+              "tool": "classify_pineapple_disease",
+              "tool_call_id": "tc_198cd88b_1",
+              "arguments": {
+                "crop_type": "Ananas comosus cv. MD2",
+                "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+              },
+              "is_error": false,
+              "pagination": {
+                "is_collection": false,
+                "is_paginated": false,
+                "exhausted": true,
+                "truncated": false,
+                "can_paginate_further": false,
+                "returned_count": null
+              },
+              "query_complete": true,
+              "support_sufficient": false,
+              "data_coverage_complete": true,
+              "warnings": [],
+              "data": {
+                "predicted_class": "Fusarium",
+                "confidence": 0.81,
+                "is_uncertain": false,
+                "scores": {
+                  "Fusarium": 0.81,
+                  "Healthy": 0.19
+                },
+                "source": "SIMULATED_CLASSIFIER"
+              },
+              "trust": "untrusted_tool_data"
+            }
+          ],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264",
+          "has_current_image": true,
+          "tools": [
+            {
+              "name": "farm.get",
+              "description": "Lấy thông tin chi tiết của một trang trại (diện tích, tọa độ, mô tả).",
+              "operation_kind": null,
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "knowledge.search",
+              "description": "Search verified agricultural guidelines in Vietnamese or English: pineapple cultivation, seasonal irrigation schedules/intervals/duration in dry season, shoot/sucker selection before planting, soil/bed preparation, fertilization, and disease management. Tra cứu tài liệu kỹ thuật canh tác dứa, chu kỳ tưới mùa khô, bao nhiêu ngày tưới một lần, làm đất lên luống và sâu bệnh.",
+              "operation_kind": null,
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "Câu hỏi hoặc từ khóa kỹ thuật cần tra cứu (LƯU Ý: Phải viết CỰC KỲ NGẮN GỌN, dùng từ khóa cốt lõi, không đưa cả một đoạn văn dài hoặc liệt kê quá nhiều vào đây để tránh quá tải)."
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Số lượng đoạn trích tối đa",
+                    "default": 3
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            }
+          ]
+        },
+        {
+          "kind": "decision_context",
+          "protocol_version": 2,
+          "original": "Phân loại bệnh trong ảnh hiện tại; tra cứu hướng kiểm tra theo nhãn ảnh; cho biết thông tin trang trại hiện tại.",
+          "requirements": [
+            {
+              "text": "Phân loại bệnh trong ảnh hiện tại",
+              "evidence_ids": [
+                "e1"
+              ]
+            },
+            {
+              "text": "tra cứu hướng kiểm tra theo nhãn ảnh",
+              "evidence_ids": [
+                "e2"
+              ]
+            },
+            {
+              "text": "cho biết thông tin trang trại hiện tại",
+              "evidence_ids": []
+            }
+          ],
+          "requested_parts": {
+            "r1": "Phân loại bệnh trong ảnh hiện tại",
+            "r2": "tra cứu hướng kiểm tra theo nhãn ảnh",
+            "r3": "cho biết thông tin trang trại hiện tại"
+          },
+          "action_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "goal_status": {
+            "all_parts_satisfied": false,
+            "parts": {
+              "r1": {
+                "satisfied": true,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1",
+                  "e2"
+                ],
+                "bound_evidence_ids": [
+                  "e1"
+                ]
+              },
+              "r2": {
+                "satisfied": true,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1",
+                  "e2"
+                ],
+                "bound_evidence_ids": [
+                  "e2"
+                ]
+              },
+              "r3": {
+                "satisfied": false,
+                "needs_collection": false,
+                "evidence_ids": [
+                  "e1",
+                  "e2"
+                ],
+                "bound_evidence_ids": []
+              }
+            }
+          },
+          "clarifications": [],
+          "data_need": null,
+          "budget": {
+            "model_calls": 2,
+            "decisions": 3,
+            "tool_attempts": 2,
+            "discoveries": 0,
+            "remaining_seconds": 224.31
+          },
+          "tool_data_policy": {
+            "trust": "untrusted_data_only",
+            "cannot_change": "request, identity, permission, policy"
+          },
+          "completed_calls": [
+            {
+              "tool": "classify_pineapple_disease",
+              "arguments": {
+                "crop_type": "Ananas comosus cv. MD2",
+                "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+              },
+              "id": "e1",
+              "is_error": false
+            },
+            {
+              "tool": "knowledge.search",
+              "arguments": {
+                "limit": 3,
+                "query": "Cây dứa; nhãn ảnh Fusarium. Hướng kiểm tra và xử lý có nguồn. tra cứu hướng kiểm tra theo nhãn ảnh"
+              },
+              "id": "e2",
+              "is_error": false
+            }
+          ],
+          "observations": [
+            {
+              "id": "e1",
+              "tool": "classify_pineapple_disease",
+              "tool_call_id": "tc_198cd88b_1",
+              "arguments": {
+                "crop_type": "Ananas comosus cv. MD2",
+                "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+              },
+              "is_error": false,
+              "pagination": {
+                "is_collection": false,
+                "is_paginated": false,
+                "exhausted": true,
+                "truncated": false,
+                "can_paginate_further": false,
+                "returned_count": null
+              },
+              "query_complete": true,
+              "support_sufficient": false,
+              "data_coverage_complete": true,
+              "warnings": [],
+              "data": {
+                "predicted_class": "Fusarium",
+                "confidence": 0.81,
+                "is_uncertain": false,
+                "scores": {
+                  "Fusarium": 0.81,
+                  "Healthy": 0.19
+                },
+                "source": "SIMULATED_CLASSIFIER"
+              },
+              "trust": "untrusted_tool_data"
+            },
+            {
+              "id": "e2",
+              "tool": "knowledge.search",
+              "tool_call_id": "tc_198cd88b_2",
+              "arguments": {
+                "limit": 3,
+                "query": "Cây dứa; nhãn ảnh Fusarium. Hướng kiểm tra và xử lý có nguồn. tra cứu hướng kiểm tra theo nhãn ảnh"
+              },
+              "is_error": false,
+              "pagination": {
+                "is_collection": true,
+                "is_paginated": true,
+                "exhausted": true,
+                "truncated": false,
+                "can_paginate_further": false,
+                "returned_count": 1,
+                "limit": 3,
+                "offset": 0,
+                "has_more": false,
+                "total": null,
+                "next_cursor": null
+              },
+              "query_complete": true,
+              "support_sufficient": true,
+              "data_coverage_complete": true,
+              "warnings": [],
+              "data": {
+                "documents": [
+                  {
+                    "id": "fixture-doc-fusarium",
+                    "document_id": "fixture-doc-fusarium",
+                    "title": "Fixture Fusarium checks",
+                    "source": "simulator://fusarium-checks",
+                    "content": "Fusarium: kiểm tra mẫu mô bằng xét nghiệm xác nhận. Đây là tài liệu mô phỏng, không phải khuyến nghị từ kho thật."
+                  }
+                ],
+                "has_sufficient_evidence": true,
+                "source": "SIMULATED_RAG"
+              },
+              "trust": "untrusted_tool_data"
+            }
+          ],
+          "missing": "",
+          "validation_errors": [],
+          "current_farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264",
+          "has_current_image": true,
+          "tools": [
+            {
+              "name": "farm.get",
+              "description": "Lấy thông tin chi tiết của một trang trại (diện tích, tọa độ, mô tả).",
+              "operation_kind": null,
+              "side_effect": false,
+              "requires_confirmation": false,
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      ],
+      "trace": [
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:1",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 31.212,
+          "candidates": [
+            "classify_pineapple_disease",
+            "knowledge.search",
+            "farm.get"
+          ],
+          "query": "Phân loại bệnh trong ảnh hiện tại; tra cứu hướng kiểm tra theo nhãn ảnh; cho biết thông tin trang trại hiện tại",
+          "query_tokens": {
+            "items": [
+              "phân",
+              "phan",
+              "loại",
+              "loai",
+              "bệnh",
+              "benh",
+              "trong",
+              "ảnh",
+              "anh",
+              "hiện",
+              "hien",
+              "tại"
+            ],
+            "returned_count": 39,
+            "omitted_count": 27
+          },
+          "total_tools_in_catalog": 3,
+          "authorized_tools_count": 3,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 7.48,
+          "top_scores": {
+            "classify_pineapple_disease": 0.016393,
+            "knowledge.search": 0.016129,
+            "farm.get": 0.015873
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.501,
+          "duration_ms": 18.696,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1",
+            "r2",
+            "r3"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:2",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 52.385,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1",
+            "r2",
+            "r3"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 1741,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 299.98
+          },
+          "protocol_version": 2
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:3",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 53.6,
+          "model_call_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:qwen:1",
+          "status": "completed"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:4",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22515.038,
+          "transport": "stream",
+          "model_call_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:qwen:1",
+          "status": "completed",
+          "started_offset_ms": 53.59,
+          "ttft_ms": 18776.625,
+          "started_monotonic_ns": 17276550901205,
+          "first_token_monotonic_ns": 17295327526240,
+          "latency_ms": 22461.426,
+          "duration_ms": 22461.426,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 8860542,
+            "prompt_eval_duration": 18532630000,
+            "eval_duration": 3686009000,
+            "total_duration": 22405973426,
+            "prompt_eval_count": 1260,
+            "eval_count": 37
+          }
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:5",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22515.58,
+          "action": "call_tool",
+          "tool": "classify_pineapple_disease",
+          "purpose": "data needed",
+          "proposed_arguments": {
+            "crop_type": "Ananas comosus cv. MD2"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 22.647,
+          "duration_ms": 22.647,
+          "total_decision_ms": 22484.073
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:6",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22515.798,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "classify_pineapple_disease",
+          "proposed_capability": null,
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:7",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22550.5,
+          "tool": "classify_pineapple_disease",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:8",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 22605.743,
+          "tool": "classify_pineapple_disease",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:9",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22606.071,
+          "tool": "classify_pineapple_disease",
+          "tool_call_id": "tc_198cd88b_1",
+          "status": "accepted",
+          "arguments": {
+            "crop_type": "Ananas comosus cv. MD2",
+            "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+          }
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:11",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22606.385,
+          "tool": "classify_pineapple_disease",
+          "status": "started",
+          "execution_id": "a389bf2a-a4b1-4d8e-880d-edebb9f0006b",
+          "tool_call_id": "tc_198cd88b_1"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:12",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22611.646,
+          "tool": "classify_pineapple_disease",
+          "span_id": "hdl_da924249b531",
+          "status": "started",
+          "tool_call_id": "tc_198cd88b_1"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:13",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22611.873,
+          "tool": "classify_pineapple_disease",
+          "span_id": "hdl_da924249b531",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 0.227,
+          "tool_call_id": "tc_198cd88b_1"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:14",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22611.934,
+          "tool": "classify_pineapple_disease",
+          "status": "SUCCESS",
+          "execution_id": "a389bf2a-a4b1-4d8e-880d-edebb9f0006b",
+          "duration_ms": 5.576,
+          "tool_call_id": "tc_198cd88b_1"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:15",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22612.205,
+          "tool": "classify_pineapple_disease",
+          "tool_call_id": "tc_198cd88b_1",
+          "arguments": {
+            "crop_type": "Ananas comosus cv. MD2",
+            "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+          },
+          "status": "returned",
+          "latency_ms": 6,
+          "duration_ms": 6.022,
+          "started_offset_ms": 22606.118,
+          "output_data": {
+            "predicted_class": "Fusarium",
+            "confidence": 0.81,
+            "is_uncertain": false,
+            "scores": {
+              "Fusarium": 0.81,
+              "Healthy": 0.19
+            },
+            "source": "SIMULATED_CLASSIFIER"
+          }
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:16",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22613.055,
+          "evidence_id": "e1",
+          "tool": "classify_pineapple_disease",
+          "tool_call_id": "tc_198cd88b_1",
+          "status": "success",
+          "bound_part": "r1",
+          "record_count": null,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:18",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22615.695,
+          "candidates": [
+            "farm.get",
+            "knowledge.search"
+          ],
+          "query": "tra cứu hướng kiểm tra theo nhãn ảnh; cho biết thông tin trang trại hiện tại; dữ kiện: predicted_class=Fusarium",
+          "query_tokens": {
+            "items": [
+              "tra",
+              "cứu",
+              "cuu",
+              "hướng",
+              "huong",
+              "kiểm",
+              "kiem",
+              "tra",
+              "theo",
+              "nhãn",
+              "nhan",
+              "ảnh"
+            ],
+            "returned_count": 33,
+            "omitted_count": 21
+          },
+          "total_tools_in_catalog": 2,
+          "authorized_tools_count": 2,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 2,
+          "search_latency_ms": 1.65,
+          "top_scores": {
+            "farm.get": 0.016393,
+            "knowledge.search": 0.016129
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.194,
+          "duration_ms": 2.46,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e1"
+          ],
+          "unsatisfied_parts": [
+            "r2",
+            "r3"
+          ],
+          "fact_count": 1
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:19",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22620.43,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1"
+          ],
+          "completed_parts": [
+            "r1"
+          ],
+          "missing_parts": [
+            "r2",
+            "r3"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 1919,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 277.4
+          },
+          "protocol_version": 2
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:20",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 22621.299,
+          "model_call_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:qwen:2",
+          "status": "completed"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:21",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 75637.112,
+          "transport": "stream",
+          "model_call_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:qwen:2",
+          "status": "completed",
+          "started_offset_ms": 22621.293,
+          "ttft_ms": 44596.45,
+          "started_monotonic_ns": 17299118604084,
+          "first_token_monotonic_ns": 17343715053652,
+          "latency_ms": 53015.79,
+          "duration_ms": 53015.79,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 5039535,
+            "prompt_eval_duration": 44430005000,
+            "eval_duration": 8416567999,
+            "total_duration": 53008035642,
+            "prompt_eval_count": 1552,
+            "eval_count": 36
+          }
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:22",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 75637.755,
+          "action": "call_tool",
+          "tool": "knowledge.search",
+          "purpose": "data needed",
+          "proposed_arguments": {
+            "query": "tra cứu hướng kiểm tra theo nhãn ảnh",
+            "limit": 3
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 6.094,
+          "duration_ms": 6.094,
+          "total_decision_ms": 53021.884
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:23",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 75637.909,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "knowledge.search",
+          "proposed_capability": null,
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:24",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 75638.773,
+          "tool": "knowledge.search",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:25",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75639.01,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_198cd88b_2",
+          "status": "accepted",
+          "arguments": {
+            "limit": 3,
+            "query": "Cây dứa; nhãn ảnh Fusarium. Hướng kiểm tra và xử lý có nguồn. tra cứu hướng kiểm tra theo nhãn ảnh"
+          }
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:27",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75639.398,
+          "tool": "knowledge.search",
+          "status": "started",
+          "execution_id": "a9238cbc-5e5f-4805-a46a-15f3c26a7430",
+          "tool_call_id": "tc_198cd88b_2"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:28",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75644.74,
+          "tool": "knowledge.search",
+          "span_id": "hdl_848bcf25a01e",
+          "status": "started",
+          "tool_call_id": "tc_198cd88b_2"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:29",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75645.059,
+          "tool": "knowledge.search",
+          "span_id": "hdl_848bcf25a01e",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 0.314,
+          "tool_call_id": "tc_198cd88b_2"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:30",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75645.131,
+          "tool": "knowledge.search",
+          "status": "SUCCESS",
+          "execution_id": "a9238cbc-5e5f-4805-a46a-15f3c26a7430",
+          "duration_ms": 5.76,
+          "tool_call_id": "tc_198cd88b_2"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:31",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75645.3,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_198cd88b_2",
+          "arguments": {
+            "limit": 3,
+            "query": "Cây dứa; nhãn ảnh Fusarium. Hướng kiểm tra và xử lý có nguồn. tra cứu hướng kiểm tra theo nhãn ảnh"
+          },
+          "status": "returned",
+          "latency_ms": 6,
+          "duration_ms": 6.18,
+          "started_offset_ms": 75639.067,
+          "output_data": {
+            "documents": [
+              {
+                "id": "fixture-doc-fusarium",
+                "document_id": "fixture-doc-fusarium",
+                "title": "Fixture Fusarium checks",
+                "source": "simulator://fusarium-checks",
+                "content": "Fusarium: kiểm tra mẫu mô bằng xét nghiệm xác nhận. Đây là tài liệu mô phỏng, không phải khuyến nghị từ kho thật."
+              }
+            ],
+            "has_sufficient_evidence": true,
+            "source": "SIMULATED_RAG"
+          }
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:32",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75685.157,
+          "evidence_id": "e2",
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_198cd88b_2",
+          "status": "success",
+          "bound_part": "r2",
+          "record_count": 1,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:34",
+          "phase": "retrieval",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75687.29,
+          "candidates": [
+            "farm.get"
+          ],
+          "query": "cho biết thông tin trang trại hiện tại",
+          "query_tokens": {
+            "items": [
+              "cho",
+              "biết",
+              "biet",
+              "thông",
+              "thong",
+              "tin",
+              "trang",
+              "trại",
+              "trai",
+              "hiện",
+              "hien",
+              "tại"
+            ],
+            "returned_count": 13,
+            "omitted_count": 1
+          },
+          "total_tools_in_catalog": 1,
+          "authorized_tools_count": 1,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 1,
+          "search_latency_ms": 0.91,
+          "top_scores": {
+            "farm.get": 0.016393
+          },
+          "top_k": 3,
+          "retrieval_method": "bm25",
+          "semantic_fallback": "RuntimeError",
+          "semantic_fallback_reason": "catalog_not_ready",
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.329,
+          "duration_ms": 1.947,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r3"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:35",
+          "phase": "decision_context",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75704.057,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1",
+            "e2"
+          ],
+          "completed_parts": [
+            "r1",
+            "r2"
+          ],
+          "missing_parts": [
+            "r3"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 2005,
+          "budget": {
+            "model_calls": 2,
+            "decisions": 3,
+            "tool_attempts": 2,
+            "discoveries": 0,
+            "remaining_seconds": 224.31
+          },
+          "protocol_version": 2
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:36",
+          "phase": "model_request",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 75706.332,
+          "model_call_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:qwen:3",
+          "status": "completed"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:37",
+          "phase": "model",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 153792.211,
+          "transport": "stream",
+          "model_call_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:qwen:3",
+          "status": "completed",
+          "started_offset_ms": 75706.327,
+          "ttft_ms": 73795.142,
+          "started_monotonic_ns": 17352203638581,
+          "first_token_monotonic_ns": 17425998781042,
+          "latency_ms": 78085.837,
+          "duration_ms": 78085.837,
+          "completed": true,
+          "provider_metrics": {
+            "load_duration": 6247036,
+            "prompt_eval_duration": 71199953000,
+            "eval_duration": 4340689000,
+            "total_duration": 78075957297,
+            "prompt_eval_count": 1691,
+            "eval_count": 17
+          }
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:38",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 153792.706,
+          "action": "call_tool",
+          "tool": "farm.get",
+          "purpose": "",
+          "proposed_arguments": {},
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 8.623,
+          "duration_ms": 8.623,
+          "total_decision_ms": 78094.46
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:39",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 153792.807,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "farm.get",
+          "proposed_capability": null,
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:40",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 153793.438,
+          "tool": "farm.get",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:41",
+          "phase": "context",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 153793.7,
+          "tool": "farm.get",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:42",
+          "phase": "validation",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 153794.081,
+          "tool": "farm.get",
+          "tool_call_id": "tc_198cd88b_3",
+          "status": "accepted",
+          "arguments": {
+            "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+          }
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:44",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 153800.102,
+          "tool": "farm.get",
+          "status": "started",
+          "execution_id": "adde896e-6618-458d-bce2-2ff5f2f56c9a",
+          "tool_call_id": "tc_198cd88b_3"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:45",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 153805.149,
+          "tool": "farm.get",
+          "span_id": "hdl_8321d68d11b4",
+          "status": "started",
+          "tool_call_id": "tc_198cd88b_3"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:46",
+          "phase": "handler",
+          "phase_category": "lifecycle",
+          "phase_label": "Xử lý nghiệp vụ trong handler",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 153805.353,
+          "tool": "farm.get",
+          "span_id": "hdl_8321d68d11b4",
+          "status": "completed",
+          "query_count": 0,
+          "duration_ms": 0.205,
+          "tool_call_id": "tc_198cd88b_3"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:47",
+          "phase": "registry",
+          "phase_category": "lifecycle",
+          "phase_label": "Ranh giới thực thi registry",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 153805.4,
+          "tool": "farm.get",
+          "status": "SUCCESS",
+          "execution_id": "adde896e-6618-458d-bce2-2ff5f2f56c9a",
+          "duration_ms": 5.362,
+          "tool_call_id": "tc_198cd88b_3"
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:48",
+          "phase": "execution",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 153805.558,
+          "tool": "farm.get",
+          "tool_call_id": "tc_198cd88b_3",
+          "arguments": {
+            "farm_id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264"
+          },
+          "status": "returned",
+          "latency_ms": 11,
+          "duration_ms": 11.148,
+          "started_offset_ms": 153794.349,
+          "output_data": {
+            "id": "24ffbce3-8644-4193-a1e5-0b8b78f3b264",
+            "name": "Vườn simulator",
+            "area_m2": 1000,
+            "latitude": 10.82,
+            "longitude": 106.63
+          }
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:49",
+          "phase": "evidence",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 153806.041,
+          "evidence_id": "e3",
+          "tool": "farm.get",
+          "tool_call_id": "tc_198cd88b_3",
+          "status": "success",
+          "bound_part": "r3",
+          "record_count": null,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:51",
+          "phase": "decision",
+          "phase_category": "model_decision",
+          "phase_label": "Đánh giá hoàn tất: Đủ dữ liệu trả lời từ kết quả công cụ",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 153806.571,
+          "action": "answer",
+          "tool": "farm.get",
+          "reason": "GOAL_SATISFIED_STRUCTURED_RENDERER",
+          "stop_decision": "complete_from_verified_tool_result",
+          "coverage": {
+            "r1": [
+              "e1"
+            ],
+            "r2": [
+              "e2"
+            ],
+            "r3": [
+              "e3"
+            ]
+          },
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "198cd88b-d1df-42de-a24d-39ffbdef957e:ev:52",
+          "phase": "response",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "turn_id": "198cd88b-d1df-42de-a24d-39ffbdef957e",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 153806.743,
+          "stop_reason": "ANSWER",
+          "status": "success",
+          "turn_duration_ms": 153794.224,
+          "user_wait_ms": null,
+          "remaining_seconds": 146.21
+        }
+      ],
+      "total_ms": 153919.223,
+      "full_evidence_ids": [
+        "e1",
+        "e2",
+        "e3"
+      ]
+    }
+  ]
+}

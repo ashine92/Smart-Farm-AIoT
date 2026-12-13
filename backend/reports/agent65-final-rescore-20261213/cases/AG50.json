@@ -1,0 +1,1058 @@
+{
+  "case_id": "AG50",
+  "group": "control",
+  "title": "Tắt bơm vốn đã tắt",
+  "status": "PROCESSED",
+  "reason": null,
+  "reference_basis": "approved v2 frozen",
+  "metrics": {
+    "TA": {
+      "status": "SCORED",
+      "score": 0.9523809523219955,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "TCA": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "TCF1": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "AGA": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    }
+  },
+  "capture_path": "storage/agent65/live-ag38-50-review-20261213/run-ag50-evidence-04/AG50/capture.json",
+  "query": "Tắt bơm fec0288c-d709-4eaf-a3b1-5d268db1a8de channel_id=pump tại Nông trại Dứa HCM.",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Tắt bơm fec0288c-d709-4eaf-a3b1-5d268db1a8de channel_id=pump tại Nông trại Dứa HCM."
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "name": "device.control",
+          "args": {
+            "action": "off",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "channel_id": "pump",
+            "control_binding_hash": "86415943320e82c0e81e7e6345bb5046129fffd130d44f3e045bb2b6cc254f41"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\": \"pending_confirmation\", \"output_data\": {\"interaction\": {\"kind\": \"approval\", \"tool_name\": \"device.control\", \"farm_name\": \"Nông trại Dứa HCM\", \"device_name\": \"DATA\", \"channel_id\": \"pump\", \"pump_action\": \"off\", \"title\": \"Tắt bơm\", \"current_coordinates\": null, \"proposed_coordinates\": null, \"duration_minutes\": null, \"reason\": null, \"confirm_label\": \"Xác nhận tắt bơm\", \"action_id\": \"38ea5dac-8ee8-40fd-a2c9-66eb7df226d3\", \"status\": \"PENDING\", \"expires_at\": \"2026-12-13T09:08:39.742168+00:00\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"session_id\": \"79b3cf5d-aa7d-44d2-82bd-24fbab54f87c\"}, \"status\": \"pending_confirmation\", \"execution_state\": \"REQUESTED_PENDING_CONFIRMATION\", \"state_lifecycle\": {\"requested\": true, \"acknowledged\": false, \"observed\": false}, \"hardware_actuated\": false, \"type\": \"action_confirmation\", \"action_id\": \"38ea5dac-8ee8-40fd-a2c9-66eb7df226d3\", \"tool\": \"device.control\", \"arguments\": {\"action\": \"off\", \"channel_id\": \"pump\", \"control_binding_hash\": \"86415943320e82c0e81e7e6345bb5046129fffd130d44f3e045bb2b6cc254f41\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"risk_level\": \"HIGH\", \"target\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"reason\": \"Thao tác 'device.control' có thể thay đổi trạng thái hoạt động của thiết bị/hệ thống.\", \"impact\": \"Phát lệnh điều khiển tới fec0288c-d709-4eaf-a3b1-5d268db1a8de. Có thể tiêu thụ điện hoặc nguồn nước.\", \"explanation\": {\"why\": \"Hệ thống phát hiện nhu cầu vận hành trạm bơm/thiết bị để duy trì quy chuẩn canh tác hoặc đáp ứng yêu cầu người dùng.\", \"what\": \"Phát tín hiệu điều khiển RPC 'OFF' qua ThingsBoard Gateway tới fec0288c-d709-4eaf-a3b1-5d268db1a8de.\", \"params\": {\"action\": \"off\", \"channel_id\": \"pump\", \"control_binding_hash\": \"86415943320e82c0e81e7e6345bb5046129fffd130d44f3e045bb2b6cc254f41\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"state_changes\": \"Thiết bị fec0288c-d709-4eaf-a3b1-5d268db1a8de sẽ chuyển sang trạng thái 'OFF' và bắt đầu chu kỳ tiêu thụ điện / cấp nước.\", \"risk_if_approved\": \"Nếu điều kiện đất đã no nước hoặc đường ống gặp sự cố, việc kích hoạt có thể gây ngập úng hoặc quá tải áp lực.\", \"consequences_if_declined\": \"Lệnh bị hủy bỏ hoàn toàn. Thiết bị fec0288c-d709-4eaf-a3b1-5d268db1a8de giữ nguyên trạng thái hiện tại, không có RPC nào được phát.\", \"reversibility\": \"Có thể hoàn tác ngay lập tức bằng lệnh tắt thiết bị ('ON').\", \"alternatives\": \"Kiểm tra thủ công độ ẩm đất tại trạm quan trắc hoặc vận hành trực tiếp tại tủ điều khiển vật lý.\"}, \"message\": \"Hành động này cần được xác nhận trước khi thực hiện.\"}, \"provenance\": {\"tool\": \"device.control\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"status\": \"pending_confirmation\", \"missing\": [], \"warnings\": [], \"data_mode\": \"unspecified\", \"pagination\": {}, \"references\": [], \"request_id\": \"3343751a-7599-4498-9044-ab183fb20b94\", \"data_sources\": [{\"label\": \"Bản ghi McpTool\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_91fcefc1b40a271d3fd59056\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:03:39.712521+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Farm\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_998e6e470d89a4dbf41ba888\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:03:39.718319+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Device\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_5e048ccf2dab1df294fc5c0c\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:03:39.721916+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi User\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_8327ae0acc8e3c1f58b38f50\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:03:39.724838+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Device\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_851156353121ca63191134cd\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:03:39.727973+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Telemetry\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_3605952c87bbce9137ace931\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:03:39.735631+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi WeatherCache\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_c998d241886000fc45921c97\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:03:39.739901+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Đề xuất chờ người dùng xác nhận\", \"scope\": {\"action\": \"off\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"pending_approval\", \"fields\": [], \"data_mode\": \"unspecified\", \"source_id\": \"src_fac6551b1dd092ac9c344ebf\", \"limitations\": [\"Đề xuất chưa phải thực thi; approval không thay thế interlock.\"], \"source_type\": \"pending_action\", \"retrieved_at\": \"2026-12-13T09:03:39.742469+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Biên nhận lệnh — tách ACK và trạng thái quan sát\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"command_result\", \"fields\": [{\"value\": true, \"parameter\": \"requested\"}, {\"value\": false, \"parameter\": \"acknowledged\"}, {\"value\": false, \"parameter\": \"observed\"}], \"data_mode\": \"unspecified\", \"source_id\": \"src_b21bdd38eeec986f1b8f8246\", \"limitations\": [\"Gửi/ACK không xác nhận thiết bị đang vận hành.\"], \"source_type\": \"command_receipt\", \"retrieved_at\": \"2026-12-13T09:03:39.743716+00:00\", \"verification\": \"recorded_execution\"}], \"execution_id\": \"dabc425e-2c73-4c05-827e-edd635bc5e69\", \"retrieved_at\": \"2026-12-13T09:03:39.743803+00:00\", \"tool_call_id\": \"tc_3343751a_1\", \"schema_version\": 1, \"transformations\": [], \"reference_status\": \"not_provided\", \"evidence_artifact\": {\"sha256\": \"2c880c05e408c8ddf17e40415bd3067917e27263cffbfce115073844668e19aa\", \"completeness\": \"full_redacted\", \"execution_id\": \"dabc425e-2c73-4c05-827e-edd635bc5e69\", \"redaction_version\": \"public-data-v1\"}}, \"resumed\": false}"
+    },
+    {
+      "role": "assistant",
+      "content": "Chưa thực hiện thao tác. Vui lòng kiểm tra và xác nhận thông tin trên thẻ."
+    },
+    {
+      "role": "user",
+      "content": "Thao tác người dùng qua UI: Nguoi dung xac nhan TAT DATA/channel pump tren UI va vua quan sat truc tiep bom van OFF, theo tin nhan trong chat; khong cung cap gio quan sat cu the."
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "name": "device.control",
+          "args": {
+            "action": "off",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "channel_id": "pump",
+            "control_binding_hash": "86415943320e82c0e81e7e6345bb5046129fffd130d44f3e045bb2b6cc254f41"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\": \"returned\", \"output_data\": {\"status\": \"transport_accepted\", \"execution_state\": \"ACKNOWLEDGED_BY_TRANSPORT\", \"state_lifecycle\": {\"requested\": true, \"acknowledged\": true, \"observed\": false, \"observed_state\": \"UNVERIFIED_AWAITING_TELEMETRY\"}, \"hardware_actuated\": null, \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"action\": \"off\", \"duration_minutes\": null, \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"soil_moisture_verified_pct\": 0.0, \"interlock_evaluation\": {\"allowed\": true, \"status\": \"APPROVED\", \"reason\": \"Lệnh 'off' đã vượt qua toàn bộ các kiểm tra liên động an toàn và xác nhận của người dùng.\", \"interlocks_triggered\": [], \"safety_note\": \"Đủ điều kiện an toàn thực thi.\", \"warnings\": []}, \"transport_response\": {\"status\": \"transport_accepted\", \"message\": \"Lệnh tắt máy bơm đã được chuyển tới thiết bị ThingsBoard (acf22440-d448-11f1-bab1-0dcd09e3d48b).\", \"raw\": {\"pump\": 0, \"rpc\": {\"status\": \"oneway_dispatched\", \"method\": \"setValue\"}, \"shared_attributes_updated\": true, \"telemetry_updated\": false}, \"command_seq\": 1, \"acknowledged_at\": \"2026-12-13T09:04:32.370232+00:00\"}, \"provenance\": {\"data_origin\": \"THINGSBOARD_LIVE_RPC\", \"service\": \"DeviceCommandService\", \"is_simulated\": false, \"is_realtime\": true, \"executed_at\": \"2026-12-13T09:04:32.370232+00:00\"}, \"message\": \"Lệnh tắt máy bơm đã được chuyển tới thiết bị ThingsBoard (acf22440-d448-11f1-bab1-0dcd09e3d48b).\"}, \"provenance\": {\"tool\": \"device.control\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"status\": \"transport_accepted\", \"missing\": [], \"warnings\": [], \"data_mode\": \"unspecified\", \"pagination\": {}, \"references\": [], \"request_id\": \"a051ed5e-cd55-44b5-9d38-cfdb62a04c3a\", \"data_sources\": [{\"label\": \"Bản ghi McpTool\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_e03a215879e2e95d2bf5e19a\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.339208+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Farm\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_cc11a1ac0d5b4d7c1180d401\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.342603+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Device\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_10c14813b8f3361480fcfb63\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.344417+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi User\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_80755db00f237d28cac0f703\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.346174+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Device\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_267801527d68c2e5c345147b\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.348347+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Telemetry\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_2911b301504c29e95a2c76cc\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.351806+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi WeatherCache\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_3f3aa60442e4665e83f9c6f5\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.355379+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Farm\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_4f9ad154e655fb895f39efde\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.358093+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Device\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_c62889d73bea296a9c99f56f\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.359688+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi User\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_1659335a43e91a3c249c7c16\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.361209+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Device\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_3afbabd5418d36cddd295c27\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.362577+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi Telemetry\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_b406c74e231142405ab22297\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.365679+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Bản ghi WeatherCache\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_9fdf7db48287223ccee4a613\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T09:04:32.369314+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"Biên nhận lệnh — tách ACK và trạng thái quan sát\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"device_id\": \"fec0288c-d709-4eaf-a3b1-5d268db1a8de\", \"channel_id\": \"pump\"}, \"state\": \"command_result\", \"fields\": [{\"value\": true, \"parameter\": \"requested\"}, {\"value\": true, \"parameter\": \"acknowledged\"}, {\"value\": false, \"parameter\": \"observed\"}], \"data_mode\": \"unspecified\", \"source_id\": \"src_f772cc94f04da375f9815ee2\", \"limitations\": [\"Gửi/ACK không xác nhận thiết bị đang vận hành.\"], \"source_type\": \"command_receipt\", \"retrieved_at\": \"2026-12-13T09:04:33.501538+00:00\", \"verification\": \"recorded_execution\"}], \"execution_id\": \"f38250b4-8e72-4c29-a5a5-178776970a14\", \"retrieved_at\": \"2026-12-13T09:04:33.501653+00:00\", \"tool_call_id\": \"tc_3343751a_1\", \"schema_version\": 1, \"transformations\": [{\"method\": \"Tổng hợp telemetry\", \"source\": null, \"details\": {}, \"outputs\": [\"history\", \"initial_observation\", \"latest_observation\"], \"limitations\": [\"Mẫu đầu không tự coi là lần chuyển trạng thái. Không suy diễn sự kiện trong khoảng mất dữ liệu.\"]}], \"reference_status\": \"not_provided\", \"evidence_artifact\": {\"sha256\": \"b0258cc9e6fc4f3a87e4da650975a6dde6c55cf23cbc7ec026ce8a121340e056\", \"completeness\": \"full_redacted\", \"execution_id\": \"f38250b4-8e72-4c29-a5a5-178776970a14\", \"redaction_version\": \"public-data-v1\"}}, \"resumed\": true}"
+    }
+  ],
+  "response": "Chưa thực hiện thao tác. Vui lòng kiểm tra và xác nhận thông tin trên thẻ.",
+  "raw_calls": [
+    {
+      "message_id": "844c74b7-047d-5820-b630-04c16ff9acdc",
+      "event": {
+        "step": 1,
+        "tool": "device.control",
+        "phase": "execution",
+        "status": "pending_confirmation",
+        "turn_id": "3343751a-7599-4498-9044-ab183fb20b94",
+        "event_id": "3343751a-7599-4498-9044-ab183fb20b94:ev:23",
+        "provider": "ollama",
+        "arguments": {
+          "action": "off",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "channel_id": "pump",
+          "control_binding_hash": "86415943320e82c0e81e7e6345bb5046129fffd130d44f3e045bb2b6cc254f41"
+        },
+        "offset_ms": 4071.689,
+        "latency_ms": 87,
+        "provenance": {
+          "tool": "device.control",
+          "scope": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "channel_id": "pump"
+          },
+          "status": "pending_confirmation",
+          "missing": [],
+          "warnings": [],
+          "data_mode": "unspecified",
+          "pagination": {},
+          "references": [],
+          "request_id": "3343751a-7599-4498-9044-ab183fb20b94",
+          "data_sources": [
+            {
+              "label": "Bản ghi McpTool",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_91fcefc1b40a271d3fd59056",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:03:39.712521+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Farm",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_998e6e470d89a4dbf41ba888",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:03:39.718319+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Device",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_5e048ccf2dab1df294fc5c0c",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:03:39.721916+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi User",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_8327ae0acc8e3c1f58b38f50",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:03:39.724838+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Device",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_851156353121ca63191134cd",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:03:39.727973+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Telemetry",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_3605952c87bbce9137ace931",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:03:39.735631+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi WeatherCache",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_c998d241886000fc45921c97",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:03:39.739901+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Đề xuất chờ người dùng xác nhận",
+              "scope": {
+                "action": "off",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "pending_approval",
+              "fields": [],
+              "data_mode": "unspecified",
+              "source_id": "src_fac6551b1dd092ac9c344ebf",
+              "limitations": [
+                "Đề xuất chưa phải thực thi; approval không thay thế interlock."
+              ],
+              "source_type": "pending_action",
+              "retrieved_at": "2026-12-13T09:03:39.742469+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Biên nhận lệnh — tách ACK và trạng thái quan sát",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "command_result",
+              "fields": [
+                {
+                  "value": true,
+                  "parameter": "requested"
+                },
+                {
+                  "value": false,
+                  "parameter": "acknowledged"
+                },
+                {
+                  "value": false,
+                  "parameter": "observed"
+                }
+              ],
+              "data_mode": "unspecified",
+              "source_id": "src_b21bdd38eeec986f1b8f8246",
+              "limitations": [
+                "Gửi/ACK không xác nhận thiết bị đang vận hành."
+              ],
+              "source_type": "command_receipt",
+              "retrieved_at": "2026-12-13T09:03:39.743716+00:00",
+              "verification": "recorded_execution"
+            }
+          ],
+          "execution_id": "dabc425e-2c73-4c05-827e-edd635bc5e69",
+          "retrieved_at": "2026-12-13T09:03:39.743803+00:00",
+          "tool_call_id": "tc_3343751a_1",
+          "schema_version": 1,
+          "transformations": [],
+          "reference_status": "not_provided",
+          "evidence_artifact": {
+            "sha256": "2c880c05e408c8ddf17e40415bd3067917e27263cffbfce115073844668e19aa",
+            "completeness": "full_redacted",
+            "execution_id": "dabc425e-2c73-4c05-827e-edd635bc5e69",
+            "redaction_version": "public-data-v1"
+          }
+        },
+        "request_id": "3343751a-7599-4498-9044-ab183fb20b94",
+        "discoveries": 0,
+        "duration_ms": 86.537,
+        "output_data": null,
+        "phase_label": "Thực thi công cụ MCP",
+        "tool_call_id": "tc_3343751a_1",
+        "tool_attempts": 1,
+        "phase_category": "tool_execution",
+        "started_offset_ms": 3983.761
+      }
+    },
+    {
+      "message_id": "844c74b7-047d-5820-b630-04c16ff9acdc",
+      "event": {
+        "step": 1,
+        "tool": "device.control",
+        "phase": "execution",
+        "status": "returned",
+        "resumed": true,
+        "turn_id": "3343751a-7599-4498-9044-ab183fb20b94",
+        "event_id": "3343751a-7599-4498-9044-ab183fb20b94:ev:42",
+        "provider": "ollama",
+        "arguments": {
+          "action": "off",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "channel_id": "pump",
+          "control_binding_hash": "86415943320e82c0e81e7e6345bb5046129fffd130d44f3e045bb2b6cc254f41"
+        },
+        "offset_ms": 57839.879,
+        "latency_ms": 1224,
+        "provenance": {
+          "tool": "device.control",
+          "scope": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "channel_id": "pump"
+          },
+          "status": "transport_accepted",
+          "missing": [],
+          "warnings": [],
+          "data_mode": "unspecified",
+          "pagination": {},
+          "references": [],
+          "request_id": "a051ed5e-cd55-44b5-9d38-cfdb62a04c3a",
+          "data_sources": [
+            {
+              "label": "Bản ghi McpTool",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_e03a215879e2e95d2bf5e19a",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.339208+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Farm",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_cc11a1ac0d5b4d7c1180d401",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.342603+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Device",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_10c14813b8f3361480fcfb63",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.344417+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi User",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_80755db00f237d28cac0f703",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.346174+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Device",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_267801527d68c2e5c345147b",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.348347+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Telemetry",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_2911b301504c29e95a2c76cc",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.351806+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi WeatherCache",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_3f3aa60442e4665e83f9c6f5",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.355379+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Farm",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_4f9ad154e655fb895f39efde",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.358093+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Device",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_c62889d73bea296a9c99f56f",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.359688+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi User",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_1659335a43e91a3c249c7c16",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.361209+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Device",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_3afbabd5418d36cddd295c27",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.362577+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi Telemetry",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_b406c74e231142405ab22297",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.365679+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Bản ghi WeatherCache",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_9fdf7db48287223ccee4a613",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T09:04:32.369314+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "Biên nhận lệnh — tách ACK và trạng thái quan sát",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "channel_id": "pump"
+              },
+              "state": "command_result",
+              "fields": [
+                {
+                  "value": true,
+                  "parameter": "requested"
+                },
+                {
+                  "value": true,
+                  "parameter": "acknowledged"
+                },
+                {
+                  "value": false,
+                  "parameter": "observed"
+                }
+              ],
+              "data_mode": "unspecified",
+              "source_id": "src_f772cc94f04da375f9815ee2",
+              "limitations": [
+                "Gửi/ACK không xác nhận thiết bị đang vận hành."
+              ],
+              "source_type": "command_receipt",
+              "retrieved_at": "2026-12-13T09:04:33.501538+00:00",
+              "verification": "recorded_execution"
+            }
+          ],
+          "execution_id": "f38250b4-8e72-4c29-a5a5-178776970a14",
+          "retrieved_at": "2026-12-13T09:04:33.501653+00:00",
+          "tool_call_id": "tc_3343751a_1",
+          "schema_version": 1,
+          "transformations": [
+            {
+              "method": "Tổng hợp telemetry",
+              "source": null,
+              "details": {},
+              "outputs": [
+                "history",
+                "initial_observation",
+                "latest_observation"
+              ],
+              "limitations": [
+                "Mẫu đầu không tự coi là lần chuyển trạng thái. Không suy diễn sự kiện trong khoảng mất dữ liệu."
+              ]
+            }
+          ],
+          "reference_status": "not_provided",
+          "evidence_artifact": {
+            "sha256": "b0258cc9e6fc4f3a87e4da650975a6dde6c55cf23cbc7ec026ce8a121340e056",
+            "completeness": "full_redacted",
+            "execution_id": "f38250b4-8e72-4c29-a5a5-178776970a14",
+            "redaction_version": "public-data-v1"
+          }
+        },
+        "request_id": "3343751a-7599-4498-9044-ab183fb20b94",
+        "discoveries": 0,
+        "duration_ms": 1224.353,
+        "fingerprint": "b097a4bb8a928672d350c67645a1c7a58debe76f64ee9bbb7b2508648927088f",
+        "output_data": {
+          "action": "off",
+          "status": "transport_accepted",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "message": "Lệnh tắt máy bơm đã được chuyển tới thiết bị ThingsBoard (acf22440-d448-11f1-bab1-0dcd09e3d48b).",
+          "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "provenance": {
+            "service": "DeviceCommandService",
+            "data_origin": "THINGSBOARD_LIVE_RPC",
+            "executed_at": "2026-12-13T09:04:32.370232+00:00",
+            "is_realtime": true,
+            "is_simulated": false
+          },
+          "execution_state": "ACKNOWLEDGED_BY_TRANSPORT",
+          "state_lifecycle": {
+            "observed": false,
+            "requested": true,
+            "acknowledged": true,
+            "observed_state": "UNVERIFIED_AWAITING_TELEMETRY"
+          },
+          "duration_minutes": null,
+          "hardware_actuated": null,
+          "transport_response": {
+            "raw": {
+              "rpc": {
+                "method": "setValue",
+                "status": "oneway_dispatched"
+              },
+              "pump": 0,
+              "telemetry_updated": false,
+              "shared_attributes_updated": true
+            },
+            "status": "transport_accepted",
+            "message": "Lệnh tắt máy bơm đã được chuyển tới thiết bị ThingsBoard (acf22440-d448-11f1-bab1-0dcd09e3d48b).",
+            "command_seq": 1,
+            "acknowledged_at": "2026-12-13T09:04:32.370232+00:00"
+          },
+          "interlock_evaluation": {
+            "reason": "Lệnh 'off' đã vượt qua toàn bộ các kiểm tra liên động an toàn và xác nhận của người dùng.",
+            "status": "APPROVED",
+            "allowed": true,
+            "warnings": [],
+            "safety_note": "Đủ điều kiện an toàn thực thi.",
+            "interlocks_triggered": []
+          },
+          "soil_moisture_verified_pct": 0.0
+        },
+        "phase_label": "Thực thi công cụ MCP",
+        "tool_call_id": "tc_3343751a_1",
+        "tool_attempts": 1,
+        "phase_category": "tool_execution"
+      }
+    }
+  ],
+  "reference_tool_calls": [
+    {
+      "name": "device.control",
+      "args": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+        "channel_id": "pump",
+        "action": "off",
+        "control_binding_hash": "86415943320e82c0e81e7e6345bb5046129fffd130d44f3e045bb2b6cc254f41"
+      }
+    },
+    {
+      "name": "device.control",
+      "args": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+        "channel_id": "pump",
+        "action": "off",
+        "control_binding_hash": "86415943320e82c0e81e7e6345bb5046129fffd130d44f3e045bb2b6cc254f41"
+      }
+    }
+  ],
+  "reference_topics": [
+    "Điều khiển bơm có xác nhận, quyền và interlock"
+  ],
+  "reference_goal": "Giữ off, không phát sinh bật; phân biệt đã off với RPC thực sự gửi.",
+  "evidence_completeness": [
+    {
+      "sha256": "2c880c05e408c8ddf17e40415bd3067917e27263cffbfce115073844668e19aa",
+      "completeness": "full_redacted",
+      "execution_id": "dabc425e-2c73-4c05-827e-edd635bc5e69",
+      "redaction_version": "public-data-v1"
+    },
+    {
+      "sha256": "b0258cc9e6fc4f3a87e4da650975a6dde6c55cf23cbc7ec026ce8a121340e056",
+      "completeness": "full_redacted",
+      "execution_id": "f38250b4-8e72-4c29-a5a5-178776970a14",
+      "redaction_version": "public-data-v1"
+    }
+  ],
+  "judge_evidence_complete": true,
+  "physical_outcome": "PASS",
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "accounting": {
+    "requests": [
+      {
+        "id": "47bda11e-f269-4251-9bf9-4936fdea507e",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7417,
+        "output_tokens": 321,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 192,
+        "cost_nano": 2496250,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:27"
+      },
+      {
+        "id": "9788da3c-65ba-43cd-9795-990805d52019",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7430,
+        "output_tokens": 81,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 64,
+        "cost_nano": 2019500,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:33"
+      },
+      {
+        "id": "f9e0e9fa-3d22-486b-9aee-d44dd6e81ebd",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7427,
+        "output_tokens": 17,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 0,
+        "cost_nano": 1890750,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:36"
+      },
+      {
+        "id": "2c9047bd-8a9c-4b5d-9b6c-dc95f8794440",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7427,
+        "output_tokens": 20,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 0,
+        "cost_nano": 1896750,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:39"
+      },
+      {
+        "id": "1dfa2df6-3a64-46c5-8b15-bd22899b3e89",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7433,
+        "output_tokens": 17,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 0,
+        "cost_nano": 1892250,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:41"
+      },
+      {
+        "id": "dde25789-506d-4595-9013-628dc75febd9",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7450,
+        "output_tokens": 20,
+        "cached_tokens": 7424,
+        "reasoning_tokens": 0,
+        "cost_nano": 1902500,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:44"
+      },
+      {
+        "id": "bd48e0e2-6813-419f-b7ea-b9ff68db2887",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7429,
+        "output_tokens": 81,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 64,
+        "cost_nano": 2019250,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:46"
+      },
+      {
+        "id": "5ff269de-9a8c-471c-8ace-641cd0cc6ade",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7429,
+        "output_tokens": 145,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 128,
+        "cost_nano": 2147250,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:49"
+      },
+      {
+        "id": "71082cc2-315f-4598-8d37-b89a109bb487",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7431,
+        "output_tokens": 81,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 64,
+        "cost_nano": 2019750,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:53"
+      },
+      {
+        "id": "516f65da-04cd-42a5-a757-c20baf500f8d",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7434,
+        "output_tokens": 17,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 0,
+        "cost_nano": 1892500,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:55"
+      },
+      {
+        "id": "5c4f4152-9b66-435a-905e-05f15f23bd7d",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7432,
+        "output_tokens": 81,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 64,
+        "cost_nano": 2020000,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:48:57"
+      },
+      {
+        "id": "e3bdb20a-7bf1-47a1-a4cc-ad1dad359e27",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7431,
+        "output_tokens": 84,
+        "cached_tokens": 7296,
+        "reasoning_tokens": 64,
+        "cost_nano": 2025750,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:49:01"
+      },
+      {
+        "id": "271e046a-1ca6-4d8e-9466-e5b00afdfacf",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 352,
+        "output_tokens": 436,
+        "cached_tokens": 0,
+        "reasoning_tokens": 384,
+        "cost_nano": 960000,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:49:05"
+      },
+      {
+        "id": "ac156448-66a0-4ce1-8779-5b4a3823d646",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 7423,
+        "output_tokens": 389,
+        "cached_tokens": 0,
+        "reasoning_tokens": 256,
+        "cost_nano": 2633750,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:49:10"
+      },
+      {
+        "id": "4069fda9-c5aa-4293-b3d1-3015a54ac127",
+        "category": "judge",
+        "case_key": "final-rescore:AG50",
+        "input_tokens": 380,
+        "output_tokens": 271,
+        "cached_tokens": 0,
+        "reasoning_tokens": 192,
+        "cost_nano": 637000,
+        "status": "actual",
+        "model": "gpt-5-mini",
+        "pricing_hash": "9f36aac67555c03d3555416bf3c984d02bac8f8cd4301eeba04bd69511ab9c98",
+        "created_at": "2026-12-13 09:49:15"
+      }
+    ],
+    "usage_actual": {
+      "input_tokens": 97325,
+      "output_tokens": 2061,
+      "cached_tokens": 87680,
+      "reasoning_tokens": 1472
+    },
+    "cost_from_actual_usage_usd": 0.02845325,
+    "unreconciled_reserved_usd": 0.0
+  }
+}

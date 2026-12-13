@@ -814,6 +814,8 @@ class IntentRouter:
         # ── Telemetry: generic sensor / recent history (after weather/device patterns consumed) ──
         (re.compile(
             r'(?:cảm\s*biến|cam\s*bien|sensor|trạm\s*quan\s*trắc|tram\s*quan\s*trac'
+            r'|thông\s*số\s*(?:cảm\s*biến|môi\s*trường|quan\s*trắc)|thong\s*so\s*(?:cam\s*bien|moi\s*truong|quan\s*trac)'
+            r'|số\s*liệu\s*(?:cảm\s*biến|quan\s*trắc)|so\s*lieu\s*(?:cam\s*bien|quan\s*trac)'
             r'|(?:nhiệt\s*độ|nhiet\s*do|độ\s*ẩm|do\s*am)\s*(?:không\s*khí\s*|khong\s*khi\s*|đất\s*|dat\s*)?(?:hiện\s*tại|hien\s*tai|nông\s*trại|nong\s*trai|trong\s*nhà|của\s*farm|của\s*trang\s*trại|farm|đang\s*ở\s*mức|bao\s*nhiêu))'
             r'|(?:trong\s*\d+\s*(?:tiếng|giờ|h)|gần\s*nhất|gần\s*đây|vừa\s*qua).*?(?:nhiệt\s*độ|nhiet\s*do|độ\s*ẩm|do\s*am|cảm\s*biến|cam\s*bien|ph|ec|salinity|npk)'
             r'|(?:nhiệt\s*độ|nhiet\s*do|độ\s*ẩm|do\s*am|cảm\s*biến|cam\s*bien|ph|ec|salinity|npk).*?(?:ổn\s*định|dao\s*động|thay\s*đổi|trong\s*\d+\s*(?:tiếng|giờ|h)|gần\s*nhất|gần\s*đây|thì\s*sao|thi\s*sao|như\s*thế\s*nào)',
@@ -900,6 +902,9 @@ def is_conversational_greeting(query: str) -> bool:
         "cảm ơn", "cảm ơn bạn", "thanks", "thank you", "tạm biệt", "goodbye", "bye"
     }
     if clean in greetings:
+        return True
+    if clean in {'chào bạn bạn có thể giúp gì cho tôi', 'bạn có thể giúp gì cho tôi',
+                 'bạn có thể làm gì', 'hello what can you help me with', 'what can you do'}:
         return True
     if len(words) == 1 and words[0] in greetings:
         return True

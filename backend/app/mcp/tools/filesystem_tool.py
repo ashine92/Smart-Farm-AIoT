@@ -28,6 +28,21 @@ async def generate_report(
     or exportable format for download.
     """
     fmt = (report_format or "markdown").lower().strip()
+    from app.mcp.core.context import current_tool_context
+    from app.citations.provenance import inherit_report_sources
+    from app.services.chat_report_artifacts import persist_markdown
+    ctx=current_tool_context.get()
+    if ctx:
+        if fmt!='markdown':
+            return MCPToolResult.error('Định dạng này cần renderer chuyên dụng; chưa tạo artifact.')
+        try:
+            inherit_report_sources(ctx)
+            filename,size=persist_markdown(title,content_markdown,ctx)
+            return MCPToolResult.json_result({'status':'success','title':title,'format':fmt,
+                'summary':summary or '', 'visual_markdown':content_markdown,
+                'download_url':f'/api/v1/reports/download/{filename}','filename':filename,'size_bytes':size})
+        except Exception:
+            return MCPToolResult.error('Không lưu được artifact báo cáo; chưa tạo tệp tải về.')
     now_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     clean_title = "".join(c for c in title if c.isalnum() or c in (" ", "_", "-")).rstrip().replace(" ", "_")
     filename = f"report_{clean_title}_{now_str}.{ 'md' if fmt == 'markdown' else fmt }"

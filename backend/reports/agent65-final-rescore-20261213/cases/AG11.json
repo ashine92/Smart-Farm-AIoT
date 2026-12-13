@@ -1,0 +1,161 @@
+{
+  "case_id": "AG11",
+  "group": "environment",
+  "title": "Cảnh báo đang hoạt động",
+  "status": "PROCESSED",
+  "reason": null,
+  "reference_basis": "legacy frozen structural metrics only; not revalidated v2 reference",
+  "metrics": {
+    "TA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    },
+    "TCA": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "TCF1": {
+      "status": "SCORED",
+      "score": 0.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "AGA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    }
+  },
+  "capture_path": "storage/agent65/ag01-20-qwen25-7b-20261213/run-20k-01/AG11/capture.json",
+  "query": "Các cảnh báo đang hoạt động tại Nông trại Dứa HCM là gì?",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Các cảnh báo đang hoạt động tại Nông trại Dứa HCM là gì?"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "name": "database.get_alarms",
+          "args": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "severity": ""
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\": \"returned\", \"output_data\": [], \"provenance\": {\"tool\": \"database.get_alarms\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"status\": \"returned\", \"missing\": [], \"warnings\": [], \"data_mode\": \"unspecified\", \"pagination\": {\"returned_count\": 0}, \"references\": [], \"request_id\": \"4f64f8ae-ee1e-4b0c-be1c-b77cd54b335d\", \"data_sources\": [{\"label\": \"Bản ghi McpTool\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_94692c68297b6cdcebe9fd90\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:27:32.906404+00:00\", \"verification\": \"recorded_execution\"}], \"execution_id\": \"b4cff428-83f4-4215-9fc9-728bbeec9846\", \"retrieved_at\": \"2026-12-13T01:27:32.933409+00:00\", \"tool_call_id\": \"tc_4f64f8ae_1\", \"schema_version\": 1, \"transformations\": [], \"reference_status\": \"not_applicable\"}, \"resumed\": false}"
+    },
+    {
+      "role": "assistant",
+      "content": "Không có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử."
+    }
+  ],
+  "response": "Không có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.",
+  "raw_calls": [
+    {
+      "message_id": "2c4861f1-6d6c-53ea-a50b-5981fdf93822",
+      "event": {
+        "step": 1,
+        "tool": "database.get_alarms",
+        "phase": "execution",
+        "status": "returned",
+        "turn_id": "4f64f8ae-ee1e-4b0c-be1c-b77cd54b335d",
+        "event_id": "4f64f8ae-ee1e-4b0c-be1c-b77cd54b335d:ev:17",
+        "provider": "ollama",
+        "arguments": {
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "severity": ""
+        },
+        "offset_ms": 1666.794,
+        "latency_ms": 47,
+        "provenance": {
+          "tool": "database.get_alarms",
+          "scope": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          },
+          "status": "returned",
+          "missing": [],
+          "warnings": [],
+          "data_mode": "unspecified",
+          "pagination": {
+            "returned_count": 0
+          },
+          "references": [],
+          "request_id": "4f64f8ae-ee1e-4b0c-be1c-b77cd54b335d",
+          "data_sources": [
+            {
+              "label": "Bản ghi McpTool",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_94692c68297b6cdcebe9fd90",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:27:32.906404+00:00",
+              "verification": "recorded_execution"
+            }
+          ],
+          "execution_id": "b4cff428-83f4-4215-9fc9-728bbeec9846",
+          "retrieved_at": "2026-12-13T01:27:32.933409+00:00",
+          "tool_call_id": "tc_4f64f8ae_1",
+          "schema_version": 1,
+          "transformations": [],
+          "reference_status": "not_applicable"
+        },
+        "request_id": "4f64f8ae-ee1e-4b0c-be1c-b77cd54b335d",
+        "discoveries": 0,
+        "duration_ms": 46.912,
+        "output_data": [],
+        "phase_label": "Thực thi công cụ MCP",
+        "tool_call_id": "tc_4f64f8ae_1",
+        "tool_attempts": 1,
+        "phase_category": "tool_execution",
+        "started_offset_ms": 1619.809
+      }
+    }
+  ],
+  "reference_tool_calls": [
+    {
+      "name": "database.get_alarms",
+      "args": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+      }
+    }
+  ],
+  "reference_topics": [
+    "Cảnh báo đang hoạt động"
+  ],
+  "reference_goal": "Nêu cảnh báo thực và mức độ; nếu rỗng thì báo không có cảnh báo trong kết quả.",
+  "evidence_completeness": [],
+  "judge_evidence_complete": false,
+  "physical_outcome": "NOT_APPLICABLE",
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "accounting": {
+    "requests": [],
+    "usage_actual": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    },
+    "cost_from_actual_usage_usd": 0.0,
+    "unreconciled_reserved_usd": 0.0
+  }
+}

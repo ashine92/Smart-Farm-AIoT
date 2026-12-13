@@ -70,7 +70,9 @@ def register_dynamic_tool() -> None:
     
     if provider == "azure":
         from semantic_kernel.connectors.ai.open_ai import AzureChatCompletion
+        from app.core.evaluation_clients import azure_task_client
         chat_service = AzureChatCompletion(
+            async_client=azure_task_client(settings),
             deployment_name=getattr(settings, "azure_openai_model", "gpt-5"),
             endpoint=getattr(settings, "azure_openai_endpoint", ""),
             api_key=getattr(settings, "azure_openai_api_key", ""),

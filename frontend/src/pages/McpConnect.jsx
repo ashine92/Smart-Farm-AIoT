@@ -188,8 +188,8 @@ export default function McpConnect() {
     setTestResult(null);
     try {
       const res = await api.post('/mcp/google-drive/test', {
-        tool_name: 'search_files',
-        arguments: { query: 'dứa MD2' }
+        tool_name: 'tools/list',
+        arguments: {}
       });
       setTestResult(res.data);
       if (res.data?.status === 'PASS') {
@@ -346,7 +346,7 @@ export default function McpConnect() {
   return (
     <div className="max-w-[1400px] mx-auto px-4 py-6 space-y-6">
       {/* Breadcrumb Navigation & Top Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-border/50">
+      <div className="agri-page-heading flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate('/app/mcp-workspace')}

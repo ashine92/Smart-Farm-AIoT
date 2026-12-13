@@ -45,6 +45,16 @@ from app.models.vietgap import (
 )
 from fastapi import HTTPException
 from app.services.vietgap_validator import VietGAPValidator
+from app.services.governance import audit
+
+async def audit_record(db,record,user_id,action,provenance=None):
+    await db.flush()
+    from app.mcp.core.context import current_tool_context
+    ctx=current_tool_context.get()
+    if action=='CREATE' and ctx and ctx.sandbox_fixture_id:record.source_entity='simulator'
+    import json
+    payload={'record':record.to_dict(),'provenance':provenance,'provenance_status':'user_confirmed_payload; not an independent diagnosis/certification'}
+    audit(db,'vietgap',record.id,action,user_id,json.loads(json.dumps(payload,default=str)),farm_id=record.farm_id)
 from app.schemas.vietgap import (
     C1RecordCreate,
     C1RecordResponse,
@@ -199,6 +209,7 @@ class VietGAPFormService:
             created_by_user_id=user_id,
         )
         db.add(record)
+        await audit_record(db,record,user_id,'CREATE')
         await db.commit()
         await db.refresh(record)
         return C1RecordResponse.model_validate(record)
@@ -245,6 +256,7 @@ class VietGAPFormService:
             record.evidence_ref = data.evidence_ref
         record.verification_status = status_val
         record.version += 1
+        await audit_record(db,record,user_id,'UPDATE')
 
         await db.commit()
         await db.refresh(record)
@@ -324,6 +336,7 @@ class VietGAPFormService:
             created_by_user_id=user_id,
         )
         db.add(record)
+        await audit_record(db,record,user_id,'CREATE')
         await db.commit()
         await db.refresh(record)
         return C2RecordResponse.model_validate(record)
@@ -373,6 +386,7 @@ class VietGAPFormService:
             record.evidence_ref = data.evidence_ref
         record.verification_status = status_val
         record.version += 1
+        await audit_record(db,record,user_id,'UPDATE')
 
         await db.commit()
         await db.refresh(record)
@@ -415,9 +429,9 @@ class VietGAPFormService:
         records = result.scalars().all()
 
         # Derive header info
-        product_name = "Dứa MD2"
-        plot_ref = plot_reference or "Lô D01"
-        area_m2 = 10000.0
+        product_name = None
+        plot_ref = plot_reference
+        area_m2 = None
         planting_dt = None
 
         if records:
@@ -427,7 +441,7 @@ class VietGAPFormService:
             area_m2 = first.area_m2
             planting_dt = first.planting_date
         elif batch_id:
-            b_stmt = select(FarmBatch).where(FarmBatch.id == batch_id)
+            b_stmt = select(FarmBatch).where(FarmBatch.id == batch_id,FarmBatch.farm_id==farm_id)
             b_res = await db.execute(b_stmt)
             batch = b_res.scalar_one_or_none()
             if batch:
@@ -439,7 +453,7 @@ class VietGAPFormService:
             product_name_variety=product_name,
             plot_reference=plot_ref,
             area_m2=area_m2,
-            area_ha=round(area_m2 / 10000.0, 2),
+            area_ha=round(area_m2 / 10000.0, 2) if area_m2 is not None else None,
             planting_date=planting_dt,
         )
 
@@ -454,6 +468,9 @@ class VietGAPFormService:
         user_id: Optional[uuid.UUID] = None,
     ) -> C3RecordResponse:
         """Create a C.3 activity record with contextual validation."""
+        if data.batch_id:
+            batch=await db.get(FarmBatch,data.batch_id)
+            if not batch or batch.farm_id!=farm_id:raise HTTPException(403,'BATCH_FARM_MISMATCH')
         is_final = not data.is_draft and (data.verification_status != "DRAFT")
         v_res = VietGAPValidator.validate_c3(data.model_dump(), is_final=is_final)
         if not v_res.is_valid:
@@ -490,6 +507,7 @@ class VietGAPFormService:
             created_by_user_id=user_id,
         )
         db.add(record)
+        await audit_record(db,record,user_id,'CREATE',provenance=data.provenance)
         await db.commit()
         await db.refresh(record)
         return C3RecordResponse.model_validate(record)
@@ -526,6 +544,8 @@ class VietGAPFormService:
 
         status_val = "DRAFT" if data.is_draft else (data.verification_status or "FINALIZED")
         if data.batch_id is not None:
+            batch=await db.get(FarmBatch,data.batch_id)
+            if not batch or batch.farm_id!=farm_id:raise HTTPException(403,'BATCH_FARM_MISMATCH')
             record.batch_id = data.batch_id
         record.product_name_variety = data.product_name_variety
         record.plot_reference = data.plot_reference
@@ -545,6 +565,7 @@ class VietGAPFormService:
         record.sold_quantity = data.sold_quantity
         record.verification_status = status_val
         record.version += 1
+        await audit_record(db,record,user_id,'UPDATE',provenance=data.provenance)
 
         await db.commit()
         await db.refresh(record)
@@ -625,6 +646,7 @@ class VietGAPFormService:
             created_by_user_id=user_id,
         )
         db.add(record)
+        await audit_record(db,record,user_id,'CREATE')
         await db.commit()
         await db.refresh(record)
         return C4RecordResponse.model_validate(record)
@@ -676,6 +698,7 @@ class VietGAPFormService:
             record.evidence_ref = data.evidence_ref
         record.verification_status = status_val
         record.version += 1
+        await audit_record(db,record,user_id,'UPDATE')
 
         await db.commit()
         await db.refresh(record)
@@ -771,7 +794,7 @@ class VietGAPFormService:
         # C4 stats
         c4_res = await VietGAPFormService.get_c4(db, farm_id)
         c4_missing = sum(1 for r in c4_res.rows if not r.investigation_results or not r.preventive_actions)
-        c4_score = 1.0 if (c4_res.total_records > 0 and c4_missing == 0) else (1.0 if c4_res.total_records == 0 else 0.5)
+        c4_score = 1.0 if (c4_res.total_records > 0 and c4_missing == 0) else (None if c4_res.total_records == 0 else 0.5)
 
         items = [
             VietGAPCompletenessItem(
@@ -810,13 +833,13 @@ class VietGAPFormService:
                 required_leaf_columns=10,
                 total_records=c4_res.total_records,
                 missing_fields_count=c4_missing,
-                completeness_score=round(c4_score, 2),
-                status="COMPLETE" if c4_score == 1.0 else "INCOMPLETE",
-                recommendations=["Đảm bảo có biên bản điều tra nguyên nhân khi phát hiện sự cố ô nhiễm"] if c4_score < 1.0 else [],
+                completeness_score=round(c4_score, 2) if c4_score is not None else None,
+                status="NEEDS_APPLICABILITY" if c4_score is None else "COMPLETE" if c4_score == 1.0 else "INCOMPLETE",
+                recommendations=["Chưa có bản ghi C4: xác minh có sự kiện ô nhiễm cần ghi hay không; không tự kết luận hoàn chỉnh hoặc không áp dụng."] if c4_score is None else (["Đảm bảo có biên bản điều tra nguyên nhân khi phát hiện sự cố ô nhiễm"] if c4_score < 1.0 else []),
             ),
         ]
 
-        overall = round(sum(i.completeness_score for i in items) / len(items), 2)
+        overall = round(sum(i.completeness_score for i in items) / len(items), 2) if all(i.completeness_score is not None for i in items) else None
         return VietGAPCompletenessSummary(
             farm_id=farm_id,
             farm_name=farm_name,
@@ -1041,7 +1064,7 @@ class VietGAPFormService:
                     Paragraph(f"<b>Mã lô/thửa/vườn:</b> {h.plot_reference}", meta_style),
                 ],
                 [
-                    Paragraph(f"<b>Diện tích:</b> {h.area_m2:,.0f} m² ({h.area_ha:.2f} ha)", meta_style),
+                    Paragraph((f"<b>Diện tích:</b> {h.area_m2:,.0f} m² ({h.area_ha:.2f} ha)" if h.area_m2 is not None and h.area_ha is not None else "<b>Diện tích:</b> Chưa có dữ liệu"), meta_style),
                     Paragraph(f"<b>Ngày gieo/trồng:</b> {p_date_str}", meta_style),
                 ],
             ]
@@ -1334,7 +1357,7 @@ class VietGAPFormService:
             ws.cell(row=current_row, column=5, value=f"Mã lô/thửa/vườn: {h.plot_reference}").font = meta_bold_font
             current_row += 1
             p_dt_str = h.planting_date.strftime("%d/%m/%Y") if h.planting_date else "Chưa ghi nhận"
-            ws.cell(row=current_row, column=1, value=f"Diện tích: {h.area_m2:,.0f} m² ({h.area_ha:.2f} ha)").font = meta_reg_font
+            ws.cell(row=current_row, column=1, value=(f"Diện tích: {h.area_m2:,.0f} m² ({h.area_ha:.2f} ha)" if h.area_m2 is not None and h.area_ha is not None else "Diện tích: Chưa có dữ liệu")).font = meta_reg_font
             ws.cell(row=current_row, column=5, value=f"Ngày gieo/trồng: {p_dt_str}").font = meta_reg_font
             current_row += 2
 

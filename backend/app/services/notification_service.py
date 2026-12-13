@@ -25,6 +25,7 @@ from app.core.logging import get_logger
 from app.models.enums import AlarmSeverity, NotificationChannel, NotificationDeliveryStatus, UserRole
 from app.models.user import User
 from app.models.notification import Notification, NotificationDelivery
+from app.models.farm import Farm
 
 logger = get_logger(__name__)
 

@@ -115,7 +115,7 @@ class OllamaMemoryExtractor(MemoryExtractorBase):
             format="json",
             options={
                 "temperature": 0.0,
-                "num_ctx": 2048,
+                "num_ctx": int(getattr(self.settings, "ollama_num_ctx", 32768) or 32768),
                 "num_predict": 256,
             },
         )
@@ -139,7 +139,9 @@ class AzureMemoryExtractor(MemoryExtractorBase):
         from semantic_kernel.contents.chat_history import ChatHistory
         from semantic_kernel.connectors.ai.open_ai.prompt_execution_settings.open_ai_prompt_execution_settings import OpenAIPromptExecutionSettings
 
+        from app.core.evaluation_clients import azure_task_client
         service = AzureChatCompletion(
+            async_client=azure_task_client(self.settings),
             deployment_name=self.settings.azure_openai_model,
             endpoint=self.settings.azure_openai_endpoint,
             api_key=self.settings.azure_openai_api_key,

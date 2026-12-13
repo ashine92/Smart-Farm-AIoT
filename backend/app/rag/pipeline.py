@@ -184,6 +184,7 @@ class RAGPipeline:
                 "Re-sync when Qdrant is available. Error: %s",
                 doc_id, file_path, len(payloads), e
             )
+            raise RuntimeError('VECTOR_INDEX_FAILED: chunks chưa được lập chỉ mục; không được xuất bản.') from e
 
         # 7. Persist chunks into PostgreSQL knowledge_chunks for relational integrity
         try:
@@ -220,6 +221,7 @@ class RAGPipeline:
                 logger.info("Successfully persisted %d chunks into PostgreSQL knowledge_chunks for doc_id '%s'.", len(payloads), doc_id)
         except Exception as e:
             logger.warning("Failed to persist chunks to PostgreSQL knowledge_chunks for doc_id '%s': %s", doc_id, e)
+            raise RuntimeError('RELATIONAL_INDEX_FAILED: Chưa lưu được generation chunk hiện tại.') from e
 
         return len(payloads)
 
@@ -241,12 +243,55 @@ class RAGPipeline:
         Applies similarity threshold filtering to prevent noisy context.
         Returns standardized and backward-compatible dictionary items enriched with provenance.
         """
+        from app.rag.retrieval.approved_scope import load_scope,async_lexical_evidence,fuse
+        from app.rag.timing import phase, remaining
+        import asyncio
         try:
-            rag_context: RAGContext = await self.retriever.retrieve(
-                query=query,
-                doc_ids=doc_ids,
-                limit=limit
-            )
+            with phase("eligible_scope_and_chunks"):
+                docs,chunks=await load_scope(doc_ids)
+            if not docs:return {'status':'no_results','documents':[],'evidence':[],'has_sufficient_evidence':False,'retrieval_metadata':{'approval_filter':'database','reason':'NO_APPROVED_PUBLISHED_DOCUMENTS'}}
+            doc_ids=list(docs)
+            with phase("bm25"):
+                bm25=await async_lexical_evidence(query,docs,chunks,max(limit*2,6))
+            try:
+                # Reserve half the remaining invocation for authoritative
+                # revalidation, hydration and citations. No extension of the
+                # caller deadline, and no second unbounded fallback.
+                budget=remaining()
+                with phase("vector_retrieval"):
+                    if getattr(getattr(self,'embedding_service',None),'_initialized',True) is False:
+                        # Startup warm-up owns heavy model initialization. A
+                        # request already has real approved BM25 evidence; it
+                        # must not start a cold model that outlives its deadline
+                        # and starves citation/PDF workers after cancellation.
+                        rag_context=RAGContext(query=query,retrieval_metadata={
+                            'fallback_used':True,'fallback_reason':'EMBEDDING_NOT_READY',
+                            'initialization_owner':'startup_warmup'})
+                    else:
+                        rag_context: RAGContext = await asyncio.wait_for(
+                            self.retriever.retrieve(query=query,doc_ids=doc_ids,limit=limit),
+                            timeout=budget*.5 if budget is not None else None)
+            except Exception as error:
+                rag_context=RAGContext(query=query,retrieval_metadata={'fallback_used':True,'fallback_reason':type(error).__name__})
+            # Recheck revocation/content changes that happened during retrieval.
+            candidate_ids=list({e.chunk_id for e in [*rag_context.evidence,*bm25]})
+            with phase("revalidate_candidate_chunks"):
+                current_docs,current_chunks=await load_scope(doc_ids,chunk_ids=candidate_ids)
+            with phase("fusion"):
+                from app.rag.retrieval.query_processor import QueryProcessor
+                original_count=len(rag_context.evidence)
+                rag_context.evidence=[e for e in rag_context.evidence
+                    if QueryProcessor.supports_explicit_crop(query,e.text+" "+str(e.section or "")+" "+str(e.title or ""))]
+                rag_context.retrieval_metadata['crop_scope_omitted']=original_count-len(rag_context.evidence)
+                rag_context.evidence=fuse(rag_context.evidence,bm25,current_chunks,limit)
+            from app.citations.provenance import document_reference
+            for item in rag_context.evidence:
+                doc=current_docs.get(item.doc_id)
+                if doc is not None:
+                    document_reference(doc,snippet=item.text,chunk_id=item.chunk_id,page=item.page,section=item.section)
+            rag_context.retrieval_metadata.update(approval_filter='database_pre_and_post',
+                sparse_algorithm='BGE-M3 learned sparse (not BM25)',lexical_algorithm='BM25 k1=1.5 b=0.75',fusion='RRF k=60',
+                actual_legs=sorted({leg for ev in rag_context.evidence for leg in ev.metadata.get('retrieval_legs',[])}))
 
             formatted_results = []
             filtered_count = 0
@@ -316,6 +361,8 @@ class RAGPipeline:
                 })
 
             status = "success" if formatted_results else ("below_threshold" if filtered_count > 0 else "no_results")
+            if not formatted_results and rag_context.retrieval_metadata.get("fallback_reason"):
+                status = "retrieval_error"
 
             return {
                 "status": status,
@@ -348,64 +395,7 @@ class RAGPipeline:
 
         except Exception as e:
             logger.error("RAG search failed: %s", str(e), exc_info=True)
-            # Fallback to local file scan
-            try:
-                fallback_results = await self.retriever.fallback_search.search(query, limit=limit, eligible_doc_ids=doc_ids)
-                fb_docs = [
-                    {
-                        "content": r.text,
-                        "metadata": {
-                            "doc_id": r.doc_id,
-                            "chunk_id": r.chunk_id,
-                            "title": r.title,
-                            "filename": r.filename,
-                            "source_title": r.title,
-                            **(r.metadata or {})
-                        },
-                        "distance": round(1.0 - r.score, 4),
-                        "score": round(r.score, 6),
-                        "source_title": r.title
-                    }
-                    for r in fallback_results
-                ]
-                return {
-                    "status": "success" if fb_docs else "no_results",
-                    "query": query,
-                    "documents": [
-                        {
-                            "id": r["metadata"]["doc_id"],
-                            "chunk_id": r["metadata"]["chunk_id"],
-                            "content": r["content"],
-                            "source": r["source_title"],
-                            "score": r["score"],
-                            "score_type": "keyword_fallback",
-                            "metadata": r["metadata"]
-                        }
-                        for r in fb_docs
-                    ],
-                    "evidence": fb_docs,
-                    "conflicts_detected": [],
-                    "sub_queries": [],
-                    "filtered_low_confidence": 0,
-                    "retrieval_metadata": {
-                        "collection": "fallback_local_markdown",
-                        "embedding_model": "keyword",
-                        "top_k": limit,
-                        "threshold": 0.0,
-                        "fallback_used": True
-                    }
-                }
-            except Exception as fe:
-                logger.error("Fallback search failed: %s", fe)
-                return {
-                    "status": "retrieval_error",
-                    "query": query,
-                    "error": str(e),
-                    "documents": [],
-                    "evidence": [],
-                    "conflicts_detected": [],
-                    "sub_queries": [],
-                    "filtered_low_confidence": 0,
-                    "retrieval_metadata": {"error": str(fe)}
-                }
+            return {'status':'retrieval_error','documents':[],'evidence':[], 'has_sufficient_evidence':False,
+                'message':'Không xác minh được phiên bản tri thức được phép; chưa cung cấp khuyến cáo.',
+                'retrieval_metadata':{'fallback_used':False,'error_type':type(e).__name__,'approval_filter':'fail_closed'}}
 

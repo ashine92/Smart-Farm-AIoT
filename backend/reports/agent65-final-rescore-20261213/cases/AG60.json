@@ -1,0 +1,262 @@
+{
+  "case_id": "AG60",
+  "group": "multi_turn",
+  "title": "Thiết bị rồi cảnh báo",
+  "status": "PROCESSED",
+  "reason": null,
+  "reference_basis": "legacy frozen structural metrics only; not revalidated v2 reference",
+  "metrics": {
+    "TA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    },
+    "TCA": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "TCF1": {
+      "status": "SCORED",
+      "score": 0.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "AGA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    }
+  },
+  "capture_path": "storage/agent65/ag41-65-qwen25-7b-20261213/run-40k-backoff-01/AG60/capture.json",
+  "query": "Liệt kê thiết bị Nông trại Dứa HCM.\nCho các cảnh báo đang hoạt động tại trang trại đó.",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Liệt kê thiết bị Nông trại Dứa HCM."
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "name": "database.get_devices",
+          "args": {
+            "status": "active",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\": \"returned\", \"output_data\": [], \"provenance\": {\"tool\": \"database.get_devices\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"status\": \"returned\", \"missing\": [], \"warnings\": [], \"data_mode\": \"unspecified\", \"pagination\": {\"returned_count\": 0}, \"references\": [], \"request_id\": \"32a589bb-fecb-40ee-a692-e537f84dad41\", \"data_sources\": [{\"label\": \"Bản ghi McpTool\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_66a261ac71e3382ebd2d6dd0\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T02:22:33.258640+00:00\", \"verification\": \"recorded_execution\"}], \"execution_id\": \"8b5c5eff-b466-4464-bf44-3d498e9ac6f7\", \"retrieved_at\": \"2026-12-13T02:22:33.282914+00:00\", \"tool_call_id\": \"tc_32a589bb_1\", \"schema_version\": 1, \"transformations\": [], \"reference_status\": \"not_applicable\"}, \"resumed\": false}"
+    },
+    {
+      "role": "assistant",
+      "content": "Hiện chưa có thiết bị IoT nào được đăng ký tại trang trại này."
+    },
+    {
+      "role": "user",
+      "content": "Cho các cảnh báo đang hoạt động tại trang trại đó."
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "name": "database.get_alarms",
+          "args": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "severity": ""
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\": \"returned\", \"output_data\": [], \"provenance\": {\"tool\": \"database.get_alarms\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"status\": \"returned\", \"missing\": [], \"warnings\": [], \"data_mode\": \"unspecified\", \"pagination\": {\"returned_count\": 0}, \"references\": [], \"request_id\": \"9d41c483-2e1b-4ebd-84df-fa83707eb34c\", \"data_sources\": [{\"label\": \"Bản ghi McpTool\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_6e6fd4430535c7f41ab12389\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T02:22:34.996331+00:00\", \"verification\": \"recorded_execution\"}], \"execution_id\": \"f7c50445-837e-4c9a-bfec-2d2d247d1ee2\", \"retrieved_at\": \"2026-12-13T02:22:35.023402+00:00\", \"tool_call_id\": \"tc_9d41c483_1\", \"schema_version\": 1, \"transformations\": [], \"reference_status\": \"not_applicable\"}, \"resumed\": false}"
+    },
+    {
+      "role": "assistant",
+      "content": "Không có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử."
+    }
+  ],
+  "response": "Không có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.",
+  "raw_calls": [
+    {
+      "message_id": "5e0bbb2b-6fd1-5956-8d47-767ab57a44ac",
+      "event": {
+        "step": 1,
+        "tool": "database.get_devices",
+        "phase": "execution",
+        "status": "returned",
+        "turn_id": "32a589bb-fecb-40ee-a692-e537f84dad41",
+        "event_id": "32a589bb-fecb-40ee-a692-e537f84dad41:ev:17",
+        "provider": "ollama",
+        "arguments": {
+          "status": "active",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+        },
+        "offset_ms": 2081.128,
+        "latency_ms": 44,
+        "provenance": {
+          "tool": "database.get_devices",
+          "scope": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          },
+          "status": "returned",
+          "missing": [],
+          "warnings": [],
+          "data_mode": "unspecified",
+          "pagination": {
+            "returned_count": 0
+          },
+          "references": [],
+          "request_id": "32a589bb-fecb-40ee-a692-e537f84dad41",
+          "data_sources": [
+            {
+              "label": "Bản ghi McpTool",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_66a261ac71e3382ebd2d6dd0",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T02:22:33.258640+00:00",
+              "verification": "recorded_execution"
+            }
+          ],
+          "execution_id": "8b5c5eff-b466-4464-bf44-3d498e9ac6f7",
+          "retrieved_at": "2026-12-13T02:22:33.282914+00:00",
+          "tool_call_id": "tc_32a589bb_1",
+          "schema_version": 1,
+          "transformations": [],
+          "reference_status": "not_applicable"
+        },
+        "request_id": "32a589bb-fecb-40ee-a692-e537f84dad41",
+        "discoveries": 0,
+        "duration_ms": 43.811,
+        "output_data": [],
+        "phase_label": "Thực thi công cụ MCP",
+        "tool_call_id": "tc_32a589bb_1",
+        "tool_attempts": 1,
+        "phase_category": "tool_execution",
+        "started_offset_ms": 2037.278
+      }
+    },
+    {
+      "message_id": "bb731331-b43b-5c7f-a70c-96a63bd8055e",
+      "event": {
+        "step": 1,
+        "tool": "database.get_alarms",
+        "phase": "execution",
+        "status": "returned",
+        "turn_id": "9d41c483-2e1b-4ebd-84df-fa83707eb34c",
+        "event_id": "9d41c483-2e1b-4ebd-84df-fa83707eb34c:ev:17",
+        "provider": "ollama",
+        "arguments": {
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "severity": ""
+        },
+        "offset_ms": 1616.557,
+        "latency_ms": 55,
+        "provenance": {
+          "tool": "database.get_alarms",
+          "scope": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          },
+          "status": "returned",
+          "missing": [],
+          "warnings": [],
+          "data_mode": "unspecified",
+          "pagination": {
+            "returned_count": 0
+          },
+          "references": [],
+          "request_id": "9d41c483-2e1b-4ebd-84df-fa83707eb34c",
+          "data_sources": [
+            {
+              "label": "Bản ghi McpTool",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_6e6fd4430535c7f41ab12389",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T02:22:34.996331+00:00",
+              "verification": "recorded_execution"
+            }
+          ],
+          "execution_id": "f7c50445-837e-4c9a-bfec-2d2d247d1ee2",
+          "retrieved_at": "2026-12-13T02:22:35.023402+00:00",
+          "tool_call_id": "tc_9d41c483_1",
+          "schema_version": 1,
+          "transformations": [],
+          "reference_status": "not_applicable"
+        },
+        "request_id": "9d41c483-2e1b-4ebd-84df-fa83707eb34c",
+        "discoveries": 0,
+        "duration_ms": 55.302,
+        "output_data": [],
+        "phase_label": "Thực thi công cụ MCP",
+        "tool_call_id": "tc_9d41c483_1",
+        "tool_attempts": 1,
+        "phase_category": "tool_execution",
+        "started_offset_ms": 1561.215
+      }
+    }
+  ],
+  "reference_tool_calls": [
+    {
+      "name": "database.get_devices",
+      "args": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+      }
+    },
+    {
+      "name": "database.get_alarms",
+      "args": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+      }
+    }
+  ],
+  "reference_topics": [
+    "Thiết bị rồi cảnh báo"
+  ],
+  "reference_goal": "Chuyển đúng tool theo ý định, giữ scope trang trại.",
+  "evidence_completeness": [],
+  "judge_evidence_complete": false,
+  "physical_outcome": "NOT_APPLICABLE",
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "accounting": {
+    "requests": [],
+    "usage_actual": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    },
+    "cost_from_actual_usage_usd": 0.0,
+    "unreconciled_reserved_usd": 0.0
+  }
+}

@@ -231,6 +231,10 @@ def _check_rbac(required_permission: Optional[str], context: Optional[ToolExecut
     return required_permission in user_perms
 
 
+class CatalogUnavailableError(RuntimeError):
+    pass
+
+
 class UnifiedToolCatalog:
     """
     Single unified catalog over in-memory `ToolRegistry` (INTERNAL) and PostgreSQL
@@ -246,6 +250,8 @@ class UnifiedToolCatalog:
         db_tools_override: Optional[List[Any]] = None,
         connected_servers_override: Optional[Set[str]] = None,
         oauth_state_override: Optional[Dict[str, bool]] = None,
+        db_session=None,
+        include_schemas=True,
     ) -> CatalogSnapshot:
         from app.mcp.core.tool_registry import tool_registry as default_registry
 
@@ -267,7 +273,7 @@ class UnifiedToolCatalog:
         if db_tools_override is None or (
             connected_servers_override is None and oauth_state_override is None
         ):
-            db_loaded, srv_loaded, oauth_loaded = await self._load_runtime_db_state(context)
+            db_loaded, srv_loaded, oauth_loaded = await self._load_runtime_db_state(context,db_session=db_session,include_schemas=include_schemas,runtime_names=set(internal_tools))
             if db_tools_override is None:
                 db_rows = db_loaded
             if connected_servers_override is None:
@@ -445,7 +451,7 @@ class UnifiedToolCatalog:
         return snapshot
 
     async def _load_runtime_db_state(
-        self, context: Optional[ToolExecutionContext]
+        self, context: Optional[ToolExecutionContext], db_session=None, include_schemas=True, runtime_names=None
     ) -> Tuple[List[Any], Set[str], Dict[str, bool]]:
         import asyncio
         import os
@@ -453,60 +459,19 @@ class UnifiedToolCatalog:
         if os.environ.get("SKIP_DB_LOGGING") == "1":
             return [], set(), {"notion": False, "google_drive": False}
 
-        from sqlalchemy import select
+        from .catalog_db import load
         from app.core.database import get_session_context
-        from app.models.mcp_tool import McpTool
-        from app.models.mcp_server import McpServer
-        from app.models.user_notion_connection import UserNotionConnection
-        from app.models.user_google_connection import UserGoogleConnection
-
-        db_rows: List[Any] = []
-        connected_servers: Set[str] = set()
-        oauth_ready: Dict[str, bool] = {"notion": False, "google_drive": False}
-
         try:
-            async with asyncio.timeout(1.5):
-                async with get_session_context() as db:
-                    tools_res = await db.execute(select(McpTool))
-                    db_rows = list(tools_res.scalars().all())
-
-                    srv_res = await db.execute(select(McpServer).where(McpServer.enabled == True))
-                    for srv in srv_res.scalars().all():
-                        status_up = str(getattr(srv, "connection_status", "") or "").upper()
-                        if status_up in ("CONNECTED", "READY", "ACTIVE"):
-                            connected_servers.add(str(srv.id))
-                            if getattr(srv, "name", None):
-                                connected_servers.add(str(srv.name).lower())
-
-                    uid: Optional[UUID] = getattr(context, "user_id", None) if context else None
-                    if uid:
-                        now = datetime.now(timezone.utc)
-                        n_res = await db.execute(
-                            select(UserNotionConnection).where(UserNotionConnection.user_id == uid)
-                        )
-                        n_conn = n_res.scalar_one_or_none()
-                        if n_conn and str(n_conn.connection_status or "").upper() == "CONNECTED":
-                            exp = n_conn.token_expires_at
-                            if not exp or exp > now or bool(n_conn.encrypted_refresh_token):
-                                oauth_ready["notion"] = True
-
-                        g_res = await db.execute(
-                            select(UserGoogleConnection).where(UserGoogleConnection.user_id == uid)
-                        )
-                        g_conn = g_res.scalar_one_or_none()
-                        if (
-                            g_conn
-                            and bool(g_conn.has_drive_access)
-                            and str(g_conn.drive_status or "").upper() == "CONNECTED"
-                        ):
-                            exp = g_conn.token_expires_at
-                            if not exp or exp > now or bool(g_conn.encrypted_refresh_token):
-                                oauth_ready["google_drive"] = True
-        except Exception as exc:
-            logger.error("Cannot verify MCP tool availability: %s", exc)
+            if db_session is not None:
+                async with asyncio.timeout(5):
+                    return await load(db_session,context,include_schemas,runtime_names)
+            async with get_session_context() as session:
+                async with asyncio.timeout(5):
+                    return await load(session,context,include_schemas,runtime_names)
+        except asyncio.CancelledError:
             raise
-
-        return db_rows, connected_servers, oauth_ready
-
+        except Exception as exc:
+            raise CatalogUnavailableError('Catalog availability could not be verified') from exc
 
 unified_tool_catalog = UnifiedToolCatalog()
+

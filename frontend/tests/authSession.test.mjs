@@ -2,7 +2,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import axios, { AxiosError } from 'axios';
 import api from '../src/lib/api.js';
-import { getAuthSession, saveAuthSession, clearAuthSession, updateSessionTokens, watchAuthSession, hasActiveSession } from '../src/lib/authSession.js';
+import { getAuthSession, getAuthValue, saveAuthSession, clearAuthSession, updateSessionTokens, watchAuthSession, hasActiveSession } from '../src/lib/authSession.js';
 
 class Storage {
   values = new Map();
@@ -46,6 +46,20 @@ test('session storage works when remember-me is disabled', () => {
   saveAuthSession(tokens(), { username: 'farmer', role: 'FARMER' }, false);
   assert.equal(localStorage.getItem('accessToken'), null);
   assert.equal(getAuthSession().storage, sessionStorage);
+});
+
+test('session-only identity and approval token share one validated store', () => {
+  const current = tokens();
+  saveAuthSession(current, { username: 'test-admin', role: 'ADMIN', farm_id: 'test-farm' }, false);
+  localStorage.setItem('userRole', 'FARMER');
+  localStorage.setItem('farmId', 'stale-farm');
+  assert.equal(getAuthValue('userRole'), 'ADMIN');
+  assert.equal(getAuthValue('farmId'), 'test-farm');
+  assert.equal(getAuthValue('accessToken'), current.access_token);
+  assert.equal(getAuthValue('unrelatedPreference'), null);
+  now += 10801 * 1000;
+  assert.equal(getAuthValue('userRole'), null);
+  assert.equal(getAuthValue('accessToken'), null);
 });
 
 test('an expired access token can refresh within the fixed session deadline', () => {
@@ -109,14 +123,14 @@ test('logout in another tab is reflected immediately', () => {
   dispose();
 });
 
-test('API requests after session expiry redirect to login without refreshing', async () => {
+test('API expiry clears auth for SPA navigation without document reload or refresh', async () => {
   saveAuthSession(tokens());
   now += 10800 * 1000;
   const originalPost = axios.post;
   axios.post = () => { assert.fail('Expired sessions must not call refresh'); };
   try {
     await assert.rejects(api.get('/farms'), /hết hạn/);
-    assert.equal(window.location.href, '/login');
+    assert.equal(window.location.href, '');
     assert.equal(hasActiveSession(), false);
   } finally { axios.post = originalPost; }
 });
@@ -149,6 +163,20 @@ test('a delayed API refresh cannot revive a session that expired during the requ
   try {
     await assert.rejects(api.get('/farms'), /hết hạn/);
     assert.equal(hasActiveSession(), false);
-    assert.equal(window.location.href, '/login');
+    assert.equal(window.location.href, '');
   } finally { axios.post = originalPost; api.defaults.adapter = originalAdapter; }
+});
+
+test('temporary refresh outage preserves a valid session and never replays the request', async () => {
+  saveAuthSession(tokens(now/1000+10800,now/1000+1800));
+  now += 3600*1000;
+  const post=axios.post, adapter=api.defaults.adapter;let attempts=0;
+  axios.post=async()=>{throw new AxiosError('Bad gateway','502',{},null,{status:502,data:{}});};
+  api.defaults.adapter=async config=>{attempts++;throw new AxiosError('Unauthorized','401',config,null,{status:401,data:{}});};
+  try {
+    await assert.rejects(api.get('/farms'),/Bad gateway/);
+    assert.equal(attempts,1);assert.equal(hasActiveSession(),true);assert.equal(window.location.href,'');
+    const dispose=watchAuthSession(()=>{});window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(attempts,1);assert.equal(hasActiveSession(),true);dispose();
+  } finally {axios.post=post;api.defaults.adapter=adapter;}
 });

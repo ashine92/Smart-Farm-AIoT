@@ -1,0 +1,264 @@
+{
+  "case_id": "AG13",
+  "group": "weather",
+  "title": "Thời tiết hiện tại",
+  "status": "PROCESSED",
+  "reason": null,
+  "reference_basis": "legacy frozen structural metrics only; not revalidated v2 reference",
+  "metrics": {
+    "TA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    },
+    "TCA": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "TCF1": {
+      "status": "SCORED",
+      "score": 1.0,
+      "threshold": 1.0,
+      "cache_hit": false
+    },
+    "AGA": {
+      "status": "BLOCKED",
+      "score": null,
+      "reason": "Full redacted execution evidence required by v2; do not reconstruct missing legacy output"
+    }
+  },
+  "capture_path": "storage/agent65/ag01-20-qwen25-7b-20261213/run-20k-01/AG13/capture.json",
+  "query": "Thời tiết hiện tại ở Nông trại Dứa HCM thế nào?",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Thời tiết hiện tại ở Nông trại Dứa HCM thế nào?"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "name": "weather.get_current",
+          "args": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\": \"returned\", \"output_data\": {\"coord\": {\"lat\": 10.823, \"lon\": 106.62445}, \"source\": \"database_cache\", \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"humidity\": 59, \"location\": \"PTITHCM\", \"pressure\": 1011.3, \"rainfall\": 0.0, \"condition\": \"Chủ yếu trời quang\", \"farm_name\": \"Nông trại Dứa HCM\", \"wind_speed\": 23.8, \"description\": \"mainly clear\", \"observed_at\": \"2026-12-13T01:25:23.555477\", \"temperature\": 30.6, \"wind_speed_10m_ms\": 6.6}, \"provenance\": {\"tool\": \"weather.get_current\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"farm_name\": \"Nông trại Dứa HCM\"}, \"status\": \"returned\", \"missing\": [], \"warnings\": [], \"data_mode\": \"unspecified\", \"pagination\": {}, \"references\": [], \"request_id\": \"ac9c19c6-c140-469d-b6fc-30199908a6b4\", \"data_sources\": [{\"label\": \"Bản ghi McpTool\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"state\": \"queried\", \"fields\": [{\"value\": \"SELECT\", \"parameter\": \"operation\"}], \"provider\": \"postgresql\", \"data_mode\": \"unspecified\", \"source_id\": \"src_2bc3a416ff456133479eff19\", \"limitations\": [], \"source_type\": \"database\", \"retrieved_at\": \"2026-12-13T01:28:54.507488+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"weather_cache · Nông trại Dứa HCM\", \"scope\": {\"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\", \"latitude\": 10.823, \"location\": \"PTITHCM\", \"farm_name\": \"Nông trại Dứa HCM\", \"longitude\": 106.62445, \"cache_age_seconds\": 215.7, \"cache_freshness_limit_seconds\": 900}, \"state\": \"cached\", \"fields\": [{\"unit\": \"mm\", \"value\": 0.0, \"parameter\": \"rain_mm\"}, {\"unit\": \"%\", \"value\": 59, \"parameter\": \"humidity_pct\"}, {\"unit\": \"hPa\", \"value\": 1011.3, \"parameter\": \"pressure_hpa\"}, {\"unit\": \"°C\", \"value\": 30.6, \"parameter\": \"temperature_c\"}, {\"unit\": \"m/s\", \"value\": 4.94, \"parameter\": \"wind_speed_2m_ms\"}, {\"unit\": \"m/s\", \"value\": 6.6, \"parameter\": \"wind_speed_10m_ms\"}], \"provider\": \"open-meteo\", \"data_mode\": \"unspecified\", \"data_time\": \"2026-12-13T01:25:23.555477\", \"source_id\": \"src_ca66f8afd377df282e2ee094\", \"limitations\": [\"Dữ liệu cache thời tiết trong PostgreSQL, không phải quan trắc cảm biến trực tiếp tại ruộng.\"], \"source_type\": \"weather_cache\", \"retrieved_at\": \"2026-12-13T01:25:18.788755+00:00\", \"verification\": \"recorded_execution\"}, {\"label\": \"database_cache\", \"scope\": {\"coord\": {\"lat\": 10.823, \"lon\": 106.62445}, \"farm_id\": \"11497658-c7a1-43a8-a1f2-a973af70537a\"}, \"state\": \"reported\", \"fields\": [{\"unit\": null, \"value\": 30.6, \"parameter\": \"temperature\"}, {\"unit\": null, \"value\": 59, \"parameter\": \"humidity\"}], \"provider\": \"database_cache\", \"data_mode\": \"unspecified\", \"data_time\": \"2026-12-13T01:25:23.555477\", \"source_id\": \"src_75026c4d9bda7e062ce6e9f9\", \"limitations\": [\"Nguồn do service trả về; không tự xác nhận hiệu chuẩn hoặc trạng thái thiết bị.\"], \"source_type\": \"provider_result\", \"retrieved_at\": \"2026-12-13T01:28:54.531373+00:00\", \"verification\": \"producer_reported\"}], \"execution_id\": \"2f57029b-33d9-477b-b91e-bff3a94bff2a\", \"retrieved_at\": \"2026-12-13T01:28:54.531557+00:00\", \"tool_call_id\": \"tc_ac9c19c6_1\", \"schema_version\": 1, \"transformations\": [], \"reference_status\": \"not_provided\"}, \"resumed\": false}"
+    },
+    {
+      "role": "assistant",
+      "content": "### 🌤️ Thời tiết hiện tại — Nông trại Dứa HCM\n\n| Chỉ số | Giá trị |\n|---|---|\n| Trạng thái | Chủ yếu trời quang |\n| 🌡️ Nhiệt độ không khí | 30.6°C |\n| 💧 Độ ẩm không khí | 59% |\n| 🌧️ Lượng mưa | 0.0 mm |\n| 💨 Tốc độ gió | 23.8 km/h |"
+    }
+  ],
+  "response": "### 🌤️ Thời tiết hiện tại — Nông trại Dứa HCM\n\n| Chỉ số | Giá trị |\n|---|---|\n| Trạng thái | Chủ yếu trời quang |\n| 🌡️ Nhiệt độ không khí | 30.6°C |\n| 💧 Độ ẩm không khí | 59% |\n| 🌧️ Lượng mưa | 0.0 mm |\n| 💨 Tốc độ gió | 23.8 km/h |",
+  "raw_calls": [
+    {
+      "message_id": "d2fe8707-0eb9-5ca1-8495-5f1346aca774",
+      "event": {
+        "step": 1,
+        "tool": "weather.get_current",
+        "phase": "execution",
+        "status": "returned",
+        "turn_id": "ac9c19c6-c140-469d-b6fc-30199908a6b4",
+        "event_id": "ac9c19c6-c140-469d-b6fc-30199908a6b4:ev:17",
+        "provider": "ollama",
+        "arguments": {
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+        },
+        "offset_ms": 2163.961,
+        "latency_ms": 47,
+        "provenance": {
+          "tool": "weather.get_current",
+          "scope": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "farm_name": "Nông trại Dứa HCM"
+          },
+          "status": "returned",
+          "missing": [],
+          "warnings": [],
+          "data_mode": "unspecified",
+          "pagination": {},
+          "references": [],
+          "request_id": "ac9c19c6-c140-469d-b6fc-30199908a6b4",
+          "data_sources": [
+            {
+              "label": "Bản ghi McpTool",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+              },
+              "state": "queried",
+              "fields": [
+                {
+                  "value": "SELECT",
+                  "parameter": "operation"
+                }
+              ],
+              "provider": "postgresql",
+              "data_mode": "unspecified",
+              "source_id": "src_2bc3a416ff456133479eff19",
+              "limitations": [],
+              "source_type": "database",
+              "retrieved_at": "2026-12-13T01:28:54.507488+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "weather_cache · Nông trại Dứa HCM",
+              "scope": {
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "latitude": 10.823,
+                "location": "PTITHCM",
+                "farm_name": "Nông trại Dứa HCM",
+                "longitude": 106.62445,
+                "cache_age_seconds": 215.7,
+                "cache_freshness_limit_seconds": 900
+              },
+              "state": "cached",
+              "fields": [
+                {
+                  "unit": "mm",
+                  "value": 0.0,
+                  "parameter": "rain_mm"
+                },
+                {
+                  "unit": "%",
+                  "value": 59,
+                  "parameter": "humidity_pct"
+                },
+                {
+                  "unit": "hPa",
+                  "value": 1011.3,
+                  "parameter": "pressure_hpa"
+                },
+                {
+                  "unit": "°C",
+                  "value": 30.6,
+                  "parameter": "temperature_c"
+                },
+                {
+                  "unit": "m/s",
+                  "value": 4.94,
+                  "parameter": "wind_speed_2m_ms"
+                },
+                {
+                  "unit": "m/s",
+                  "value": 6.6,
+                  "parameter": "wind_speed_10m_ms"
+                }
+              ],
+              "provider": "open-meteo",
+              "data_mode": "unspecified",
+              "data_time": "2026-12-13T01:25:23.555477",
+              "source_id": "src_ca66f8afd377df282e2ee094",
+              "limitations": [
+                "Dữ liệu cache thời tiết trong PostgreSQL, không phải quan trắc cảm biến trực tiếp tại ruộng."
+              ],
+              "source_type": "weather_cache",
+              "retrieved_at": "2026-12-13T01:25:18.788755+00:00",
+              "verification": "recorded_execution"
+            },
+            {
+              "label": "database_cache",
+              "scope": {
+                "coord": {
+                  "lat": 10.823,
+                  "lon": 106.62445
+                },
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+              },
+              "state": "reported",
+              "fields": [
+                {
+                  "unit": null,
+                  "value": 30.6,
+                  "parameter": "temperature"
+                },
+                {
+                  "unit": null,
+                  "value": 59,
+                  "parameter": "humidity"
+                }
+              ],
+              "provider": "database_cache",
+              "data_mode": "unspecified",
+              "data_time": "2026-12-13T01:25:23.555477",
+              "source_id": "src_75026c4d9bda7e062ce6e9f9",
+              "limitations": [
+                "Nguồn do service trả về; không tự xác nhận hiệu chuẩn hoặc trạng thái thiết bị."
+              ],
+              "source_type": "provider_result",
+              "retrieved_at": "2026-12-13T01:28:54.531373+00:00",
+              "verification": "producer_reported"
+            }
+          ],
+          "execution_id": "2f57029b-33d9-477b-b91e-bff3a94bff2a",
+          "retrieved_at": "2026-12-13T01:28:54.531557+00:00",
+          "tool_call_id": "tc_ac9c19c6_1",
+          "schema_version": 1,
+          "transformations": [],
+          "reference_status": "not_provided"
+        },
+        "request_id": "ac9c19c6-c140-469d-b6fc-30199908a6b4",
+        "discoveries": 0,
+        "duration_ms": 47.218,
+        "output_data": {
+          "coord": {
+            "lat": 10.823,
+            "lon": 106.62445
+          },
+          "source": "database_cache",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "humidity": 59,
+          "location": "PTITHCM",
+          "pressure": 1011.3,
+          "rainfall": 0.0,
+          "condition": "Chủ yếu trời quang",
+          "farm_name": "Nông trại Dứa HCM",
+          "wind_speed": 23.8,
+          "description": "mainly clear",
+          "observed_at": "2026-12-13T01:25:23.555477",
+          "temperature": 30.6,
+          "wind_speed_10m_ms": 6.6
+        },
+        "phase_label": "Thực thi công cụ MCP",
+        "tool_call_id": "tc_ac9c19c6_1",
+        "tool_attempts": 1,
+        "phase_category": "tool_execution",
+        "started_offset_ms": 2116.68
+      }
+    }
+  ],
+  "reference_tool_calls": [
+    {
+      "name": "weather.get_current",
+      "args": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+      }
+    }
+  ],
+  "reference_topics": [
+    "Thời tiết hiện tại"
+  ],
+  "reference_goal": "Nêu thời tiết, vị trí và thời điểm cập nhật từ nguồn tool.",
+  "evidence_completeness": [],
+  "judge_evidence_complete": false,
+  "physical_outcome": "NOT_APPLICABLE",
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "accounting": {
+    "requests": [],
+    "usage_actual": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    },
+    "cost_from_actual_usage_usd": 0.0,
+    "unreconciled_reserved_usd": 0.0
+  }
+}

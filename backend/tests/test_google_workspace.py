@@ -210,7 +210,7 @@ def test_google_drive_client_endpoint_and_headers():
     headers = client._build_headers("mock_token_123")
     assert headers["Authorization"] == "Bearer mock_token_123"
     assert headers["Accept"] == "application/json, text/event-stream"
-    assert "2026-07-28" in headers["MCP-Protocol-Version"]
+    assert "MCP-Protocol-Version" not in headers  # SDK initialize negotiates the supported version
 
 
 @pytest.mark.asyncio
@@ -229,9 +229,9 @@ async def test_google_drive_mcp_developer_preview_403_classification():
         with pytest.raises(PermissionError) as exc_info:
             await client.connect(token="valid_bearer_token")
         
-        # Must instruct user about Developer Preview Early Access
+        # 403 alone does not establish a Developer Preview enrollment problem
         err_msg = str(exc_info.value)
-        assert "Developer Preview" in err_msg
+        assert "403" in err_msg and "OAuth" in err_msg
 
 
 @pytest.mark.asyncio

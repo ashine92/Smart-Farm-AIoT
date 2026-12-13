@@ -1,0 +1,29 @@
+✔ Reproduced 11-phase trace partitions into 1 MCP business execution and distinct non-step_N phases (19.1182ms)
+✔ Started -> completed events and repeated snapshots merge idempotently into 1 row per tool_call_id (7.0385ms)
+✔ Two distinct tool_call_ids remain two separate execution rows even for the same tool (1.0073ms)
+✔ Two chat turns never mix trace events or snapshots across request_ids (0.5693ms)
+✔ Duration extraction and formatting distinguish missing, genuine 0ms, sub-ms, ms, and >=15s seconds (0.9389ms)
+✔ model_request/model, registry, and handler spans merge cleanly and never stay stuck in Đang xử lý on completion or timeout (1.6076ms)
+✔ cancelled execution closes its row without reporting success (0.7837ms)
+✔ MessageExecutionDrawer renders 1 MCP execution (not 11 MCP steps) and separates orchestration phases (64.4819ms)
+✔ LatencyWaterfallChart renders missing (running & completed), genuine 0ms, and >0ms durations accurately and keeps distinct tool_call_ids separate (4.1837ms)
+✔ exact nine-event incident renders one execution and never sums overlapping model/decision time (7.3873ms)
+✔ restored messages without trace render instead of crashing the conversation (7.5332ms)
+✔ mapping block is rendered as blocked, not successful validation or tool execution (5.9612ms)
+✔ cancelled tool renders a failure without a completed success badge (43.7627ms)
+✔ sources are attached to the owner request and duplicate snapshots do not duplicate receipts (1.7238ms)
+✔ same source merges consumers but observation time/version remains distinct (37.15ms)
+✔ no automatic URL fetch, unsafe URLs and private arbitrary endpoints are rejected (8.1798ms)
+✔ UI distinguishes data sources, methods, declarations and unavailable measurement time; zero is kept (295.6996ms)
+✔ legacy, empty, failed and missing metadata render honestly without inventing sources (3.4296ms)
+✔ provider time without an offset is preserved rather than interpreted in browser timezone (4.7469ms)
+✔ provenance reuses legacy source rows without promoting declarations or discarding technical data (3.6921ms)
+✔ streaming execution is not classified as legacy provenance (0.5273ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3421.1979

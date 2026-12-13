@@ -268,6 +268,7 @@ export default function DeviceManagement({ embedded = false, farmId = null, onSw
       }
     } catch (error) {
       toast.error(error.message || "Thao tác thất bại");
+      throw error;
     }
   };
 

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="11" time="32.083" timestamp="2026-12-09T05:06:49.791980+00:00" hostname="60863b3dfa1b"><testcase classname="tests.unit.test_tool_provenance" name="test_empty_error_and_uninstrumented_plugin_are_honest" time="0.012" /><testcase classname="tests.unit.test_tool_provenance" name="test_no_credentials_image_or_arbitrary_internal_link" time="0.003" /><testcase classname="tests.unit.test_tool_provenance" name="test_versions_and_observation_times_are_not_deduplicated" time="0.002" /><testcase classname="tests.unit.test_tool_provenance" name="test_real_database_handlers_scope_pagination_no_extra_queries" time="2.909" /><testcase classname="tests.unit.test_tool_provenance" name="test_document_chunks_reference_is_actual_version_and_scope" time="3.052"><failure message="sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) NOT NULL constraint failed: knowledge_documents.file_path&#10;[SQL: INSERT INTO knowledge_documents (title, source_type, is_active, file_path, content_hash, chunk_count, embedding_status, approval_status, processing_version, embedding_model, chunker_version, parser_version, description, author_or_organization, publication_date, document_type, publisher, document_number, version, language, source_url, publication_status, trust_tier, supersedes_document_id, is_superseded, original_file_path, normalized_markdown_path, uploaded_by_user_id, reviewed_by_user_id, reviewed_at, review_note, published_at, indexed_at, error_code, error_message, metadata, project_id, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING created_at, updated_at]&#10;[parameters: ('SIMULATED approved guide', 'PDF', 1, None, None, 1, &lt;EmbeddingStatus.PENDING: 'pending'&gt;, 'APPROVED', None, None, None, None, None, None, None, None, None, None, 'fixture-v2', None, None, 'PUBLISHED', 'SILVER_UNVERIFIED', None, 0, None, None, '3d9ad6360ba8446a9c3f0796fc3ea650', None, None, None, None, None, None, None, '{}', None, 'c5afba2740954fc8a6735b4b8f9a9919')]&#10;(Background on this error at: https://sqlalche.me/e/20/gkpj)">/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py:1967: in _exec_single_context
+    self.dialect.do_execute(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py:941: in do_execute
+    cursor.execute(statement, parameters)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/dialects/sqlite/aiosqlite.py:147: in execute
+    self._adapt_connection._handle_exception(error)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/dialects/sqlite/aiosqlite.py:298: in _handle_exception
+    raise error
+/usr/local/lib/python3.11/site-packages/sqlalchemy/dialects/sqlite/aiosqlite.py:129: in execute
+    self.await_(_cursor.execute(operation, parameters))
+/usr/local/lib/python3.11/site-packages/sqlalchemy/util/_concurrency_py3k.py:132: in await_only
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return,attr-defined] # noqa: E501
+/usr/local/lib/python3.11/site-packages/sqlalchemy/util/_concurrency_py3k.py:196: in greenlet_spawn
+    value = await result
+/usr/local/lib/python3.11/site-packages/aiosqlite/cursor.py:40: in execute
+    await self._execute(self._cursor.execute, sql, parameters)
+/usr/local/lib/python3.11/site-packages/aiosqlite/cursor.py:32: in _execute
+    return await self._conn._execute(fn, *args, **kwargs)
+/usr/local/lib/python3.11/site-packages/aiosqlite/core.py:160: in _execute
+    return await future
+/usr/local/lib/python3.11/site-packages/aiosqlite/core.py:63: in _connection_worker_thread
+    result = function()
+E   sqlite3.IntegrityError: NOT NULL constraint failed: knowledge_documents.file_path
+
+The above exception was the direct cause of the following exception:
+tests/unit/test_tool_provenance.py:98: in test_document_chunks_reference_is_actual_version_and_scope
+    db.add(KnowledgeChunk(id=chunk_id,document_id=identifier,chunk_index=0,qdrant_point_id=str(uuid4()),text_preview='Kiểm tra lá dứa.',metadata_={'text':'Kiểm tra lá dứa.','page':7}));await db.commit()
+/usr/local/lib/python3.11/site-packages/sqlalchemy/ext/asyncio/session.py:1009: in commit
+    await greenlet_spawn(self.sync_session.commit)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/util/_concurrency_py3k.py:203: in greenlet_spawn
+    result = context.switch(value)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py:2028: in commit
+    trans.commit(_to_root=True)
+&lt;string&gt;:2: in commit
+    ???
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/state_changes.py:139: in _go
+    ret_value = fn(self, *arg, **kw)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py:1313: in commit
+    self._prepare_impl()
+&lt;string&gt;:2: in _prepare_impl
+    ???
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/state_changes.py:139: in _go
+    ret_value = fn(self, *arg, **kw)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py:1288: in _prepare_impl
+    self.session.flush()
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py:4352: in flush
+    self._flush(objects)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py:4487: in _flush
+    with util.safe_reraise():
+/usr/local/lib/python3.11/site-packages/sqlalchemy/util/langhelpers.py:146: in __exit__
+    raise exc_value.with_traceback(exc_tb)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py:4448: in _flush
+    flush_context.execute()
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/unitofwork.py:466: in execute
+    rec.execute(self)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/unitofwork.py:642: in execute
+    util.preloaded.orm_persistence.save_obj(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/persistence.py:93: in save_obj
+    _emit_insert_statements(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/persistence.py:1233: in _emit_insert_statements
+    result = connection.execute(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py:1418: in execute
+    return meth(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/sql/elements.py:515: in _execute_on_connection
+    return connection._execute_clauseelement(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py:1640: in _execute_clauseelement
+    ret = self._execute_context(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py:1846: in _execute_context
+    return self._exec_single_context(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py:1986: in _exec_single_context
+    self._handle_dbapi_exception(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py:2355: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py:1967: in _exec_single_context
+    self.dialect.do_execute(
+/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py:941: in do_execute
+    cursor.execute(statement, parameters)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/dialects/sqlite/aiosqlite.py:147: in execute
+    self._adapt_connection._handle_exception(error)
+/usr/local/lib/python3.11/site-packages/sqlalchemy/dialects/sqlite/aiosqlite.py:298: in _handle_exception
+    raise error
+/usr/local/lib/python3.11/site-packages/sqlalchemy/dialects/sqlite/aiosqlite.py:129: in execute
+    self.await_(_cursor.execute(operation, parameters))
+/usr/local/lib/python3.11/site-packages/sqlalchemy/util/_concurrency_py3k.py:132: in await_only
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return,attr-defined] # noqa: E501
+/usr/local/lib/python3.11/site-packages/sqlalchemy/util/_concurrency_py3k.py:196: in greenlet_spawn
+    value = await result
+/usr/local/lib/python3.11/site-packages/aiosqlite/cursor.py:40: in execute
+    await self._execute(self._cursor.execute, sql, parameters)
+/usr/local/lib/python3.11/site-packages/aiosqlite/cursor.py:32: in _execute
+    return await self._conn._execute(fn, *args, **kwargs)
+/usr/local/lib/python3.11/site-packages/aiosqlite/core.py:160: in _execute
+    return await future
+/usr/local/lib/python3.11/site-packages/aiosqlite/core.py:63: in _connection_worker_thread
+    result = function()
+E   sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) NOT NULL constraint failed: knowledge_documents.file_path
+E   [SQL: INSERT INTO knowledge_documents (title, source_type, is_active, file_path, content_hash, chunk_count, embedding_status, approval_status, processing_version, embedding_model, chunker_version, parser_version, description, author_or_organization, publication_date, document_type, publisher, document_number, version, language, source_url, publication_status, trust_tier, supersedes_document_id, is_superseded, original_file_path, normalized_markdown_path, uploaded_by_user_id, reviewed_by_user_id, reviewed_at, review_note, published_at, indexed_at, error_code, error_message, metadata, project_id, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING created_at, updated_at]
+E   [parameters: ('SIMULATED approved guide', 'PDF', 1, None, None, 1, &lt;EmbeddingStatus.PENDING: 'pending'&gt;, 'APPROVED', None, None, None, None, None, None, None, None, None, None, 'fixture-v2', None, None, 'PUBLISHED', 'SILVER_UNVERIFIED', None, 0, None, None, '3d9ad6360ba8446a9c3f0796fc3ea650', None, None, None, None, None, None, None, '{}', None, 'c5afba2740954fc8a6735b4b8f9a9919')]
+E   (Background on this error at: https://sqlalche.me/e/20/gkpj)</failure></testcase><testcase classname="tests.unit.test_tool_provenance" name="test_cancelled_registry_call_has_scoped_receipt_without_retry" time="2.086" /><testcase classname="tests.unit.test_tool_provenance" name="test_source_links_recheck_document_visibility_and_artifact_owner" time="7.705" /><testcase classname="tests.unit.test_tool_provenance" name="test_report_inherits_exact_used_sources_and_preserves_manifest" time="4.040" /><testcase classname="tests.unit.test_tool_provenance" name="test_weather_captures_actual_request_units_and_zero" time="1.848" /><testcase classname="tests.unit.test_tool_provenance" name="test_declared_method_reference_is_not_a_retrieved_citation" time="0.001" /><testcase classname="tests.unit.test_tool_provenance" name="test_legacy_result_text_is_not_changed_by_provenance" time="0.001" /></testsuite></testsuites>

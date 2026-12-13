@@ -165,7 +165,10 @@ class FarmExecutionContext:
     active_farm_id: Optional[UUID] = None
     active_farm_name: Optional[str] = None
     location: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     area_m2: Optional[Any] = None
+    crop_type: Optional[str] = None
     description: Optional[str] = None
     stations: List[Dict[str, Any]] = field(default_factory=list)
     actuators: List[Dict[str, Any]] = field(default_factory=list)
@@ -313,6 +316,9 @@ class AgentExecutionContext:
                 "active_farm_id_masked": _mask_identifier(farm.active_farm_id),
                 "active_farm_name": farm.active_farm_name or "Chưa chọn nông trại",
                 "location": farm.location or None,
+                "latitude": farm.latitude,
+                "longitude": farm.longitude,
+                "crop_type": farm.crop_type or None,
                 "area_m2": farm.area_m2,
                 "station_count": len(farm.stations),
                 "online_station_count": online_stations,
@@ -410,6 +416,10 @@ def extract_conversation_entities(
         if role == "assistant" and isinstance(trace_data, list):
             for step in reversed(trace_data):
                 if not isinstance(step, dict):
+                    continue
+                if step.get("phase") and step.get("phase") != "execution":
+                    continue
+                if str(step.get("status") or "").lower() in {"error", "failed", "rejected", "timeout"}:
                     continue
                 t_name = step.get("tool") or step.get("tool_name")
                 if t_name and t_name not in seen_tools:
@@ -686,6 +696,10 @@ class ExecutionContextBuilder:
                                         id=f.id,
                                         name=str(f.name or ""),
                                         location=str(f.location or ""),
+                                        latitude=float(f.latitude) if f.latitude is not None else None,
+                                        longitude=float(f.longitude) if f.longitude is not None else None,
+                                        area_m2=float(f.area_m2) if getattr(f, "area_m2", None) is not None else None,
+                                        crop_type=str(getattr(f, "crop_type", "") or ""),
                                     )
                                 )
                                 if active_farm_id and f.id == active_farm_id:
@@ -694,11 +708,11 @@ class ExecutionContextBuilder:
                             d_rows = (await db.execute(select(Device))).scalars().all()
                             for d in d_rows:
                                 meta = getattr(d, "metadata_", None) or {}
-                                tb_id = (
-                                    meta.get("thingsboard_id")
-                                    or meta.get("thingsboard_device_id")
-                                    or meta.get("tb_device_id")
-                                ) if isinstance(meta, dict) else None
+                                from app.services.telemetry_service import thingsboard_device_id
+                                from app.services.pump_sources import configured_channels
+                                from app.services.pump_control_mapping import control_bindings, mapping_issues
+                                tb_id = thingsboard_device_id(d)
+                                from app.agents.irrigation_inputs import verified_configured_flow
                                 device_records.append(
                                     DeviceInventoryRecord(
                                         id=d.id,
@@ -707,6 +721,11 @@ class ExecutionContextBuilder:
                                         device_type=str(d.device_type or "sensor_node"),
                                         tb_id=str(tb_id) if tb_id else None,
                                         status=str(d.status or "offline"),
+                                        pump_channels=tuple(configured_channels(d)),
+                                        control_channels=tuple(control_bindings(d)),
+                                        control_mapping_errors=tuple(mapping_issues(d)),
+                                        verified_flow_m3_h=verified_configured_flow(meta),
+                                        aliases=tuple(meta.get('aliases', [])) if isinstance(meta.get('aliases'), list) else (),
                                     )
                                 )
 
@@ -748,26 +767,43 @@ class ExecutionContextBuilder:
         # Build FarmExecutionContext
         active_name: Optional[str] = None
         active_loc: Optional[str] = None
+        active_lat: Optional[float] = None
+        active_lon: Optional[float] = None
         active_area: Optional[Any] = None
+        active_crop: Optional[str] = None
         active_desc: Optional[str] = None
         formatted_profile = ""
 
         if active_farm_obj is not None:
             active_name = str(active_farm_obj.name or "")
             active_loc = str(active_farm_obj.location or "")
+            active_lat = float(active_farm_obj.latitude) if getattr(active_farm_obj, "latitude", None) is not None else None
+            active_lon = float(active_farm_obj.longitude) if getattr(active_farm_obj, "longitude", None) is not None else None
             active_area = getattr(active_farm_obj, "area_m2", getattr(active_farm_obj, "area", None))
+            active_crop = str(getattr(active_farm_obj, "crop_type", "") or "") or None
             active_desc = str(getattr(active_farm_obj, "description", "") or "")
         elif active_farm_id:
             matched_rec = next((f for f in inventory.farms if f.id == active_farm_id), None)
             if matched_rec:
                 active_name = matched_rec.name
                 active_loc = matched_rec.location
+                active_lat = getattr(matched_rec, "latitude", None)
+                active_lon = getattr(matched_rec, "longitude", None)
+                active_area = getattr(matched_rec, "area_m2", None)
+                active_crop = getattr(matched_rec, "crop_type", None) or None
 
         if active_name:
+            coords_label = (
+                f"{active_lat}, {active_lon}"
+                if active_lat is not None and active_lon is not None
+                else "Chưa khai báo GPS (dùng vị trí vùng canh tác)"
+            )
             formatted_profile = (
                 f"THÔNG TIN NÔNG TRẠI ĐANG TRUY CẬP:\n"
                 f"- Tên: {active_name}\n"
                 f"- Vị trí: {active_loc or 'N/A'}\n"
+                f"- Tọa độ GPS: {coords_label}\n"
+                f"- Cây trồng: {active_crop or 'N/A'}\n"
                 f"- Diện tích: {active_area if active_area is not None else 'N/A'} m2\n"
                 f"- Mô tả: {active_desc or 'N/A'}\n\n"
             )
@@ -829,7 +865,10 @@ class ExecutionContextBuilder:
             active_farm_id=active_farm_id,
             active_farm_name=active_name,
             location=active_loc,
+            latitude=active_lat,
+            longitude=active_lon,
             area_m2=active_area,
+            crop_type=active_crop,
             description=active_desc,
             stations=stations,
             actuators=actuators,

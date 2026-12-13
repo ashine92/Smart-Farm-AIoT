@@ -18,6 +18,38 @@ ToolHandler = Callable[..., Coroutine[Any, Any, MCPToolResult]]
 DEFAULT_TOOL_TIMEOUT_SECONDS = 30.0
 
 
+DEFAULT_OPERATION_KINDS: Dict[str, str] = {
+    "farm.list": "farm_lookup",
+    "farm.get": "farm_profile",
+    "farm_location_get": "farm_profile",
+    "farm_location_update": "farm_location_update",
+    "device.control": "pump_control",
+    "pump.get_history": "history_read",
+    "irrigation.analyze_need": "irrigation_analysis",
+    "database.query_sensors": "sensor_read",
+    "database.get_alarms": "alarm_read",
+    "database.get_devices": "device_inventory",
+    "weather.get_current": "weather_current",
+    "weather.get_forecast": "weather_forecast",
+    "document.get": "document_read",
+    "document.get_chunks": "document_read",
+    "knowledge.search": "document_lookup",
+    "toc.query": "document_toc",
+    "vietgap.create_draft": "draft_create",
+    "vietgap.confirm_record": "record_confirm",
+    "vietgap.get_form": "record_form",
+    "vietgap.check_completeness": "record_completeness",
+    "filesystem.write_report": "report_create",
+    "notification.send": "email_send",
+    "notification.list": "notification_list",
+    "notification.mark_read": "notification_mark_read",
+    "user.list": "user_list",
+    "user.get": "user_detail",
+    "weather.get_current": "weather_read",
+    "weather.get_forecast": "weather_read",
+}
+
+
 class ToolRegistry:
     """Registry for MCP tools with execution support, guardrails, and timeouts."""
 
@@ -42,10 +74,12 @@ class ToolRegistry:
         tags: Optional[List[str]] = None,
         pin: bool = False,
         version: str = "1.0.0",
+        operation_kind: Optional[str] = None,
     ) -> None:
         """Register a new tool with optional canonical aliases, search metadata, and risk policy."""
         from app.mcp.core.types import RiskLevel
         parsed_risk = risk_level if isinstance(risk_level, RiskLevel) else RiskLevel(str(risk_level))
+        resolved_op_kind = operation_kind if operation_kind is not None else DEFAULT_OPERATION_KINDS.get(name)
         tool = MCPTool(
             name=name,
             description=description,
@@ -60,6 +94,7 @@ class ToolRegistry:
             tags=tags or [],
             pin=pin,
             version=version,
+            operation_kind=resolved_op_kind,
         )
         self._tools[name] = tool
         self._handlers[name] = handler
@@ -162,14 +197,76 @@ class ToolRegistry:
         c_farm = str(exec_context.active_farm_id) if (exec_context and exec_context.active_farm_id) else (str(context.get("farm_id")) if (context and context.get("farm_id")) else None)
         
         import os
+        from app.citations.provenance import begin as begin_provenance, capture as provenance_capture, finish as finish_provenance
+        from app.core.turn_trace import handler_span
+        from app.mcp.core.context import current_tool_call_id
+
+        async def _run_tracked() -> MCPToolResult:
+            active_prov, cap_tok = begin_provenance(name, arguments or {}, exec_context, current_tool_call_id.get())
+            res: Optional[MCPToolResult] = None
+            was_cancelled = False
+            try:
+                async with handler_span(name):
+                    res = await self._execute_internal(name, arguments, timeout, context, exec_context)
+                return res
+            except asyncio.CancelledError:
+                was_cancelled = True
+                res = MCPToolResult.json_result({"status": "cancelled"})
+                raise
+            except (asyncio.TimeoutError, TimeoutError):
+                res = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
+                raise
+            except Exception as exc_inner:
+                err_detail_inner = str(exc_inner).strip() or type(exc_inner).__name__
+                res = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {err_detail_inner}")
+                raise
+            finally:
+                try:
+                    if res is not None:
+                        if active_prov.get("_effective_args"):
+                            active_prov["args"] = active_prov.pop("_effective_args")
+                        finish_provenance(active_prov, res)
+                except Exception as prov_err:
+                    logger.warning("Provenance finalization warning for %s: %s", name, prov_err)
+                    if res is not None and res.provenance is None:
+                        res.provenance = {
+                            "tool": name,
+                            "status": "error" if res.isError else "returned",
+                            "data_sources": [],
+                            "references": [],
+                            "warnings": [],
+                            "missing": ["Không thể tổng hợp đầy đủ biên nhận nguồn dữ liệu."],
+                        }
+                try:
+                    if res is not None:
+                        from app.core.public_data import redact
+                        res.content = redact(res.content)
+                        res.provenance = redact(res.provenance) or {}
+                finally:
+                    provenance_capture.reset(cap_tok)
+
         if os.environ.get("SKIP_DB_LOGGING") == "1":
             try:
-                return await self._execute_internal(name, arguments, timeout, context, exec_context)
+                return await asyncio.wait_for(_run_tracked(), timeout=timeout)
+            except asyncio.CancelledError:
+                raise
             except (asyncio.TimeoutError, TimeoutError):
-                return MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
+                err_res = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
+                active_p, tok_p = begin_provenance(name, arguments or {}, exec_context, current_tool_call_id.get())
+                try:
+                    finish_provenance(active_p, err_res, tool=self._tools.get(name))
+                finally:
+                    provenance_capture.reset(tok_p)
+                return err_res
             except Exception as e:
                 err_detail = str(e).strip() or type(e).__name__
-                return MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {err_detail}")
+                err_res = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {err_detail}")
+                active_p, tok_p = begin_provenance(name, arguments or {}, exec_context, current_tool_call_id.get())
+                try:
+                    finish_provenance(active_p, err_res, tool=self._tools.get(name))
+                finally:
+                    provenance_capture.reset(tok_p)
+                return err_res
 
         safe_args = self._redact_sensitive(arguments)
         tool_id = None
@@ -221,9 +318,14 @@ class ToolRegistry:
         try:
             if blocked_message:
                 result = MCPToolResult.error(blocked_message)
+                active_p, tok_p = begin_provenance(name, arguments or {}, exec_context, current_tool_call_id.get())
+                try:
+                    finish_provenance(active_p, result, tool=self._tools.get(name))
+                finally:
+                    provenance_capture.reset(tok_p)
             else:
                 result = await asyncio.wait_for(
-                    self._execute_internal(name, arguments, timeout, context, exec_context), timeout=timeout
+                    _run_tracked(), timeout=timeout
                 )
             exec_status = "SUCCESS" if not result.isError else "FAILED"
             out_text = "\n".join(
@@ -241,6 +343,11 @@ class ToolRegistry:
             exec_status = "TIMEOUT"
             err_message = f"Timeout ({timeout}s)"
             result = MCPToolResult.error(f"Lỗi: Quá thời gian thực thi ({timeout}s) cho công cụ '{name}'.")
+            active_p, tok_p = begin_provenance(name, arguments or {}, exec_context, current_tool_call_id.get())
+            try:
+                finish_provenance(active_p, result, tool=self._tools.get(name))
+            finally:
+                provenance_capture.reset(tok_p)
         except asyncio.CancelledError:
             cancelled = True
             exec_status = "FAILED"
@@ -252,6 +359,11 @@ class ToolRegistry:
             err_message = err_detail
             logger.error(f"Execution error for {name}: {traceback.format_exc()}")
             result = MCPToolResult.error(f"Lỗi thực thi công cụ '{name}': {err_detail}")
+            active_p, tok_p = begin_provenance(name, arguments or {}, exec_context, current_tool_call_id.get())
+            try:
+                finish_provenance(active_p, result, tool=self._tools.get(name))
+            finally:
+                provenance_capture.reset(tok_p)
 
         # Final upsert also covers a missing RUNNING row. Never retry the tool itself.
         completed_at = time.time()
@@ -275,6 +387,8 @@ class ToolRegistry:
 
     def _redact_sensitive(self, args: Any) -> Any:
         """Redact sensitive keys from tool arguments."""
+        from app.core.public_data import redact
+        args = redact(args)
         sensitive = {"password", "token", "access_token", "refresh_token", "api_key", "apikey", "authorization", "secret", "client_secret", "action_id", "arguments_hash", "image_data", "image_url"}
         
         if isinstance(args, dict):
@@ -298,7 +412,16 @@ class ToolRegistry:
         context: Optional[Dict[str, Any]] = None,
     ) -> MCPToolResult:
         """Wrapper for execute that calls _execute_with_logging."""
-        return await self._execute_with_logging(name, arguments, timeout, context)
+        result = await self._execute_with_logging(name, arguments, timeout, context)
+        from app.core.public_data import redact
+        from app.core.tool_evidence import save_result
+        from app.mcp.core.context import current_tool_context
+        result.content = redact(result.content)
+        result.provenance = redact(result.provenance) or {}
+        execution_id = result.provenance.get('execution_id') or str(uuid.uuid4())
+        result.provenance['execution_id'] = execution_id
+        result.provenance['evidence_artifact'] = save_result(execution_id, self.resolve_name(name), arguments or {}, result, current_tool_context.get())
+        return result
 
     async def _execute_internal(
         self,
@@ -432,22 +555,36 @@ class ToolRegistry:
                         return public_error('APPROVAL_REQUIRED')
             if name == 'device.control':
                 from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
+                from app.services.pump_control_mapping import control_binding
                 import math
+                binding = control_binding(device, sanitized_args.get('channel_id'))
+                if context and context.get('is_confirmed'):
+                    expected_hash = sanitized_args.get('control_binding_hash')
+                    if expected_hash and (not binding or binding.get('fingerprint') != expected_hash):
+                        return public_error('CONTROL_MAPPING_CHANGED', 'Cấu hình kênh điều khiển bơm đã thay đổi. Vui lòng tạo lại yêu cầu.')
+                elif binding:
+                    sanitized_args['control_binding_hash'] = binding['fingerprint']
+                    sanitized_args.setdefault('channel_id', binding['channel_id'])
                 duration = sanitized_args.get('duration_minutes')
                 if duration is not None and (not isinstance(duration, (int, float)) or not math.isfinite(duration) or not 0 < duration <= IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES):
                     return public_error('MAX_DURATION_EXCEEDED')
                 try:
                     moisture = await current_safety(farm.id)
-                    rain = await current_rain(farm.id)
                 except Exception:
                     moisture = None
+                try:
+                    rain = await current_rain(farm.id)
+                except Exception:
                     rain = None
                 check = IoTSafetyInterlock.evaluate_control_request(
                     device_id=str(device.id), device_type='pump', action=sanitized_args.get('action', ''),
-                    soil_moisture_pct=moisture, forecast_rain_mm=rain, user_role=exec_context.user_role, is_confirmed=True,
+                    soil_moisture_pct=moisture, forecast_rain_mm=rain, user_role=exec_context.user_role,
+                    is_confirmed=True, manual_request=True,
                 )
                 if not check.get('allowed'):
                     return public_error(next(iter(check.get('interlocks_triggered') or []), 'SAFETY_BLOCKED'))
+                if operational_display and check.get('warnings'):
+                    operational_display['warnings'] = check['warnings']
                 # Safety input is always server-owned and refreshed on confirmation.
                 sanitized_args.pop('soil_moisture_pct', None)
                 sanitized_args.pop('forecast_rain_mm', None)

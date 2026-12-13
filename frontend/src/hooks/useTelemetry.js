@@ -17,6 +17,9 @@ export function useTelemetry(farmId) {
   const [lastUpdated, setLastUpdated] = useState(null);
 
   const isMountedRef = useRef(true);
+  const pollAbortRef = useRef(null);
+  const pollSeqRef = useRef(0);
+  const lastAppliedTsRef = useRef(0);
 
   const parseNumber = useCallback((value) => {
     if (value == null || value === '') return undefined;
@@ -71,6 +74,10 @@ export function useTelemetry(farmId) {
 
   const fetchLatestTelemetry = useCallback(async () => {
     if (!farmId) return;
+    pollAbortRef.current?.abort();
+    const controller = new AbortController();
+    pollAbortRef.current = controller;
+    const seq = ++pollSeqRef.current;
     try {
       let rawData = null;
       try {
@@ -83,6 +90,7 @@ export function useTelemetry(farmId) {
             from: fromDate.toISOString(),
             to: now.toISOString(),
           },
+          signal: controller.signal,
         });
         const resData = res?.data?.data || res?.data;
         if (resData?.latest) {
@@ -92,10 +100,12 @@ export function useTelemetry(farmId) {
         } else if (Array.isArray(resData?.items) && resData.items.length > 0) {
           rawData = resData.items[resData.items.length - 1];
         }
-      } catch {
+      } catch (err) {
+        if (controller.signal.aborted || err?.code === 'ERR_CANCELED') return;
         try {
           const res = await api.get(`/telemetry/farm/${farmId}/latest`, {
             params: { limit: 1 },
+            signal: controller.signal,
           });
           const items = res?.data || [];
           if (Array.isArray(items) && items.length > 0) {
@@ -106,7 +116,13 @@ export function useTelemetry(farmId) {
         }
       }
 
+      if (!isMountedRef.current || controller.signal.aborted || seq !== pollSeqRef.current) return;
       if (rawData) {
+        const tsVal = typeof rawData.timestamp === 'number'
+          ? (rawData.timestamp < 1e10 ? rawData.timestamp * 1000 : rawData.timestamp)
+          : Date.parse(rawData.recorded_at || rawData.timestamp || '') || 0;
+        if (tsVal > 0 && tsVal < lastAppliedTsRef.current) return;
+        if (tsVal > lastAppliedTsRef.current) lastAppliedTsRef.current = tsVal;
         handleRawTelemetry(rawData);
       }
     } catch {
@@ -117,6 +133,7 @@ export function useTelemetry(farmId) {
   // Periodic HTTP polling for real-time telemetry updates
   useEffect(() => {
     isMountedRef.current = true;
+    lastAppliedTsRef.current = 0;
 
     // Fetch immediately on mount / farmId change
     fetchLatestTelemetry();
@@ -126,6 +143,7 @@ export function useTelemetry(farmId) {
 
     return () => {
       isMountedRef.current = false;
+      pollAbortRef.current?.abort();
       clearInterval(pollInterval);
     };
   }, [farmId, fetchLatestTelemetry]);

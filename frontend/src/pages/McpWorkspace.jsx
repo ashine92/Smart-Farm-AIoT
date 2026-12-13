@@ -705,8 +705,8 @@ export default function McpWorkspace() {
     setGoogleTestResult(null);
     try {
       const res = await api.post('/mcp/google-drive/test', {
-        tool_name: 'search_files',
-        arguments: { query: 'dứa MD2' }
+        tool_name: 'tools/list',
+        arguments: {}
       });
       setGoogleTestResult(res.data);
       if (res.data?.status === 'PASS') {
@@ -1109,7 +1109,7 @@ export default function McpWorkspace() {
     <div className="max-w-[1600px] mx-auto px-4 py-6 space-y-6">
 
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between pb-4 border-b border-border/50">
+      <div className="agri-page-heading flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
@@ -1147,7 +1147,7 @@ export default function McpWorkspace() {
       </div>
 
       {/* Workspace Navigation Tabs */}
-      <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl border border-border/50 w-fit text-xs font-medium">
+      <div className="agri-tabs flex flex-wrap items-center gap-1 text-xs font-medium">
         <button
           onClick={() => setActiveTab('overview')}
           className={cn(

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   AreaChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import api from '../lib/api';
+import {requestPumpControl} from '../lib/pumpControl';
 import toast from 'react-hot-toast';
 import FarmLocationModal from './FarmLocationModal';
 import FarmLocationMap from './FarmLocationMap';
@@ -299,8 +300,30 @@ export default function FarmMonitoringDashboard({ farmId }) {
     }
   };
 
-  // ── Pump Control State (ThingsBoard RPC) ─────────────────────────────────
+  // ── Pump Control State (ThingsBoard RPC, 1-Click Direct + Anti-Bounce Latch) ──
   const [pumpPending, setPumpPending] = useState(false);
+  const [pumpCommandState, setPumpCommandState] = useState(null); // { seq, action, phase, message, ackAt }
+  const [pumpLatch, setPumpLatch] = useState(null); // { seq, target, baselineTs, issuedAt, expiresAt }
+  const pumpLatchRef = useRef(null);
+  const verifyTimersRef = useRef([]);
+  const lastClickAtRef = useRef(0);
+  const telemetryAbortRef = useRef(null);
+  const telemetrySeqRef = useRef(0);
+  const commandSeqRef = useRef(0);
+  const commandQueueRef = useRef(Promise.resolve());
+  const dashboardSessionRef = useRef(
+    typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `dash-${Date.now()}`
+  );
+
+  const updatePumpLatch = useCallback((nextLatch) => {
+    pumpLatchRef.current = nextLatch;
+    setPumpLatch(nextLatch);
+  }, []);
+
+  const clearVerifyTimers = useCallback(() => {
+    verifyTimersRef.current.forEach((id) => clearTimeout(id));
+    verifyTimersRef.current = [];
+  }, []);
 
   // ── Weather & Water Balance State (Open-Meteo & FAO-56) ───────────────────
   const [weatherData, setWeatherData] = useState(null);
@@ -335,10 +358,16 @@ export default function FarmMonitoringDashboard({ farmId }) {
   };
 
   // ── 2. Fetch Telemetry History & Pump Runtime (B2, B3, B4, B5) ─────────────
-  const fetchTelemetry = useCallback(async () => {
+  const fetchTelemetry = useCallback(async ({ silent = false } = {}) => {
     if (!selectedFarmId) return;
+    telemetryAbortRef.current?.abort();
+    const controller = new AbortController();
+    telemetryAbortRef.current = controller;
+    const seq = ++telemetrySeqRef.current;
     try {
-      setLoadingTelemetry(true);
+      if (!silent) {
+        setLoadingTelemetry(true);
+      }
       const now = new Date();
       let fromDate = new Date();
 
@@ -367,7 +396,8 @@ export default function FarmMonitoringDashboard({ farmId }) {
         params.append(isUuid ? 'device_id' : 'tb_device_id', selectedDeviceId);
       }
 
-      const res = await api.get(`/hardware/history?${params.toString()}`);
+      const res = await api.get(`/hardware/history?${params.toString()}`, { signal: controller.signal });
+      if (controller.signal.aborted || seq !== telemetrySeqRef.current) return;
       const data = res?.data || res;
 
       if (data) {
@@ -378,10 +408,59 @@ export default function FarmMonitoringDashboard({ farmId }) {
         const rawItems = Array.isArray(data.items) ? data.items : [];
         const chronological = [...rawItems].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
         setTelemetryItems(chronological);
-        setLogPage(1);
+        if (!silent) {
+          setLogPage(1);
+        }
 
         // Normalize latest readings, preserving all incoming ThingsBoard telemetry fields
         const latest = data.latest || {};
+        const observedPumpRaw =
+          latest.pump != null
+            ? (Number(latest.pump) > 0.5 || latest.pump === true || latest.pump === 'ON' ? 1 : 0)
+            : (data.pump_analytics?.current_status === 'ON' || data.pump_analytics?.last_known_state === 'ON'
+              ? 1
+              : data.pump_analytics?.current_status === 'OFF' || data.pump_analytics?.last_known_state === 'OFF'
+                ? 0
+                : null);
+
+        let latestPumpSampleTs = latest.timestamp || 0;
+        for (let i = chronological.length - 1; i >= 0; i--) {
+          if (chronological[i]?.pump != null && chronological[i]?.timestamp) {
+            latestPumpSampleTs = Math.max(latestPumpSampleTs, Number(chronological[i].timestamp));
+            break;
+          }
+        }
+
+        // Anti-bounce verification: only release latch once hardware reports a post-command
+        // matching state (or latch window expires), preventing stale pre-RPC polls from bouncing UI.
+        const activeLatch = pumpLatchRef.current;
+        let effectivePumpNum = observedPumpRaw;
+        if (activeLatch) {
+          const targetNum = activeLatch.target ? 1 : 0;
+          const nowMs = Date.now();
+          const hasFreshHardwareConfirm =
+            observedPumpRaw === targetNum &&
+            (latestPumpSampleTs > activeLatch.baselineTs || nowMs - activeLatch.issuedAt >= 3500);
+
+          if (hasFreshHardwareConfirm) {
+            clearVerifyTimers();
+            updatePumpLatch(null);
+            setPumpCommandState((prev) => {
+              if (!prev || prev.seq !== activeLatch.seq) return prev;
+              const targetLabel = activeLatch.target ? 'ON' : 'OFF';
+              return {
+                ...prev,
+                phase: 'observed',
+                message: `Thiết bị đã xác nhận trạng thái ${targetLabel} ổn định qua telemetry.`,
+              };
+            });
+          } else if (nowMs < activeLatch.expiresAt) {
+            effectivePumpNum = targetNum;
+          } else {
+            updatePumpLatch(null);
+          }
+        }
+
         setLatestSensors({
           ...latest,
           sht_temp: latest.sht_temp ?? latest.temperature ?? latest.temp ?? null,
@@ -394,7 +473,9 @@ export default function FarmMonitoringDashboard({ farmId }) {
           npk_n: latest.npk_n ?? latest.nitrogen ?? null,
           npk_p: latest.npk_p ?? latest.phosphorus ?? null,
           npk_k: latest.npk_k ?? latest.potassium ?? null,
-          pump: latest.pump ?? (latest.pump_status === 'ON' ? 1 : 0),
+          pump: effectivePumpNum ?? 0,
+          raw_observed_pump: observedPumpRaw,
+          latest_pump_ts: latestPumpSampleTs,
           light: latest.light ?? latest.lux ?? null,
           co2: latest.co2 ?? null,
           battery: latest.battery ?? latest.bat ?? latest.vbatt ?? null,
@@ -413,11 +494,14 @@ export default function FarmMonitoringDashboard({ farmId }) {
       }
       setLastRefreshedAt(new Date());
     } catch (err) {
+      if (err?.code === 'ERR_CANCELED' || controller.signal.aborted) return;
       console.error('Error fetching hardware telemetry:', err);
     } finally {
-      setLoadingTelemetry(false);
+      if (!silent && seq === telemetrySeqRef.current) {
+        setLoadingTelemetry(false);
+      }
     }
-  }, [selectedFarmId, selectedDeviceId, timeRange, customStart, customEnd]);
+  }, [selectedFarmId, selectedDeviceId, timeRange, customStart, customEnd, clearVerifyTimers, updatePumpLatch]);
 
   // ── 3. Fetch Weather & FAO-56 Water Balance (Open-Meteo) ───────────────────
   const fetchWeather = useCallback(async () => {
@@ -444,13 +528,25 @@ export default function FarmMonitoringDashboard({ farmId }) {
     fetchWeather();
   };
 
-  // Trigger loads
+  // Trigger loads + silent background sync (10s) + abort in-flight telemetry on change/unmount
   useEffect(() => {
     if (selectedFarmId) {
-      fetchTelemetry();
+      fetchTelemetry({ silent: false });
       fetchWeather();
     }
-  }, [selectedFarmId, fetchTelemetry, fetchWeather]);
+    const pollTimer = selectedFarmId
+      ? setInterval(() => {
+          if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+            fetchTelemetry({ silent: true });
+          }
+        }, 10000)
+      : null;
+    return () => {
+      if (pollTimer) clearInterval(pollTimer);
+      clearVerifyTimers();
+      telemetryAbortRef.current?.abort();
+    };
+  }, [selectedFarmId, fetchTelemetry, fetchWeather, clearVerifyTimers]);
 
   // Detect pump device for ThingsBoard control (respect selected station, else prefer actuator/active pump station)
   const pumpDevice = useMemo(() => {
@@ -570,10 +666,55 @@ export default function FarmMonitoringDashboard({ farmId }) {
     });
   }, [availableTelemetryKeys, searchKeyQuery, getMetricMeta]);
 
-  // Handle pump toggle command via ThingsBoard RPC
-  const handlePumpControl = async (targetState) => {
-    if (pumpPending) return;
-    setPumpPending(true);
+  // Effective anti-bounce pump status (combines optimistic latch + hardware telemetry)
+  const effectivePumpStatus = useMemo(() => {
+    if (pumpLatch && Date.now() < pumpLatch.expiresAt) {
+      return pumpLatch.target ? 'ON' : 'OFF';
+    }
+    if (pumpAnalytics?.current_status === 'ON') return 'ON';
+    if (pumpAnalytics?.current_status === 'OFF') return 'OFF';
+    if (pumpAnalytics?.current_status === 'STALE') {
+      if (pumpAnalytics?.last_known_state === 'ON' || pumpAnalytics?.last_known_state === 'OFF') {
+        return pumpAnalytics.last_known_state;
+      }
+      return 'STALE';
+    }
+    if (latestSensors.pump != null) {
+      return Number(latestSensors.pump) > 0.5 ? 'ON' : 'OFF';
+    }
+    return 'OFF';
+  }, [pumpLatch, pumpAnalytics, latestSensors.pump]);
+
+  const effectivePumpIsOn = effectivePumpStatus === 'ON';
+
+  const scheduleVerificationPolls = useCallback((expectedSeq) => {
+    clearVerifyTimers();
+    // Poll across instant RPC turnaround (1.2s-3s) and STM32 10s attribute-poll convergence (6s-11.5s)
+    const delays = [1200, 3000, 6500, 11500];
+    verifyTimersRef.current = delays.map((ms) =>
+      setTimeout(() => {
+        if (commandSeqRef.current === expectedSeq) {
+          fetchTelemetry({ silent: true });
+        }
+      }, ms)
+    );
+  }, [clearVerifyTimers, fetchTelemetry]);
+
+  // Handle 1-click pump toggle command with debounce, optimistic latch, and anti-bounce verification
+  const handlePumpControl = (targetState) => {
+    const desired = Boolean(targetState);
+    const now = Date.now();
+
+    // Prevent mechanical/touch bounce & duplicate clicks toward the same in-flight target
+    if (pumpPending) return commandQueueRef.current;
+    if (now - lastClickAtRef.current < 450) return commandQueueRef.current;
+    if (pumpLatchRef.current && pumpLatchRef.current.target === desired && now < pumpLatchRef.current.expiresAt && now - pumpLatchRef.current.issuedAt < 2500) {
+      return commandQueueRef.current;
+    }
+    lastClickAtRef.current = now;
+
+    const action = desired ? 'on' : 'off';
+    const cmdSeq = ++commandSeqRef.current;
     const stationName = pumpDevice?.name || 'Máy bơm nông trại';
     const resolvedDeviceId = pumpDevice?.id && pumpDevice.id !== 'None' ? pumpDevice.id : undefined;
     const resolvedTbId =
@@ -582,41 +723,104 @@ export default function FarmMonitoringDashboard({ farmId }) {
       pumpDevice?.metadata?.thingsboard_device_id ||
       undefined;
 
-    try {
-      const payload = {
-        enabled: Boolean(targetState),
-        device_id: resolvedDeviceId,
-        tb_device_id: resolvedTbId,
-        soil_moisture_pct: latestSensors.moisture != null ? Number(latestSensors.moisture) : 25.0,
-        manual_override: true,
-      };
+    const baselineTs = Number(latestSensors.latest_pump_ts || latestSensors.timestamp || 0);
+    clearVerifyTimers();
+    setPumpPending(true);
 
-      let res = await api.post('/devices/pump', payload);
-      // Auto confirm 2-step challenge if returned pending_confirmation
-      if (
-        (res?.data?.data?.status === 'pending_confirmation' && res?.data?.data?.action_id) ||
-        (res?.data?.status === 'pending_confirmation' && res?.data?.action_id)
-      ) {
-        const actionId = res?.data?.data?.action_id || res?.data?.action_id;
-        res = await api.post('/devices/pump', { ...payload, action_id: actionId });
-      }
+    // Latch target state immediately so badge, switch, and cue card flip cleanly in 1 click without bouncing
+    updatePumpLatch({
+      seq: cmdSeq,
+      target: desired,
+      baselineTs,
+      issuedAt: now,
+      expiresAt: now + 20000,
+    });
+    setLatestSensors((prev) => ({
+      ...prev,
+      pump: desired ? 1 : 0,
+    }));
+    setPumpCommandState({
+      seq: cmdSeq,
+      action,
+      phase: 'sending',
+      message: `Đang thực thi lệnh ${desired ? 'BẬT' : 'TẮT'} máy bơm...`,
+    });
 
-      const nextStatus = targetState ? 'ON' : 'OFF';
-      toast.success(`Đã gửi lệnh ${targetState ? 'BẬT' : 'TẮT'} máy bơm (${stationName}) qua ThingsBoard RPC`);
-      setLatestSensors(prev => ({ ...prev, pump: targetState ? 1 : 0 }));
-      setPumpAnalytics(prev =>
-        prev
-          ? { ...prev, current_status: nextStatus, last_known_state: nextStatus }
-          : { current_status: nextStatus, last_known_state: nextStatus, on_duration_seconds: 0, observation_duration_seconds: 0, runtime_ratio_pct: 0, timeline: [] }
-      );
-      await fetchTelemetry();
-    } catch (err) {
-      console.error('Lỗi gửi lệnh máy bơm:', err);
-      const msg = err.response?.data?.detail || err.message || 'Lỗi gửi lệnh RPC';
-      toast.error(`Không thể điều khiển máy bơm: ${msg}`);
-    } finally {
-      setPumpPending(false);
-    }
+    commandQueueRef.current = commandQueueRef.current
+      .catch(() => {})
+      .then(async () => {
+        try {
+          const payload = {
+            enabled: desired,
+            device_id: resolvedDeviceId,
+            tb_device_id: resolvedTbId,
+            session_id: dashboardSessionRef.current,
+          };
+
+          // Direct 1-click operator control on Dashboard: auto-complete confirmation handshake without blocking browser alert
+          const res = await requestPumpControl(api, payload, () => true);
+
+          if (res.status === 'declined') {
+            if (cmdSeq === commandSeqRef.current) {
+              updatePumpLatch(null);
+              setPumpCommandState({
+                seq: cmdSeq,
+                action,
+                phase: 'declined',
+                message: 'Đã hủy lệnh; chưa gửi tới thiết bị.',
+              });
+              fetchTelemetry({ silent: true });
+            }
+            return;
+          }
+
+          const ackAt = res.acknowledged_at ? Date.parse(res.acknowledged_at) : Date.now();
+          if (cmdSeq === commandSeqRef.current) {
+            updatePumpLatch({
+              seq: cmdSeq,
+              target: desired,
+              baselineTs,
+              issuedAt: now,
+              expiresAt: Date.now() + 16000,
+            });
+            setPumpCommandState({
+              seq: cmdSeq,
+              action,
+              phase: 'acknowledged',
+              ackAt,
+              serverSeq: res.command_seq,
+              message: `Đã khóa lệnh ${desired ? 'BẬT' : 'TẮT'} đồng bộ ThingsBoard; đang xác nhận phản hồi phần cứng.`,
+            });
+            // Do NOT poll at +0ms (which reads stale pre-RPC telemetry); poll at +1.2s, +3s, +6.5s, +11.5s
+            scheduleVerificationPolls(cmdSeq);
+          }
+          toast.success(`Đã ${desired ? 'BẬT' : 'TẮT'} máy bơm (${stationName})`);
+        } catch (err) {
+          console.error('Lỗi gửi lệnh máy bơm:', err?.response?.status || 'request_failed');
+          const msg = err.response?.data?.detail || err.message || 'Lỗi gửi lệnh RPC';
+          if (cmdSeq === commandSeqRef.current) {
+            clearVerifyTimers();
+            updatePumpLatch(null);
+            setLatestSensors((prev) => ({
+              ...prev,
+              pump: prev.raw_observed_pump ?? (pumpAnalytics?.current_status === 'ON' ? 1 : 0),
+            }));
+            setPumpCommandState({
+              seq: cmdSeq,
+              action,
+              phase: 'failed',
+              message: `Gửi lệnh ${desired ? 'BẬT' : 'TẮT'} thất bại: ${msg}`,
+            });
+          }
+          toast.error(`Không thể điều khiển máy bơm: ${msg}`);
+        } finally {
+          if (cmdSeq === commandSeqRef.current) {
+            setPumpPending(false);
+          }
+        }
+      });
+
+    return commandQueueRef.current;
   };
 
   // Connectivity status calculation
@@ -940,11 +1144,11 @@ export default function FarmMonitoringDashboard({ farmId }) {
               </h2>
               {/* Status Badge */}
               <div className="flex items-center gap-1.5">
-                {pumpAnalytics?.current_status === 'ON' ? (
+                {effectivePumpIsOn ? (
                   <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center gap-1.5 animate-pulse">
                     <span className="w-2 h-2 rounded-full bg-emerald-500" /> BƠM ĐANG CHẠY (ON)
                   </span>
-                ) : pumpAnalytics?.current_status === 'STALE' ? (
+                ) : pumpAnalytics?.current_status === 'STALE' && !pumpLatch ? (
                   <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-amber-500" /> CHẬM TÍN HIỆU
                   </span>
@@ -1012,35 +1216,66 @@ export default function FarmMonitoringDashboard({ farmId }) {
             </div>
 
             {hasThingsBoardPump ? (
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={pumpPending}
-                  onClick={() => handlePumpControl(true)}
-                  className={cn(
-                    "flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
-                    (pumpAnalytics?.current_status === 'ON' || pumpAnalytics?.last_known_state === 'ON')
-                      ? "bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/50"
-                      : "bg-emerald-600 hover:bg-emerald-700 text-white"
-                  )}
-                >
-                  <Power size={14} />
-                  <span>{pumpPending ? 'Đang gửi...' : 'BẬT MÁY BƠM'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={pumpPending}
-                  onClick={() => handlePumpControl(false)}
-                  className={cn(
-                    "flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
-                    (pumpAnalytics?.current_status === 'OFF' || pumpAnalytics?.last_known_state === 'OFF')
-                      ? "bg-rose-600 hover:bg-rose-700 text-white ring-2 ring-rose-400/50"
-                      : "bg-rose-600 hover:bg-rose-700 text-white"
-                  )}
-                >
-                  <Power size={14} />
-                  <span>{pumpPending ? 'Đang gửi...' : 'TẮT MÁY BƠM'}</span>
-                </button>
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={pumpPending || (Boolean(pumpLatch) && effectivePumpIsOn)}
+                    onClick={() => handlePumpControl(true)}
+                    className={cn(
+                      "flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed",
+                      effectivePumpIsOn
+                        ? "bg-emerald-600 text-white ring-2 ring-emerald-400/60"
+                        : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                    )}
+                  >
+                    <Power size={14} />
+                    <span>
+                      {pumpPending && pumpCommandState?.action === 'on'
+                        ? 'Đang BẬT...'
+                        : effectivePumpIsOn
+                          ? 'ĐANG BẬT'
+                          : 'BẬT MÁY BƠM'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pumpPending || (Boolean(pumpLatch) && !effectivePumpIsOn)}
+                    onClick={() => handlePumpControl(false)}
+                    className={cn(
+                      "flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed",
+                      !effectivePumpIsOn
+                        ? "bg-rose-600 text-white ring-2 ring-rose-400/60"
+                        : "bg-rose-600 hover:bg-rose-700 text-white"
+                    )}
+                  >
+                    <Power size={14} />
+                    <span>
+                      {pumpPending && pumpCommandState?.action === 'off'
+                        ? 'Đang TẮT...'
+                        : !effectivePumpIsOn
+                          ? 'ĐANG TẮT'
+                          : 'TẮT MÁY BƠM'}
+                    </span>
+                  </button>
+                </div>
+
+                {pumpCommandState && (
+                  <div className="rounded-lg border border-border/60 bg-muted/40 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                    <span className="font-semibold text-foreground">
+                      {pumpCommandState.phase === 'sending' || pumpCommandState.phase === 'queued' || pumpCommandState.phase === 'confirming'
+                        ? 'Trạng thái lệnh: Đang gửi'
+                        : pumpCommandState.phase === 'acknowledged'
+                        ? 'Trạng thái lệnh: Đã đồng bộ ThingsBoard (chống dội)'
+                        : pumpCommandState.phase === 'observed'
+                        ? 'Trạng thái lệnh: Thiết bị đã xác nhận ổn định'
+                        : pumpCommandState.phase === 'failed'
+                        ? 'Trạng thái lệnh: Thất bại'
+                        : 'Trạng thái lệnh: Đã hủy'}
+                    </span>
+                    <div className="mt-0.5 text-[10px]">{pumpCommandState.message}</div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="p-2.5 rounded-xl bg-muted/40 border border-border/50 text-[11px] text-muted-foreground flex items-center gap-2">

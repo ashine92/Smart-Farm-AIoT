@@ -92,7 +92,12 @@ class SessionSummarizer:
         history = ChatHistory()
         history.add_user_message(prompt)
         
-        settings = OllamaPromptExecutionSettings(temperature=0.1)
+        settings = OllamaPromptExecutionSettings(
+            options={
+                "temperature": 0.1,
+                "num_ctx": int(getattr(self.settings, "ollama_num_ctx", 32768) or 32768),
+            }
+        )
         
         result = await service.get_chat_message_content(
             chat_history=history,
@@ -105,7 +110,9 @@ class SessionSummarizer:
         from semantic_kernel.contents.chat_history import ChatHistory
         from semantic_kernel.connectors.ai.open_ai.prompt_execution_settings.open_ai_prompt_execution_settings import OpenAIPromptExecutionSettings
 
+        from app.core.evaluation_clients import azure_task_client
         service = AzureChatCompletion(
+            async_client=azure_task_client(self.settings),
             deployment_name=self.settings.azure_openai_model,
             endpoint=self.settings.azure_openai_endpoint,
             api_key=self.settings.azure_openai_api_key,
