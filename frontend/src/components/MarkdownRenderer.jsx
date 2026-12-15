@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { toast } from 'react-hot-toast';
+import { getAuthValue } from '../lib/authSession.js';
 
 /**
  * Render a LaTeX formula string into KaTeX HTML if available,
@@ -219,6 +221,61 @@ export default function MarkdownRenderer({
             {...props}
           />
         </figure>
+      );
+    },
+    a({ node, href, children: linkChildren, ...props }) {
+      const isReportDownload = typeof href === 'string' && href.startsWith('/api/v1/reports/download/');
+      if (isReportDownload) {
+        const handleAuthenticatedDownload = async (e) => {
+          e.preventDefault();
+          const token = getAuthValue('accessToken');
+          try {
+            const resp = await fetch(href, {
+              method: 'GET',
+              headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            if (!resp.ok) {
+              let detail = 'Không thể tải tệp báo cáo.';
+              try {
+                const errJson = await resp.json();
+                if (errJson?.detail) detail = errJson.detail;
+              } catch { /* ignore */ }
+              toast.error(detail);
+              return;
+            }
+            const blob = await resp.blob();
+            const cd = resp.headers.get('Content-Disposition') || '';
+            const fnMatch = cd.match(/filename="?([^";]+)"?/i);
+            const fallbackName = href.split('/').pop() || 'smartfarm_report.md';
+            const downloadName = fnMatch?.[1] || fallbackName;
+            const blobUrl = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = blobUrl;
+            anchor.download = downloadName;
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+            URL.revokeObjectURL(blobUrl);
+            toast.success(`Đã tải xuống báo cáo (${downloadName})`);
+          } catch {
+            toast.error('Lỗi kết nối khi tải tệp báo cáo.');
+          }
+        };
+        return (
+          <a
+            href={href}
+            onClick={handleAuthenticatedDownload}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 my-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-semibold border border-primary/25 no-underline transition-colors cursor-pointer"
+            {...props}
+          >
+            {linkChildren}
+          </a>
+        );
+      }
+      return (
+        <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
+          {linkChildren}
+        </a>
       );
     },
     code({ node, className: codeClassName, children: codeChildren, ...props }) {

@@ -763,7 +763,10 @@ class IntentRouter:
 
         # ── Weather Forecast (must be before current weather) ──
         (re.compile(
-            r'(?:dự\s*báo\s*thời\s*tiết|dự\s*báo\s*mưa|weather\s*forecast|rain\s*forecast|thời\s*tiết\s*\d+\s*ngày|forecast\s+for\s+the\s+next\s+\d+\s*days?)',
+            r'(?:dự\s*báo\s*thời\s*tiết|dự\s*báo\s*mưa|weather\s*forecast|rain\s*forecast'
+            r'|thời\s*tiết\s*(?:ngày\s*mai|sáng\s*mai|chiều\s*mai|tối\s*mai|vài\s*ngày\s*tới|mấy\s*ngày\s*tới|tuần\s*tới|sắp\s*tới|\d+\s*(?:ngày|giờ)(?:\s*tới)?)'
+            r'|(?:ngày\s*mai|vài\s*ngày\s*tới|sắp\s*tới).*?(?:thời\s*tiết|có\s*mưa|mưa\s*không)'
+            r'|forecast\s+for\s+the\s+next\s+\d+\s*days?|weather\s+tomorrow)',
             re.IGNORECASE
         ), Intent.WEATHER_FORECAST, None),
 

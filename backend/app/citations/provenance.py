@@ -65,7 +65,7 @@ def safe_url(value):
         return None
     if re.fullmatch(r'/api/v1/knowledge/documents/[a-fA-F0-9-]{36}/(?:pdf|content)', value):
         return value
-    if re.fullmatch(r'/api/v1/reports/download/[a-f0-9]{64}\.md', value):
+    if re.fullmatch(r'/api/v1/reports/download/[a-f0-9]{64}\.(?:md|pdf|xlsx)', value):
         return value
     if valid_source_url(value):
         parts = urlsplit(value)

@@ -3,15 +3,28 @@
 A successful lookup is not an artifact, a draft, an email or document content.
 Unknown requests keep the existing evidence checks.
 """
-from app.agents.action_contract import words
+from app.agents.action_contract import words, is_weather_forecast_clause, is_weather_current_clause
+
+
+def is_agronomic_advisory_clause(part: str) -> bool:
+    q = words(part)
+    if any(p in q for p in ('vietgap', 'ghi nhat ky', 'tao nhat ky', 'tao draft', 'bieu mau')):
+        return False
+    return any(
+        p in q for p in (
+            'bon phan', 'phan bon', 'lieu luong phan', 'chia phan', 'quy trinh bon',
+            'nguong chuan', 'tieu chuan canh tac', 'ky thuat canh tac', 'cach bon',
+        )
+    )
+
 
 def required_outcome(part):
     q=words(part)
     from app.agents.operational_requests import irrigation_request
     if irrigation_request(part): return 'irrigation_analysis'
     if any(n in q.split() for n in ('bom','pump','pumps')) and any(p in q for p in ('lich su','history','xem lai')): return 'history_read'
-    if 'du bao' in q:return 'weather_forecast'
-    if 'thoi tiet' in q:return 'weather_current'
+    if is_weather_forecast_clause(q): return 'weather_forecast'
+    if is_weather_current_clause(q): return 'weather_current'
     if 'nhap' in q and any(v in q.split() for v in ('tao','lap')): return 'draft_create'
     if 'bao cao' in q and any(v in q.split() for v in ('tao','xuat')): return 'report_create'
     from app.agents.action_contract import current_action_contract
@@ -56,7 +69,10 @@ def required_outcome(part):
 
 def satisfies(part, operation, data):
     expected=required_outcome(part)
-    if not expected:return True
+    if not expected:
+        if is_agronomic_advisory_clause(part):
+            return operation in {'document_lookup', 'document_read', 'document_toc', None}
+        return True
     if expected=='content_summary':return operation=='document_read' and isinstance(data,dict) and data.get('read_scope')=='ordered_chunks' and bool(data.get('chunks'))
     if expected!=operation:return False
     if not isinstance(data,dict):return expected in {'sensor_read','alarm_read','device_inventory'} and isinstance(data,list)

@@ -5,6 +5,7 @@ retrieval scores, model purpose or confidence are inputs to this parser.
 Unknown/compound requests retain the normal model-directed workflow.
 """
 from dataclasses import dataclass
+import re
 import unicodedata
 
 
@@ -14,9 +15,35 @@ def words(text):
                            if unicodedata.category(c) != 'Mn').split())
 
 
+def is_weather_forecast_clause(q: str) -> bool:
+    if 'du bao' in q and not any(p in q for p in ('san luong', 'nang suat', 'thu hoach', 'yield')):
+        return True
+    if ('thoi tiet' in q or 'ngoai troi' in q or 'co mua' in q or 'troi mua' in q or 'luong mua' in q) and any(
+        p in q for p in (
+            'ngay mai', 'sang mai', 'chieu mai', 'toi mai', 'vai ngay toi', 'may ngay toi',
+            'ngay toi', 'tuan toi', 'gio toi', 'sap toi', 'tomorrow', 'next days', 'forecast',
+        )
+    ):
+        return True
+    if re.search(r'\bthoi tiet\s+\d+\s*(?:ngay|gio)\b', q):
+        return True
+    return False
+
+
+def is_weather_current_clause(q: str) -> bool:
+    is_fc = is_weather_forecast_clause(q)
+    if 'thoi tiet' in q:
+        if not is_fc or any(p in q for p in ('hien tai', 'bay gio', 'hom nay va')):
+            return True
+    if not is_fc and any(p in q for p in ('nhiet do ngoai troi', 'do am ngoai troi', 'current weather')):
+        return True
+    return False
+
+
 @dataclass(frozen=True)
 class ActionContract:
     acts: frozenset[str]
+    has_open_part: bool = False
 
     def accepts(self, operation):
         # Generic prerequisites (telemetry, weather, knowledge) remain available.
@@ -26,6 +53,8 @@ class ActionContract:
             return 'farm_location_update' in self.acts
         if 'farm_location_update' in self.acts:
             return operation in {'farm_location_update', 'farm_lookup', 'farm_profile'}
+        if self.has_open_part and operation in {'document_lookup', 'document_read', 'document_toc', None}:
+            return True
         if self.acts == {'farm_profile'}:
             return operation in {'farm_profile', 'farm_lookup'}
         if self.acts == {'sensor_read'}:
@@ -59,16 +88,19 @@ def current_action_contract(parts):
     from app.agents.intent_router import is_agronomic_knowledge_query
     from app.sensors.sensor_registry import extract_requested_metrics
 
+    parts_list = list(parts)
     acts = set()
-    for part in parts:
+    open_parts = 0
+    for part in parts_list:
+        part_before = len(acts)
         q = words(part)
         from app.agents.operational_requests import irrigation_request
         if irrigation_request(part):
             acts.add('irrigation_analysis')
             continue
-        if 'du bao' in q:
+        if is_weather_forecast_clause(q):
             acts.add('weather_forecast')
-        elif 'thoi tiet' in q:
+        if is_weather_current_clause(q):
             acts.add('weather_current')
         if 'bao cao' in q and any(v in q.split() for v in ('tao','xuat')):
             acts.add('report_create')
@@ -133,11 +165,13 @@ def current_action_contract(parts):
             acts.add('history_read')
             continue
         if not any(noun in q.split() for noun in ('bom', 'pump', 'pumps', 'tuoi', 'irrigation')):
+            if len(acts) == part_before:
+                open_parts += 1
             continue
         if any(p in q for p in ('dang bat', 'dang tat', 'trang thai', 'pump status', 'is the pump', 'is pump')):
             acts.add('state_read')
             continue
-        if any(p in q for p in ('nhu cau tuoi', 'phan tich', 'co nen', 'co can', 'should', 'irrigation need')):
+        if any(p in q for p in ('nhu cau tuoi', 'phan tich', 'co nen', 'co can', 'khi nao', 'bao gio', 'can tuoi', 'nen tuoi', 'should', 'when', 'irrigation need')):
             acts.add('irrigation_analysis')
             continue
         changed = True
@@ -154,7 +188,9 @@ def current_action_contract(parts):
                        'start pump', 'stop pump', 'start the pump', 'stop the pump')
         if any(q == p or q.startswith(p + ' ') for p in imperatives):
             acts.add('pump_control')
-    return ActionContract(frozenset(acts))
+        if len(acts) == part_before:
+            open_parts += 1
+    return ActionContract(frozenset(acts), has_open_part=(len(parts_list) > 1 and open_parts > 0))
 
 
 class CapabilityMismatch(ValueError):

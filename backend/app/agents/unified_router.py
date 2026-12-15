@@ -170,9 +170,13 @@ def detect_sub_intents(query: str) -> Set[str]:
         subs.add("telemetry")
 
     # 2. Weather forecast / rain forecast
-    if re.search(r'(?:dự\s*báo\s*(?:mưa|thời\s*tiết)|xem\s*dự\s*báo\s*mưa|rain\s*forecast|weather\s*forecast)', ql):
+    if re.search(
+        r'(?:dự\s*báo\s*(?:mưa|thời\s*tiết)|xem\s*dự\s*báo\s*mưa|rain\s*forecast|weather\s*forecast'
+        r'|thời\s*tiết\s*(?:ngày\s*mai|vài\s*ngày\s*tới|tuần\s*tới|\d+\s*(?:ngày|giờ)))',
+        ql,
+    ):
         subs.add("weather_forecast")
-    elif re.search(r'(?:thời\s*tiết\s*hiện\s*tại|current\s*weather)', ql):
+    elif re.search(r'(?:thời\s*tiết(?:\s*hiện\s*tại|\s*hôm\s*nay)?|current\s*weather)', ql):
         subs.add("current_weather")
 
     # 3. Operational FAO-56 irrigation need analysis
@@ -256,6 +260,10 @@ class EntityVerifier:
                                 id=f.id,
                                 name=str(f.name or ""),
                                 location=str(f.location or ""),
+                                latitude=getattr(f, "latitude", None),
+                                longitude=getattr(f, "longitude", None),
+                                area_m2=getattr(f, "area_m2", None),
+                                crop_type=str(getattr(f, "crop_type", "") or ""),
                             )
                         )
                     d_rows = (await db.execute(select(Device))).scalars().all()

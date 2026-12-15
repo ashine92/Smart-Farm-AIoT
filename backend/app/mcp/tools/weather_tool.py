@@ -49,8 +49,12 @@ def _resolve_active_farm_id(farm_id: Optional[str]) -> Optional[str]:
     if farm_id and str(farm_id).strip() and str(farm_id) not in ("00000000-0000-0000-0000-000000000000", "ALL"):
         return str(farm_id).strip()
     ctx = current_tool_context.get()
-    if ctx and getattr(ctx, "active_farm_id", None):
-        return str(ctx.active_farm_id)
+    if ctx:
+        if getattr(ctx, "active_farm_id", None):
+            return str(ctx.active_farm_id)
+        allowed = getattr(ctx, "allowed_farm_ids", None) or set()
+        if len(allowed) == 1:
+            return str(next(iter(allowed)))
     return None
 
 
@@ -295,6 +299,7 @@ def _format_cached_current(eff_farm_id: Optional[str], cached: Dict[str, Any]) -
         "condition": cur.get("condition") or cur.get("description") or "Có mây",
         "description": cur.get("description") or cur.get("condition") or "",
         "observed_at": cur.get("observed_at") or cached.get("_fetched_at") or cached.get("fetched_at"),
+        "timezone": cached.get("timezone") or "Asia/Ho_Chi_Minh",
         "source": "database_cache",
         "coord": {"lat": cached.get("_lat"), "lon": cached.get("_lon")},
     })
@@ -374,6 +379,7 @@ async def get_current_weather(
             "description": cond_en,
             "icon": icon,
             "observed_at": curr.get("time"),
+            "timezone": data.get("timezone") or "Asia/Ho_Chi_Minh",
             "source": "open-meteo",
             "coordinate_source": coord_origin,
             "coord": {"lat": lat, "lon": lon},
@@ -572,6 +578,13 @@ def register_weather_tools() -> None:
                 "longitude": {"type": "number", "description": "Kinh độ tùy chọn (bỏ trống để tự lấy GPS của nông trại)"},
             },
         ),
+        category="weather",
+        operation_kind="weather_current",
+        tags=["weather", "current_weather", "open-meteo", "meteorology", "rain", "temperature", "wind"],
+        additional_search_text=(
+            "thời tiết hiện tại bây giờ hôm nay ngoài trời nắng mưa gió áp suất khí quyển "
+            "nhiệt độ ngoài trời độ ẩm ngoài trời current weather today outdoor conditions"
+        ),
     )
     tool_registry.register(
         name="weather.get_forecast",
@@ -586,5 +599,12 @@ def register_weather_tools() -> None:
                 "granularity": {"type": "string", "enum": ["daily", "hourly"], "default": "daily", "description": "daily: theo ngày; hourly: theo giờ"},
                 "hours_ahead": {"type": "integer", "minimum": 1, "maximum": 72, "default": 24, "description": "Số giờ dự báo khi granularity=hourly"},
             },
+        ),
+        category="weather",
+        operation_kind="weather_forecast",
+        tags=["weather", "forecast", "open-meteo", "rain_forecast", "et0", "meteorology"],
+        additional_search_text=(
+            "dự báo thời tiết dự báo mưa thời tiết ngày mai vài ngày tới tuần tới mấy ngày tới "
+            "theo giờ từng giờ lượng mưa sắp tới weather forecast tomorrow next days rain probability"
         ),
     )

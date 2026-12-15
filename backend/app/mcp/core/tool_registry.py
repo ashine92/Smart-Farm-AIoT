@@ -39,14 +39,13 @@ DEFAULT_OPERATION_KINDS: Dict[str, str] = {
     "vietgap.confirm_record": "record_confirm",
     "vietgap.get_form": "record_form",
     "vietgap.check_completeness": "record_completeness",
+    "report.generate": "report_create",
     "filesystem.write_report": "report_create",
     "notification.send": "email_send",
     "notification.list": "notification_list",
     "notification.mark_read": "notification_mark_read",
     "user.list": "user_list",
     "user.get": "user_detail",
-    "weather.get_current": "weather_read",
-    "weather.get_forecast": "weather_read",
 }
 
 

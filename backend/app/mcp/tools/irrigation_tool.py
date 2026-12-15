@@ -290,7 +290,12 @@ async def analyze_irrigation_need(
         final_area = area if positive(area) else farm_profile['area_m2']
         final_flow_rate = flow if positive(flow) else None
         input_sources = dict(getattr(ctx, '_irrigation_input_provenance', {}))
-        if not positive(final_area) or not positive(final_flow_rate):
+        from app.agents.irrigation_inputs import needs_irrigation_volume_or_duration
+        require_quant = needs_irrigation_volume_or_duration(
+            ctx._original_request,
+            is_multi_part=bool(getattr(ctx, '_is_multi_part_turn', False)),
+        )
+        if require_quant and (not positive(final_area) or not positive(final_flow_rate)):
             from app.agents.irrigation_inputs import request_missing
             safe = {'farm_id':str(farm_id),'plot_id':plot_id,'date':str(target_dt),
                     'include_forecast':include_forecast,'simulated_days':simulated_days}

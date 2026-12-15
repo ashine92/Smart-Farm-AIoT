@@ -110,9 +110,12 @@ export function interactionRequest(item, action, choice, sessionId, selectedFarm
   if (!['confirm', 'reject'].includes(action)) throw new Error('Thao tác xác nhận không hợp lệ.');
   const selecting = ['selection','input'].includes(item.kind) && action !== 'reject';
   const pump = choice && typeof choice === 'object' ? choice : null;
+  const cleanFarmId = selectedFarmId && selectedFarmId !== 'ALL' && !(selecting && item.field === 'farm_id')
+    ? selectedFarmId
+    : null;
   return { url: `/api/v1/chat/actions/${selecting ? 'select' : action}`, body: {
     action_id: item.action_id, session_id: item.session_id || sessionId,
-    ...(selectedFarmId ? { selected_farm_id: selectedFarmId } : {}),
+    ...(cleanFarmId ? { selected_farm_id: cleanFarmId } : {}),
     ...(selecting ? { choice_id: pump ? pump.choice_id : choice } : {}),
   } };
 }

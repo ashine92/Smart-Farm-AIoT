@@ -8,7 +8,7 @@ pytest.importorskip("ragas")
 from ragas import MultiTurnSample
 from ragas.messages import HumanMessage, AIMessage, ToolCall
 from ragas.metrics import ToolCallAccuracy, ToolCallF1
-from app.evaluation.ragas_adapter import RagasScorer
+from app.evaluation.ragas_adapter import RagasScorer, samples
 
 
 def test_retry_after_exponential_and_jitter_are_bounded(monkeypatch):
@@ -60,6 +60,28 @@ async def test_real_tool_metrics_arguments_order_and_empty_behavior():
     assert await f1.multi_turn_ascore(sample([wrong], [a])) == 0
     assert await tca.multi_turn_ascore(sample([], [])) == 1
     assert await f1.multi_turn_ascore(sample([], [])) == 0
+
+
+def test_multiturn_projection_preserves_chronological_calls_and_tool_results():
+    """Actual calls come from assistant trace entries, not ToolMessage results."""
+    record = {
+        "query": "read sensors", "response": "done",
+        "reference_tool_calls": [{"name": "sensor.read", "args": {"station": "A"}}],
+        "messages": [
+            {"role": "user", "content": "read sensors"},
+            {"role": "assistant", "content": "", "tool_calls":[{"name":"sensor.read","args":{"station":"A"}}]},
+            {"role": "tool", "content": '{"station":"A","value":42}'},
+            {"role": "assistant", "content": "done"},
+        ],
+    }
+    _, sample = samples(record, redact_calls=False)
+    assert [type(message).__name__ for message in sample.user_input] == [
+        "HumanMessage", "AIMessage", "ToolMessage", "AIMessage"]
+    assert [(call.name, call.args) for call in sample.user_input[1].tool_calls] == [
+        ("sensor.read", {"station": "A"})]
+    assert sample.user_input[2].content == '{"station":"A","value":42}'
+    assert [(call.name, call.args) for call in sample.reference_tool_calls] == [
+        ("sensor.read", {"station": "A"})]
 
 
 @pytest.mark.asyncio

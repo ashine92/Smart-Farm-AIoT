@@ -1816,9 +1816,9 @@ export default function Chat() {
   }, []);
 
   const submitChatInteraction = async (item, action, choice) => {
-    const ownerSession = item.session_id;
+    const ownerSession = item.session_id || activeSessionRef.current;
     const ownerView = viewIdentity.current;
-    if (ownerSession !== activeSessionRef.current || interactionLocks.current.has(item.action_id)) return;
+    if (!ownerSession || (item.session_id && item.session_id !== activeSessionRef.current) || interactionLocks.current.has(item.action_id)) return;
     interactionLocks.current.add(item.action_id);
     setInteractionBusy(previous => ({ ...previous, [item.action_id]: true }));
     setChatInteractions(previous => mergeInteraction(previous, {...item, status:'SUBMITTING'}));

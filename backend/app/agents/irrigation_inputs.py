@@ -2,10 +2,42 @@
 import math
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from app.agents.operational_requests import irrigation_slots
 
 FIELDS = {'irrigated_area_m2': ('Diện tích tưới', 'm²'), 'flow_rate_m3_h': ('Lưu lượng bơm', 'm³/giờ')}
+
+
+def needs_irrigation_volume_or_duration(query: str, is_multi_part: bool = False) -> bool:
+    """Return True when the user asks for irrigation volume/duration (requiring area & flow rate),
+    False when the user only asks whether/when irrigation is needed (timing/status advisory)."""
+    q = (query or "").strip()
+    if not q:
+        return not is_multi_part
+    has_quantitative = bool(
+        re.search(
+            r'(?:thời\s*gian\s*tưới|tưới\s*bao\s*lâu|bao\s*nhiêu\s*phút|lượng\s*nước\s*tưới|thể\s*tích'
+            r'|bao\s*nhiêu\s*(?:m3|m³|lít|lit)\b|diện\s*tích|lưu\s*lượng)',
+            q,
+            re.I,
+        )
+    )
+    if has_quantitative:
+        return True
+    has_timing_or_yesno = bool(
+        re.search(
+            r'(?:khi\s*nào\s*(?:tôi\s*|mình\s*|cần\s*|nên\s*|thì\s*)*tưới'
+            r'|bao\s*giờ\s*(?:tôi\s*|mình\s*|cần\s*|nên\s*|thì\s*)*tưới'
+            r'|hiện\s*tại\s*có\s*(?:cần|nên)\s*tưới'
+            r'|có\s*(?:cần|nên)\s*tưới\s*(?:cây|nước)?\s*không)',
+            q,
+            re.I,
+        )
+    )
+    if has_timing_or_yesno or is_multi_part:
+        return False
+    return True
 
 def positive(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0

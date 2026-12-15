@@ -88,7 +88,11 @@ def render_structured(name,data):
         out+=data.get('warnings') or []
         if not rows:out.append(data.get('message') or 'Chưa có nguồn đáp ứng yêu cầu.')
         return '\n\n'.join(out)
-    if name=='report.generate':return '### '+cell(data.get('title'))+'\n\n'+link(data.get('download_url'),'Xem/tải báo cáo')+'\n\n'+(data.get('visual_markdown') or '')
+    if name in {'report.generate', 'filesystem.write_report'}:
+        fmt_badge = str(data.get('format') or 'markdown').upper()
+        dl = link(data.get('download_url'), f'Xem/tải báo cáo ({fmt_badge})')
+        vis = data.get('visual_markdown') or ''
+        return '\n\n'.join(part for part in ('### ' + cell(data.get('title')), dl, vis) if part)
     if name=='vietgap.get_form':
         fields={'C1':['evaluation_date','indicator','result_pass','result_fail','cause_and_corrective_action','notes'],
           'C2':['purchase_or_production_date','material_name','quantity','supplier_name_address','expiry_date','is_self_produced','production_ingredients','processing_method','processing_chemicals'],

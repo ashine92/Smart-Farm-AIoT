@@ -47,7 +47,7 @@ def operation_for_query(query, image_data=None):
     if re.search(r'(?:bật|tắt|mở|đóng|turn on|turn off|start|stop)\s+(?:the\s+)?(?:(?:máy|nút|công\s*tắc)\s+)?(?:bơm|pump)', q) and not re.search(r'có nên|nên.*không|should', q):
         return 'device.control'
     if irrigation_request(q):
-        if re.search(r'so sánh|compare|trạm|stations|dự báo|forecast', q):
+        if re.search(r'so sánh|compare|trạm|stations|dự báo|forecast|bón\s*phân|phân\s*bón|thông\s*số|cảm\s*biến|báo\s*cáo', q):
             return None  # Keep explicit multi-tool workflows intact.
         return 'irrigation.analyze_need'
     return None
@@ -55,9 +55,16 @@ def operation_for_query(query, image_data=None):
 
 def irrigation_request(query):
     from app.agents.action_contract import words
+    from app.agents.intent_router import is_agronomic_irrigation_guideline_query
+    if is_agronomic_irrigation_guideline_query(query):
+        return False
     q = words(query)
-    return any(p in q for p in ('can bang nuoc', 'nhu cau tuoi', 'co can tuoi', 'can tuoi bao nhieu',
-        'phan tich tuoi', 'thoi gian tuoi', 'luong nuoc tuoi', 'irrigation need', 'water balance'))
+    return any(p in q for p in (
+        'can bang nuoc', 'nhu cau tuoi', 'co can tuoi', 'co nen tuoi', 'can tuoi bao nhieu',
+        'phan tich tuoi', 'thoi gian tuoi', 'luong nuoc tuoi', 'irrigation need', 'water balance',
+        'khi nao can tuoi', 'khi nao toi can tuoi', 'khi nao nen tuoi', 'khi nao tuoi cay',
+        'bao gio can tuoi', 'bao gio toi can tuoi', 'bao gio tuoi',
+    ))
 
 
 def unavailable_capabilities(query, tools, registry=None):
