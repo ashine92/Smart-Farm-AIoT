@@ -734,37 +734,8 @@ class FarmAgent:
                 if chosen_tool == "knowledge.search" and selected_doc_ids and "doc_ids" not in chosen_args:
                     chosen_args["doc_ids"] = selected_doc_ids
 
-                # Agronomic Safety Interlock check for hardware actuation (device.control)
-                if chosen_tool == "device.control":
-                    soil_moisture = (route.entities or {}).get("soil_moisture")
-                    action_str = str(chosen_args.get("action") or "on").lower()
-                    if soil_moisture is not None and action_str == "on":
-                        from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
-                        interlock_check = IoTSafetyInterlock.evaluate_control_request(
-                            device_id=str(chosen_args.get("device_id") or "MD2_PUMP_STATION_01"),
-                            device_type="pump",
-                            action=action_str,
-                            soil_moisture_pct=soil_moisture,
-                            is_confirmed=True,
-                        )
-                        if not interlock_check["allowed"] and interlock_check["status"] == "BLOCKED_INTERLOCK":
-                            final_response = (
-                                f"⛔ **LỆNH BỊ CHẶN BỞI KHÓA AN TOÀN NÔNG HỌC (HIGH_SOIL_MOISTURE_LOCKOUT)**\n\n"
-                                f"- **Lý do:** Độ ẩm đất hiện tại (`{soil_moisture:.1f}%` >= 38.0% ngưỡng khóa an toàn).\n"
-                                f"- **Trạng thái phần cứng:** Không có xung điều khiển RPC nào được phát tới máy bơm."
-                            )
-                            tool_trace.append({
-                                "tool": chosen_tool,
-                                "args": tool_registry._redact_sensitive(chosen_args),
-                                "duration": 0.01,
-                                "status": "blocked",
-                                "source": "qwen_model_guided",
-                                "selection_mode": "dynamic_bm25_shortlist",
-                            })
-                            yield final_response
-                            trace_json = json.dumps(tool_trace, ensure_ascii=False)
-                            yield f"\n\n[AGENT_TRACE]{trace_json}[/AGENT_TRACE]\n"
-                            return
+                # Note: Pump actuation safety is governed server-side by FAO-56 water balance & forecast rain
+                # inside tool_registry / IoTSafetyInterlock (raw >=38% soil moisture threshold removed).
 
                 # Check if required DB parameters (farm_id, device_id, document_id, user_id) are missing or zero-UUID
                 missing_param_prompt = None if chosen_tool in ("farm.list", "farm.get") else await handlers.check_and_prompt_missing_tool_params(

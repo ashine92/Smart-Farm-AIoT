@@ -114,24 +114,35 @@ async def test_audit_002_viewer_cannot_control_pump():
 @pytest.mark.asyncio
 async def test_audit_002_missing_confirmation_returns_pending_status_and_zero_rpc():
     """Turning pump ON without action_id generates a confirmation token without dispatching RPC."""
-    service = DeviceCommandService()
-    farmer_user = DummyUser(role=UserRole.FARMER.value)
-    cmd = PumpControlRequest(enabled=True, action_id=None)
+    farm_id = uuid.uuid4()
+    dev = DummyDevice(device_id="pump_01", farm_id=farm_id, tb_id="tb-pump-01")
+    service = DeviceCommandService(db=_make_mock_db_with_devices([dev]))
+    service._get_latest_telemetry_for_interlock = AsyncMock(return_value=_safe_fao56_snapshot())
+    farmer_user = DummyUser(role=UserRole.FARMER.value, farm_id=farm_id)
+    cmd = PumpControlRequest(enabled=True, device_id="pump_01", channel_id="pump", action_id=None)
 
     with patch.object(service, "_dispatch_rpc", AsyncMock()) as mock_rpc:
         res = await service.execute_pump_command(cmd, farmer_user)
         assert res.status == "pending_confirmation"
         assert res.action_id is not None
         assert res.enabled is False
+        assert res.confirmation_details["safety_model"] == "FAO-56"
         assert mock_rpc.call_count == 0
 
 
 @pytest.mark.asyncio
 async def test_audit_002_forged_or_invalid_confirmation_rejected():
     """Forged or non-existent action_id is rejected with 400 Bad Request and zero RPC."""
-    service = DeviceCommandService()
-    farmer_user = DummyUser(role=UserRole.FARMER.value)
-    cmd = PumpControlRequest(enabled=True, action_id="non-existent-action-id-12345")
+    farm_id = uuid.uuid4()
+    dev = DummyDevice(device_id="pump_01", farm_id=farm_id, tb_id="tb-pump-01")
+    service = DeviceCommandService(db=_make_mock_db_with_devices([dev]))
+    farmer_user = DummyUser(role=UserRole.FARMER.value, farm_id=farm_id)
+    cmd = PumpControlRequest(
+        enabled=True,
+        device_id="pump_01",
+        channel_id="pump",
+        action_id="non-existent-action-id-12345",
+    )
 
     with patch.object(service, "_dispatch_rpc", AsyncMock()) as mock_rpc:
         with pytest.raises(HTTPException) as exc_info:
@@ -143,24 +154,30 @@ async def test_audit_002_forged_or_invalid_confirmation_rejected():
 @pytest.mark.asyncio
 async def test_audit_002_replayed_confirmation_token_rejected():
     """Single-use confirmation token cannot be used twice (replay protection)."""
-    service = DeviceCommandService()
-    farmer_user = DummyUser(role=UserRole.FARMER.value)
-    farm_id = str(farmer_user.farm_id)
+    farm_id = uuid.uuid4()
+    dev = DummyDevice(device_id="pump_01", farm_id=farm_id, tb_id="tb-pump-01")
+    service = DeviceCommandService(db=_make_mock_db_with_devices([dev]))
+    service._get_latest_telemetry_for_interlock = AsyncMock(return_value=_safe_fao56_snapshot())
+    farmer_user = DummyUser(role=UserRole.FARMER.value, farm_id=farm_id)
 
-    # Create valid action
-    action_id = create_pending_action(
-        tool_name="device.control",
-        arguments={"device_id": "pump_01", "action": "on"},
-        user_id=str(farmer_user.id),
-        farm_id=farm_id,
+    preview = await service.execute_pump_command(
+        PumpControlRequest(enabled=True, device_id="pump_01", channel_id="pump", session_id="sess-replay"),
+        farmer_user,
+    )
+    assert preview.status == "pending_confirmation"
+
+    cmd = PumpControlRequest(
+        enabled=True,
+        action_id=preview.action_id,
+        device_id="pump_01",
+        channel_id="pump",
+        session_id="sess-replay",
     )
 
-    cmd = PumpControlRequest(enabled=True, action_id=action_id, device_id="pump_01")
-
     with patch.object(service, "_dispatch_rpc", AsyncMock(return_value={"status": "transport_accepted"})) as mock_rpc:
-        # First execution succeeds (with safe sensor data)
+        # First execution succeeds (with safe FAO-56 water balance data)
         res1 = await service.execute_pump_command(
-            cmd, farmer_user, device_id="pump_01", soil_moisture_pct=25.0, forecast_rain_mm=0.0
+            cmd, farmer_user, device_id="pump_01", forecast_rain_mm=0.0
         )
         assert res1.status == "transport_accepted"
         assert mock_rpc.call_count == 1
@@ -168,7 +185,7 @@ async def test_audit_002_replayed_confirmation_token_rejected():
         # Replay attempt with same action_id MUST fail
         with pytest.raises(HTTPException) as exc_info:
             await service.execute_pump_command(
-                cmd, farmer_user, device_id="pump_01", soil_moisture_pct=25.0, forecast_rain_mm=0.0
+                cmd, farmer_user, device_id="pump_01", forecast_rain_mm=0.0
             )
         assert exc_info.value.status_code == 400
         assert "Replay" in exc_info.value.detail or "sử dụng" in exc_info.value.detail
@@ -179,22 +196,30 @@ async def test_audit_002_replayed_confirmation_token_rejected():
 @pytest.mark.asyncio
 async def test_audit_002_confirmation_for_device_a_cannot_control_device_b():
     """Confirmation token bound to pump_01 cannot be used to actuate pump_02."""
-    service = DeviceCommandService()
-    farmer_user = DummyUser(role=UserRole.FARMER.value)
+    farm_id = uuid.uuid4()
+    dev_a = DummyDevice(device_id="pump_01", farm_id=farm_id, tb_id="tb-pump-01")
+    dev_b = DummyDevice(device_id="pump_02", farm_id=farm_id, tb_id="tb-pump-02")
+    service = DeviceCommandService(db=_make_mock_db_with_devices([dev_a, dev_b]))
+    service._get_latest_telemetry_for_interlock = AsyncMock(return_value=_safe_fao56_snapshot())
+    farmer_user = DummyUser(role=UserRole.FARMER.value, farm_id=farm_id)
 
-    action_id = create_pending_action(
-        tool_name="device.control",
-        arguments={"device_id": "pump_01", "action": "on"},
-        user_id=str(farmer_user.id),
-        farm_id=str(farmer_user.farm_id),
+    preview = await service.execute_pump_command(
+        PumpControlRequest(enabled=True, device_id="pump_01", channel_id="pump", session_id="sess-bind"),
+        farmer_user,
     )
 
-    cmd = PumpControlRequest(enabled=True, action_id=action_id, device_id="pump_02")
+    cmd = PumpControlRequest(
+        enabled=True,
+        action_id=preview.action_id,
+        device_id="pump_02",
+        channel_id="pump",
+        session_id="sess-bind",
+    )
 
     with patch.object(service, "_dispatch_rpc", AsyncMock()) as mock_rpc:
         with pytest.raises(HTTPException) as exc_info:
             await service.execute_pump_command(
-                cmd, farmer_user, device_id="pump_02", soil_moisture_pct=25.0, forecast_rain_mm=0.0
+                cmd, farmer_user, device_id="pump_02", forecast_rain_mm=0.0
             )
         assert exc_info.value.status_code == 400
         assert "pump_01" in exc_info.value.detail
@@ -203,33 +228,53 @@ async def test_audit_002_confirmation_for_device_a_cannot_control_device_b():
 
 @pytest.mark.asyncio
 async def test_audit_002_sensor_unavailable_blocks_unsafe_activation():
-    """When soil moisture is missing or unavailable, pump activation is blocked fail-closed."""
-    service = DeviceCommandService()
-    farmer_user = DummyUser(role=UserRole.FARMER.value)
-    action_id = create_pending_action(
-        tool_name="device.control",
-        arguments={"device_id": "pump_01", "action": "on"},
-        user_id=str(farmer_user.id),
-        farm_id=str(farmer_user.farm_id),
+    """When FAO-56 water balance becomes invalid or saturated on resume, pump activation is blocked fail-closed."""
+    farm_id = uuid.uuid4()
+    dev = DummyDevice(device_id="pump_01", farm_id=farm_id, tb_id="tb-pump-01")
+    service = DeviceCommandService(db=_make_mock_db_with_devices([dev]))
+    service._get_latest_telemetry_for_interlock = AsyncMock(return_value=_safe_fao56_snapshot())
+    farmer_user = DummyUser(role=UserRole.FARMER.value, farm_id=farm_id)
+
+    preview = await service.execute_pump_command(
+        PumpControlRequest(enabled=True, device_id="pump_01", channel_id="pump", session_id="sess-fao56"),
+        farmer_user,
     )
-    cmd = PumpControlRequest(enabled=True, action_id=action_id, device_id="pump_01")
+    cmd = PumpControlRequest(
+        enabled=True,
+        action_id=preview.action_id,
+        device_id="pump_01",
+        channel_id="pump",
+        session_id="sess-fao56",
+    )
+
+    # Fresh FAO-56 check at execution time reports excess water / invalid data
+    service._get_latest_telemetry_for_interlock = AsyncMock(
+        return_value=(
+            {
+                "dr_mm": 0.0,
+                "decision_status": "POSSIBLE_EXCESS_WATER",
+                "balance_status": "SURPLUS",
+                "cumulative_balance_mm": 18.0,
+            },
+            0.0,
+        )
+    )
 
     with patch.object(service, "_dispatch_rpc", AsyncMock()) as mock_rpc:
         with pytest.raises(HTTPException) as exc_info:
-            # soil_moisture_pct=None (missing)
-            await service.execute_pump_command(
-                cmd, farmer_user, device_id="pump_01", soil_moisture_pct=None
-            )
+            await service.execute_pump_command(cmd, farmer_user, device_id="pump_01")
         assert exc_info.value.status_code in (409, 422)
-        assert "FAIL-CLOSED" in exc_info.value.detail or "Thiếu dữ liệu" in exc_info.value.detail
+        assert "KHÓA AN TOÀN FAO-56" in exc_info.value.detail
         assert mock_rpc.call_count == 0
 
 
 class DummyDevice:
     """Mock Device ORM object for Zero-Trust ThingsBoard ID & Farm Ownership tests."""
-    def __init__(self, device_id=None, farm_id=None, tb_id=None):
+    def __init__(self, device_id=None, farm_id=None, tb_id=None, name="Pump 01", device_type="pump"):
         self.id = device_id or uuid.uuid4()
         self.farm_id = farm_id or uuid.uuid4()
+        self.name = name
+        self.device_type = device_type
         self.metadata_ = {"thingsboard_id": tb_id} if tb_id else {}
 
 
@@ -242,6 +287,21 @@ def _make_mock_db_with_devices(devices):
     mock_result.scalars.return_value = mock_scalars
     mock_db.execute.return_value = mock_result
     return mock_db
+
+
+def _safe_fao56_snapshot():
+    return (
+        {
+            "dr_mm": 14.5,
+            "raw_mm": 22.5,
+            "taw_mm": 45.0,
+            "decision_status": "NO_IRRIGATION_NEEDED",
+            "balance_status": "OPTIMAL",
+            "cumulative_balance_mm": -14.5,
+            "forecast_rain_48h_mm": 0.0,
+        },
+        0.0,
+    )
 
 
 @pytest.mark.asyncio
@@ -357,9 +417,11 @@ async def test_audit_002_zero_trust_allows_authorized_owner_own_thingsboard_id()
         assert res.tb_device_id == "tb-farm-a-001"
         assert res.device_id == str(dev_a.id)
         mock_rpc.assert_called_once_with(
-            device_id="tb-farm-a-001",
-            enabled=False,
+            "tb-farm-a-001",
+            False,
             db_device=dev_a,
+            channel_id="pump",
+            duration_minutes=None,
         )
 
 
@@ -367,61 +429,75 @@ async def test_audit_002_zero_trust_allows_authorized_owner_own_thingsboard_id()
 # AUDIT-009: IoT Interlock Fail-Open & Sensor Validation
 # =========================================================================
 
-def test_audit_009_missing_soil_moisture_blocked():
-    """IoTSafetyInterlock must reject pump turn-on if soil moisture is None."""
+def test_audit_009_missing_fao56_blocked_for_automated():
+    """IoTSafetyInterlock must reject automated pump turn-on if FAO-56 water balance data is missing."""
     res = IoTSafetyInterlock.evaluate_control_request(
         device_id="pump_01",
         device_type="pump",
         action="on",
-        soil_moisture_pct=None,
+        fao56_dr_mm=None,
         is_confirmed=True,
     )
     assert res["allowed"] is False
     assert res["status"] == "BLOCKED_INTERLOCK"
-    assert "MISSING_CRITICAL_SENSOR_DATA" in res["interlocks_triggered"]
+    assert "MISSING_FAO56_DATA" in res["interlocks_triggered"]
 
 
-def test_audit_009_nan_infinity_soil_moisture_blocked():
-    """IoTSafetyInterlock must reject NaN and Infinity soil moisture."""
+def test_audit_009_nan_infinity_fao56_blocked():
+    """IoTSafetyInterlock must reject NaN and Infinity FAO-56 depletion values."""
     for val in (float("nan"), float("inf"), float("-inf")):
         res = IoTSafetyInterlock.evaluate_control_request(
             device_id="pump_01",
             device_type="pump",
             action="on",
-            soil_moisture_pct=val,
+            fao56_dr_mm=val,
             is_confirmed=True,
         )
         assert res["allowed"] is False
         assert res["status"] == "BLOCKED_INTERLOCK"
-        assert "INVALID_SENSOR_DATA" in res["interlocks_triggered"]
+        assert "INVALID_FAO56_DATA" in res["interlocks_triggered"]
 
 
-def test_audit_009_negative_soil_moisture_blocked():
-    """IoTSafetyInterlock must reject negative soil moisture as sensor out of bounds."""
+def test_audit_009_negative_depletion_excess_water_blocked():
+    """IoTSafetyInterlock must reject Dr <= 0 mm (excess water above field capacity)."""
     res = IoTSafetyInterlock.evaluate_control_request(
         device_id="pump_01",
         device_type="pump",
         action="on",
-        soil_moisture_pct=-5.0,
+        fao56_dr_mm=-2.0,
+        forecast_rain_mm=0.0,
         is_confirmed=True,
     )
     assert res["allowed"] is False
     assert res["status"] == "BLOCKED_INTERLOCK"
-    assert "SENSOR_OUT_OF_BOUNDS" in res["interlocks_triggered"]
+    assert "FAO56_EXCESS_WATER_LOCKOUT" in res["interlocks_triggered"]
 
 
-def test_audit_009_high_soil_moisture_lockout():
-    """Soil moisture >= 38% triggers HIGH_SOIL_MOISTURE_LOCKOUT."""
+def test_audit_009_fao56_excess_water_lockout_and_no_38pct_soil_lock():
+    """FAO-56 saturation (Dr <= 0 or SURPLUS) blocks; raw soil moisture >= 38% does not block."""
+    allowed = IoTSafetyInterlock.evaluate_control_request(
+        device_id="pump_01",
+        device_type="pump",
+        action="on",
+        soil_moisture_pct=52.0,
+        fao56_dr_mm=14.0,
+        forecast_rain_mm=0.0,
+        is_confirmed=True,
+    )
+    assert allowed["allowed"] is True
+
     res = IoTSafetyInterlock.evaluate_control_request(
         device_id="pump_01",
         device_type="pump",
         action="on",
-        soil_moisture_pct=38.5,
+        fao56_dr_mm=0.0,
+        fao56_decision_status="POSSIBLE_EXCESS_WATER",
+        forecast_rain_mm=0.0,
         is_confirmed=True,
     )
     assert res["allowed"] is False
     assert res["status"] == "BLOCKED_INTERLOCK"
-    assert "HIGH_SOIL_MOISTURE_LOCKOUT" in res["interlocks_triggered"]
+    assert "FAO56_EXCESS_WATER_LOCKOUT" in res["interlocks_triggered"]
 
 
 def test_audit_009_forecast_rain_lockout():
@@ -430,7 +506,7 @@ def test_audit_009_forecast_rain_lockout():
         device_id="pump_01",
         device_type="pump",
         action="on",
-        soil_moisture_pct=25.0,
+        fao56_dr_mm=18.0,
         forecast_rain_mm=16.0,
         is_confirmed=True,
     )

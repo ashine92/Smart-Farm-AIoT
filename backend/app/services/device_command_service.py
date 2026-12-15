@@ -229,20 +229,41 @@ class DeviceCommandService:
         if command.enabled or command.duration_minutes is not None:
             # Turning ON requires confirmation token
             if not command.action_id:
-                self._safety_device_id=target_device_id
-                measured,forecast=await self._get_latest_telemetry_for_interlock(farm_id)
-                preflight=IoTSafetyInterlock.evaluate_control_request(target_device_id,'pump',action,soil_moisture_pct=measured,forecast_rain_mm=forecast,user_role=role,is_confirmed=False,manual_request=True)
-                if preflight['status']!='PENDING_CONFIRMATION':raise control_error(next(iter(preflight.get('interlocks_triggered',[])),'SAFETY_BLOCKED'),preflight['reason'])
+                self._safety_device_id = target_device_id
+                safety_snapshot, forecast = await self._get_latest_telemetry_for_interlock(farm_id)
+                fao_ctx = safety_snapshot if isinstance(safety_snapshot, dict) else {}
+                if forecast is None and isinstance(fao_ctx, dict):
+                    forecast = fao_ctx.get("forecast_rain_48h_mm")
+                preflight = IoTSafetyInterlock.evaluate_control_request(
+                    target_device_id,
+                    "pump",
+                    action,
+                    forecast_rain_mm=forecast,
+                    user_role=role,
+                    is_confirmed=False,
+                    manual_request=True,
+                    fao56_dr_mm=fao_ctx.get("dr_mm"),
+                    fao56_raw_mm=fao_ctx.get("raw_mm"),
+                    fao56_taw_mm=fao_ctx.get("taw_mm"),
+                    fao56_decision_status=fao_ctx.get("decision_status"),
+                    fao56_balance_status=fao_ctx.get("balance_status"),
+                    fao56_cumulative_balance_mm=fao_ctx.get("cumulative_balance_mm"),
+                )
+                if preflight["status"] != "PENDING_CONFIRMATION":
+                    raise control_error(
+                        next(iter(preflight.get("interlocks_triggered", [])), "SAFETY_BLOCKED"),
+                        preflight["reason"],
+                    )
                 # Issue new confirmation token
                 action_id = create_pending_action(
                     tool_name="device.control",
                     arguments=bound_args,
                     user_id=str(current_user.id),
                     farm_id=farm_id or "default",
-                    session_id=command.session_id or str(__import__('uuid').uuid4()),
+                    session_id=command.session_id or str(__import__("uuid").uuid4()),
                 )
                 from app.core.action_confirmation import get_pending_action
-                pending=get_pending_action(action_id)
+                pending = get_pending_action(action_id)
                 logger.info(
                     "Generated pending action for pump activation: user=%s, target=%s",
                     current_user.id,
@@ -251,11 +272,29 @@ class DeviceCommandService:
                 return PumpControlResponse(
                     enabled=False,
                     session_id=pending.session_id,
-                    confirmation_details={'farm_id':farm_id,'device_id':target_device_id,'device_name':db_device.name,'channel_id':binding['channel_id'],'duration_minutes':command.duration_minutes,
-                        'initial_action':action,'reversal_action':('off' if command.enabled else 'on') if command.duration_minutes is not None else None,'backend_timed_control':True,
-                        'warnings':preflight.get('warnings',[]),'control_mode':'manual',
-                        'soil_moisture_vwc_pct':measured,'forecast_rain_mm':forecast,'forecast_window':'hôm nay + ngày mai, Asia/Ho_Chi_Minh',
-                        'checked_at':datetime.now(timezone.utc).isoformat(),'rechecked_on_resume':True},
+                    confirmation_details={
+                        "farm_id": farm_id,
+                        "device_id": target_device_id,
+                        "device_name": db_device.name,
+                        "channel_id": binding["channel_id"],
+                        "duration_minutes": command.duration_minutes,
+                        "initial_action": action,
+                        "reversal_action": ("off" if command.enabled else "on") if command.duration_minutes is not None else None,
+                        "backend_timed_control": True,
+                        "warnings": preflight.get("warnings", []),
+                        "control_mode": "manual",
+                        "safety_model": "FAO-56",
+                        "fao56_dr_mm": fao_ctx.get("dr_mm"),
+                        "fao56_raw_mm": fao_ctx.get("raw_mm"),
+                        "fao56_taw_mm": fao_ctx.get("taw_mm"),
+                        "fao56_decision_status": fao_ctx.get("decision_status"),
+                        "fao56_balance_status": fao_ctx.get("balance_status"),
+                        "fao56_cumulative_balance_mm": fao_ctx.get("cumulative_balance_mm"),
+                        "forecast_rain_mm": forecast,
+                        "forecast_window": "hôm nay + ngày mai, Asia/Ho_Chi_Minh",
+                        "checked_at": datetime.now(timezone.utc).isoformat(),
+                        "rechecked_on_resume": True,
+                    },
                     status="pending_confirmation",
                     execution_state="pending_confirmation",
                     requested=True,
@@ -264,7 +303,7 @@ class DeviceCommandService:
                     action_id=action_id,
                     device_id=target_device_id,
                     tb_device_id=target_tb_id,
-                    message="Thao tác máy bơm yêu cầu xác nhận 2 bước. " + ' '.join(preflight.get('warnings',[])),
+                    message="Thao tác máy bơm yêu cầu xác nhận 2 bước. " + " ".join(preflight.get("warnings", [])),
                 )
 
             # Validate and consume single-use token atomically
@@ -288,22 +327,29 @@ class DeviceCommandService:
                     detail=err_reason,
                 )
 
-        # 4. Fresh Sensor & Agronomic Safety Interlock
+        # 4. Fresh FAO-56 Water Balance & Weather Safety Interlock
         if command.enabled:
-            # Neither approval, caller-provided readings nor manual_override are
-            # authority to replace fresh server-owned safety inputs.
+            del soil_moisture_pct
             self._safety_device_id = target_device_id
-            soil_moisture_pct, forecast_rain_mm = await self._get_latest_telemetry_for_interlock(farm_id)
+            safety_snapshot, forecast_rain_mm = await self._get_latest_telemetry_for_interlock(farm_id)
+            fao_ctx = safety_snapshot if isinstance(safety_snapshot, dict) else {}
+            if forecast_rain_mm is None and isinstance(fao_ctx, dict):
+                forecast_rain_mm = fao_ctx.get("forecast_rain_48h_mm")
 
             eval_res = IoTSafetyInterlock.evaluate_control_request(
                 device_id=target_device_id,
                 device_type="pump",
                 action=action,
-                soil_moisture_pct=soil_moisture_pct,
                 forecast_rain_mm=forecast_rain_mm,
                 user_role=role,
                 is_confirmed=True,
                 manual_request=True,
+                fao56_dr_mm=fao_ctx.get("dr_mm"),
+                fao56_raw_mm=fao_ctx.get("raw_mm"),
+                fao56_taw_mm=fao_ctx.get("taw_mm"),
+                fao56_decision_status=fao_ctx.get("decision_status"),
+                fao56_balance_status=fao_ctx.get("balance_status"),
+                fao56_cumulative_balance_mm=fao_ctx.get("cumulative_balance_mm"),
             )
 
             if not eval_res["allowed"]:
@@ -311,7 +357,10 @@ class DeviceCommandService:
                     status.HTTP_403_FORBIDDEN
                     if eval_res["status"] == "UNAUTHORIZED"
                     else status.HTTP_422_UNPROCESSABLE_ENTITY
-                    if "MISSING_CRITICAL_SENSOR_DATA" in eval_res.get("interlocks_triggered", [])
+                    if any(
+                        code in eval_res.get("interlocks_triggered", [])
+                        for code in ("MISSING_FAO56_DATA", "MISSING_CRITICAL_SENSOR_DATA")
+                    )
                     else status.HTTP_409_CONFLICT
                 )
                 logger.warning(
@@ -365,16 +414,16 @@ class DeviceCommandService:
 
     async def _get_latest_telemetry_for_interlock(
         self, farm_id: Optional[str]
-    ) -> Tuple[Optional[float], Optional[float]]:
-        """Fetch latest soil moisture and forecast rain concurrently for interlock validation."""
+    ) -> Tuple[Any, Optional[float]]:
+        """Fetch latest FAO-56 root-zone water balance safety snapshot and forecast rain concurrently."""
         import asyncio
 
-        async def _read_moisture() -> Optional[float]:
+        async def _read_fao56() -> Dict[str, Any]:
             try:
-                from app.mcp.core.operational_policy import current_safety
-                return await current_safety(UUID(str(farm_id)))
+                from app.mcp.core.operational_policy import current_fao56_safety
+                return await current_fao56_safety(UUID(str(farm_id)))
             except Exception:
-                return None
+                return {}
 
         async def _read_rain() -> Optional[float]:
             try:
@@ -383,8 +432,10 @@ class DeviceCommandService:
             except Exception:
                 return None
 
-        moisture, rain = await asyncio.gather(_read_moisture(), _read_rain())
-        return (moisture, rain)
+        fao56_info, rain = await asyncio.gather(_read_fao56(), _read_rain())
+        if rain is None and isinstance(fao56_info, dict):
+            rain = fao56_info.get("forecast_rain_48h_mm")
+        return (fao56_info, rain)
 
     async def _dispatch_control(self,device_id,enabled,db_device,channel_id=None,duration_minutes=None,user_id=None,approval_id=None,session_id=None):
         from app.services.pump_cycles import pump_cycle_worker

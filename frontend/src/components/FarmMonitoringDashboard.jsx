@@ -131,9 +131,9 @@ export const SENSOR_META = {
     normal: [50, 80],
     eval: (v) => {
       if (v === null || v === undefined) return { label: 'Chưa có dữ liệu', color: 'bg-muted text-muted-foreground' };
-      if (v >= 38) return { label: 'Khóa an toàn (≥38%)', color: 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20' };
       if (v >= 60 && v <= 75) return { label: 'Độ ẩm tối ưu', color: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' };
       if (v < 45) return { label: 'Cảnh báo khô hạn', color: 'bg-rose-500/10 text-rose-500 border-rose-500/20' };
+      if (v > 80) return { label: 'Độ ẩm cao', color: 'bg-amber-500/10 text-amber-500 border-amber-500/20' };
       return { label: 'Bình thường', color: 'bg-blue-500/10 text-blue-500 border-blue-500/20' };
     }
   },
@@ -855,10 +855,33 @@ export default function FarmMonitoringDashboard({ farmId }) {
     });
   }, [telemetryItems, timeRange]);
 
-  // Interlock advisory: warn if soil moisture >= 38% (manual override still allowed)
-  const isInterlockLocked = useMemo(() => {
-    return (latestSensors.moisture != null && Number(latestSensors.moisture) >= 38.0);
-  }, [latestSensors.moisture]);
+  // FAO-56 Safety Interlock status (replaces legacy >=38% soil moisture lock)
+  const fao56Safety = useMemo(() => {
+    const safety = weatherData?.fao56_safety;
+    const summary = weatherData?.summary;
+    if (safety && typeof safety === 'object') {
+      return safety;
+    }
+    if (summary) {
+      const isSurplus = summary.balance_status === 'SURPLUS' || Number(summary.current_cumulative_balance_mm) > 15.0;
+      return {
+        locked: isSurplus,
+        lock_code: isSurplus ? 'FAO56_EXCESS_WATER_LOCKOUT' : null,
+        lock_reason: isSurplus
+          ? `Cân bằng nước tích lũy thặng dư (+${summary.current_cumulative_balance_mm} mm > 15 mm, SURPLUS). Chặn bật bơm để phòng ngập úng.`
+          : null,
+        balance_status: summary.balance_status,
+        cumulative_balance_mm: summary.current_cumulative_balance_mm,
+        dr_mm: null,
+        raw_mm: null,
+        forecast_rain_48h_mm: null,
+        decision_status: null,
+      };
+    }
+    return null;
+  }, [weatherData]);
+
+  const isFao56Locked = Boolean(fao56Safety?.locked);
 
   // Today weather record from timeline
   const todayRecord = useMemo(() => {
@@ -1195,16 +1218,36 @@ export default function FarmMonitoringDashboard({ farmId }) {
             </div>
           </div>
 
-          {/* Safety Interlock Advisory - Only displayed when soil moisture >= 38% */}
-          {isInterlockLocked && (
-            <div className="p-3 rounded-xl border flex items-center gap-3 text-xs bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400 font-semibold">
-              <ShieldAlert size={20} className="shrink-0 text-amber-500" />
+          {/* FAO-56 Water Balance Safety Interlock Status */}
+          {isFao56Locked ? (
+            <div className="p-3 rounded-xl border flex items-start gap-2.5 text-xs bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400 font-semibold">
+              <ShieldAlert size={18} className="shrink-0 text-rose-500 mt-0.5" />
               <div>
-                <div className="font-bold">Cảnh báo khóa liên động tự động</div>
-                <div className="text-[11px] opacity-90">Độ ẩm đất ≥38% - Tưới tự động bị chặn, điều khiển thủ công (Manual Override) vẫn khả dụng</div>
+                <div className="font-bold">Khóa an toàn tưới theo FAO-56</div>
+                <div className="text-[11px] opacity-90 mt-0.5 leading-relaxed">
+                  {fao56Safety?.lock_reason || 'Tầng rễ đang bão hòa ẩm (Dr ≤ 0 mm / SURPLUS) hoặc dự báo mưa lớn ≥ 15 mm. Chặn lệnh BẬT bơm chống ngập úng (lệnh TẮT vẫn hoạt động).'}
+                </div>
               </div>
             </div>
-          )}
+          ) : fao56Safety ? (
+            <div className="p-2.5 rounded-xl border flex items-center gap-2.5 text-xs bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-400">
+              <ShieldCheck size={17} className="shrink-0 text-emerald-500" />
+              <div className="min-w-0">
+                <div className="font-bold">
+                  Điều kiện an toàn FAO-56: Cho phép vận hành
+                </div>
+                <div className="text-[11px] opacity-90 truncate">
+                  {fao56Safety.dr_mm != null
+                    ? `Dr = ${fao56Safety.dr_mm} mm${fao56Safety.raw_mm != null ? ` / RAW = ${fao56Safety.raw_mm} mm` : ''}`
+                    : `Cân bằng B(t) = ${fao56Safety.cumulative_balance_mm ?? 0} mm`}
+                  {fao56Safety.forecast_rain_48h_mm != null ? ` • Mưa 48h: ${fao56Safety.forecast_rain_48h_mm} mm` : ''}
+                  {fao56Safety.decision_status === 'IRRIGATION_RECOMMENDED' || fao56Safety.decision_status === 'POSSIBLE_WATER_STRESS' || fao56Safety.balance_status === 'DEFICIT'
+                    ? ' • Khuyến nghị tưới bù ẩm'
+                    : ''}
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {/* Pump Control Buttons via ThingsBoard */}
           <div className="pt-2 border-t border-border/40 space-y-2">
@@ -1220,7 +1263,8 @@ export default function FarmMonitoringDashboard({ farmId }) {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    disabled={pumpPending || (Boolean(pumpLatch) && effectivePumpIsOn)}
+                    disabled={pumpPending || isFao56Locked || (Boolean(pumpLatch) && effectivePumpIsOn)}
+                    title={isFao56Locked ? (fao56Safety?.lock_reason || 'Đang khóa bật bơm theo điều kiện an toàn FAO-56') : 'Bật máy bơm'}
                     onClick={() => handlePumpControl(true)}
                     className={cn(
                       "flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed",
@@ -1929,13 +1973,9 @@ export default function FarmMonitoringDashboard({ farmId }) {
           let statusLabel = 'Bình thường';
           let statusClass = 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
 
-          if (soilMoist !== null && soilMoist >= 38) {
-            statusKey = 'interlock';
-            statusLabel = 'Khóa an toàn (Ẩm ≥38%)';
-            statusClass = 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20';
-          } else if (
+          if (
             (airTemp !== null && (airTemp > 35 || airTemp < 18)) ||
-            (soilMoist !== null && soilMoist < 22) ||
+            (soilMoist !== null && (soilMoist < 22 || soilMoist > 85)) ||
             (phVal !== null && (phVal < 4.5 || phVal > 7.0))
           ) {
             statusKey = 'warning';
@@ -1943,7 +1983,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
             statusClass = 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
           } else if (
             airTemp !== null && airTemp >= 24 && airTemp <= 31 &&
-            (soilMoist === null || (soilMoist >= 25 && soilMoist < 38))
+            (soilMoist === null || (soilMoist >= 45 && soilMoist <= 75))
           ) {
             statusKey = 'optimal';
             statusLabel = 'Tối ưu (MD2)';
@@ -2078,7 +2118,6 @@ export default function FarmMonitoringDashboard({ farmId }) {
                 >
                   <option value="all">Tất cả trạng thái ({reversedLogs.length})</option>
                   <option value="optimal">Tối ưu MD2</option>
-                  <option value="interlock">Khóa an toàn (Ẩm ≥38%)</option>
                   <option value="warning">Cảnh báo vượt ngưỡng</option>
                   <option value="normal">Bình thường</option>
                 </select>

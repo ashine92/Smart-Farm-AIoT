@@ -74,36 +74,53 @@ class TestSensorGuardrail:
 
 
 class TestIoTSafetyInterlock:
-    """Tests for actuator safety and interlocks."""
+    """Tests for actuator safety and FAO-56 water balance interlocks."""
 
-    def test_high_soil_moisture_blocks_pump(self):
-        """If soil is saturated (>38%), block pump turn-on."""
+    def test_fao56_excess_water_blocks_pump_and_raw_38pct_soil_does_not(self):
+        """FAO-56 saturation (Dr <= 0 mm or SURPLUS) blocks pump turn-on; raw >=38% soil sensor does not."""
+        # Raw soil moisture 62% (>38%) is allowed when FAO-56 shows Dr > 0 mm and low forecast rain
+        allowed_res = IoTSafetyInterlock.evaluate_control_request(
+            device_id="pump_01",
+            device_type="pump",
+            action="on",
+            soil_moisture_pct=62.0,
+            fao56_dr_mm=14.2,
+            fao56_decision_status="NO_IRRIGATION_NEEDED",
+            forecast_rain_mm=2.0,
+            is_confirmed=True,
+        )
+        assert allowed_res["allowed"] is True
+        assert allowed_res["status"] == "APPROVED"
+
+        # FAO-56 excess water (Dr <= 0.0 mm) blocks pump turn-on
         res = IoTSafetyInterlock.evaluate_control_request(
             device_id="pump_01",
             device_type="pump",
             action="on",
-            soil_moisture_pct=42.0,  # Saturated
+            fao56_dr_mm=0.0,
+            fao56_decision_status="POSSIBLE_EXCESS_WATER",
+            forecast_rain_mm=0.0,
             is_confirmed=True,
         )
         assert res["allowed"] is False
         assert res["status"] == "BLOCKED_INTERLOCK"
-        assert "HIGH_SOIL_MOISTURE_LOCKOUT" in res["interlocks_triggered"]
-        assert "úng nước" in res["reason"]
+        assert "FAO56_EXCESS_WATER_LOCKOUT" in res["interlocks_triggered"]
+        assert "FAO-56" in res["reason"]
 
     def test_forecast_heavy_rain_blocks_pump(self):
-        """If heavy rain (>15mm) is forecasted, block pump turn-on."""
+        """If heavy rain (>=15mm) is forecasted, block pump turn-on."""
         res = IoTSafetyInterlock.evaluate_control_request(
             device_id="pump_01",
             device_type="pump",
             action="on",
-            soil_moisture_pct=25.0,
+            fao56_dr_mm=18.0,
             forecast_rain_mm=25.0,  # Heavy rain
             is_confirmed=True,
         )
         assert res["allowed"] is False
         assert res["status"] == "BLOCKED_INTERLOCK"
         assert "FORECAST_RAIN_LOCKOUT" in res["interlocks_triggered"]
-        assert "mưa lớn" in res["reason"]
+        assert "mưa" in res["reason"]
 
     def test_unconfirmed_action_requires_confirmation(self):
         """State changes require explicit 2-step confirmation."""
@@ -111,7 +128,7 @@ class TestIoTSafetyInterlock:
             device_id="pump_01",
             device_type="pump",
             action="on",
-            soil_moisture_pct=25.0,
+            fao56_dr_mm=15.0,
             forecast_rain_mm=0.0,
             is_confirmed=False,
         )
@@ -132,13 +149,13 @@ class TestIoTSafetyInterlock:
         assert res["status"] == "NOOP"
 
     def test_safe_and_confirmed_action_approved(self):
-        """Safe conditions with confirmation approved."""
+        """Safe FAO-56 conditions with confirmation approved."""
         res = IoTSafetyInterlock.evaluate_control_request(
             device_id="pump_01",
             device_type="pump",
             action="on",
             current_state="off",
-            soil_moisture_pct=20.0,
+            fao56_dr_mm=20.0,
             forecast_rain_mm=0.0,
             is_confirmed=True,
         )

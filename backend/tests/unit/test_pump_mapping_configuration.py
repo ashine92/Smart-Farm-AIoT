@@ -54,7 +54,7 @@ def test_duplicate_channels_and_invalid_transport_do_not_become_control_authorit
 def dashboard_service(r):
     db=NS(execute=AsyncMock(return_value=NS(scalars=lambda:NS(all=lambda:[r.device]))))
     svc=DeviceCommandService(db)
-    svc._get_latest_telemetry_for_interlock=AsyncMock(return_value=(25.,0.))
+    svc._get_latest_telemetry_for_interlock=AsyncMock(return_value=({'dr_mm':18.0,'decision_status':'IRRIGATION_RECOMMENDED','balance_status':'OPTIMAL'},0.))
     return svc
 
 
@@ -97,7 +97,7 @@ async def test_dashboard_resume_rechecks_binding_and_fresh_conditions(control_ru
     if change=='mapping':r.device.metadata_['pump_control']['coil_name']='another_coil'
     if change=='duration':command.duration_minutes=2
     if change=='permission':user.role='UNKNOWN'
-    if change=='safety':svc._get_latest_telemetry_for_interlock.return_value=(50.,0.)
+    if change=='safety':svc._get_latest_telemetry_for_interlock.return_value=({'dr_mm':0.0,'decision_status':'POSSIBLE_EXCESS_WATER'},0.)
     if change=='channel':command.channel_id='unregistered'
     with pytest.raises(HTTPException):await svc.execute_pump_command(command,user)
     r.rpc.assert_not_awaited()

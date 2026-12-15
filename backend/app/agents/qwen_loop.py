@@ -2278,8 +2278,8 @@ class ModelTurn:
                         break
                     terminal_policy = isinstance(data, dict) and data.get('error_code') in {
                         'FORBIDDEN_PERMISSION','FORBIDDEN_SCOPE','CONTROL_MAPPING_MISSING','CONTROL_MAPPING_INVALID','CONTROL_MAPPING_CHANGED',
-                        'TIMED_CONTROL_UNSUPPORTED','DEVICE_TRANSPORT_UNCONFIGURED','HIGH_SOIL_MOISTURE_LOCKOUT',
-                        'MISSING_CRITICAL_SENSOR_DATA','FORECAST_RAIN_LOCKOUT','HEAVY_RAIN_FORECAST'}
+                        'TIMED_CONTROL_UNSUPPORTED','DEVICE_TRANSPORT_UNCONFIGURED','FAO56_EXCESS_WATER_LOCKOUT','MISSING_FAO56_DATA',
+                        'INVALID_FAO56_DATA','FORECAST_RAIN_LOCKOUT','HEAVY_RAIN_FORECAST'}
                     err_msg = None
                     if is_semantic_err:
                         err_msg = (

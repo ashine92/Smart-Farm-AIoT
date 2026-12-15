@@ -394,6 +394,8 @@ async def get_farm_water_balance(
 
     try:
         dataset = await weather_svc.fetch_dataset(lat, lon, past_days=past_days, forecast_days=forecast_days)
+        if farm.latitude is not None and farm.longitude is not None and dataset.source == "open-meteo":
+            await weather_svc._cache_dataset(farm_id, dataset, db)
     except Exception as e:
         logger = logging.getLogger(__name__)
         logger.warning(f"Error fetching live weather dataset: {e}; falling back to offline.")
@@ -449,6 +451,9 @@ async def get_farm_water_balance(
         balance_status = "OPTIMAL"
         recommendation = "Cân bằng nước khí hậu ở mức tối ưu cho sinh trưởng dứa MD2."
 
+    from app.mcp.core.operational_policy import evaluate_fao56_safety_from_records
+    fao56_safety = evaluate_fao56_safety_from_records(records=records, latitude=lat)
+
     return ApiResponse(
         data={
             "farm_id": str(farm.id),
@@ -460,6 +465,7 @@ async def get_farm_water_balance(
             "past_days_count": past_days,
             "forecast_days_count": forecast_days,
             "timeline": timeline,
+            "fao56_safety": fao56_safety,
             "summary": {
                 "past_rain_total_mm": round(past_rain_total, 1),
                 "past_eto_total_mm": round(past_eto_total, 1),

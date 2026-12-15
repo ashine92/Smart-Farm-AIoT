@@ -59,7 +59,7 @@ export const TOOL_DOCS = {
     category: 'IoT Telemetry & Giám sát',
     description: 'Gửi lệnh điều khiển bật/tắt máy bơm, van tưới qua ThingsBoard RPC có tích hợp khóa an toàn nông học và cơ chế tự động ngắt (Fail-Safe Watchdog Timer).',
     usage: 'Được gọi khi người dùng ra lệnh bật hoặc tắt máy bơm nước tưới hoặc van điện từ.',
-    details: 'Áp dụng khóa an toàn nông học (IoTSafetyInterlock): Tự động chặn bật bơm nếu độ ẩm đất >= 38% (bão hòa) hoặc dự báo mưa lớn >= 15mm. Đính kèm auto_off_in_minutes chạy trên vi điều khiển chống ngập úng khi mất mạng.',
+    details: 'Áp dụng khóa an toàn cân bằng nước FAO-56 (IoTSafetyInterlock): Tự động chặn bật bơm nếu tầng rễ bão hòa ẩm (Dr <= 0 mm / thặng dư SURPLUS) hoặc dự báo mưa lớn >= 15mm; không chặn theo ngưỡng cảm biến độ ẩm 38% thô.',
     parameters: 'device_id (str, bắt buộc), action (str, bắt buộc: "on" / "off"), duration_minutes (number, max 60), farm_id (str, optional)',
     examples: ['Bật máy bơm tưới Khu 1 trong 15 phút', 'Tắt máy bơm tưới ngay lập tức']
   },

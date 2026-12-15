@@ -34,12 +34,16 @@ class IoTControlTool:
         forecast_rain_mm: Optional[float] = None,
         is_confirmed: bool = False,
         farm_id: Optional[str] = None,
+        fao56_dr_mm: Optional[float] = None,
+        fao56_decision_status: Optional[str] = None,
+        fao56_balance_status: Optional[str] = None,
+        manual_request: bool = True,
     ) -> StandardizedToolResult:
         """
-        Evaluate and conditionally execute a hardware actuation command.
+        Evaluate and conditionally execute a hardware actuation command under FAO-56 safety rules.
         """
         try:
-            # Step 1: Safety & Interlock Evaluation
+            # Step 1: FAO-56 Safety & Interlock Evaluation
             eval_result = IoTSafetyInterlock.evaluate_control_request(
                 device_id=device_id,
                 device_type=device_type,
@@ -48,6 +52,10 @@ class IoTControlTool:
                 soil_moisture_pct=soil_moisture_pct,
                 forecast_rain_mm=forecast_rain_mm,
                 is_confirmed=is_confirmed,
+                manual_request=manual_request,
+                fao56_dr_mm=fao56_dr_mm,
+                fao56_decision_status=fao56_decision_status,
+                fao56_balance_status=fao56_balance_status,
             )
 
             # Step 2: Handle Interlock Lockouts (Safety Violation)

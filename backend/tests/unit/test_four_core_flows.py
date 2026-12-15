@@ -55,10 +55,10 @@ async def sandbox(tmp_path,monkeypatch):
     yield NS(engine=engine,sessions=sessions,database=database,farm=farm_id,device=device_id,batch=batch_id,admin=admin_id,expert=expert_id,ctx=ctx,root=tmp_path,now=now)
     current_tool_context.reset(token);await engine.dispose()
 
-@pytest.mark.parametrize('soil,rain,code',[(37.99,14.99,None),(38,0,'HIGH_SOIL_MOISTURE_LOCKOUT'),(38.01,0,'HIGH_SOIL_MOISTURE_LOCKOUT'),(0,15,'FORECAST_RAIN_LOCKOUT'),(0,15.01,'FORECAST_RAIN_LOCKOUT'),(0,None,'MISSING_WEATHER_DATA'),(True,0,'INVALID_SENSOR_DATA')])
-def test_interlock_boundaries_are_operational_not_diagnosis(soil,rain,code):
+@pytest.mark.parametrize('dr,rain,code',[(0.1,14.99,None),(0.0,0,'FAO56_EXCESS_WATER_LOCKOUT'),(-1.5,0,'FAO56_EXCESS_WATER_LOCKOUT'),(12.0,15,'FORECAST_RAIN_LOCKOUT'),(12.0,15.01,'FORECAST_RAIN_LOCKOUT'),(12.0,None,'MISSING_WEATHER_DATA'),(True,0,'INVALID_FAO56_DATA')])
+def test_interlock_boundaries_are_operational_not_diagnosis(dr,rain,code):
     from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
-    result=IoTSafetyInterlock.evaluate_control_request('sim','pump','on',soil_moisture_pct=soil,forecast_rain_mm=rain,user_role='ADMIN',is_confirmed=True)
+    result=IoTSafetyInterlock.evaluate_control_request('sim','pump','on',fao56_dr_mm=dr,forecast_rain_mm=rain,user_role='ADMIN',is_confirmed=True)
     assert result['allowed'] is (code is None)
     if code:assert code in result['interlocks_triggered']
     assert 'Phytophthora' not in result['reason']
@@ -85,17 +85,20 @@ async def test_dashboard_human_token_single_use_and_override_cannot_bypass(sandb
     from app.schemas.device import PumpControlRequest
     from fastapi import HTTPException
     s=sandbox;transport=AsyncMock(return_value={'status':'transport_accepted'})
+    fao_mock=AsyncMock(return_value={'dr_mm':12.0,'decision_status':'NO_IRRIGATION_NEEDED','balance_status':'OPTIMAL'})
     monkeypatch.setattr(DeviceCommandService,'_dispatch_rpc',transport)
+    monkeypatch.setattr('app.mcp.core.operational_policy.current_fao56_safety',fao_mock)
     async with s.sessions() as db:
         actor=await db.get(User,s.admin);service=DeviceCommandService(db)
         request=PumpControlRequest(enabled=True,device_id=str(s.device),manual_override=True,soil_moisture_pct=0)
         pending=await service.execute_pump_command(request,actor);assert pending.status=='pending_confirmation';transport.assert_not_awaited()
         request.action_id=pending.action_id;request.session_id=pending.session_id
-        row=(await db.execute(select(Telemetry))).scalars().first();row.soil_moisture=38;await db.commit()
+        fao_mock.return_value={'dr_mm':0.0,'decision_status':'POSSIBLE_EXCESS_WATER','balance_status':'SURPLUS'}
         with pytest.raises(HTTPException):await service.execute_pump_command(request,actor)
         transport.assert_not_awaited()
         with pytest.raises(HTTPException):await service.execute_pump_command(request,actor)
-        row.soil_moisture=25;await db.commit();request.action_id=None;s.ctx.request_id=str(uuid4())
+        fao_mock.return_value={'dr_mm':12.0,'decision_status':'NO_IRRIGATION_NEEDED','balance_status':'OPTIMAL'}
+        request.action_id=None;s.ctx.request_id=str(uuid4())
         next_pending=await service.execute_pump_command(request,actor);request.action_id=next_pending.action_id;request.session_id=next_pending.session_id
         result=await service.execute_pump_command(request,actor)
         assert result.observed is None and result.acknowledged is True;assert transport.await_count==1
@@ -174,7 +177,7 @@ def test_real_pyfao56_cases_separate_weather_sensor_and_permission(monkeypatch):
     assert runs==['Model']
     assert a['calculation']==b['calculation']==c['calculation']
     assert b['recommendation']['rain_postpone_applied'] is True
-    assert c['policy']['interlocks_triggered']==['HIGH_SOIL_MOISTURE_LOCKOUT']
+    assert c['policy']['interlocks_triggered']==['FAO56_EXCESS_WATER_LOCKOUT']
     assert not a['policy']['allowed'] and a['policy']['status']=='PENDING_CONFIRMATION'
     assert a['recommendation']['root_zone_depletion_mm']>0
 

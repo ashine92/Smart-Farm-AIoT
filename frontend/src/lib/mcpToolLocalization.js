@@ -49,7 +49,7 @@ export const MCP_TOOL_DICTIONARY = {
     description: 'Thực thi lệnh bật/tắt thiết bị điều khiển vật lý (máy bơm, van điện từ) qua ThingsBoard RPC có bảo vệ chốt an toàn nông học.',
     category: 'Điều khiển Thiết bị IoT',
     provider: 'ThingsBoard RPC',
-    capability: 'Khóa an toàn tự động chặn nếu độ ẩm đất >= 38% hoặc sắp có mưa lớn >= 15mm; tích hợp timer tự ngắt chống ngập.',
+    capability: 'Khóa an toàn FAO-56 tự động chặn bật bơm khi đất bão hòa ẩm (Dr <= 0 mm / thặng dư SURPLUS) hoặc dự báo mưa lớn >= 15mm.',
     isMutating: true,
   },
 

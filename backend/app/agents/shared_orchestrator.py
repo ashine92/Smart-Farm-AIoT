@@ -474,33 +474,6 @@ async def execute_non_llm_or_deterministic_route(
         chosen_tool = pre_route.primary_tool_name
         chosen_args = strip_identity_overrides(pre_route.resolved_arguments)
 
-        # Pre-check agronomic safety interlock if explicit high soil moisture stated
-        if chosen_tool == "device.control" and chosen_args.get("soil_moisture_pct") is not None and chosen_args.get("action") == "on":
-            from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
-            interlock_check = IoTSafetyInterlock.evaluate_control_request(
-                device_id=str(chosen_args.get("device_id")),
-                device_type="pump",
-                action="on",
-                soil_moisture_pct=float(chosen_args["soil_moisture_pct"]),
-                is_confirmed=True,
-            )
-            if not interlock_check["allowed"] and interlock_check["status"] == "BLOCKED_INTERLOCK":
-                confirmation_state = "BLOCKED_INTERLOCK"
-                final_response = (
-                    f"⛔ **LỆNH BỊ CHẶN BỞI KHÓA AN TOÀN NÔNG HỌC (HIGH_SOIL_MOISTURE_LOCKOUT)**\n\n"
-                    f"- **Lý do:** Độ ẩm đất (`{chosen_args['soil_moisture_pct']:.1f}%` >= 38.0% ngưỡng khóa an toàn).\n"
-                    f"- **Trạng thái vòng đời lệnh:** `BLOCKED` (chưa gửi yêu cầu xác nhận, chưa phát lệnh phần cứng)."
-                )
-                tool_trace.append({
-                    "tool": chosen_tool,
-                    "args": tool_registry._redact_sensitive(chosen_args),
-                    "arguments": tool_registry._redact_sensitive(chosen_args),
-                    "duration_ms": 1,
-                    "status": "blocked",
-                    "source": "shared_pre_llm_router",
-                })
-                yield final_response
-
         if not final_response:
             yield 'Đang xử lý yêu cầu…\n\n' if chosen_tool in ('device.control','farm_location_update','pump.get_history','irrigation.analyze_need','classify_pineapple_disease') else f"\n\n⚙️ **Thực thi trực tiếp công cụ đã xác minh: `{chosen_tool}` (`direct_tool`)...**\n\n"
             t_tool = time.perf_counter()

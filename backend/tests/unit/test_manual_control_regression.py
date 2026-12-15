@@ -16,8 +16,8 @@ def test_manual_missing_data_and_automatic_fail_closed():
     assert not IoTSafetyInterlock.evaluate_control_request(**args)['allowed']
     manual=IoTSafetyInterlock.evaluate_control_request(**args,manual_request=True)
     assert manual['allowed'] and len(manual['warnings'])==2
-    for moisture in (90,-1,float('nan')):
-        assert not IoTSafetyInterlock.evaluate_control_request(**args,manual_request=True,soil_moisture_pct=moisture,forecast_rain_mm=0)['allowed']
+    for dr_val in (0.0,-2.0,float('nan')):
+        assert not IoTSafetyInterlock.evaluate_control_request(**args,manual_request=True,fao56_dr_mm=dr_val,forecast_rain_mm=0)['allowed']
     assert not IoTSafetyInterlock.evaluate_control_request(**{**args,'is_confirmed':False},manual_request=True)['allowed']
 
 

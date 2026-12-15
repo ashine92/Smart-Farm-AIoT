@@ -534,7 +534,7 @@ class ToolRegistry:
 
         operational_display = None
         if name in ('farm_location_update', 'device.control', 'pump.get_history', 'irrigation.analyze_need'):
-            from app.mcp.core.operational_policy import load_target, public_error, current_safety, current_rain, approval_display
+            from app.mcp.core.operational_policy import load_target, public_error, current_fao56_safety, current_rain, approval_display
             try:
                 farm, device = await load_target(name, sanitized_args, exec_context)
             except ValueError as error:
@@ -569,20 +569,30 @@ class ToolRegistry:
                 if duration is not None and (not isinstance(duration, (int, float)) or not math.isfinite(duration) or not 0 < duration <= IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES):
                     return public_error('MAX_DURATION_EXCEEDED')
                 try:
-                    moisture = await current_safety(farm.id)
+                    fao56_ctx = await current_fao56_safety(farm.id)
                 except Exception:
-                    moisture = None
+                    fao56_ctx = {}
+                if not isinstance(fao56_ctx, dict):
+                    fao56_ctx = {}
                 try:
                     rain = await current_rain(farm.id)
                 except Exception:
                     rain = None
+                if rain is None:
+                    rain = fao56_ctx.get('forecast_rain_48h_mm')
                 check = IoTSafetyInterlock.evaluate_control_request(
                     device_id=str(device.id), device_type='pump', action=sanitized_args.get('action', ''),
-                    soil_moisture_pct=moisture, forecast_rain_mm=rain, user_role=exec_context.user_role,
+                    forecast_rain_mm=rain, user_role=exec_context.user_role,
                     is_confirmed=True, manual_request=True,
+                    fao56_dr_mm=fao56_ctx.get('dr_mm'),
+                    fao56_raw_mm=fao56_ctx.get('raw_mm'),
+                    fao56_taw_mm=fao56_ctx.get('taw_mm'),
+                    fao56_decision_status=fao56_ctx.get('decision_status'),
+                    fao56_balance_status=fao56_ctx.get('balance_status'),
+                    fao56_cumulative_balance_mm=fao56_ctx.get('cumulative_balance_mm'),
                 )
                 if not check.get('allowed'):
-                    return public_error(next(iter(check.get('interlocks_triggered') or []), 'SAFETY_BLOCKED'))
+                    return public_error(next(iter(check.get('interlocks_triggered') or []), 'SAFETY_BLOCKED'), check.get('reason'))
                 if operational_display and check.get('warnings'):
                     operational_display['warnings'] = check['warnings']
                 # Safety input is always server-owned and refreshed on confirmation.

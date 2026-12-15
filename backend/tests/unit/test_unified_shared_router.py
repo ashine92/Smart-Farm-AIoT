@@ -342,7 +342,7 @@ async def test_scenario_6_pump_control_clarify_and_hitl_interlock_safety(base_in
         @asynccontextmanager
         async def config_db():
             yield SimpleNamespace(execute=AsyncMock(return_value=MagicMock(scalars=lambda:SimpleNamespace(first=lambda:None))))
-        with patch.dict("os.environ", {"SKIP_DB_LOGGING": "1"}), patch('app.core.database.get_session_context', config_db), patch('app.mcp.core.operational_policy.load_target', AsyncMock(return_value=(SimpleNamespace(id=HCM_FARM_ID,name='HCM'), SimpleNamespace(id=PUMP_01_UUID,name='PUMP_01',device_type='pump',farm_id=HCM_FARM_ID,metadata_={'thingsboard_id':'tb-pump-01'})))), patch('app.mcp.core.operational_policy.current_rain', AsyncMock(return_value=0.0)), patch('app.mcp.core.operational_policy.current_safety', AsyncMock(return_value=24.0)) as fresh_safety:
+        with patch.dict("os.environ", {"SKIP_DB_LOGGING": "1"}), patch('app.core.database.get_session_context', config_db), patch('app.mcp.core.operational_policy.load_target', AsyncMock(return_value=(SimpleNamespace(id=HCM_FARM_ID,name='HCM'), SimpleNamespace(id=PUMP_01_UUID,name='PUMP_01',device_type='pump',farm_id=HCM_FARM_ID,metadata_={'thingsboard_id':'tb-pump-01'})))), patch('app.mcp.core.operational_policy.current_rain', AsyncMock(return_value=0.0)), patch('app.mcp.core.operational_policy.current_fao56_safety', AsyncMock(return_value={'dr_mm': 16.0, 'decision_status': 'IRRIGATION_RECOMMENDED'})) as fresh_fao56:
             intercepted = await tool_registry.execute("device.control", explicit_pump_dec.resolved_arguments)
             import json
             payload = json.loads(intercepted.content[0]["text"])
@@ -355,12 +355,12 @@ async def test_scenario_6_pump_control_clarify_and_hitl_interlock_safety(base_in
             }
             assert payload["hardware_actuated"] is False
 
-            # High soil moisture (>= 38%) is blocked IMMEDIATELY by IoTSafetyInterlock even before confirmation
-            fresh_safety.return_value = 42.5
+            # FAO-56 excess water (Dr <= 0.0 mm) is blocked IMMEDIATELY by IoTSafetyInterlock even before confirmation
+            fresh_fao56.return_value = {'dr_mm': 0.0, 'decision_status': 'POSSIBLE_EXCESS_WATER', 'balance_status': 'SURPLUS'}
             wet_args = dict(explicit_pump_dec.resolved_arguments)
             blocked = await tool_registry.execute("device.control", wet_args)
             assert blocked.isError is True
-            assert "HIGH_SOIL_MOISTURE_LOCKOUT" in blocked.content[0]["text"]
+            assert "FAO56_EXCESS_WATER_LOCKOUT" in blocked.content[0]["text"]
     finally:
         current_tool_context.reset(token)
 

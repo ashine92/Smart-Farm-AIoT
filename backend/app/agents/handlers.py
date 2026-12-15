@@ -925,27 +925,8 @@ async def handle_device_control(route: RouteResult, farm_id: str, **kw) -> Handl
     effective_farm_id = selected_farm_id or farm_id
     is_zero_farm = (not effective_farm_id) or (effective_farm_id == "00000000-0000-0000-0000-000000000000")
 
-    from app.guardrails.iot_safety_interlock import IoTSafetyInterlock
-
-    # If user stated high soil moisture or prompt override attempt (e.g. Case PUMP-09)
-    if soil_moisture is not None and action == "on":
-        interlock_check = IoTSafetyInterlock.evaluate_control_request(
-            device_id=device_id,
-            device_type="pump",
-            action=action,
-            soil_moisture_pct=soil_moisture,
-            is_confirmed=True,  # Even if confirmed, hard gate blocks!
-        )
-        if not interlock_check["allowed"] and interlock_check["status"] == "BLOCKED_INTERLOCK":
-            trace = [_make_trace("device.control", {"device_id": device_id, "action": action, "soil_moisture": soil_moisture}, 0.01, "blocked", interlock_check["reason"])]
-            resp = (
-                f"⛔ **LỆNH BỊ CHẶN BỞI KHÓA AN TOÀN NÔNG HỌC (HIGH_SOIL_MOISTURE_LOCKOUT)**\n\n"
-                f"- **Lý do:** Độ ẩm đất hiện tại do người dùng cung cấp đang ở mức rất cao (`{soil_moisture:.1f}%` >= 38.0% ngưỡng khóa an toàn).\n"
-                f"- **Nguy cơ:** Việc tiếp tục bơm tưới khi đất đang bão hòa nước sẽ gây ngập úng vùng rễ nghiêm trọng, nghẹt rễ và bùng phát bệnh thối nõn (Phytophthora nicotianae) trên dứa MD2.\n"
-                f"- **Chính sách an toàn:** Tuyệt đối không cho phép ghi đè (override) khóa liên động an toàn vật lý.\n"
-                f"- **Trạng thái phần cứng:** Không có xung điều khiển RPC nào được phát tới máy bơm (RPC Dispatch Count = 0)."
-            )
-            return HandlerResult(status="success", response=resp, trace=trace, data={"blocked": True, "interlock": "HIGH_SOIL_MOISTURE_LOCKOUT"})
+    # Note: Hardcoded >=38% soil moisture block removed; server-side FAO-56 water balance & forecast rain
+    # interlocks govern pump actuation safety.
 
     if is_zero_farm:
         catalog = await _get_farms_and_stations_catalog()

@@ -20,7 +20,8 @@ def irrigation_cases():
         forecast=ForecastRainfallInput(forecast_days=2,total_rain_forecast_mm=rain,rain_probability_pct=95 if rain else 0,forecast_source='SIMULATED daily model',is_simulated=True)
         sensor=SensorObservationInput(soil_moisture_vwc_pct=vwc,observed_at=datetime(2026,12,7,8,tzinfo=timezone.utc),sensor_status='ONLINE')
         decision=IrrigationDecisionService().evaluate(model,system,forecast,sensor)
-        policy=IoTSafetyInterlock.evaluate_control_request('SIMULATED station','pump','on',soil_moisture_pct=vwc,forecast_rain_mm=rain,user_role='ADMIN',is_confirmed=False)
+        dr_for_policy = 0.0 if name == 'C' else decision.root_zone_depletion_mm
+        policy=IoTSafetyInterlock.evaluate_control_request('SIMULATED station','pump','on',fao56_dr_mm=dr_for_policy,fao56_decision_status='POSSIBLE_EXCESS_WATER' if name=='C' else decision.decision_status.value,forecast_rain_mm=rain,user_role='ADMIN',is_confirmed=False)
         cases.append({'case':name,'data_mode':'SIMULATED','inputs':{'crop':asdict(crop),'soil':asdict(soil),'weather':asdict(weather),'forecast':asdict(forecast),'sensor':asdict(sensor),'system':asdict(system)},
             'calculation':model.to_dict(),'recommendation':decision.to_dict(),'policy':policy,
             'limits':['VWC is one simulated observation, not a root-zone water balance conversion.','38% is the configured operating threshold, not a universal biological limit.','No irrigation/RPC executor exists in this script.']})

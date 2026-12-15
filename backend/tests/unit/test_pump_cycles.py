@@ -150,7 +150,11 @@ async def test_real_reversal_service_rechecks_identity_mapping_and_interlock(tmp
     @asynccontextmanager
     async def session():yield db
     monkeypatch.setattr('app.core.database.get_session_context',session)
-    monkeypatch.setattr(DeviceCommandService,'_get_latest_telemetry_for_interlock',AsyncMock(return_value=(90,0)))
+    monkeypatch.setattr(
+        DeviceCommandService,
+        '_get_latest_telemetry_for_interlock',
+        AsyncMock(return_value=({'dr_mm': 0.0, 'decision_status': 'POSSIBLE_EXCESS_WATER'}, 0)),
+    )
     rpc=AsyncMock();monkeypatch.setattr(DeviceCommandService,'_dispatch_rpc',rpc)
     if case=='mapping_changed':
         with pytest.raises(ValueError,match='CONTROL_MAPPING_CHANGED'):await worker.execute_reversal(row)

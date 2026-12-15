@@ -135,6 +135,7 @@ class EpisodicReflectionEngine:
                 marker in final_response
                 for marker in (
                     "❌ Lỗi",
+                    "FAO56_EXCESS_WATER_LOCKOUT",
                     "HIGH_SOIL_MOISTURE_LOCKOUT",
                     "Không thể truy xuất",
                     "thiếu tham số",
@@ -180,12 +181,12 @@ class EpisodicReflectionEngine:
             status = str(step.get("status", "success")).lower()
             err_detail = step.get("error") or ""
 
-            if status == "blocked" or "HIGH_SOIL_MOISTURE_LOCKOUT" in str(err_detail):
+            if status == "blocked" or any(code in str(err_detail) for code in ("FAO56_EXCESS_WATER_LOCKOUT", "FORECAST_RAIN_LOCKOUT", "HIGH_SOIL_MOISTURE_LOCKOUT")):
                 had_error = True
-                err_msg = err_detail or f"Thao tác `{t_name}` bị chặn bởi chốt khóa an toàn (Safety Interlock)."
+                err_msg = err_detail or f"Thao tác `{t_name}` bị chặn bởi chốt khóa an toàn FAO-56 (Safety Interlock)."
                 errors.append(f"Thao tác `{t_name}` bị chặn: {err_msg}")
                 lessons.append(
-                    f"Không bao giờ kích hoạt `{t_name}` (bật bơm tưới) khi độ ẩm đất >= 38% (ngưỡng chống úng rễ dứa MD2); phải kiểm tra cảm biến độ ẩm trước."
+                    f"Không kích hoạt `{t_name}` (bật bơm tưới) khi mô hình FAO-56 xác định đất đang bão hòa ẩm (Dr <= 0 mm / SURPLUS) hoặc dự báo mưa lớn >= 15 mm; cần kiểm tra cân bằng nước FAO-56 trước."
                 )
             elif status in ("error", "fail", "failed", "timeout") or err_detail:
                 had_error = True
@@ -205,11 +206,11 @@ class EpisodicReflectionEngine:
                         f"Kiểm tra kỹ điều kiện đầu vào và schema tham số của `{t_name}` trước khi thực thi; nếu thất bại hãy dùng kết quả từ Cẩm nang Nông học RAG."
                     )
 
-        if not errors and "HIGH_SOIL_MOISTURE_LOCKOUT" in final_response:
+        if not errors and any(code in final_response for code in ("FAO56_EXCESS_WATER_LOCKOUT", "HIGH_SOIL_MOISTURE_LOCKOUT")):
             had_error = True
-            errors.append("Lệnh bật bơm tưới bị chặn do độ ẩm đất vượt ngưỡng an toàn (>= 38%).")
+            errors.append("Lệnh bật bơm tưới bị chặn bởi khóa an toàn cân bằng nước FAO-56 (đất bão hòa Dr <= 0 mm hoặc thặng dư nước).")
             lessons.append(
-                "Phải kiểm tra độ ẩm đất vùng rễ dứa MD2 trước khi đề xuất bật máy bơm; tuyệt đối không tưới khi đất đã bão hòa ẩm."
+                "Phải đối chiếu mô hình cân bằng nước vùng rễ FAO-56 và dự báo mưa trước khi đề xuất bật máy bơm; tuyệt đối không tưới khi tầng rễ đã bão hòa ẩm."
             )
         elif not errors and "[TELEMETRY_SELECTOR]" in final_response:
             had_error = True

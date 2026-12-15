@@ -448,7 +448,7 @@ async def control_device(
             )
 
     from app.core.action_confirmation import has_execution_grant
-    from app.mcp.core.operational_policy import public_error, load_target, current_safety, current_rain
+    from app.mcp.core.operational_policy import public_error, load_target, current_fao56_safety, current_rain
     bound_args = dict(
         device_id=device_id,
         action=action,
@@ -461,29 +461,41 @@ async def control_device(
         return public_error('APPROVAL_REQUIRED')
     try:
         farm, db_device = await load_target('device.control', bound_args, ctx)
-        soil_moisture_pct = await current_safety(target_farm_id)
     except ValueError as error:
         return public_error(str(error))
     except Exception:
-        return public_error('MISSING_CRITICAL_SENSOR_DATA')
+        return public_error('INVALID_TARGET')
+    try:
+        fao56_ctx = await current_fao56_safety(target_farm_id)
+    except Exception:
+        fao56_ctx = {}
+    if not isinstance(fao56_ctx, dict):
+        fao56_ctx = {}
     try:
         forecast_rain_mm = await current_rain(target_farm_id)
     except Exception:
         forecast_rain_mm = None
+    if forecast_rain_mm is None:
+        forecast_rain_mm = fao56_ctx.get("forecast_rain_48h_mm")
 
-    # 3. Evaluate IoTSafetyInterlock
+    # 3. Evaluate FAO-56 IoTSafetyInterlock
     eval_res = IoTSafetyInterlock.evaluate_control_request(
         device_id=device_id,
         device_type="pump",
         action="on" if is_turning_on else "off",
-        soil_moisture_pct=soil_moisture_pct,
         forecast_rain_mm=forecast_rain_mm,
         user_role=user_role,
         is_confirmed=True,
         manual_request=True,
+        fao56_dr_mm=fao56_ctx.get("dr_mm"),
+        fao56_raw_mm=fao56_ctx.get("raw_mm"),
+        fao56_taw_mm=fao56_ctx.get("taw_mm"),
+        fao56_decision_status=fao56_ctx.get("decision_status"),
+        fao56_balance_status=fao56_ctx.get("balance_status"),
+        fao56_cumulative_balance_mm=fao56_ctx.get("cumulative_balance_mm"),
     )
     if not eval_res.get('allowed', False):
-        return public_error(next(iter(eval_res.get('interlocks_triggered') or []), 'SAFETY_BLOCKED'))
+        return public_error(next(iter(eval_res.get('interlocks_triggered') or []), 'SAFETY_BLOCKED'), eval_res.get('reason'))
 
     # 4. Dispatch via DeviceCommandService._dispatch_rpc (no fake success if TB fails)
     now_iso = datetime.now(timezone.utc).isoformat()

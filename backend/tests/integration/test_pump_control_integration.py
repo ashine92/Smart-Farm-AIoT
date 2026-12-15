@@ -22,20 +22,21 @@ from app.services.device_command_service import DeviceCommandService
 from app.core.action_confirmation import _pending_actions, _lock
 
 
-def simulated_mapped_service(moisture=25.):
+def simulated_mapped_service(fao56=None):
     device = SimpleNamespace(id='test-station-1', farm_id=uuid.uuid4(), name='Simulator', device_type='sensor_node',
         metadata_={'thingsboard_id':str(uuid.uuid4()),'pump_control':{'rpc_method':'setValue','channel_id':'pump','supports_timed_control':False}})
     db = AsyncMock()
     db.execute.return_value = SimpleNamespace(scalars=lambda:SimpleNamespace(all=lambda:[device]))
     service = DeviceCommandService(db=db)
     service.fixture_device = device
-    service._get_latest_telemetry_for_interlock = AsyncMock(return_value=(moisture,0.))
+    default_fao = {'dr_mm': 14.5, 'raw_mm': 22.5, 'taw_mm': 45.0, 'decision_status': 'NO_IRRIGATION_NEEDED', 'balance_status': 'OPTIMAL'} if fao56 is ... else (fao56 if fao56 is not None else {})
+    service._get_latest_telemetry_for_interlock = AsyncMock(return_value=(default_fao,0.))
     return service
 
 
 @pytest.mark.asyncio
 async def test_dashboard_manual_missing_reading_still_requires_approval_and_replay_is_blocked():
-    service=simulated_mapped_service(moisture=None)
+    service=simulated_mapped_service(fao56=None)
     service._dispatch_rpc=AsyncMock(return_value={'status':'transport_accepted'})
     user=User(id=uuid.uuid4(),role='ADMIN',is_active=True,farm_id=service.fixture_device.farm_id)
     command=PumpControlRequest(enabled=True,device_id='test-station-1',channel_id='pump',session_id='manual-simulator')
@@ -51,11 +52,12 @@ async def test_dashboard_manual_missing_reading_still_requires_approval_and_repl
 
 
 @pytest.mark.asyncio
-async def test_dashboard_weather_failure_preserves_known_soil_lock(monkeypatch):
+async def test_dashboard_weather_failure_preserves_known_fao56_lock(monkeypatch):
     service=DeviceCommandService()
-    monkeypatch.setattr('app.mcp.core.operational_policy.current_safety',AsyncMock(return_value=90))
+    fao_lock={'dr_mm':0.0,'decision_status':'POSSIBLE_EXCESS_WATER','balance_status':'SURPLUS'}
+    monkeypatch.setattr('app.mcp.core.operational_policy.current_fao56_safety',AsyncMock(return_value=fao_lock))
     monkeypatch.setattr('app.mcp.core.operational_policy.current_rain',AsyncMock(side_effect=RuntimeError('simulated outage')))
-    assert await service._get_latest_telemetry_for_interlock(str(uuid.uuid4()))==(90,None)
+    assert await service._get_latest_telemetry_for_interlock(str(uuid.uuid4()))==(fao_lock,None)
 
 
 @pytest.mark.asyncio
@@ -232,8 +234,8 @@ async def test_pump_control_two_step_confirmation_lifecycle():
         assert res_step2.enabled is True
 
 
-def test_pump_control_safety_interlock_blocks_over_irrigation():
-    service = simulated_mapped_service(moisture=25.)
+def test_pump_control_fao56_interlock_blocks_excess_water_and_ignores_38pct_soil_sensor():
+    service = simulated_mapped_service(fao56={'dr_mm': 12.0, 'decision_status': 'NO_IRRIGATION_NEEDED', 'balance_status': 'OPTIMAL'})
     admin_user = User(
         id=uuid.uuid4(),
         role=UserRole.ADMIN.value,
@@ -241,32 +243,34 @@ def test_pump_control_safety_interlock_blocks_over_irrigation():
         farm_id=uuid.uuid4(),
     )
 
-    # Step 1: Request confirmation token
+    # Raw soil_moisture_pct=85.0 (>38%) no longer blocks when FAO-56 Dr=12.0 mm > 0
     req1 = PumpControlRequest(
         enabled=True,
         device_id="test-station-1",
-        soil_moisture_pct=85.0,  # Extremely wet soil (> field capacity)
+        soil_moisture_pct=85.0,
     )
     res1 = _run_sync(service.execute_pump_command(req1, current_user=admin_user))
     assert res1.action_id is not None
-    service._get_latest_telemetry_for_interlock.return_value=(85.,0.)
 
-    # Step 2: Confirmation attempt with high soil moisture must be BLOCKED by safety interlock
+    # When FAO-56 transitions to excess water (Dr <= 0.0 mm), confirmation is BLOCKED
+    service._get_latest_telemetry_for_interlock.return_value = (
+        {'dr_mm': 0.0, 'decision_status': 'POSSIBLE_EXCESS_WATER', 'balance_status': 'SURPLUS', 'cumulative_balance_mm': 18.5},
+        0.0,
+    )
     req2 = PumpControlRequest(
         enabled=True,
         device_id="test-station-1",
         action_id=res1.action_id,
         session_id=res1.session_id,
-        soil_moisture_pct=85.0,
         manual_override=False,
     )
     with pytest.raises(Exception) as exc_info:
         _run_sync(service.execute_pump_command(req2, current_user=admin_user))
-    assert "409" in str(exc_info.value) or "interlock" in str(exc_info.value).lower() or "ẩm" in str(exc_info.value).lower()
+    assert "409" in str(exc_info.value) or "FAO-56" in str(exc_info.value)
 
 
-def test_pump_control_manual_override_cannot_bypass_high_moisture_interlock():
-    service = simulated_mapped_service(moisture=25.)
+def test_pump_control_manual_override_cannot_bypass_fao56_excess_water_interlock():
+    service = simulated_mapped_service(fao56={'dr_mm': 15.0, 'decision_status': 'IRRIGATION_RECOMMENDED', 'balance_status': 'OPTIMAL'})
     admin_user = User(
         id=uuid.uuid4(),
         role=UserRole.ADMIN.value,
@@ -285,7 +289,10 @@ def test_pump_control_manual_override_cannot_bypass_high_moisture_interlock():
     assert res1.status == "pending_confirmation"
     assert res1.tb_device_id == service.fixture_device.metadata_['thingsboard_id']
     assert res1.device_id == service.fixture_device.id
-    service._get_latest_telemetry_for_interlock.return_value=(55.,0.)
+    service._get_latest_telemetry_for_interlock.return_value = (
+        {'dr_mm': 0.0, 'decision_status': 'POSSIBLE_EXCESS_WATER', 'balance_status': 'SURPLUS'},
+        0.0,
+    )
 
     with patch("app.services.device_command_service.get_tb_token", return_value="mock_jwt_token"), \
          patch("httpx.AsyncClient") as mock_client:
