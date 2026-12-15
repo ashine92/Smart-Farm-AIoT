@@ -10,7 +10,7 @@ Tất cả công cụ và trường dữ liệu sử dụng trong `backend/data/
 
 | Loại nguồn (`source_type`) | Công cụ MCP đã xác minh | Tệp mã nguồn tham chiếu | Giới hạn kỹ thuật đã xác minh |
 | --- | --- | --- | --- |
-| `iot_telemetry` | `database.query_sensors` (`telemetry.view`) | `backend/app/mcp/tools/database_tool.py`, `backend/app/sensors/sensor_registry.py` | Độ ẩm đất là `% raw` trừ khi có metadata hiệu chuẩn VWC; khóa ThingsBoard `temperature` là nhiệt độ đất RS485, còn nhiệt độ không khí là `sht_temp`; cảm biến NPK không thay thế phân tích đất phòng thí nghiệm. |
+| `iot_telemetry` | `database.query_sensors` (`telemetry.view`) | `backend/app/mcp/tools/database_tool.py`, `backend/app/sensors/sensor_registry.py` | Độ ẩm đất là `% raw` trừ khi có metadata hiệu chuẩn VWC; khóa ThingsBoard `temperature` là nhiệt độ đất RS485, còn nhiệt độ không khí là `sht_temp`; schema có khai báo `light` nhưng thiết bị thực tế hiện không đẩy dữ liệu ánh sáng lên ThingsBoard; cảm biến NPK không thay thế phân tích đất phòng thí nghiệm. |
 | `device_registry` | `database.get_devices` (`device.view`) | `backend/app/mcp/tools/database_tool.py` | Chỉ phản ánh trạng thái kết nối (`ONLINE`/`OFFLINE`, `last_seen`), không chứng minh lưu lượng nước thực tế. |
 | `alarm_log` | `database.get_alarms` (`alarm.view`), `notification.list` (`alarm.view`) | `backend/app/mcp/tools/database_tool.py`, `notification_tool.py` | Cảnh báo `ACTIVE` không thay thế việc đọc trực tiếp số đo cảm biến. |
 | `pump_history` | `pump.get_history` (`device.view`) | `backend/app/mcp/tools/database_tool.py`, `backend/app/services/pump_history.py` | `RELAY_STATE_IS_NOT_PROOF_OF_WATER_FLOW`; `NO_HISTORY` kèm `retention_verified=false` không chứng minh bơm chưa từng chạy; có thể bị `HISTORY_TRUNCATED`. |
