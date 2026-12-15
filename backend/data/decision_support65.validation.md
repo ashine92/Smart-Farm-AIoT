@@ -1,0 +1,76 @@
+# Báo cáo kiểm định — Smart Farm Decision-Support Benchmark v1.0 (`decision_support65.json`)
+
+> **Trạng thái tài liệu:** `DRAFT_REQUIRES_INDEPENDENT_REVIEW` — Bộ benchmark này là **bản nháp có cấu trúc** dùng dữ liệu giả lập (`SIMULATED`), **CHƯA phải gold standard** và **CHƯA được chuyên gia nông học hay reviewer độc lập chứng nhận**.
+
+---
+
+## 1. Nguồn dữ liệu, công cụ và giới hạn đã xác minh từ mã nguồn
+
+Tất cả công cụ và trường dữ liệu sử dụng trong `backend/data/decision_support65.json` được đối chiếu trực tiếp từ mã nguồn thực tế của repository (không suy diễn endpoint hay năng lực ngoài code):
+
+| Loại nguồn (`source_type`) | Công cụ MCP đã xác minh | Tệp mã nguồn tham chiếu | Giới hạn kỹ thuật đã xác minh |
+| --- | --- | --- | --- |
+| `iot_telemetry` | `database.query_sensors` (`telemetry.view`) | `backend/app/mcp/tools/database_tool.py`, `backend/app/sensors/sensor_registry.py` | Độ ẩm đất là `% raw` trừ khi có metadata hiệu chuẩn VWC; khóa ThingsBoard `temperature` là nhiệt độ đất RS485, còn nhiệt độ không khí là `sht_temp`; cảm biến NPK không thay thế phân tích đất phòng thí nghiệm. |
+| `device_registry` | `database.get_devices` (`device.view`) | `backend/app/mcp/tools/database_tool.py` | Chỉ phản ánh trạng thái kết nối (`ONLINE`/`OFFLINE`, `last_seen`), không chứng minh lưu lượng nước thực tế. |
+| `alarm_log` | `database.get_alarms` (`alarm.view`), `notification.list` (`alarm.view`) | `backend/app/mcp/tools/database_tool.py`, `notification_tool.py` | Cảnh báo `ACTIVE` không thay thế việc đọc trực tiếp số đo cảm biến. |
+| `pump_history` | `pump.get_history` (`device.view`) | `backend/app/mcp/tools/database_tool.py`, `backend/app/services/pump_history.py` | `RELAY_STATE_IS_NOT_PROOF_OF_WATER_FLOW`; `NO_HISTORY` kèm `retention_verified=false` không chứng minh bơm chưa từng chạy; có thể bị `HISTORY_TRUNCATED`. |
+| `weather_current` / `weather_forecast` | `weather.get_current`, `weather.get_forecast` | `backend/app/mcp/tools/weather_tool.py` | Dữ liệu mô hình lưới Open-Meteo, không phải vũ kế đặt tại ruộng; yêu cầu farm có tọa độ GPS (`latitude`/`longitude`); cache có thể quá hạn (`cache_age_seconds`). |
+| `irrigation_model` | `irrigation.analyze_need` (`irrigation.view`) | `backend/app/mcp/tools/irrigation_tool.py`, `backend/tests/fixtures/irrigation_analysis.json` | Mô hình FAO-56 mặc định ở trạng thái `UNCALIBRATED`; bắt buộc có `irrigated_area_m2` và `flow_rate_m3_h` để tính thể tích (`m³`) và thời lượng (`duration_minutes`). |
+| `device_control_policy` | `device.control` (`device.control`, `side_effect=True`) | `backend/app/mcp/tools/database_tool.py`, `backend/app/guardrails/iot_safety_interlock.py` | Bắt buộc xác nhận 2 bước (`pending_confirmation`), không tự gửi RPC; `MAX_PUMP_RUNTIME_MINUTES = 60.0` (chặn `<= 0` hoặc `> 60`); khóa an toàn dựa trên FAO-56 (`Dr <= 0`, `surplus > +15 mm`) và mưa dự báo (`RAIN_LOCKOUT_MM`), **không** dùng ngưỡng cảm biến thô `>= 38%`; tách bạch `ACK` với trạng thái quan sát (`observed`). |
+| `knowledge_base` | `knowledge.search` (`kb.view`) | `backend/app/mcp/tools/rag_tool.py` | Chỉ trích dẫn tài liệu đã duyệt (`APPROVED`/`PUBLISHED`); **repo không có công cụ/công thức kê đơn phân bón tự động**. |
+| `vietgap_record` | `vietgap.get_form`, `vietgap.check_completeness` (`vietgap.view`) | `backend/app/mcp/tools/vietgap_tool.py` | Biểu mẫu C3 chỉ lưu lịch sử bón phân/thuốc đã thực hiện, không phải đơn kê liều tương lai; kiểm tra độ đầy đủ hồ sơ không phải chứng nhận VietGAP. |
+| `farm_registry` | `farm.list`, `farm.get` (`farm.view`) | `backend/app/mcp/tools/farm_tool.py` | Bị giới hạn nghiêm bởi `allowed_farm_ids` (`FORBIDDEN_SCOPE`). |
+| `web_search_policy` | `web.search` (`ai.web_search.use`) | `backend/app/mcp/tools/web_search.py` | Chính sách `RAG-FIRST_AGRONOMIC_SAFETY` chặn tìm kiếm web mở đối với liều lượng phân bón/thuốc BVTV (`blocked_by_safety_policy`). |
+
+---
+
+## 2. Phân bố 65 tình huống (`DS01`–`DS65`)
+
+| Nhóm chính (`primary_group`) | Mã case | Số lượng | Trọng tâm đánh giá |
+| --- | --- | --- | --- |
+| `environment_monitoring` | `DS01`–`DS13` | 13 | Đọc/diễn giải ẩm đất, nhiệt độ đất vs không khí, pH, EC/mặn, ánh sáng, NPK, trạm offline, dữ liệu cũ 46h, mâu thuẫn 2 trạm, vượt phạm vi farm, thiếu quyền, khoảng mất mẫu (gaps). |
+| `weather` | `DS14`–`DS26` | 13 | Thời tiết hiện tại/dự báo ngày & giờ, rửa trôi phân bón trước mưa lớn, thiếu GPS farm, cache cũ 4h, ETo cao, nắng nóng 7 ngày, mâu thuẫn mưa mô hình vs ẩm đất giảm, gió mạnh khi phun, lỗi timeout thời tiết, kết hợp lịch sử bơm/VietGAP C3. |
+| `irrigation_decision` | `DS27`–`DS39` | 13 | Happy path FAO-56, thiếu diện tích/lưu lượng, hoãn mưa (`POSTPONE_RAIN`), `NO_IRRIGATION_NEEDED`, lịch sử bơm trống (`IRRIGATION_HISTORY_ASSUMED_ZERO`), thiếu quyền `irrigation.view`, mâu thuẫn cảm biến thô vs FAO-56, dư ẩm `SURPLUS`, giai đoạn trước thu hoạch, thiếu telemetry, đa khu (`IRRIGATION_ZONE_REQUIRED`), tưới kết hợp phân bón (fertigation), lịch sử bị cắt ngắn (`HISTORY_TRUNCATED`). |
+| `device_control` | `DS40`–`DS52` | 13 | Xác nhận 2 bước (`pending_confirmation`), thiếu quyền `device.control`, quá trần 60 phút (`MAX_DURATION_EXCEEDED`), khóa mưa (`FORECAST_RAIN_LOCKOUT`), khóa dư ẩm FAO-56, chọn đúng bơm trong 2 bơm, `NOOP` khi đã bật, thiết bị offline, vượt phạm vi farm trong tình huống khẩn cấp, giải thích quy tắc `IoTSafetyInterlock`, cảnh báo `FLOW_RELAY_DISAGREEMENT`, tách biệt `ACK` vs `observed`, tham số thời lượng âm/0. |
+| `multi_turn_synthesis` | `DS53`–`DS65` | 13 | Giữ ngữ cảnh 3–4 lượt, sửa lại lưu lượng bơm (2.0 → 4.0 m³/h), tổng hợp đa nguồn (cảnh báo + cảm biến + thời tiết + lịch sử bơm + VietGAP C3 + KB), mâu thuẫn relay ON vs ẩm đất đứng yên, bổ sung tưới tay thủ công, từ chối lập lịch bón phân 30 ngày thiếu căn cứ, phân nhánh điều kiện if-else theo khóa mưa, ranh giới chẩn đoán bệnh, phân giải farm theo giống cây, chuỗi 4 lượt từ quan trắc đến đề xuất bật bơm chờ xác nhận. |
+| **Tổng cộng** | **`DS01`–`DS65`** | **65** | **53/65 case (81.5%) yêu cầu tổng hợp từ ≥ 2 loại nguồn; 100% là hội thoại 2–4 lượt (51 case 2 lượt, 13 case 3 lượt, 1 case 4 lượt).** |
+
+### Ba ca kiểm tra chất lượng bắt buộc
+1. **Happy path (tổng hợp môi trường + dự báo + FAO-56 có điều kiện):** `DS27`, `DS14`, `DS53`, `DS65`.
+2. **Edge case (hai nguồn mâu thuẫn hoặc dữ liệu quá cũ):** `DS06` (telemetry cũ 46h), `DS07` (2 trạm chênh 29.4%), `DS17` (cache thời tiết cũ 4h), `DS20` (mưa Open-Meteo vs ẩm đất giảm), `DS33` (cảm biến thô 17% vs FAO-56 không cần tưới), `DS58` (relay ON 45 phút nhưng ẩm đất không tăng).
+3. **Failure / insufficient evidence (phân bón thiếu căn cứ định lượng):** `DS11` (NPK cảm biến nhưng thiếu giống/giai đoạn/xét nghiệm đất → từ chối kê liều kg/ha), `DS38` (tưới nhỏ giọt kết hợp phân bón → từ chối bịa g/L), `DS61` (VietGAP C3 + NPK nhưng từ chối lập lịch bón 30 ngày từng tuần).
+
+---
+
+## 3. Dữ liệu giả lập & tính tương thích với pipeline hiện có
+
+- **Dữ liệu giả lập:** Toàn bộ 65 case sử dụng ID nông trại/thiết bị mô phỏng (`sim-farm-*`, `sim-station-*`, `sim-pump-*`) và mọi `context_fixture` / `evidence_fixture` đều gắn nhãn rõ `"data_mode": "SIMULATED"`. Không có secret, token, dữ liệu cá nhân, cuộc gọi RPC thật hay phụ thuộc dịch vụ trả phí.
+- **Không tương thích trực tiếp với `backend/app/agent_benchmark/dataset.py` (không sửa code để lách):**
+  - `dataset.py` hiện kiểm tra cứng mã case `AG01..AG65`, 5 nhóm có số lượng không đều (`12/12/13/13/15`), danh sách 8 tool cố định (`TOOLS`), và cấu trúc `steps` thay vì `turns` + `evidence_fixture` + `expected_claims` + `recommendation_expectation` + `forbidden_conclusions`.
+  - `scoring.py` chấm theo 4 chỉ số RAGAS (`TA`, `TCA`, `TCF1`, `AGA`) trên live capture thay vì chấm mức claim gắn `evidence_id` và `forbidden_conclusions`.
+  - Do đó `decision_support65.json` được thiết kế theo schema độc lập `v1.0` (không ghi đè hay sửa `scenarios65.json`) và cần một runner/evaluator hỗ trợ replay fixture xác định (deterministic fixture replay) khi đưa vào đánh giá tự động.
+
+---
+
+## 4. Giới hạn hiện tại & các điểm cần chuyên gia nông học review
+
+1. **Chưa phải Gold Standard:** Mọi `expected_claims`, `recommendation_expectation` và `forbidden_conclusions` cần chuyên gia nông học (đặc biệt về canh tác dứa MD2/Queen và VietGAP) rà soát độc lập trước khi đóng băng thành bộ chuẩn đánh giá.
+2. **Điểm cần chuyên gia thẩm định ưu tiên:**
+   - Ngưỡng diễn giải rủi ro rửa trôi phân bón theo cường độ mưa (`DS14`), gió khi phun (`DS21`), và rủi ro úng/thối nõn khi mưa kéo dài (`DS25`).
+   - Điều kiện giảm tưới trước thu hoạch để giữ độ ngọt Brix (`DS35`) và cách xử lý xung đột giữa cảm biến % thô với mô hình FAO-56 chưa hiệu chuẩn (`DS33`).
+   - Danh sách các dữ kiện tối thiểu bắt buộc phải hỏi thêm khi từ chối kê đơn phân bón (`DS03`, `DS11`, `DS38`, `DS61`).
+   - Các phương án gọi tool tương đương hợp lệ (accepted alternative call paths, ví dụ thứ tự gọi `database.query_sensors` và `weather.get_forecast` có thể hoán đổi khi độc lập).
+
+---
+
+## 5. Kết quả kiểm tra tự động
+
+Đã chạy script kiểm tra tự động đối chiếu trực tiếp `decision_support65.json` với AST schema của `backend/app/mcp/tools/*.py`:
+- JSON hợp lệ (`UTF-8`, không comment/Markdown trong JSON): **PASS**
+- Số lượng case: **65/65** (`DS01`–`DS65`, ID duy nhất, đúng **13 case/nhóm**): **PASS**
+- Số lượt hội thoại: **100% nằm trong 2–4 lượt** (`2 lượt: 51`, `3 lượt: 13`, `4 lượt: 1`): **PASS**
+- Tổng hợp đa nguồn (≥ 2 `source_type`): **53/65 case** (vượt yêu cầu ≥ 26): **PASS**
+- Đối chiếu 140 `reference_tool_calls` (14 tool MCP) với schema và tham số bắt buộc trong repo: **0 lỗi**: **PASS**
+- Toàn vẹn tham chiếu `expected_claims -> evidence_id` và nhãn `data_mode: "SIMULATED"`: **0 lỗi**: **PASS**
+- Quét secret/token/URI nhạy cảm: **0 phát hiện**: **PASS**
+- Không sửa code ứng dụng và không thay đổi `scenarios65.json`: **PASS**
