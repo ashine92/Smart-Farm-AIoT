@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { 
-  Sprout, Droplets, Leaf, Package, CheckCircle2, 
+import {
+  Sprout, Droplets, Leaf, Package, CheckCircle2,
   MapPin, Calendar, Activity, QrCode
 } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -20,7 +20,7 @@ export default function PublicTraceability() {
   const [searchParams] = useSearchParams();
   const batchCode = searchParams.get('batch');
   const navigate = useNavigate();
-  
+
   const [batch, setBatch] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -39,7 +39,7 @@ export default function PublicTraceability() {
           throw new Error('Lô hàng không tồn tại hoặc đã bị xoá.');
         }
         const data = await response.json();
-        setBatch({...data,name:data.product_name,crop:data.variety || 'Chưa xác minh giống',created_date:data.published_at,timeline_events:data.timeline || []});
+        setBatch({ ...data, name: data.product_name, crop: data.variety || 'Chưa xác minh giống', created_date: data.published_at, timeline_events: data.timeline || [] });
       } catch (err) {
         setError(err.message);
       } finally {
@@ -66,7 +66,7 @@ export default function PublicTraceability() {
         </div>
         <h1 className="text-2xl font-bold mb-2">Lỗi Truy Xuất</h1>
         <p className="text-muted-foreground max-w-md mb-8">{error}</p>
-        <button 
+        <button
           onClick={() => navigate('/')}
           className="bg-primary text-white px-6 py-2.5 rounded-xl font-medium shadow-md shadow-primary/20 hover:bg-primary-hover active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
@@ -79,16 +79,16 @@ export default function PublicTraceability() {
   return (
     <div className="agri-public min-h-screen overflow-hidden relative">
       <div className="noise-overlay" />
-      
+
       {/* Header */}
       <header className="h-[72px] flex items-center justify-between px-6 bg-transparent border-b border-border/50 backdrop-blur-xl sticky top-0 z-30">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center text-white shadow-soft">
             <Sprout size={20} className="text-white" />
           </div>
-          <span className="font-bold text-lg tracking-tight text-foreground">SATY Smart Farm</span>
+          <span className="font-bold text-lg tracking-tight text-foreground">Smart Farm</span>
         </div>
-        <button 
+        <button
           onClick={() => navigate('/login')}
           className="text-sm font-medium text-primary hover:text-primary-hover active:opacity-90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
@@ -97,7 +97,7 @@ export default function PublicTraceability() {
       </header>
 
       <main className="max-w-4xl mx-auto p-4 py-8 md:p-8">
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           className="glass-card p-6 md:p-8 relative overflow-hidden"
@@ -112,7 +112,7 @@ export default function PublicTraceability() {
               </div>
               <p className="text-muted-foreground text-lg mb-6">Mã lô hàng: <strong className="text-foreground">{batch.batch_code}</strong></p>
               <p className="text-sm text-muted-foreground mb-4">{batch.disclaimer}</p>
-              
+
               <div className="grid grid-cols-2 gap-4 mb-8">
                 <div className="bg-slate-100 dark:bg-slate-800/50 p-4 rounded-xl border border-border/50">
                   <div className="text-muted-foreground text-sm flex items-center gap-2 mb-1">
@@ -134,11 +134,11 @@ export default function PublicTraceability() {
                 </div>
               </div>
             </div>
-            
+
             <div className="shrink-0 flex flex-col items-center justify-center p-6 bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-border/50">
               <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 mb-4">
-                <QRCodeSVG 
-                  value={window.location.href} 
+                <QRCodeSVG
+                  value={window.location.href}
                   size={120}
                   level="H"
                   includeMargin={false}
@@ -154,7 +154,7 @@ export default function PublicTraceability() {
             <h2 className="text-xl font-bold mb-8 flex items-center gap-2">
               <Activity className="text-primary" /> Trục Thời Gian (Timeline)
             </h2>
-            
+
             {(!batch.timeline_events || batch.timeline_events.length === 0) ? (
               <div className="text-center py-10 bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-border/50 border-dashed">
                 <QrCode size={40} className="mx-auto text-muted-foreground/30 mb-3" />
@@ -172,7 +172,7 @@ export default function PublicTraceability() {
                       )}>
                         <IconComponent size={16} />
                       </div>
-                      
+
                       <div className="bg-white dark:bg-slate-800/60 p-5 rounded-xl border border-border/50 shadow-sm hover:shadow-md hover:border-primary/30 transition-colors transition-shadow">
                         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-3">
                           <h3 className="font-bold text-foreground text-lg flex items-center gap-2">

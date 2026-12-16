@@ -39,6 +39,12 @@ Không bịa số liệu, thuốc, liều lượng, link hoặc trang. Không g�
 Không viết ký hiệu citation [1] hoặc danh mục nguồn trong text: backend tự gắn trích dẫn.
 """
 
+_TELEMETRY_SYSTEM_ADDON = (
+    'Telemetry sources: cite station, exact metric (soil_moisture!=humidity; soil_temperature!=temperature), value, unit, recorded_at; '
+    'no cultivar on sensor-only claims; stale/prior readings are historical, never current state; '
+    'compare only matching metrics (compared_source_index), no worry verdict on mismatch, no optimal-from-average or unsupported interventions.\n'
+)
+
 UNAVAILABLE = 'Đã truy xuất nội dung tài liệu, nhưng bước tổng hợp chưa hoàn tất hoặc chưa vượt qua kiểm tra trích dẫn. Đây là lỗi tổng hợp, không phải kết luận rằng tài liệu thiếu thông tin. Chưa thể phát hành câu trả lời có căn cứ cho phần này.'
 
 _NO_EVIDENCE_STATEMENT_RE = re.compile(
@@ -71,7 +77,7 @@ def _numbers_supported(claim_text: str, snippet: str) -> bool:
     return all(n in src_nums or _canon_num(n) in src_nums for n in claim_nums)
 
 
-def collect_candidates(turn, tools=('knowledge.search',), *, observation_start=0):
+def collect_candidates(turn, tools=('knowledge.search',), *, observation_start=0, include_prior_telemetry=True):
     steps = [dict(tool=o['tool'], status='success', output_data=turn.evidence_store[o['id']])
              for o in turn.state.observations[observation_start:]
              if o['tool'] in tools and not o['is_error']
@@ -85,7 +91,21 @@ def collect_candidates(turn, tools=('knowledge.search',), *, observation_start=0
         for name, _, result in turn.results[observation_start:]:
             if name == 'knowledge.search':
                 render_diagnosis_evidence(vision, result, steps)
-    return Citations.collect_evidence_from_trace(steps)
+    candidates = Citations.collect_evidence_from_trace(steps)
+    if (
+        include_prior_telemetry
+        and candidates
+        and observation_start == 0
+        and vision is None
+        and any(t in tools for t in ('knowledge.search', 'web.search'))
+    ):
+        from app.agents.prior_turn_evidence import collect_prior_telemetry_candidates
+        for prior_cand in collect_prior_telemetry_candidates(turn):
+            idx = len(candidates) + 1
+            prior_cand.candidate_index = idx
+            prior_cand.evidence_id = f'EV{idx}'
+            candidates.append(prior_cand)
+    return candidates
 
 
 def knowledge_parts(turn):
@@ -108,15 +128,36 @@ def source_options(parts, candidates):
 
 
 def synthesis_context(turn, candidates, output_tokens, parts_override=None):
+    from app.agents.prior_turn_evidence import evaluate_cross_source_compatibility
+    from app.citations.models import CitationSourceType
     parts = parts_override or knowledge_parts(turn)
     groups = {}
     sources = []
     for index, candidate in enumerate(candidates, 1):
-        identity = candidate.document_id or candidate.url or candidate.title or candidate.evidence_id
+        is_iot = candidate.source_type == CitationSourceType.IOT_TELEMETRY
+        identity = (
+            f'iot:{candidate.station_name}:{candidate.metric_key}:{candidate.recorded_at}'
+            if is_iot
+            else (candidate.document_id or candidate.url or candidate.title or candidate.evidence_id)
+        )
         group = groups.setdefault(identity, len(groups)+1)
-        sources.append(dict(source_index=index, document_group=group, title=candidate.title,
-                            section=candidate.section, content=candidate.snippet,
-                            physical_page=candidate.physical_page, selected_passages=False))
+        entry = dict(source_index=index, document_group=group, title=candidate.title,
+                     section=candidate.section, content=candidate.snippet,
+                     physical_page=candidate.physical_page, selected_passages=False)
+        if is_iot:
+            origin = (candidate.parameters_summary or {}).get('origin')
+            entry['source_kind'] = 'prior_turn_iot_telemetry' if origin == 'prior_turn_trace' else 'iot_telemetry'
+            entry['telemetry_metadata'] = {
+                'station_name': candidate.station_name,
+                'device_id': candidate.device_id,
+                'metric_key': candidate.metric_key,
+                'query_window': candidate.query_window,
+                'freshness_status': candidate.freshness_status,
+                'is_historical_or_stale': bool((candidate.parameters_summary or {}).get('is_stale')),
+            }
+        sources.append(entry)
+    has_iot = any(c.source_type == CitationSourceType.IOT_TELEMETRY for c in candidates)
+    compatibility = evaluate_cross_source_compatibility(turn.state.original, candidates)
     payload = {
         'kind': 'knowledge_synthesis_context',
         'original_request': turn.state.original,
@@ -125,22 +166,33 @@ def synthesis_context(turn, candidates, output_tokens, parts_override=None):
         'coverage_policy': 'Evaluate each part from the source bodies; retrieval coverage is not answer coverage.',
         'sources': sources,
     }
+    if compatibility.get('active'):
+        payload['cross_turn_comparison'] = {
+            'compatible': compatibility['compatible'],
+            'compatible_metrics': compatibility['compatible_metrics'],
+            'reason': compatibility['reason'],
+        }
+    sys_msg = (SYSTEM + _TELEMETRY_SYSTEM_ADDON) if has_iot else SYSTEM
     wire = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
     # Never slice a passage/JSON string: a qualifier or value may be at its end.
     # Fail explicitly if all supplied sources cannot fit the configured context.
     context_size = turn.cfg('qwen_tool_selection_num_ctx', 4096)
-    if TokenBudgetManager.count_tokens(SYSTEM + wire, model_name='qwen2.5:1.5b') + output_tokens + 256 > context_size:
+    if TokenBudgetManager.count_tokens(sys_msg + wire, model_name='qwen2.5:1.5b') + output_tokens + 256 > context_size:
         raise ValueError('SYNTHESIS_CONTEXT_BUDGET')
     history = ChatHistory()
-    history.add_system_message(SYSTEM)
+    history.add_system_message(sys_msg)
     history.add_user_message(wire)
     return history, context_size
 
 
-def summary_schema(parts, source_count, options=None):
-    statement = {'type': 'object', 'properties': {
+def summary_schema(parts, source_count, options=None, *, allow_cross_source=False):
+    statement_props = {
         'text': {'type': 'string', 'maxLength': 800},
-        'source_index': {'type': 'integer', 'enum': list(range(1, source_count+1))}},
+        'source_index': {'type': 'integer', 'enum': list(range(1, source_count+1))},
+    }
+    if allow_cross_source:
+        statement_props['compared_source_index'] = {'type': 'integer', 'enum': list(range(1, source_count+1))}
+    statement = {'type': 'object', 'properties': statement_props,
         'required': ['text', 'source_index'], 'additionalProperties': False}
     part = {'type': 'object', 'properties': {'statements': {'type': 'array', 'items': statement, 'maxItems': 6},
             'missing_details': {'type':'array','items':{'type':'string','maxLength':200},'maxItems':6}},
@@ -150,6 +202,8 @@ def summary_schema(parts, source_count, options=None):
         properties[key] = copy.deepcopy(part)
         allowed = (options or {}).get(key, list(range(1, source_count+1)))
         properties[key]['properties']['statements']['items']['properties']['source_index']['enum'] = allowed
+        if allow_cross_source:
+            properties[key]['properties']['statements']['items']['properties']['compared_source_index']['enum'] = allowed
     return {'type': 'object', 'properties': properties,
             'required': list(parts), 'additionalProperties': False}
 
@@ -186,12 +240,16 @@ def _clean_statement_text(raw_text):
 def _candidate_check_error(text: str, candidate, min_support: float = 0.15) -> str | None:
     from app.agents.knowledge_grounding import scope_error
     from app.agents.action_contract import words
+    from app.agents.prior_turn_evidence import telemetry_claim_error
     if any(words(text) == words(label) for label in (candidate.title, candidate.section) if label):
         return 'SYNTHESIS_TITLE_AS_ANSWER'
     if ('%' in text and '%' not in candidate.snippet) or ('°' in text and '°' not in candidate.snippet):
         return 'SYNTHESIS_UNSUPPORTED_UNIT'
     if not _numbers_supported(text, candidate.snippet):
         return 'SYNTHESIS_UNSUPPORTED_NUMBER'
+    telemetry_err = telemetry_claim_error(text, candidate)
+    if telemetry_err:
+        return telemetry_err
     scoped_error = scope_error(text, candidate)
     if scoped_error:
         return scoped_error
@@ -218,27 +276,51 @@ def _non_answer_reason(text, parts=()):
 
 def _format_part_lines(title, lines, candidates, multi_parts):
     """Keep each document's protocol visibly separate, including after repair."""
+    from app.citations.models import CitationSourceType
     groups = {}
     for line in lines:
-        marker = re.search(r'\[(\d+)\]$',line)
-        if not marker:
+        markers = [int(m) for m in re.findall(r'\[(\d+)\]', line)]
+        if not markers:
             continue
-        candidate = candidates[int(marker[1])-1]
-        identity = candidate.document_id or candidate.url or candidate.title
+        if len(markers) > 1:
+            groups.setdefault('__cross_source_comparison__', (None, []))[1].append(line)
+            continue
+        candidate = candidates[markers[0]-1]
+        identity = (
+            f'iot:{candidate.station_name}:{candidate.metric_key}:{candidate.recorded_at}'
+            if candidate.source_type == CitationSourceType.IOT_TELEMETRY
+            else (candidate.document_id or candidate.url or candidate.title)
+        )
         groups.setdefault(identity,(candidate,[]))[1].append(line)
     result = ['#### '+re.sub(r'[\r\n#]+',' ',title).strip()] if multi_parts and groups else []
     for candidate, claims in groups.values():
         if len(candidates)>1:
-            result.append('##### Theo '+re.sub(r'[\r\n#]+',' ',candidate.title).strip())
+            heading = (
+                'Đối chiếu số đo và tài liệu'
+                if candidate is None
+                else ('Theo ' + re.sub(r'[\r\n#]+',' ',candidate.title).strip())
+            )
+            result.append('##### ' + heading)
         result.extend(dict.fromkeys(claims))
     return result
 
 
 def _render_summary_details(raw, candidates, parts, validation_details=None, original_request=''):
     from app.agents.knowledge_grounding import cultivars
+    from app.agents.prior_turn_evidence import (
+        dual_source_claim_error,
+        evaluate_cross_source_compatibility,
+        incompatible_comparison_verdict_error,
+    )
+    from app.citations.models import CitationSourceType
     data = json.loads(raw)
     if not isinstance(data, dict) or validation_details is None and set(data) != set(parts):
         raise ValueError('SYNTHESIS_MISSING_REQUIREMENT')
+    request = original_request or ' '.join(parts.values())
+    compatibility = evaluate_cross_source_compatibility(request, candidates)
+    has_metric_mismatch = bool(compatibility.get('active') and not compatibility.get('compatible'))
+    mismatch_notice = compatibility.get('notice_vi') if has_metric_mismatch else None
+    mismatch_notice_added = False
     lines, missing = [], []
     lines_by_part, partial_missing_parts = {}, {}
     missing_parts = {}
@@ -265,7 +347,11 @@ def _render_summary_details(raw, candidates, parts, validation_details=None, ori
             continue
         if not statements:
             # Missing evidence cannot carry an unsupported model claim.
-            missing.append('- Chưa có bằng chứng để xác minh: ' + title.rstrip('?.') + '.')
+            if mismatch_notice and not mismatch_notice_added:
+                missing.append(mismatch_notice)
+                mismatch_notice_added = True
+            else:
+                missing.append('- Chưa có bằng chứng để xác minh: ' + title.rstrip('?.') + '.')
             missing_parts[key] = title
             continue
         part_lines = []
@@ -274,11 +360,20 @@ def _render_summary_details(raw, candidates, parts, validation_details=None, ori
         last_claim_err = None
         saw_non_answer = False
         for statement in statements:
-            if not isinstance(statement, dict) or set(statement) != {'text', 'source_index'}:
+            if (
+                not isinstance(statement, dict)
+                or 'text' not in statement
+                or 'source_index' not in statement
+                or set(statement) - {'text', 'source_index', 'compared_source_index'}
+            ):
                 rejected.append({'part_id':key,'reason_code':'SYNTHESIS_INVALID_PART'})
                 continue
             raw_text, index = statement['text'], statement['source_index']
+            compared_idx = statement.get('compared_source_index')
             if type(index) is not int or index not in options[key]:
+                rejected.append({'part_id':key,'reason_code':'SYNTHESIS_INVALID_SOURCE'})
+                continue
+            if compared_idx is not None and (type(compared_idx) is not int or compared_idx not in options[key]):
                 rejected.append({'part_id':key,'reason_code':'SYNTHESIS_INVALID_SOURCE'})
                 continue
             try:
@@ -297,6 +392,11 @@ def _render_summary_details(raw, candidates, parts, validation_details=None, ori
                     raise ValueError('SYNTHESIS_UNSUPPORTED_NUMBER')
                 saw_no_evidence = True
                 continue
+            verdict_err = incompatible_comparison_verdict_error(text, compatibility)
+            if verdict_err:
+                rejected.append({'part_id':key,'reason_code':verdict_err,'text':text,'source_index':index})
+                last_claim_err = verdict_err
+                continue
             if text.endswith(':') and len(statements) > 1 and not _extract_numbers(text):
                 continue
             dedup_key = re.sub(r'\W+', ' ', text.casefold()).strip()
@@ -305,6 +405,27 @@ def _render_summary_details(raw, candidates, parts, validation_details=None, ori
             from app.agents.action_contract import words
             if any(words(text) == words(label) for c in candidates for label in (c.title,c.section) if label):
                 rejected.append({'part_id':key,'reason_code':'SYNTHESIS_TITLE_AS_ANSWER'})
+                continue
+            if compared_idx is not None and compared_idx != index:
+                cand1 = candidates[index - 1]
+                cand2 = candidates[compared_idx - 1]
+                err = dual_source_claim_error(text, cand1, cand2)
+                doc_cand = cand2 if cand1.source_type == CitationSourceType.IOT_TELEMETRY else cand1
+                source_scope = cultivars(' '.join((doc_cand.title or '', doc_cand.section or '', doc_cand.snippet)))
+                requested_scope = cultivars(title) or cultivars(original_request)
+                if err is None and (requested_scope and (source_scope and not source_scope.intersection(requested_scope)
+                        or cultivars(text) and not cultivars(text) <= requested_scope)):
+                    err = 'SYNTHESIS_REQUEST_SCOPE_MISMATCH'
+                if err is not None:
+                    rejected.append({'part_id':key,'reason_code':err,'text':text,'source_index':index})
+                    last_claim_err = err
+                    continue
+                seen_statements.add(dedup_key)
+                accepted_sources[key].extend([index, compared_idx])
+                if len(source_scope) == 1 and not cultivars(text):
+                    scope = next(iter(source_scope))
+                    text = f'Dứa {"MD2" if scope == "md2" else scope.title()}: ' + text
+                part_lines.append('- ' + text.strip() + f' [{index}][{compared_idx}]')
                 continue
             candidate = candidates[index - 1]
             err = _candidate_check_error(text, candidate)
@@ -342,12 +463,21 @@ def _render_summary_details(raw, candidates, parts, validation_details=None, ori
             part_lines = _format_part_lines(title,part_lines,candidates,len(parts)>1)
             lines.extend(part_lines)
             lines_by_part[key] = part_lines
-            if residual:
+            if mismatch_notice and not mismatch_notice_added:
+                partial_missing_parts[key] = title.rstrip('?.')
+                missing_parts[key] = partial_missing_parts[key]
+                missing.append(mismatch_notice)
+                mismatch_notice_added = True
+            elif residual:
                 partial_missing_parts[key] = title.rstrip('?.') + ' — ' + '; '.join(residual)
                 missing_parts[key] = partial_missing_parts[key]
                 missing.append('- Chưa có bằng chứng để xác minh chi tiết: ' + partial_missing_parts[key] + '.')
         elif saw_non_answer:
             missing.append('- Chưa xác minh được câu trả lời cho phần này: mô hình chỉ lặp yêu cầu hoặc tạo câu hỏi, chưa đưa ra phát biểu có căn cứ.')
+            missing_parts[key] = title
+        elif mismatch_notice and not mismatch_notice_added:
+            missing.append(mismatch_notice)
+            mismatch_notice_added = True
             missing_parts[key] = title
         elif saw_no_evidence:
             missing.append('- Chưa có bằng chứng để xác minh: ' + title.rstrip('?.') + '.')
@@ -360,7 +490,6 @@ def _render_summary_details(raw, candidates, parts, validation_details=None, ori
             missing_parts[key] = title
     # A single schedule cannot be assembled across question parts from
     # unrelated documents, even if each isolated claim is individually valid.
-    request = original_request or ' '.join(parts.values())
     if len(parts)>1 and not re.search(r'so sánh|đối chiếu|khác nhau|từng tài liệu|compare',request,re.I):
         anchor = None
         anchor_scope = set()
@@ -391,9 +520,18 @@ def _render_summary_details(raw, candidates, parts, validation_details=None, ori
     return '\n'.join([text, *missing]).strip(), citations, lines, missing_parts
 
 
-def render_summary_json(raw, candidates, parts):
-    text, citations, _, _ = _render_summary_details(raw, candidates, parts)
+def render_summary_json(raw, candidates, parts, original_request=''):
+    text, citations, _, _ = _render_summary_details(raw, candidates, parts, original_request=original_request)
     return text, citations
+
+
+_LIMITATION_CUES = (
+    'chưa xác minh',
+    'chưa có bằng chứng',
+    'chưa đủ bằng chứng',
+    'không thể so sánh trực tiếp',
+    'chưa thể kết luận',
+)
 
 
 def validate_summary(draft, candidates):
@@ -409,7 +547,7 @@ def validate_summary(draft, candidates):
             claims.append(line)
             continue
         refs = [int(n) for n in re.findall(r'\[(\d+)\]', line)]
-        if not refs and any(word in line.lower() for word in ('chưa xác minh', 'chưa có bằng chứng', 'chưa đủ bằng chứng')):
+        if not refs and any(word in line.lower() for word in _LIMITATION_CUES):
             if _extract_numbers(line):
                 raise ValueError('SYNTHESIS_UNSUPPORTED_NUMBER')
             limitations.append(line)
@@ -439,7 +577,7 @@ def validate_summary(draft, candidates):
         if plain == 'Nguồn web kiểm chứng:':
             break
         if not re.search(r'\[\d+\]', plain):
-            if not any(word in plain.lower() for word in ('chưa xác minh', 'chưa có bằng chứng', 'chưa đủ bằng chứng')):
+            if not any(word in plain.lower() for word in _LIMITATION_CUES):
                 raise ValueError('SYNTHESIS_UNCITED_CLAIM')
     return '\n'.join([validation.sanitized_response, *limitations]).strip(), validation.to_public_citations()
 
@@ -457,10 +595,14 @@ def _latest_web_notice(turn) -> str | None:
 
 async def _validated_generation(turn, candidates, parts, started, *, targeted_review=True, max_attempts=2):
     """Generate and validate; one repair of generation errors, never new tools."""
+    from app.agents.prior_turn_evidence import evaluate_cross_source_compatibility
     from app.agents.qwen_loop import bounded, StructuredSettings
+    compatibility = evaluate_cross_source_compatibility(turn.state.original, candidates)
+    allow_cross = bool(compatibility.get('active') and compatibility.get('compatible'))
+    has_metric_mismatch = bool(compatibility.get('active') and not compatibility.get('compatible'))
     tokens = min(turn.cfg('llm_synthesis_max_tokens', 1536), 2048)
     history, context_size = synthesis_context(turn,candidates,tokens,parts_override=parts)
-    settings = StructuredSettings(format=summary_schema(parts,len(candidates),source_options(parts,candidates)),
+    settings = StructuredSettings(format=summary_schema(parts,len(candidates),source_options(parts,candidates),allow_cross_source=allow_cross),
         options={'temperature':0.0,'num_ctx':context_size,'num_predict':tokens})
     fallback = (UNAVAILABLE,[],[],dict(parts))
     diagnostics = {'source_indices_by_part':{key:[] for key in parts},'rejected_statements':[],
@@ -501,11 +643,15 @@ async def _validated_generation(turn, candidates, parts, started, *, targeted_re
                            if key not in details['lines_by_part'] or key in details['partial_missing_parts']}
                 missing.update(details['partial_missing_parts'])
                 prose, citations = validate_summary('\n'.join(lines), candidates)
-                notices = ['- Chưa có bằng chứng để xác minh: '+title.rstrip('?.')+'.' for title in missing.values()]
+                notices = (
+                    [compatibility['notice_vi']]
+                    if has_metric_mismatch and compatibility.get('notice_vi')
+                    else ['- Chưa có bằng chứng để xác minh: '+title.rstrip('?.')+'.' for title in missing.values()]
+                )
                 rendered = ('\n'.join([prose,*notices]),citations,lines,missing)
                 details['source_indices_by_part']={key:list(dict.fromkeys([
                     *diagnostics['source_indices_by_part'].get(key,[]),*details['source_indices_by_part'].get(key,[])])) for key in parts}
-            review_parts = [key for key in rendered[3] if _needs_evidence_review(parts[key],candidates)]
+            review_parts = [] if has_metric_mismatch else [key for key in rendered[3] if _needs_evidence_review(parts[key],candidates)]
             if not details['rejected_statements'] and (attempt or max_attempts==1 or not review_parts):
                 if attempt:turn.trace('synthesis_repair',status='partial' if rendered[3] else 'completed',tool_access=False)
                 if (targeted_review and attempt and rendered[2] and review_parts
@@ -531,7 +677,7 @@ async def _validated_generation(turn, candidates, parts, started, *, targeted_re
         # that output can itself exhaust the context and skip the repair.
         history, _ = synthesis_context(turn,candidates,tokens,parts_override=parts)
         repair_options = _protocol_source_options(parts,candidates,diagnostics['source_indices_by_part'],turn.state.original)
-        settings.format = summary_schema(parts,len(candidates),repair_options)
+        settings.format = summary_schema(parts,len(candidates),repair_options,allow_cross_source=allow_cross)
         history.add_user_message(json.dumps({'kind':'synthesis_validation','reason_code':error,
             'requested_parts':parts,'unresolved_parts':list(fallback[3]),
             'allowed_source_indices_by_part':repair_options,
@@ -650,9 +796,16 @@ async def synthesize_knowledge(turn):
     parts=dict(turn.requested_parts)
     try:
         parts = knowledge_parts(turn)
-        internal_candidates = collect_candidates(turn, ('knowledge.search',))
-        web_candidates = collect_candidates(turn, ('web.search',))
-        candidates = [*internal_candidates, *web_candidates]
+        internal_candidates = collect_candidates(turn, ('knowledge.search',), include_prior_telemetry=False)
+        web_candidates = collect_candidates(turn, ('web.search',), include_prior_telemetry=False)
+        doc_candidates = [*internal_candidates, *web_candidates]
+        from app.agents.prior_turn_evidence import collect_prior_telemetry_candidates, evaluate_cross_source_compatibility
+        prior_iot = collect_prior_telemetry_candidates(turn) if doc_candidates else []
+        candidates = []
+        for idx, cand in enumerate([*doc_candidates, *prior_iot], 1):
+            cand.candidate_index = idx
+            cand.evidence_id = f'EV{idx}'
+            candidates.append(cand)
         used_web_only = bool(web_candidates) and not internal_candidates
         if not candidates:
             notice = _latest_web_notice(turn)
@@ -671,12 +824,19 @@ async def synthesize_knowledge(turn):
         if getattr(turn.state, 'trace', None):
             span = turn.state.trace[-1]
         summary_text, citations, raw_lines, missing_parts, validation_details = await _validated_generation(turn,candidates,parts,started)
+        compatibility = evaluate_cross_source_compatibility(turn.state.original, candidates)
         if not raw_lines and validation_details.get('generation_error'):
-            summary_text = UNAVAILABLE
+            if compatibility.get('active') and not compatibility.get('compatible') and compatibility.get('notice_vi'):
+                summary_text = compatibility['notice_vi']
+            else:
+                summary_text = UNAVAILABLE
         elif raw_lines and validation_details.get('generation_error'):
             summary_text,citations = validate_summary('\n'.join(raw_lines),candidates)
-            summary_text += ''.join('\n- Chưa hoàn tất bước tổng hợp cho: '+title.rstrip('?.')+'.'
-                                    for title in missing_parts.values())
+            if compatibility.get('active') and not compatibility.get('compatible') and compatibility.get('notice_vi'):
+                summary_text += '\n' + compatibility['notice_vi']
+            else:
+                summary_text += ''.join('\n- Chưa hoàn tất bước tổng hợp cho: '+title.rstrip('?.')+'.'
+                                        for title in missing_parts.values())
         if used_web_only and raw_lines:
             header = '#### Thông tin tra cứu từ Web (do tài liệu nội bộ chưa có dữ liệu phù hợp)\n'
             turn.knowledge_summary = header + summary_text
@@ -711,7 +871,12 @@ async def synthesize_knowledge(turn):
         # Source bodies remain in the source panel. A generation failure is not
         # evidence absence and must never publish a raw excerpt as the answer.
         if status in {'error','timeout'} and turn.state.reason!='USER_STOP' and candidates and not getattr(turn,'knowledge_internal_lines',None):
-            turn.knowledge_summary=UNAVAILABLE
+            from app.agents.prior_turn_evidence import evaluate_cross_source_compatibility
+            comp_final = evaluate_cross_source_compatibility(turn.state.original, candidates)
+            if status == 'error' and comp_final.get('active') and not comp_final.get('compatible') and comp_final.get('notice_vi'):
+                turn.knowledge_summary = comp_final['notice_vi']
+            else:
+                turn.knowledge_summary = UNAVAILABLE
             turn.knowledge_missing_parts=dict(parts)
             turn.trace('synthesis_fallback',status='generation_failed',tool_access=False,
                 reason_code='MODEL_UNAVAILABLE_SOURCES_RETAINED',coverage_complete=False)
@@ -767,7 +932,7 @@ async def synthesize_web_supplement(turn):
                 if key not in indices:
                     combined.append(c);indices[key]=len(combined)
                 mapping[i]=indices[key]
-            shifted=[re.sub(r'\[(\d+)\]$',lambda m:f'[{mapping[int(m[1])]}]',line) for line in new_lines]
+            shifted=[re.sub(r'\[(\d+)\](?=(?:\[\d+\])*$)',lambda m:f'[{mapping[int(m[1])]}]',line) for line in new_lines]
             blocks=[*previous_lines,'#### Thông tin bổ sung từ nguồn mới',*shifted]
             limitation = ('- Chưa hoàn tất bước tổng hợp cho: ' if details.get('generation_error')
                           else '- Chưa có bằng chứng để xác minh: ')

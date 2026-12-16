@@ -24,7 +24,7 @@ class UserCreate(UserBase):
 
     password: str = Field(..., min_length=8, max_length=128)
     role: UserRole = Field(default=UserRole.FARMER)
-    farm_name: Optional[str] = Field(default="SATY Smart Farm", max_length=150)
+    farm_name: Optional[str] = Field(default="Smart Farm", max_length=150)
     farm_location: Optional[str] = Field(default="Việt Nam", max_length=255)
 
 

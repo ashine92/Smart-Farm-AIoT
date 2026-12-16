@@ -59,7 +59,7 @@ export default function Login() {
     username: '',
     password: '',
     full_name: '',
-    farm_name: 'SATY Smart Farm',
+    farm_name: 'Smart Farm',
     farm_location: ''
   });
 
@@ -71,7 +71,7 @@ export default function Login() {
     let active = true;
     api.get('/auth/google-config').then(res => {
       if (active) setGoogleClientId(res?.enabled === false ? '' : (res?.client_id || '').trim());
-    }).catch(() => {}).finally(() => { if (active) setGoogleConfigLoading(false); });
+    }).catch(() => { }).finally(() => { if (active) setGoogleConfigLoading(false); });
     return () => { active = false; };
   }, []);
 
@@ -402,7 +402,7 @@ export default function Login() {
       <Toaster position="top-center" reverseOrder={false} />
 
       <aside className="login-story" aria-label="Giới thiệu Smart Farm AIoT">
-        <a className="login-brand" href="/"><Sprout aria-hidden="true" /><span>SATY Smart Farm<small>SMART FARM AIoT</small></span></a>
+        <a className="login-brand" href="/"><Sprout aria-hidden="true" /><span>Smart Farm<small>SMART FARM AIoT</small></span></a>
         <div className="login-story-body">
           <p className="login-eyebrow">KẾT NỐI DỮ LIỆU. CHỦ ĐỘNG CANH TÁC.</p>
           <h2>Nông trại trong tầm tay. Quyết định có căn cứ.</h2>
@@ -413,16 +413,16 @@ export default function Login() {
               <path opacity=".5" d="m55 149 165-91 165 91-165 91Z M83 148l137-75 137 75-137 75Z M110 148l110-60 110 60-110 60Z M137 148l83-45 83 45-83 45Z" />
               <path d="M220 155v-37m0 16c-22 0-29-12-29-24 19 0 29 8 29 24Zm0-9c0-17 10-27 28-27 0 17-9 27-28 27Z" />
               <path opacity=".45" d="M107 137v-37m-5 0h10m-8-5h6 M333 138v-37m-5 0h10m-8-5h6" />
-              <circle cx="107" cy="89" r="4"/><circle cx="333" cy="89" r="4"/>
+              <circle cx="107" cy="89" r="4" /><circle cx="333" cy="89" r="4" />
               <path opacity=".45" strokeDasharray="3 5" d="M107 79V61h113V36 M333 79V61H220" />
-              <rect x="204" y="8" width="32" height="26" rx="6"/><path d="m213 21 5 5 10-10" />
+              <rect x="204" y="8" width="32" height="26" rx="6" /><path d="m213 21 5 5 10-10" />
             </g>
           </svg>
         </div>
         <p className="login-story-footer">Smart Farm AIoT<span>Dữ liệu là căn cứ cho quyết định.</span></p>
       </aside>
       <div className="login-theme" role="group" aria-label="Giao diện">
-        {[[ 'light', Sun, 'Giao diện sáng' ],[ 'system', Monitor, 'Theo hệ thống' ],[ 'dark', Moon, 'Giao diện tối' ]].map(([value, Icon, label]) => <button key={value} type="button" title={label} aria-label={label} aria-pressed={theme === value} onClick={() => setTheme(value)}><Icon size={15} /></button>)}
+        {[['light', Sun, 'Giao diện sáng'], ['system', Monitor, 'Theo hệ thống'], ['dark', Moon, 'Giao diện tối']].map(([value, Icon, label]) => <button key={value} type="button" title={label} aria-label={label} aria-pressed={theme === value} onClick={() => setTheme(value)}><Icon size={15} /></button>)}
       </div>
       <LoginForm {...{ isLogin, setIsLogin, formData, handleInputChange, handleSubmit, loading, googleLoading, error, setError, rememberMe, setRememberMe, showPassword, setShowPassword, openForgotPasswordModal, googleClientId, googleReady, googleConfigLoading, handleGoogleSignInClick, performLogin }} demoEnabled={DEMO_ENABLED} />
 

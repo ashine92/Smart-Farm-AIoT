@@ -6,7 +6,7 @@ export default function AgriAuthStory() {
     <div className="agri-auth-story">
       <div>
         <div className="agri-auth-story-mark">
-          <Sprout size={26} aria-hidden="true" /> SATY Smart Farm
+          <Sprout size={26} aria-hidden="true" /> Smart Farm
         </div>
         <h1>Hiểu khu vườn. Chủ động chăm sóc.</h1>
         <p>

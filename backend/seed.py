@@ -28,7 +28,7 @@ async def seed_data():
         await clear_data(db)
 
         print("Seeding Farm...")
-        farm = Farm(name="SATY Smart Farm", location="Hanoi", description="Main demonstrator farm")
+        farm = Farm(name="Smart Farm", location="Ho Chi Minh", description="Main demonstrator farm")
         db.add(farm)
         await db.commit()
         await db.refresh(farm)

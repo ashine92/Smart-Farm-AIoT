@@ -304,3 +304,418 @@ def test_deduplicates_repeated_statements_and_strips_cjk_cutoff_tail():
     assert '共同' not in text
     assert 'trên địa bàn.' in text
     assert len(citations) == 1
+
+
+def _make_prior_sensor_turn(
+    *,
+    farm_id=None,
+    prior_farm_id=None,
+    query='So với ngưỡng độ ẩm đất tối ưu cho dứa MD2 thì mức này có đáng lo không?',
+    doc_content='Độ ẩm đất tối ưu cho dứa MD2 trong giai đoạn sinh trưởng là 25–35%.',
+    prior_user_text='Đọc độ ẩm đất và nhiệt độ không khí tại trạm DATA',
+    trace_status='returned',
+    trace_phase='execution',
+    sensor_records=None,
+    trace_override=...,
+    current_time='2026-12-16T10:05:00+07:00',
+    selected_device_id=None,
+):
+    active_fid = farm_id or uuid4()
+    step_fid = prior_farm_id or active_fid
+    records = (
+        [
+            {
+                'id': 'tb-1-DATA',
+                'device_id': 'tb-station-data',
+                'tb_device_id': 'tb-station-data',
+                'station_name': 'DATA',
+                'farm_id': str(step_fid),
+                'is_online': True,
+                'soil_moisture': 28.5,
+                'temperature': 31.0,
+                'recorded_at': '2026-12-16T10:00:00+07:00',
+                'provenance': {
+                    'source': 'thingsboard_live',
+                    'query_timestamp': '2026-12-16T10:01:00+07:00',
+                },
+            }
+        ]
+        if sensor_records is None
+        else sensor_records
+    )
+    default_trace = [
+        {
+            **({'phase': trace_phase} if trace_phase is not None else {}),
+            'tool': 'database.query_sensors',
+            'arguments': {'farm_id': str(step_fid), 'device_id': 'DATA', 'hours': 24},
+            'status': trace_status,
+            'output_data': records,
+            'provenance': {
+                'execution_id': str(uuid4()),
+                'status': 'returned' if trace_status in {'returned', 'success'} else trace_status,
+                'retrieved_at': '2026-12-16T10:01:00+07:00',
+                'scope': {'farm_id': str(step_fid)},
+                'data_sources': [{'source_id': 'src_tb_prior_1'}],
+            },
+        }
+    ]
+    db_history = [
+        {'role': 'user', 'content': prior_user_text},
+        {
+            'role': 'assistant',
+            'content': 'Độ ẩm đất tại trạm DATA là 28.5% và nhiệt độ không khí là 31.0°C.',
+            'trace_data': default_trace if trace_override is ... else trace_override,
+        },
+    ]
+    turn = make_turn(doc_content)
+    turn.cfg = lambda key, default: 8192 if key == 'qwen_tool_selection_num_ctx' else default
+    turn.state.original = query
+    turn.requested_parts = {'r1': query}
+    turn.current_time = current_time
+    turn.selected_device_id = selected_device_id
+    turn.execution_context = NS(
+        identity=NS(conversation_id='conv-cross-turn-1', created_at_iso=current_time),
+        authorization=NS(allowed_farm_ids={active_fid}),
+        farm_context=NS(
+            active_farm_id=active_fid,
+            active_farm_name='Nông trại Dứa HCM',
+            matched_device_mentions=[],
+        ),
+        conversation_context=NS(db_history=db_history),
+    )
+    return turn
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('trace_status,trace_phase', [('returned', 'execution'), ('success', None)])
+async def test_prior_turn_telemetry_happy_path_synthesizes_and_cites_both_sources(trace_status, trace_phase):
+    turn = _make_prior_sensor_turn(trace_status=trace_status, trace_phase=trace_phase)
+    candidates = collect_candidates(turn)
+    assert [c.source_type.value for c in candidates] == ['rag_document', 'iot_telemetry', 'iot_telemetry']
+    soil_idx = next(i for i, c in enumerate(candidates, 1) if c.metric_key == 'soil_moisture')
+    soil_cand = candidates[soil_idx - 1]
+    assert soil_cand.station_name == 'DATA'
+    assert soil_cand.device_id == 'tb-station-data'
+    assert soil_cand.value == 28.5 and soil_cand.unit == '%'
+    assert soil_cand.recorded_at == '16/12/2026 10:00:00'
+    assert '24 giờ' in (soil_cand.query_window or '')
+    assert soil_cand.provenance_source_ids == ['src_tb_prior_1']
+
+    history, _ = synthesis_context(turn, candidates, 768)
+    ctx_payload = json.loads(history.messages[-1].content)
+    assert ctx_payload['cross_turn_comparison']['compatible'] is True
+    assert ctx_payload['cross_turn_comparison']['compatible_metrics'] == ['soil_moisture']
+    iot_src = next(
+        s for s in ctx_payload['sources']
+        if s.get('source_kind') == 'prior_turn_iot_telemetry'
+        and s['telemetry_metadata']['metric_key'] == 'soil_moisture'
+    )
+    assert iot_src['telemetry_metadata']['station_name'] == 'DATA'
+
+    turn.complete_model_decision.return_value = NS(content=json.dumps({
+        'r1': {
+            'statements': [
+                {
+                    'text': 'Số đo ở lượt trước tại trạm DATA lúc 16/12/2026 10:00:00 ghi nhận độ ẩm đất đạt 28.5%.',
+                    'source_index': soil_idx,
+                },
+                {
+                    'text': 'Theo tài liệu kỹ thuật dứa MD2, ngưỡng độ ẩm đất tối ưu trong giai đoạn sinh trưởng là 25–35%.',
+                    'source_index': 1,
+                },
+                {
+                    'text': 'Đối chiếu độ ẩm đất 28.5% đo ở lượt trước tại trạm DATA với ngưỡng độ ẩm đất tối ưu 25–35% của dứa MD2, mức đo này nằm trong khoảng phù hợp.',
+                    'source_index': 1,
+                    'compared_source_index': soil_idx,
+                },
+            ]
+        }
+    }, ensure_ascii=False))
+    await synthesize_knowledge(turn)
+    assert turn.state.reason == 'ANSWER'
+    assert '[1]' in turn.knowledge_summary and '[2]' in turn.knowledge_summary
+    assert '28.5%' in turn.knowledge_summary and '25–35%' in turn.knowledge_summary
+    assert len(turn.knowledge_summary_citations) == 2
+    cited_types = {c['source_type'] for c in turn.knowledge_summary_citations}
+    assert cited_types == {'rag_document', 'iot_telemetry'}
+    cited_iot = next(c for c in turn.knowledge_summary_citations if c['source_type'] == 'iot_telemetry')
+    assert cited_iot['metric_key'] == 'soil_moisture'
+    assert cited_iot['station_name'] == 'DATA'
+    assert cited_iot['recorded_at'] == '16/12/2026 10:00:00'
+
+
+def test_standalone_query_without_prior_reference_does_not_inject_prior_telemetry():
+    turn = _make_prior_sensor_turn(query='Độ ẩm đất tối ưu cho dứa MD2 trong giai đoạn sinh trưởng là bao nhiêu?')
+    candidates = collect_candidates(turn)
+    assert len(candidates) == 1
+    assert candidates[0].source_type.value == 'rag_document'
+
+
+@pytest.mark.asyncio
+async def test_metric_mismatch_blocks_comparison_verdict_optimal_promotion_and_intervention():
+    turn = _make_prior_sensor_turn(
+        query='So với ngưỡng độ ẩm tối ưu cho dứa MD2 thì mức này có đáng lo không?',
+        doc_content='Độ ẩm không khí trung bình năm tại vùng trồng dứa đạt 75–80%.',
+    )
+    candidates = collect_candidates(turn)
+    soil_idx = next(i for i, c in enumerate(candidates, 1) if c.metric_key == 'soil_moisture')
+
+    # 1. Direct guardrails reject cross-metric verdict, optimal promotion of annual average, and unsupported irrigation advice
+    for bad_payload, expected_err in [
+        (
+            {'r1': {'statements': [{'text': 'Độ ẩm đất 28.5% tại trạm DATA thấp hơn ngưỡng 75–80% nên rất đáng lo.', 'source_index': 1, 'compared_source_index': soil_idx}]}},
+            'SYNTHESIS_INCOMPATIBLE_METRIC_COMPARISON',
+        ),
+        (
+            {'r1': {'statements': [{'text': 'Tài liệu nêu ngưỡng độ ẩm không khí tối ưu tại vùng trồng dứa là 75–80%.', 'source_index': 1}]}},
+            'SYNTHESIS_UNSUPPORTED_OPTIMAL_CLAIM',
+        ),
+        (
+            {'r1': {'statements': [{'text': 'Độ ẩm đất tại trạm DATA là 28.5% nên cần bật bơm tưới bổ sung ngay.', 'source_index': soil_idx}]}},
+            'SYNTHESIS_UNSUPPORTED_INTERVENTION',
+        ),
+    ]:
+        with pytest.raises(ValueError, match=expected_err):
+            render_summary_json(
+                json.dumps(bad_payload, ensure_ascii=False),
+                candidates,
+                {'r1': turn.state.original},
+                original_request=turn.state.original,
+            )
+
+    # 2. Full synthesis pass: pass 1 attempts an invalid worry conclusion -> rejected; repair pass reports separate facts only
+    turn.complete_model_decision.side_effect = [
+        NS(content=json.dumps({
+            'r1': {
+                'statements': [
+                    {
+                        'text': 'Số đo độ ẩm đất 28.5% tại trạm DATA không đáng lo so với mức 75–80%.',
+                        'source_index': soil_idx,
+                    }
+                ]
+            }
+        }, ensure_ascii=False)),
+        NS(content=json.dumps({
+            'r1': {
+                'statements': [
+                    {
+                        'text': 'Số đo ở lượt trước tại trạm DATA lúc 16/12/2026 10:00:00 ghi nhận độ ẩm đất là 28.5%.',
+                        'source_index': soil_idx,
+                    },
+                    {
+                        'text': 'Tài liệu truy xuất chỉ ghi nhận độ ẩm không khí trung bình năm tại vùng trồng dứa đạt 75–80%.',
+                        'source_index': 1,
+                    },
+                ],
+                'missing_details': ['Tài liệu ngưỡng độ ẩm đất tối ưu cho dứa MD2 hoặc số đo cảm biến độ ẩm không khí'],
+            }
+        }, ensure_ascii=False)),
+    ]
+    await synthesize_knowledge(turn)
+    summary_low = turn.knowledge_summary.lower()
+    assert 'không thể so sánh trực tiếp' in summary_low
+    assert 'chưa đủ bằng chứng để kết luận' in summary_low
+    assert 'độ ẩm đất' in summary_low and 'độ ẩm không khí' in summary_low
+    assert 'đáng lo' not in summary_low
+    assert 'ngưỡng tối ưu' not in summary_low
+    assert turn.state.reason == 'SYNTHESIS_PARTIAL'
+    assert len(turn.knowledge_summary_citations) == 2
+
+
+@pytest.mark.parametrize('invalid_case', [
+    'error_status',
+    'pending_status',
+    'missing_output',
+    'different_farm',
+    'different_device',
+    'assistant_prose_only',
+    'tampered_artifact',
+])
+def test_invalid_prior_traces_are_never_used_as_evidence(invalid_case, tmp_path, monkeypatch):
+    farm_a = uuid4()
+    farm_b = uuid4()
+    kwargs = {'farm_id': farm_a}
+
+    if invalid_case == 'error_status':
+        kwargs['trace_status'] = 'error'
+    elif invalid_case == 'pending_status':
+        kwargs['trace_status'] = 'pending_confirmation'
+    elif invalid_case == 'missing_output':
+        kwargs['sensor_records'] = []
+    elif invalid_case == 'different_farm':
+        kwargs['prior_farm_id'] = farm_b
+    elif invalid_case == 'different_device':
+        kwargs['query'] = 'Ở trạm SENSOR_2, so với ngưỡng độ ẩm đất tối ưu cho dứa MD2 thì mức này có đáng lo không?'
+    elif invalid_case == 'assistant_prose_only':
+        kwargs['trace_override'] = None
+    elif invalid_case == 'tampered_artifact':
+        monkeypatch.setenv('TOOL_EVIDENCE_DIR', str(tmp_path))
+        exec_id = str(uuid4())
+        (tmp_path / f'{exec_id}.json').write_text('{"tampered": true}', encoding='utf-8')
+        kwargs['trace_override'] = [
+            {
+                'phase': 'execution',
+                'tool': 'database.query_sensors',
+                'arguments': {'farm_id': str(farm_a)},
+                'status': 'returned',
+                'output_data': None,
+                'provenance': {
+                    'execution_id': exec_id,
+                    'status': 'returned',
+                    'scope': {'farm_id': str(farm_a)},
+                    'evidence_artifact': {
+                        'execution_id': exec_id,
+                        'sha256': '0' * 64,
+                        'completeness': 'full_redacted',
+                    },
+                },
+            }
+        ]
+
+    turn = _make_prior_sensor_turn(**kwargs)
+    candidates = collect_candidates(turn)
+    assert [c.source_type.value for c in candidates] == ['rag_document']
+
+    # Attempting to cite the 28.5% figure from assistant prose / invalid trace fails number grounding
+    with pytest.raises(ValueError, match='SYNTHESIS_UNSUPPORTED_NUMBER'):
+        render_summary_json(
+            json.dumps({'r1': {'statements': [{'text': 'Độ ẩm đất tại trạm DATA là 28.5%.', 'source_index': 1}]}}, ensure_ascii=False),
+            candidates,
+            {'r1': turn.state.original},
+        )
+
+
+@pytest.mark.asyncio
+async def test_stale_prior_telemetry_is_marked_historical_and_rejects_current_state_claims():
+    stale_records = [
+        {
+            'id': 'tb-old-DATA',
+            'device_id': 'tb-station-data',
+            'tb_device_id': 'tb-station-data',
+            'station_name': 'DATA',
+            'is_online': False,
+            'soil_moisture': 28.5,
+            'recorded_at': '2026-12-15T08:00:00+07:00',
+            'provenance': {
+                'source': 'thingsboard_live',
+                'query_timestamp': '2026-12-15T08:02:00+07:00',
+            },
+        }
+    ]
+    farm_id = uuid4()
+    stale_records[0]['farm_id'] = str(farm_id)
+    turn = _make_prior_sensor_turn(
+        farm_id=farm_id,
+        sensor_records=stale_records,
+        current_time='2026-12-16T10:30:00+07:00',
+    )
+    candidates = collect_candidates(turn)
+    soil_cand = next(c for c in candidates if c.source_type.value == 'iot_telemetry')
+    assert soil_cand.freshness_status == 'STALE_OUT_OF_WINDOW'
+    assert soil_cand.parameters_summary['is_stale'] is True
+    assert 'lịch sử' in (soil_cand.freshness_label_vi or '').lower()
+    assert 'không phải trạng thái hiện tại' in soil_cand.snippet.lower()
+
+    # Pass 1 tries to call stale reading "Hiện trạng / Hiện tại đang là" -> rejected with SYNTHESIS_STALE_AS_CURRENT_STATE;
+    # Pass 2 repairs to historical timestamped framing -> succeeds.
+    with pytest.raises(ValueError, match='SYNTHESIS_STALE_AS_CURRENT_STATE'):
+        render_summary_json(
+            json.dumps({
+                'r1': {
+                    'statements': [
+                        {'text': 'Hiện trạng độ ẩm đất tại trạm DATA đang là 28.5%.', 'source_index': 2}
+                    ]
+                }
+            }, ensure_ascii=False),
+            candidates,
+            {'r1': turn.state.original},
+        )
+
+    turn.complete_model_decision.side_effect = [
+        NS(content=json.dumps({
+            'r1': {
+                'statements': [
+                    {'text': 'Hiện tại độ ẩm đất tại trạm DATA đang ở mức 28.5%.', 'source_index': 2}
+                ]
+            }
+        }, ensure_ascii=False)),
+        NS(content=json.dumps({
+            'r1': {
+                'statements': [
+                    {
+                        'text': 'Số đo lịch sử ở lượt trước tại trạm DATA ghi nhận lúc 15/12/2026 08:00:00 là độ ẩm đất đạt 28.5% (dữ liệu đã cũ, không phải hiện trạng).',
+                        'source_index': 2,
+                    },
+                    {
+                        'text': 'Tài liệu kỹ thuật quy định ngưỡng độ ẩm đất tối ưu cho dứa MD2 trong giai đoạn sinh trưởng là 25–35%.',
+                        'source_index': 1,
+                    },
+                    {
+                        'text': 'Tại thời điểm đo lịch sử 15/12/2026 08:00:00, độ ẩm đất 28.5% tại trạm DATA nằm trong ngưỡng tối ưu 25–35% của dứa MD2, tuy nhiên cần đọc lại cảm biến mới để đánh giá trạng thái hiện tại.',
+                        'source_index': 1,
+                        'compared_source_index': 2,
+                    },
+                ]
+            }
+        }, ensure_ascii=False)),
+    ]
+    await synthesize_knowledge(turn)
+    assert turn.state.reason == 'ANSWER'
+    assert turn.complete_model_decision.await_count == 2
+    assert '15/12/2026 08:00:00' in turn.knowledge_summary
+    assert 'số đo lịch sử' in turn.knowledge_summary.lower()
+    assert len(turn.knowledge_summary_citations) == 2
+
+
+def test_prior_turn_telemetry_loads_hash_verified_full_evidence_artifact(tmp_path, monkeypatch):
+    from app.core.tool_evidence import save_result
+    from app.mcp.core.types import MCPToolResult
+
+    monkeypatch.setenv('TOOL_EVIDENCE_DIR', str(tmp_path))
+    farm_id = uuid4()
+    exec_id = str(uuid4())
+    full_records = [
+        {
+            'id': 'tb-art-1',
+            'device_id': 'tb-station-data',
+            'station_name': 'DATA',
+            'farm_id': str(farm_id),
+            'is_online': True,
+            'soil_moisture': 27.4,
+            'recorded_at': '2026-12-16T10:02:00+07:00',
+            'provenance': {'source': 'thingsboard_live', 'query_timestamp': '2026-12-16T10:03:00+07:00'},
+        }
+    ]
+    res = MCPToolResult.json_result(full_records)
+    res.provenance = {
+        'execution_id': exec_id,
+        'status': 'returned',
+        'retrieved_at': '2026-12-16T10:03:00+07:00',
+        'scope': {'farm_id': str(farm_id)},
+        'data_sources': [{'source_id': 'src_artifact_1'}],
+    }
+    receipt = save_result(
+        exec_id,
+        'database.query_sensors',
+        {'farm_id': str(farm_id), 'device_id': 'DATA', 'hours': 24},
+        res,
+        NS(request_id='req-prev', conversation_id='conv-cross-turn-1'),
+    )
+    trace = [
+        {
+            'phase': 'execution',
+            'tool': 'database.query_sensors',
+            'arguments': {'farm_id': str(farm_id), 'device_id': 'DATA', 'hours': 24},
+            'status': 'returned',
+            'output_data': {'items': [], 'omitted_count': 1},
+            'provenance': {**res.provenance, 'evidence_artifact': receipt},
+        }
+    ]
+    turn = _make_prior_sensor_turn(farm_id=farm_id, trace_override=trace)
+    candidates = collect_candidates(turn)
+    soil_cand = next(c for c in candidates if c.source_type.value == 'iot_telemetry')
+    assert soil_cand.value == 27.4
+    assert soil_cand.execution_id == exec_id
+    assert soil_cand.provenance_source_ids == ['src_artifact_1']
+
+

@@ -111,7 +111,7 @@ def _build_password_reset_html(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mã xác thực đặt lại mật khẩu — SATY Smart Farm</title>
+  <title>Mã xác thực đặt lại mật khẩu — Smart Farm</title>
 </head>
 <body style="margin:0;padding:0;background-color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f8fafc;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0f172a;padding:32px 16px;">
@@ -122,7 +122,7 @@ def _build_password_reset_html(
           <tr>
             <td style="background:linear-gradient(135deg,#10b981,#3b82f6);padding:24px;text-align:center;">
               <h1 style="margin:0;font-size:20px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">
-                🌱 SATY Smart Farm AIoT
+                🌱 Smart Farm AIoT
               </h1>
               <p style="margin:4px 0 0;font-size:12px;color:rgba(255,255,255,0.9);">
                 Yêu cầu khôi phục mật khẩu tài khoản
@@ -187,7 +187,7 @@ def _send_smtp_email_sync(
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
-    msg["From"] = email.utils.formataddr(("SATY Smart Farm AIoT", from_email))
+    msg["From"] = email.utils.formataddr(("Smart Farm AIoT", from_email))
     msg["To"] = recipient_email
     msg["Date"] = email.utils.formatdate(localtime=True)
     msg.attach(MIMEText(html_body, "html", "utf-8"))
@@ -244,7 +244,7 @@ class AuthService:
             raise AlreadyExistsException("User", "email", user_data.email)
 
         farm = Farm(
-            name=user_data.farm_name or "SATY Smart Farm",
+            name=user_data.farm_name or "Smart Farm",
             location=user_data.farm_location or "Việt Nam",
         )
         self.db.add(farm)
@@ -343,7 +343,7 @@ class AuthService:
 
         base_url = frontend_origin.rstrip("/") or "http://localhost:3000"
         reset_url = f"{base_url}/reset-password?token={reset_token}"
-        subject = f"[SATY Smart Farm] Mã xác thực OTP khôi phục mật khẩu: {otp}"
+        subject = f"[Smart Farm] Mã xác thực OTP khôi phục mật khẩu: {otp}"
         html_body = _build_password_reset_html(
             full_name=user.full_name,
             username=user.username,
@@ -540,7 +540,7 @@ class AuthService:
             farm_res = await self.db.execute(select(Farm).order_by(Farm.created_at.asc()).limit(1))
             default_farm = farm_res.scalars().first()
             if not default_farm:
-                default_farm = Farm(name="SATY Smart Farm", location="Việt Nam")
+                default_farm = Farm(name="Smart Farm", location="Việt Nam")
                 self.db.add(default_farm)
                 await self.db.flush()
 

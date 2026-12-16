@@ -38,7 +38,7 @@ def test_scenario_01_greeting_no_tools_produces_empty_citations():
     # Even if an LLM accidentally emits a stray [1] or trailing bibliography on a greeting
     llm_reply = (
         "Xin chào! Tôi là Farm AI Agent, sẵn sàng hỗ trợ bạn giám sát vườn dứa [1].\n\n"
-        "### Nguồn trích dẫn:\n- Cẩm nang kỹ thuật SATY Farm"
+        "### Nguồn trích dẫn:\n- Cẩm nang kỹ thuật Smart Farm"
     )
     res = CentralizedCitationManager.validate_and_map_citations(llm_reply, candidates)
     assert res.citations == []
@@ -497,7 +497,7 @@ def test_scenario_09_multi_tool_iot_plus_rag_categorization_and_unused_tool_excl
             "status": "SUCCESS",
             "output_data": {
                 "source": "open-meteo",
-                "farm_name": "Nông trại SATY",
+                "farm_name": "Nông trại",
                 "temperature": 31.2,
                 "humidity": 72,
                 "rainfall": 0.0,

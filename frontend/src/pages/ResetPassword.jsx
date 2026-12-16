@@ -87,7 +87,7 @@ export default function ResetPassword() {
             Đặt lại mật khẩu
           </h2>
           <p className="text-slate-400 text-xs">
-            Thiết lập mật khẩu mới cho tài khoản SATY Smart Farm
+            Thiết lập mật khẩu mới cho tài khoản Smart Farm
           </p>
         </div>
 
