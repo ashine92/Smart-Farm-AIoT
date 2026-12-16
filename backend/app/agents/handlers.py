@@ -1155,8 +1155,10 @@ async def handle_env_forecast(route: RouteResult, farm_id: str, **kw) -> Handler
         h = p.get("hour_offset", "?")
         t = p.get("predicted_temperature", "?")
         hum = p.get("predicted_humidity", "?")
+        wind = p.get("wind_speed_10m_ms", "?")
+        rain = p.get("precipitation_mm", "?")
         risk = p.get("condition_evaluation", "?")
-        rows.append(f"| +{h}h | {t}°C | {hum}% | {risk} |")
+        rows.append(f"| +{h}h | {t}°C | {hum}% | {wind} m/s | {rain} mm | {risk} |")
 
     table = "\n".join(rows)
     warning_text = f"\n\n> ⚠️ {warning}" if warning else ""
@@ -1164,8 +1166,8 @@ async def handle_env_forecast(route: RouteResult, farm_id: str, **kw) -> Handler
     response = (
         f"### 🌡️ Dự báo thời tiết theo giờ tại GPS nông trại\n\n"
         f"**Nguồn:** {model} (ngoài trời, không phải số đo trong nhà màng)\n\n"
-        f"| Thời điểm | Nhiệt độ | Độ ẩm | Rủi ro |\n"
-        f"|---|---|---|---|\n"
+        f"| Thời điểm | Nhiệt độ | Độ ẩm | Gió | Mưa | Rủi ro |\n"
+        f"|---|---|---|---|---|---|\n"
         f"{table}"
         f"{warning_text}"
     )

@@ -70,7 +70,28 @@ Tất cả công cụ và trường dữ liệu sử dụng trong `backend/data/
 - Số lượng case: **65/65** (`DS01`–`DS65`, ID duy nhất, đúng **13 case/nhóm**): **PASS**
 - Số lượt hội thoại: **100% nằm trong 2–4 lượt** (`2 lượt: 51`, `3 lượt: 13`, `4 lượt: 1`): **PASS**
 - Tổng hợp đa nguồn (≥ 2 `source_type`): **53/65 case** (vượt yêu cầu ≥ 26): **PASS**
-- Đối chiếu 140 `reference_tool_calls` (14 tool MCP) với schema và tham số bắt buộc trong repo: **0 lỗi**: **PASS**
+- Đối chiếu 141 `reference_tool_calls` (14 tool MCP) với tên tool, input fields và tham số bắt buộc trong AST registry: **0 lỗi schema**: **PASS**
 - Toàn vẹn tham chiếu `expected_claims -> evidence_id` và nhãn `data_mode: "SIMULATED"`: **0 lỗi**: **PASS**
 - Quét secret/token/URI nhạy cảm: **0 phát hiện**: **PASS**
-- Không sửa code ứng dụng và không thay đổi `scenarios65.json`: **PASS**
+
+---
+
+## 6. Rà soát checklist benchmark
+
+| Hạng mục | Kết quả |
+|---|---|
+| Kiểm tra cấu trúc 65 kịch bản | **PASS về cấu trúc**: 65 ID duy nhất, 13 case mỗi nhóm, hội thoại 2–4 lượt. Các reference vẫn cần chuyên gia domain review; đây chưa phải chứng nhận gold. |
+| `reference_tool_calls` và arguments | **PASS về schema**: 141 calls, 14 tool names; không có tên tool, input field hay required argument sai theo registry AST. Các case quyền thấp là expected-denial scenarios; cần phân biệt denied attempts với successful executions khi chấm trace. |
+| `reference_goal` và `reference_topics` | **PASS về completeness**: không rỗng; claim evidence IDs đều trỏ tới fixture hiện hữu. Nội dung nông học/chủ đề vẫn cần review độc lập. |
+| Các chuỗi gọi tool thay thế hợp lệ | **CHƯA HOÀN TẤT**: dataset chỉ ghi một chuỗi reference mỗi case; không có `accepted_tool_paths` hoặc ràng buộc thứ tự từng phần. |
+| Cố định dữ liệu để so sánh | **PASS ở mức fixture**: 140/140 evidence entries là `SIMULATED`, có timestamp cố định; toàn bộ case dùng cùng `reference_time`. **CHƯA replay-ready**: chưa có runner cố định phản hồi tool, và một số fixture không khớp payload thực tế của tool. |
+
+### Findings cần xử lý trước khi dùng làm gold benchmark
+
+1. **Hourly forecast đã được mở rộng để hỗ trợ DS15/DS21.** Open-Meteo có hourly `wind_speed_10m` và `precipitation`; tool hiện yêu cầu hai biến này với `wind_speed_unit=ms` và `precipitation_unit=mm`, đồng thời trả `wind_speed_10m_ms` và `precipitation_mm`. DS15/DS21 fixtures vẫn dùng dạng normalized `hourly/time/wind_speed_ms`, nên replay adapter cần ánh xạ sang output tool (`forecast[].datetime`, `wind_speed_10m_ms`, `precipitation_mm`) hoặc fixture cần đổi sang đúng contract. DS21 current-weather fixture đã tách `wind_speed` km/h khỏi `wind_speed_10m_ms` m/s.
+2. **`database.query_sensors.sensor_type` được khai báo nhưng không được dùng trong handler.** `sensor_type` chỉ xuất hiện ở signature và schema đăng ký; `query_sensors()` không lọc kết quả theo trường này. Nhiều reference calls khác nhau chỉ bởi `sensor_type` vì vậy không tương ứng với việc tool trả các tập kết quả riêng theo từng loại cảm biến.
+3. **Ba case quyền thấp là expected-denial tests, không phải cấp nhầm quyền:** DS09 có `VIEWER_LIMITED` với `farm.view` nhưng thiếu `telemetry.view` mà `database.query_sensors` yêu cầu; DS32 có `WEATHER_ONLY` với `farm.view` nhưng thiếu `irrigation.view` mà `irrigation.analyze_need` yêu cầu; DS41 có `VIEWER` với `farm.view`, `device.view`, `telemetry.view` nhưng thiếu `device.control` mà `device.control` yêu cầu. Catalog chỉ đưa tool ở trạng thái `READY` vào danh sách usable, nên các reference calls này mô tả hành động bị từ chối, không phải tool call thành công. Nếu trace logger chỉ ghi tool thực thi, chuyển chúng sang `expected_denials` thay vì chấm là calls đã chạy.
+4. **Payload fixture chưa phải raw output đồng nhất của tool.** Ví dụ weather fixtures dùng `hourly`/`daily`, còn handler dùng `forecast` (hourly được dựng từ `predictions`); cần ghi rõ normalization/mapping trong fixture replay adapter. Farm IDs `sim-*` là fixture identifiers, không phải UUID hợp lệ để gửi trực tiếp tới backend live.
+5. **Không nên ép strict order cho các lần đọc độc lập.** Có thể chấp nhận hoán đổi thứ tự các read-only calls trong cùng một lượt khi chúng không phụ thuộc kết quả nhau (ví dụ đọc telemetry và forecast). Giữ thứ tự giữa các lượt hội thoại, giữa bước đọc tiền điều kiện và control proposal, và không coi proposal điều khiển là RPC đã thực thi. Dataset hiện chưa gắn mỗi call với số lượt hay khai báo các dependency/alternative paths; cần bổ sung trước khi so sánh tool traces.
+
+**Kết luận:** dataset đạt kiểm tra cấu trúc, liên kết fixture và cú pháp arguments, nhưng **chưa sẵn sàng làm gold benchmark**. Ưu tiên đồng bộ fixture với output hourly mới, xác định cách chấm expected denials, định nghĩa alternative call paths và xây replay adapter deterministic trước khi chấm model.

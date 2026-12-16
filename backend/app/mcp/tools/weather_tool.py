@@ -409,7 +409,7 @@ async def get_weather_forecast(
     granularity: str = "daily",
     hours_ahead: int = 24,
 ) -> MCPToolResult:
-    """Single forecast tool: daily weather or hourly temperature/humidity at real farm GPS."""
+    """Single forecast tool: daily weather or hourly temperature, humidity, wind, and precipitation at real farm GPS."""
     eff_farm_id = _resolve_active_farm_id(farm_id)
     if granularity not in ("daily", "hourly"):
         return MCPToolResult.error("granularity phải là 'daily' hoặc 'hourly'.")
@@ -430,6 +430,8 @@ async def get_weather_forecast(
                 "datetime": item["forecast_time"],
                 "temperature": item["predicted_temperature"],
                 "humidity": item["predicted_humidity"],
+                "wind_speed_10m_ms": item.get("wind_speed_10m_ms"),
+                "precipitation_mm": item.get("precipitation_mm"),
                 "condition": item["condition_evaluation"],
             }
             for item in payload.get("predictions", [])

@@ -110,11 +110,15 @@ def format_simple_operational_tool_response(
             rows = [
                 f"### 🌡️ Dự báo thời tiết theo giờ — {parsed_res.get('farm_name') or 'Nông trại'}\n",
                 "Nguồn: Open-Meteo theo tọa độ GPS; đây là dự báo ngoài trời, không phải số đo bên trong nhà màng.\n",
-                "| Thời điểm | Nhiệt độ (°C) | Độ ẩm (%) | Đánh giá |",
-                "|---|---|---|---|",
+                "| Thời điểm | Nhiệt độ (°C) | Độ ẩm (%) | Gió (m/s) | Mưa (mm) | Đánh giá |",
+                "|---|---|---|---|---|---|",
             ]
             for item in parsed_res.get("forecast", [])[:72]:
-                rows.append(f"| {item.get('datetime', 'N/A')} | {item.get('temperature', 'N/A')} | {item.get('humidity', 'N/A')} | {item.get('condition', 'N/A')} |")
+                rows.append(
+                    f"| {item.get('datetime', 'N/A')} | {item.get('temperature', 'N/A')} | "
+                    f"{item.get('humidity', 'N/A')} | {item.get('wind_speed_10m_ms', 'N/A')} | "
+                    f"{item.get('precipitation_mm', 'N/A')} | {item.get('condition', 'N/A')} |"
+                )
             coverage = parsed_res.get('coverage') or {}
             note = f"\n\nMúi giờ: {parsed_res.get('timezone') or 'chưa được nguồn xác nhận'}. Nguồn: {parsed_res.get('source') or 'chưa xác nhận'}."
             if coverage.get('complete') is False:

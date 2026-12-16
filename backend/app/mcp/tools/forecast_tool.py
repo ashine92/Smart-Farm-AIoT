@@ -54,7 +54,7 @@ async def predict_environment(
     hours_ahead: int = 24,
 ) -> MCPToolResult:
     """
-    Predict hourly micro-climate conditions (temperature, humidity) for the specified farm.
+    Predict hourly micro-climate conditions for the specified farm.
     Grounds directly to Open-Meteo API using the farm's exact GPS coordinates,
     ensuring zero fabricated/hardcoded values.
     """
@@ -85,7 +85,9 @@ async def predict_environment(
     params = {
         "latitude": lat,
         "longitude": lon,
-        "hourly": "temperature_2m,relative_humidity_2m",
+        "hourly": "temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation",
+        "wind_speed_unit": "ms",
+        "precipitation_unit": "mm",
         "timezone": "Asia/Ho_Chi_Minh",
         "forecast_hours": target_hours,
     }
@@ -106,12 +108,16 @@ async def predict_environment(
     times = hourly.get("time", [])
     temps = hourly.get("temperature_2m", [])
     hums = hourly.get("relative_humidity_2m", [])
+    wind_speeds = hourly.get("wind_speed_10m", [])
+    precipitation = hourly.get("precipitation", [])
 
     predictions = []
     max_count = min(len(times), target_hours)
     for idx in range(max_count):
         t_val = temps[idx] if idx < len(temps) else None
         h_val = hums[idx] if idx < len(hums) else None
+        wind_val = wind_speeds[idx] if idx < len(wind_speeds) else None
+        rain_val = precipitation[idx] if idx < len(precipitation) else None
 
         # Agronomic evaluation for MD2 Pineapple / Microclimate
         anomaly = "Bình thường"
@@ -128,6 +134,8 @@ async def predict_environment(
             "forecast_time": times[idx],
             "predicted_temperature": round(t_val, 1) if t_val is not None else None,
             "predicted_humidity": round(h_val, 1) if h_val is not None else None,
+            "wind_speed_10m_ms": round(wind_val, 2) if wind_val is not None else None,
+            "precipitation_mm": round(rain_val, 1) if rain_val is not None else None,
             "condition_evaluation": anomaly,
         })
 
@@ -136,6 +144,12 @@ async def predict_environment(
         "farm_name": farm_name,
         "coordinates": {"latitude": lat, "longitude": lon},
         "forecast_hours": max_count,
+        "units": {
+            "temperature": "°C",
+            "humidity": "%",
+            "wind_speed_10m": "m/s",
+            "precipitation": "mm",
+        },
         "predictions": predictions,
         "provenance": {
             "source": "open_meteo_hourly_forecast",

@@ -53,6 +53,7 @@ async def test_hourly_forecast_uses_farm_gps_and_real_api_shape(monkeypatch):
     response.json.return_value = {'hourly': {
         'time': ['2026-12-06T10:00', '2026-12-06T11:00'],
         'temperature_2m': [33, 29], 'relative_humidity_2m': [70, 50],
+        'wind_speed_10m': [1.8, 2.2], 'precipitation': [0.0, 8.5],
     }}
     get = AsyncMock(return_value=response)
     monkeypatch.setattr(forecast_tool.httpx.AsyncClient, 'get', get)
@@ -65,13 +66,21 @@ async def test_hourly_forecast_uses_farm_gps_and_real_api_shape(monkeypatch):
     assert not result.isError
     assert get.call_args.kwargs['params']['forecast_hours'] == 72
     assert get.call_args.kwargs['params']['latitude'] == 10.5
+    assert get.call_args.kwargs['params']['hourly'] == (
+        'temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation'
+    )
+    assert get.call_args.kwargs['params']['wind_speed_unit'] == 'ms'
+    assert get.call_args.kwargs['params']['precipitation_unit'] == 'mm'
     payload = json.loads(result.content[0]['text'])
     assert payload['source'] == 'open-meteo'
     assert payload['granularity'] == 'hourly'
     assert payload['forecast'][0]['temperature'] == 33
     assert payload['forecast'][1]['humidity'] == 50
+    assert payload['forecast'][0]['wind_speed_10m_ms'] == 1.8
+    assert payload['forecast'][1]['precipitation_mm'] == 8.5
     formatted = format_simple_operational_tool_response('weather.get_forecast', payload, '', [])
     assert '2026-12-06T10:00' in formatted and 'Cảnh báo nhiệt cao' in formatted
+    assert '| 1.8 | 0.0 |' in formatted
     assert 'không phải số đo' in formatted
 
 
