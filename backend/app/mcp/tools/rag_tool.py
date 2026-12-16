@@ -240,7 +240,7 @@ def register_rag_tools() -> None:
         handler=search_knowledge,
         input_schema=ToolInputSchema(
             properties={
-                "query": {"type": "string", "description": "Câu hỏi hoặc từ khóa kỹ thuật cần tra cứu (LƯU Ý: Phải viết CỰC KỲ NGẮN GỌN, dùng từ khóa cốt lõi, không đưa cả một đoạn văn dài hoặc liệt kê quá nhiều vào đây để tránh quá tải)."},
+                "query": {"type": "string", "description": "Câu hỏi hoặc chủ đề kỹ thuật đầy đủ cần tra cứu; giữ nguyên cây trồng, bộ phận/chỉ số, ngưỡng, điều kiện và mục tiêu so sánh nếu có."},
                 "limit": {"type": "integer", "description": "Số lượng đoạn trích tối đa", "default": 3},
                 "doc_ids": {"type": "array", "description": "Danh sách ID tài liệu được chọn để lọc (tùy chọn)"},
                 "project_ids": {"type": "array", "description": "Danh sách ID của knowledge project (tùy chọn)"},

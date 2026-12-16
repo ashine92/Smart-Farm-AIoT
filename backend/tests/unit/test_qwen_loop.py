@@ -225,6 +225,28 @@ def test_current_uuid_context_scope_placeholders_and_foreign_devices(env):
         turn.arguments(farm_tool("device.control", device_id={"type":"string"}), {"device_id": str(uuid4())})
 
 
+def test_knowledge_search_uses_full_user_clause_not_model_keyword_fragment(env):
+    query = "So với ngưỡng độ ẩm tối ưu cho dứa MD2 trong tài liệu kỹ thuật thì mức này có đáng lo không?"
+    env.registry.register(
+        "knowledge.search",
+        "Tra cứu tài liệu kỹ thuật",
+        AsyncMock(),
+        input_schema=ToolInputSchema(
+            properties={"query": {"type": "string"}},
+            required=["query"],
+        ),
+        category="research",
+    )
+    turn = env.turn([], query=query)
+
+    args = turn.arguments(
+        env.registry.get_tool("knowledge.search"),
+        {"query": "kỹ thuật thì mức này có đáng lo không"},
+    )
+
+    assert args["query"] == query
+
+
 def test_current_images_and_zero_coordinates(env):
     tool = MCPTool(name="classify_pineapple_disease", description="Vision", inputSchema=ToolInputSchema(properties={"image_url":{"type":"string"}}))
     first = env.turn([], image_data="image-turn-1")

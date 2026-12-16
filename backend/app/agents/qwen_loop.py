@@ -1740,7 +1740,12 @@ class ModelTurn:
         if tool.name == "knowledge.search":
             if any(key in proposed for key in ('doc_ids','project_ids')):
                 raise ValueError('UNVERIFIED_RETRIEVAL_SCOPE:use_backend_document_selection')
-            args.setdefault("query", clause_query)
+            # A single follow-up must retain its full subject and qualifiers;
+            # small models can otherwise pass only its trailing fragment.
+            if len(self.requested_parts) == 1:
+                args["query"] = query.strip() or clause_query
+            else:
+                args["query"] = str(args.get("query") or clause_query).strip() or query
             from app.agents.completion_contract import is_agronomic_advisory_clause
             if (
                 len(self.requested_parts) > 1
