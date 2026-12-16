@@ -817,7 +817,12 @@ def project_sensor_results(
     if isinstance(raw_tool_output, dict):
         raw_records = raw_tool_output.get("data")
         if not isinstance(raw_records, list):
-            raw_records = raw_tool_output.get("items") if isinstance(raw_tool_output.get("items"), list) else []
+            if isinstance(raw_tool_output.get("items"), list):
+                raw_records = raw_tool_output.get("items")
+            elif isinstance(raw_tool_output.get("records"), list):
+                raw_records = raw_tool_output.get("records")
+            else:
+                raw_records = []
         meta_obj = raw_tool_output.get("metadata") if isinstance(raw_tool_output.get("metadata"), dict) else raw_tool_output
         first_prov = (
             raw_records[0].get("provenance")

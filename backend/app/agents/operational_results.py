@@ -359,3 +359,346 @@ def render_diagnosis_evidence(result, rag, trace, *, query='', started=None,
         lines.append(f"{candidate.snippet} [{index}]")
     validation = CentralizedCitationManager.validate_and_map_citations('\n\n'.join(lines), candidates, is_deterministic_response=True)
     return validation.sanitized_response, validation.to_public_citations()
+
+
+def _evaluate_agronomic_metric_status(metric_key: str, value: float, is_stale: bool = False) -> str:
+    stale_suffix = " *(dữ liệu cũ)*" if is_stale else ""
+    if metric_key in ("temperature", "soil_temperature"):
+        if 20.0 <= value <= 32.0:
+            return f"Bình thường (ngưỡng thuận lợi dứa 20–32°C){stale_suffix}"
+        if value < 20.0:
+            return f"Cảnh báo nhiệt thấp (< 20°C){stale_suffix}"
+        return f"Cảnh báo nhiệt cao (> 32°C){stale_suffix}"
+    if metric_key == "humidity":
+        if 60.0 <= value <= 85.0:
+            return f"Bình thường (60–85%){stale_suffix}"
+        if value < 60.0:
+            return f"Cảnh báo không khí khô (< 60%){stale_suffix}"
+        return f"Cảnh báo ẩm độ không khí cao (> 85%){stale_suffix}"
+    if metric_key == "soil_moisture":
+        if 22.0 <= value <= 38.0:
+            return f"Bình thường / Đủ ẩm vùng rễ{stale_suffix}"
+        if value < 22.0:
+            return f"Cảnh báo đất khô (< 22%){stale_suffix}"
+        return f"Ẩm độ đất cao (> 38%){stale_suffix}"
+    if metric_key == "ph":
+        if 4.5 <= value <= 5.5:
+            return f"Tối ưu cho dứa MD2 (pH 4.5–5.5){stale_suffix}"
+        if 5.5 < value <= 6.5:
+            return f"Chấp nhận được (hơi cao so với tối ưu 4.5–5.5){stale_suffix}"
+        if value < 4.5:
+            return f"Cảnh báo đất quá chua (pH < 4.5){stale_suffix}"
+        return f"Cảnh báo pH cao / kiềm hóa (pH > 6.5){stale_suffix}"
+    if metric_key == "ec":
+        if value > 2000.0:
+            return f"Cảnh báo EC cao (> 2000 µS/cm, nguy cơ mặn/dư muối phân){stale_suffix}"
+        if value < 150.0:
+            return f"EC thấp (< 150 µS/cm, nền dinh dưỡng hòa tan thấp){stale_suffix}"
+        return f"Bình thường (150–2000 µS/cm){stale_suffix}"
+    if metric_key in ("npk_n", "npk_p", "npk_k"):
+        if value <= 0.0:
+            return f"Cảnh báo rất thấp (0 mg/kg){stale_suffix}"
+        return f"Đã ghi nhận thực đo{stale_suffix}"
+    return f"Đã ghi nhận{stale_suffix}"
+
+
+def is_multistep_agronomic_advisory(query: str, results: list) -> bool:
+    """Detect compound telemetry + irrigation/fertilization advisory turns for structured grounded synthesis."""
+    if not query or len(results) < 2:
+        return False
+    tool_names = {name for name, _, res in results if not getattr(res, "isError", False)}
+    if "database.query_sensors" not in tool_names:
+        return False
+    has_advisory_companion = bool(
+        tool_names & {"irrigation.analyze_need", "weather.get_forecast", "weather.get_current", "knowledge.search"}
+    )
+    if not has_advisory_companion:
+        return False
+    return bool(
+        re.search(
+            r'(?:khi\s*nào.*?(?:tưới|bón\s*phân)|có\s*(?:cần|nên)\s*(?:tưới|bón\s*phân)'
+            r'|bón\s*phân|khuyến\s*nghị\s*(?:tưới|bón)|nhu\s*cầu\s*tưới)',
+            query,
+            re.I,
+        )
+    )
+
+
+def render_grounded_multistep_advisory(
+    results: list,
+    query: str,
+    knowledge_summary: str | None = None,
+) -> str:
+    """
+    Assemble a structured, 100% grounded Vietnamese multi-section advisory response:
+    1. Current observed farm sensor readings (values, units, timestamps, status, and explicit missing/stale disclosures).
+    2. Irrigation recommendation (current need + when to irrigate next based on FAO-56 / soil moisture / rain forecast).
+    3. Fertilization recommendation (current N-P-K / EC / pH vs agronomic thresholds + KB-cited guidance).
+    Never invents numbers; every figure originates from `results` or verified `knowledge_summary`.
+    """
+    from app.sensors.sensor_registry import SENSOR_REGISTRY, project_sensor_results
+
+    sensor_entry = next(((args, res) for name, args, res in results if name == "database.query_sensors" and not res.isError), None)
+    irr_entry = next(((args, res) for name, args, res in results if name == "irrigation.analyze_need"), None)
+    fc_entry = next(((args, res) for name, args, res in results if name == "weather.get_forecast" and not res.isError), None)
+    cur_w_entry = next(((args, res) for name, args, res in results if name == "weather.get_current" and not res.isError), None)
+
+    sections: list[str] = []
+    observed_latest: dict[str, dict] = {}
+    core_agronomic_keys = (
+        "temperature",
+        "humidity",
+        "soil_temperature",
+        "soil_moisture",
+        "ph",
+        "ec",
+        "npk_n",
+        "npk_p",
+        "npk_k",
+    )
+
+    # ── SECTION 1: CURRENT SENSOR TELEMETRY ──
+    sec1_lines = ["### 1. Tóm tắt thông số thực đo hiện tại tại nông trại"]
+    if sensor_entry is None:
+        sec1_lines.append("- Chưa truy xuất được dữ liệu cảm biến hợp lệ ở lượt này; hệ thống không tự suy diễn số đo.")
+    else:
+        s_args, s_res = sensor_entry
+        _, s_data = parse_tool_result(s_res)
+        proj = project_sensor_results(
+            raw_tool_output=s_data,
+            requested_metrics=[],
+            hours_requested=int((s_args or {}).get("hours") or 24),
+            target_station=(s_args or {}).get("device_id"),
+            farm_id=str((s_args or {}).get("farm_id") or ""),
+        )
+        temporal_status = proj.get("overall_temporal_status", "NO_DATA")
+        in_win_by_st = proj.get("latest_in_window_by_station") or {}
+        hist_by_st = proj.get("latest_historical_by_station") or {}
+
+        station_sources = in_win_by_st if in_win_by_st else hist_by_st
+        is_fallback_stale = not bool(in_win_by_st) and bool(hist_by_st)
+
+        if temporal_status == "NO_DATA" or not station_sources:
+            sec1_lines.append(
+                f"- **Không có dữ liệu cảm biến:** Chưa ghi nhận bản ghi cảm biến nào trong {proj.get('hours_requested', 24)} giờ qua "
+                f"(tính đến {proj.get('query_timestamp', 'hiện tại')}). Hệ thống không bịa đặt số đo."
+            )
+        else:
+            if is_fallback_stale:
+                sec1_lines.append(
+                    "- **Cảnh báo độ tươi dữ liệu:** Không có mẫu mới trong khung giờ gần nhất; bảng dưới đây là bản ghi lịch sử gần nhất và cần kiểm tra lại kết nối trạm trước khi quyết định vận hành."
+                )
+            tbl = [
+                "| Trạm đo | Thông số | Giá trị thực đo | Thời điểm ghi nhận | Trạng thái đánh giá |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+            for st_name, rec in station_sources.items():
+                rec_at = rec.get("recorded_at", "Chưa rõ")
+                is_stale_row = is_fallback_stale or not bool(rec.get("is_fresh", True))
+                metrics_map = rec.get("metrics") or {}
+                ordered_keys = [k for k in SENSOR_REGISTRY if k in metrics_map]
+                for m_key in ordered_keys:
+                    m_obj = metrics_map[m_key]
+                    spec = SENSOR_REGISTRY[m_key]
+                    val = m_obj.get("value")
+                    unit = m_obj.get("unit") if m_obj.get("unit") is not None else spec.unit
+                    if m_key == "pump":
+                        val_str = "Đang BẬT (ON)" if float(val or 0) >= 0.5 else "Đang TẮT (OFF)"
+                        status_str = "Trạng thái cơ cấu chấp hành" + (" *(dữ liệu cũ)*" if is_stale_row else "")
+                    else:
+                        sep = "" if unit in ("°C", "%") else (" " if unit else "")
+                        prec = spec.precision
+                        num_txt = f"{round(float(val), prec):.{prec}f}" if prec > 0 else f"{int(round(float(val)))}"
+                        val_str = f"{num_txt}{sep}{unit}".strip()
+                        status_str = _evaluate_agronomic_metric_status(m_key, float(val), is_stale=is_stale_row)
+                    tbl.append(f"| {st_name} | {spec.label_vi} | **{val_str}** | {rec_at} | {status_str} |")
+                    if m_key not in observed_latest:
+                        observed_latest[m_key] = {
+                            "value": float(val),
+                            "unit": unit,
+                            "formatted": val_str,
+                            "recorded_at": rec_at,
+                            "station": st_name,
+                            "is_stale": is_stale_row,
+                        }
+            sec1_lines.append("\n".join(tbl))
+
+            missing_core = [
+                SENSOR_REGISTRY[k].label_vi
+                for k in core_agronomic_keys
+                if k in SENSOR_REGISTRY and k not in observed_latest
+            ]
+            if missing_core:
+                sec1_lines.append(
+                    f"- **Thông số chưa có số đo từ cảm biến:** {', '.join(missing_core)} *(thiếu dữ liệu thực đo; hệ thống không tự suy diễn giá trị)*."
+                )
+    sections.append("\n\n".join(sec1_lines))
+
+    # ── SECTION 2: IRRIGATION RECOMMENDATION (FAO-56 & WEATHER) ──
+    sec2_lines = ["### 2. Khuyến nghị Tưới nước (Theo FAO-56, Độ ẩm đất & Dự báo mưa)"]
+    fc_rain_48h = None
+    fc_summary_note = None
+    if fc_entry is not None:
+        _, fc_data = parse_tool_result(fc_entry[1])
+        if isinstance(fc_data, dict) and isinstance(fc_data.get("forecast"), list) and fc_data["forecast"]:
+            days_rows = fc_data["forecast"][:2]
+            rains = [float(d.get("rain_mm") or 0.0) for d in days_rows if isinstance(d, dict) and d.get("rain_mm") is not None]
+            if rains:
+                fc_rain_48h = round(sum(rains), 1)
+                fc_summary_note = f"Dự báo mưa 2 ngày tới (Open-Meteo): **{fc_rain_48h} mm**."
+    elif cur_w_entry is not None:
+        _, cw_data = parse_tool_result(cur_w_entry[1])
+        if isinstance(cw_data, dict):
+            fc_summary_note = (
+                f"Thời tiết ngoài trời hiện tại (Open-Meteo): **{cw_data.get('temperature', 'N/A')}°C**, "
+                f"ẩm độ **{cw_data.get('humidity', 'N/A')}%**, mưa **{cw_data.get('rainfall', 0)} mm** ({cw_data.get('condition', 'N/A')})."
+            )
+
+    sm_obs = observed_latest.get("soil_moisture")
+
+    if irr_entry is not None and not irr_entry[1].isError:
+        _, irr_data = parse_tool_result(irr_entry[1])
+        rec = irr_data.get("recommendation") if isinstance(irr_data, dict) else None
+        wb = irr_data.get("latest_daily_water_balance") if isinstance(irr_data, dict) else None
+        if isinstance(rec, dict):
+            d_status = str(rec.get("decision_status") or "")
+            dr_mm = rec.get("root_zone_depletion_mm")
+            if dr_mm is None and isinstance(wb, dict):
+                dr_mm = wb.get("root_zone_depletion_dr_mm")
+            raw_mm = rec.get("readily_available_water_mm")
+            if raw_mm is None and isinstance(wb, dict):
+                raw_mm = wb.get("raw_mm")
+            taw_mm = rec.get("total_available_water_mm")
+            if taw_mm is None and isinstance(wb, dict):
+                taw_mm = wb.get("taw_mm")
+            etc_mm = wb.get("etc_mm") if isinstance(wb, dict) else None
+            rec_depth = rec.get("recommended_depth_mm")
+            rationale = rec.get("rationale_vi") or ""
+
+            status_vi_map = {
+                "IRRIGATION_RECOMMENDED": "**CẦN TƯỚI BỔ SUNG NGAY TRONG CHU KỲ NÀY**",
+                "POSSIBLE_WATER_STRESS": "**CẦN TƯỚI SỚM — CẢNH BÁO NGUY CƠ THIẾU NƯỚC VÙNG RỄ**",
+                "NO_IRRIGATION_NEEDED": "**HIỆN TẠI CHƯA CẦN TƯỚI**",
+                "POSSIBLE_EXCESS_WATER": "**KHÔNG TƯỚI — TẦNG RỄ ĐANG DƯ ẨM / BÃO HÒA**",
+            }
+            verdict = status_vi_map.get(d_status, f"**Trạng thái mô hình: {d_status or 'Chưa xác định'}**")
+            sec2_lines.append(f"- **Kết luận hiện tại:** {verdict}.")
+
+            fao_metrics = []
+            if dr_mm is not None:
+                fao_metrics.append(f"độ cạn kiệt ẩm tầng rễ `Dr = {float(dr_mm):.2f} mm`")
+            if raw_mm is not None:
+                fao_metrics.append(f"ngưỡng dễ hút `RAW = {float(raw_mm):.2f} mm`")
+            if taw_mm is not None:
+                fao_metrics.append(f"tổng nước hữu hiệu `TAW = {float(taw_mm):.2f} mm`")
+            if etc_mm is not None:
+                fao_metrics.append(f"thoát hơi nước cây trồng `ETc = {float(etc_mm):.2f} mm/ngày`")
+            if fao_metrics:
+                sec2_lines.append(f"- **Căn cứ cân bằng nước FAO-56:** {', '.join(fao_metrics)}.")
+            if rationale:
+                sec2_lines.append(f"- **Diễn giải mô hình:** {rationale}")
+            if sm_obs:
+                sec2_lines.append(
+                    f"- **Đối chiếu cảm biến độ ẩm đất:** {sm_obs['formatted']} tại trạm {sm_obs['station']} (lúc {sm_obs['recorded_at']})."
+                )
+            if fc_summary_note:
+                sec2_lines.append(f"- **Thời tiết dự báo:** {fc_summary_note}")
+
+            # Next irrigation timing guidance grounded on Dr vs RAW & ETc
+            if d_status in ("IRRIGATION_RECOMMENDED", "POSSIBLE_WATER_STRESS"):
+                depth_note = f" với lượng nước ròng đề xuất khoảng **{float(rec_depth):.1f} mm**" if isinstance(rec_depth, (int, float)) and rec_depth > 0 else ""
+                sec2_lines.append(
+                    f"- **Khi nào cần tưới:** Nên thực hiện tưới vào sáng sớm hoặc chiều mát ngay trong ngày{depth_note} "
+                    "(nếu không có mưa lớn đột xuất). Hệ thống chỉ phát lệnh bơm khi bạn xác nhận chủ động."
+                )
+            elif d_status == "POSSIBLE_EXCESS_WATER":
+                sec2_lines.append(
+                    "- **Khi nào cần tưới tiếp theo:** Tạm ngưng tưới hoàn toàn và ưu tiên thoát nước luống; chỉ xét tưới lại khi độ cạn kiệt tầng rễ `Dr` tăng vượt ngưỡng `RAW` và không còn dự báo mưa lớn (>= 15 mm)."
+                )
+            else:
+                if isinstance(dr_mm, (int, float)) and isinstance(raw_mm, (int, float)) and raw_mm > dr_mm:
+                    buffer_mm = raw_mm - dr_mm
+                    if isinstance(etc_mm, (int, float)) and etc_mm > 0.2:
+                        est_days = max(1.0, round(buffer_mm / etc_mm, 1))
+                        sec2_lines.append(
+                            f"- **Khi nào cần tưới tiếp theo:** Lượng ẩm dễ hút còn dư khoảng **{buffer_mm:.1f} mm** trước khi chạm ngưỡng `RAW` ({raw_mm:.1f} mm). "
+                            f"Với tốc độ tiêu thụ hiện tại (`ETc ≈ {etc_mm:.2f} mm/ngày`, nếu không mưa), dự kiến kiểm tra tưới đợt tiếp theo sau khoảng **{est_days} ngày** hoặc ngay khi `Dr >= RAW`."
+                        )
+                    else:
+                        sec2_lines.append(
+                            f"- **Khi nào cần tưới tiếp theo:** Tầng rễ vẫn còn đệm ẩm **{buffer_mm:.1f} mm** so với ngưỡng `RAW` ({raw_mm:.1f} mm); chỉ cần tưới khi `Dr` tiến sát/vượt `RAW` và dự báo 48h không có mưa lớn."
+                        )
+                else:
+                    sec2_lines.append(
+                        "- **Khi nào cần tưới tiếp theo:** Theo dõi cân bằng nước hàng ngày và tưới bổ sung khi độ cạn kiệt `Dr` vượt ngưỡng `RAW` hoặc độ ẩm đất giảm xuống dưới ngưỡng tối ưu."
+                    )
+        else:
+            sec2_lines.append("- Công cụ FAO-56 chưa trả đủ cấu trúc khuyến nghị để kết luận thời điểm tưới.")
+    else:
+        if irr_entry is not None and irr_entry[1].isError:
+            raw_err, err_obj = parse_tool_result(irr_entry[1])
+            err_detail = err_obj.get("message") if isinstance(err_obj, dict) else raw_err
+            sec2_lines.append(f"- **Trạng thái FAO-56:** Chưa tính được cân bằng nước FAO-56 ({err_detail}).")
+        if sm_obs:
+            if sm_obs["value"] < 22.0:
+                sec2_lines.append(
+                    f"- **Đánh giá theo cảm biến độ ẩm đất ({sm_obs['formatted']}):** Độ ẩm đất đang thấp (< 22%); nên kiểm tra thực địa và cân nhắc tưới bổ sung nếu không có mưa sắp tới."
+                )
+            elif sm_obs["value"] > 38.0:
+                sec2_lines.append(
+                    f"- **Đánh giá theo cảm biến độ ẩm đất ({sm_obs['formatted']}):** Đất đang ẩm cao (> 38%); hiện chưa cần tưới thêm."
+                )
+            else:
+                sec2_lines.append(
+                    f"- **Đánh giá theo cảm biến độ ẩm đất ({sm_obs['formatted']}):** Độ ẩm đất đang trong vùng ổn định (22–38%); hiện chưa cần tưới ngay, tiếp tục theo dõi khi độ ẩm giảm gần 22%."
+                )
+        else:
+            sec2_lines.append("- Chưa có đủ dữ liệu độ ẩm đất và cân bằng nước FAO-56 để ấn định thời điểm tưới.")
+        if fc_summary_note:
+            sec2_lines.append(f"- **Thời tiết tham chiếu:** {fc_summary_note}")
+    sections.append("\n".join(sec2_lines))
+
+    # ── SECTION 3: FERTILIZATION RECOMMENDATION (NUTRIENTS / PH / EC + KB CITATIONS) ──
+    sec3_lines = ["### 3. Khuyến nghị Bón phân & Đối chiếu Ngưỡng Chuẩn Dứa MD2"]
+    nutrient_keys = [("ph", "pH đất"), ("ec", "EC đất"), ("npk_n", "Đạm (N)"), ("npk_p", "Lân (P)"), ("npk_k", "Kali (K)")]
+    measured_nutrients = [f"{lbl}: **{observed_latest[k]['formatted']}**" for k, lbl in nutrient_keys if k in observed_latest]
+    missing_nutrients = [lbl for k, lbl in nutrient_keys if k not in observed_latest]
+
+    if measured_nutrients:
+        sec3_lines.append("- **Thực trạng dinh dưỡng & hóa tính đất hiện tại:** " + "; ".join(measured_nutrients) + ".")
+    if missing_nutrients:
+        sec3_lines.append(
+            f"- **Chỉ tiêu dinh dưỡng chưa có cảm biến thực đo:** {', '.join(missing_nutrients)} *(cần đối chiếu nhật ký bón phân/phân tích đất trước khi định lượng liều bón)*."
+        )
+
+    # Preconditions from observed pH, EC, soil moisture, and forecast rain
+    preconditions: list[str] = []
+    ph_obs = observed_latest.get("ph")
+    ec_obs = observed_latest.get("ec")
+    if ph_obs:
+        if 4.5 <= ph_obs["value"] <= 5.5:
+            preconditions.append(f"pH đất hiện tại ({ph_obs['formatted']}) nằm trong vùng tối ưu 4.5–5.5 giúp rễ dứa MD2 hấp thu tốt N-P-K")
+        elif ph_obs["value"] < 4.5:
+            preconditions.append(f"pH đất đang thấp ({ph_obs['formatted']} < 4.5), cần lưu ý cải tạo độ chua trước hoặc ưu tiên phân không làm chua thêm đất")
+        elif ph_obs["value"] > 6.0:
+            preconditions.append(f"pH đất đang cao ({ph_obs['formatted']}), nguy cơ giảm hiệu suất hấp thu vi lượng (Fe, Zn), nên ưu tiên dạng phân phù hợp đất ít chua")
+    if ec_obs and ec_obs["value"] > 2000.0:
+        preconditions.append(f"EC đất đang cao ({ec_obs['formatted']} > 2000 µS/cm), **không nên bón thúc phân muối nồng độ cao ngay** để tránh cháy rễ")
+    if sm_obs and sm_obs["value"] < 20.0:
+        preconditions.append(f"đất đang khô ({sm_obs['formatted']}), cần tưới đủ ẩm trước khi bón phân gốc hoặc chuyển sang phun qua lá theo quy trình")
+    if fc_rain_48h is not None and fc_rain_48h >= 15.0:
+        preconditions.append(f"dự báo có mưa lớn ({fc_rain_48h} mm), nên hoãn bón phân gốc để tránh rửa trôi đạm và kali")
+
+    if preconditions:
+        sec3_lines.append("- **Đánh giá điều kiện thực địa trước khi bón:** " + "; ".join(preconditions) + ".")
+
+    if knowledge_summary and knowledge_summary.strip():
+        sec3_lines.append("**Quy trình & thời điểm bón phân từ Cơ sở tri thức:**\n\n" + knowledge_summary.strip())
+    else:
+        sec3_lines.append(
+            "- **Đối chiếu tài liệu kỹ thuật:** Chưa truy xuất được đoạn quy trình bón phân cụ thể từ kho tri thức ở lượt này; "
+            "vui lòng đối chiếu giai đoạn sinh trưởng thực tế của lô dứa (sau trồng, thúc sinh trưởng hay trước xử lý ra hoa) trước khi bón bổ sung."
+        )
+
+    sections.append("\n\n".join(sec3_lines))
+    return "\n\n---\n\n".join(sections)

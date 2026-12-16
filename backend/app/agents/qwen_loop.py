@@ -125,6 +125,51 @@ def account_name_reference(request):
     return match[1].rstrip('.!?;') if match else None
 
 
+_COMMA_CLAUSE_SPLIT_RE = re.compile(
+    r'\s*,\s*(?=(?:khi\s+nào|bao\s+giờ|có\s+(?:cần|nên)|làm\s+sao|như\s+thế\s+nào'
+    r'|hãy\s+|xem\s+|kiểm\s+tra|phân\s+tích|dự\s+báo|tra\s+cứu|tư\s+vấn|khuyến\s+nghị|xuất\s+|tạo\s+'
+    r'|when\s+|should\s+|how\s+|what\s+))',
+    re.I,
+)
+_SLASH_IRRIGATION_FERT_RE = re.compile(
+    r'^(.*?\b(?:khi\s*nào|bao\s*giờ|có\s*(?:cần|nên)|cần|nên|tư\s*vấn|khuyến\s*nghị)\b.*?)'
+    r'\b(tưới(?:\s*(?:cây|nước))?|bón\s*phân(?:\s*(?:npk|cho\s*cây|cho\s*dứa))?)'
+    r'\s*(?:/|\bhay\b|\bhoặc\b)\s*'
+    r'(bón\s*phân(?:\s*(?:npk|cho\s*cây|cho\s*dứa))?|tưới(?:\s*(?:cây|nước))?)(.*)$',
+    re.I,
+)
+
+
+def decompose_request_parts(query: str) -> list[str]:
+    """Decompose compound user queries into literal sub-goal clauses without splitting numeric/coordinate commas."""
+    if not query:
+        return []
+    stage1: list[str] = []
+    for chunk in re.split(r'\n+|;|\s+(?:gồm|và|rồi|sau đó|and|then)\s+', query, flags=re.I):
+        chunk = chunk.strip(' .')
+        if not chunk:
+            continue
+        for sub in _COMMA_CLAUSE_SPLIT_RE.split(chunk):
+            cleaned = sub.strip(' .,')
+            if cleaned:
+                stage1.append(cleaned)
+    expanded: list[str] = []
+    for part in stage1:
+        m = _SLASH_IRRIGATION_FERT_RE.match(part)
+        if m:
+            prefix, first_act, second_act, suffix = m.group(1), m.group(2).strip(), m.group(3).strip(), m.group(4)
+            if ('tưới' in first_act.lower()) != ('tưới' in second_act.lower()):
+                p1 = f"{prefix}{first_act}{suffix}".strip(' .,')
+                p2 = f"{prefix}{second_act}{suffix}".strip(' .,')
+                if p1:
+                    expanded.append(p1)
+                if p2:
+                    expanded.append(p2)
+                continue
+        expanded.append(part)
+    return expanded
+
+
 PHASE_CATEGORIES = {
     "rag": "retrieval_discovery",
     "model_preparation": "model_decision",
@@ -488,7 +533,7 @@ class ModelTurn:
         self._trace_seq = 0
         # Parameter-independent request decomposition: every literal clause stays
         # in state; this never selects or executes any tool.
-        parts = [p.strip(' .') for p in re.split(r'\n+|;|\s+(?:gồm|và|rồi|sau đó|and|then)\s+', query, flags=re.I) if p.strip(' .')]
+        parts = decompose_request_parts(query)
         self.requested_parts = {f"r{i+1}": part for i, part in enumerate(parts)} or {"r1":query}
         self.part_evidence: dict[str, list[str]] = {k: [] for k in self.requested_parts}
         self.action_contract = current_action_contract(self.requested_parts.values())
@@ -1494,6 +1539,7 @@ class ModelTurn:
         inventory = self.execution_context.farm_context.inventory
         query = self.state.original
         ctx._original_request=query
+        ctx._is_multi_part_turn = len(self.requested_parts) > 1
         if tool.name in {'database.query_sensors','pump.get_history'}:
             from app.agents.read_context import inherit
             prior = getattr(getattr(self.execution_context,'conversation_context',None),'db_history',[]) or []
@@ -1503,9 +1549,11 @@ class ModelTurn:
         if tool.operation_kind == 'report_create':
             if re.search(r'\bPDF\b', query, re.I):
                 args['report_format'] = 'pdf'
+            elif re.search(r'\b(?:EXCEL|XLSX)\b', query, re.I):
+                args['report_format'] = 'excel'
             if re.search(r'(?:một|1)\s+tháng\s+lịch\s+gần\s+nhất|last\s+calendar\s+month',query,re.I):
                 args.update(self._report_calendar_window)
-                if args.get('report_format') == 'pdf':
+                if args.get('report_format') in {'pdf', 'excel'}:
                     args.pop('content_markdown', None)
         if tool.operation_kind == 'device_inventory':
             status_match = re.search(r'\b(OFFLINE|ONLINE)\b', query, re.I)
@@ -1676,10 +1724,33 @@ class ModelTurn:
             if not has_explicit_coords:
                 args.pop("latitude", None)
                 args.pop("longitude", None)
+            if tool.name == "weather.get_forecast":
+                w_text = clause_query or query
+                hour_m = re.search(r'(\d+)\s*(?:giờ|tiếng|hours?)\b', w_text, re.I)
+                is_hourly = hour_m is not None or bool(re.search(r'từng\s*giờ|theo\s*giờ|hourly', w_text, re.I))
+                if is_hourly and proposed.get("granularity") is None:
+                    args["granularity"] = "hourly"
+                    if hour_m and proposed.get("hours_ahead") is None:
+                        args["hours_ahead"] = max(1, min(int(hour_m.group(1)), 72))
+                day_m = re.search(r'(\d+)\s*(?:ngày|days?)\b', w_text, re.I)
+                if day_m and proposed.get("days") is None:
+                    args["days"] = max(1, min(int(day_m.group(1)), 7))
+                elif re.search(r'ngày\s*mai|sáng\s*mai|chiều\s*mai|tomorrow', w_text, re.I) and proposed.get("days") is None:
+                    args["days"] = max(int(args.get("days", 2) or 2), 2)
         if tool.name == "knowledge.search":
             if any(key in proposed for key in ('doc_ids','project_ids')):
                 raise ValueError('UNVERIFIED_RETRIEVAL_SCOPE:use_backend_document_selection')
             args.setdefault("query", clause_query)
+            from app.agents.completion_contract import is_agronomic_advisory_clause
+            if (
+                len(self.requested_parts) > 1
+                and is_agronomic_advisory_clause(clause_query)
+                and not re.search(r'\b(?:dứa|md-?2|pineapple)\b', str(args.get("query") or ""), re.I)
+            ):
+                args["query"] = (
+                    "Cây dứa MD2: quy trình thời điểm liều lượng bón phân N-P-K ngưỡng pH EC độ ẩm đất — "
+                    + str(args["query"])
+                )
             vision = next((r for n, _, r in reversed(self.results) if n == "classify_pineapple_disease" and not r.isError), None)
             if vision:
                 _, image_result = parse_tool_result(vision)
@@ -1764,12 +1835,13 @@ class ModelTurn:
                 self.pause(interaction, tool.name, args)
                 return None
             if tool.name == 'irrigation.analyze_need':
-                from app.agents.irrigation_inputs import bind, request_missing
+                from app.agents.irrigation_inputs import bind, request_missing, needs_irrigation_volume_or_duration
                 args = bind(args, query, ctx, inventory)
-                interaction = request_missing(args, ctx)
-                if interaction:
-                    self.pause(interaction, tool.name, args)
-                    return None
+                if needs_irrigation_volume_or_duration(query, is_multi_part=(len(self.requested_parts) > 1)):
+                    interaction = request_missing(args, ctx)
+                    if interaction:
+                        self.pause(interaction, tool.name, args)
+                        return None
             if args.get("device_id"):
                 match = next((d for d in inventory.devices if str(d.id) == str(args["device_id"]) or d.tb_id == str(args["device_id"])), None)
                 if not match or str(match.farm_id) != args["farm_id"]:
@@ -1779,6 +1851,15 @@ class ModelTurn:
             expected={required_outcome(p) for p in self.requested_parts.values()} & {'sensor_read','alarm_read'}
             observed={getattr(tool_registry.get_tool(o['tool']),'operation_kind',None) for o in self.state.observations if not o['is_error']}
             if expected-observed:raise CapabilityMismatch('CAPABILITY_MISMATCH: artifact chưa có đủ nguồn yêu cầu; cần thu thập '+', '.join(sorted(expected-observed)))
+            if not expected and self.results:
+                target_farm = str(args.get('farm_id') or ctx.active_farm_id or '')
+                ctx._report_source_execution_ids = [
+                    r.provenance['execution_id']
+                    for n, a, r in self.results
+                    if getattr(r, 'provenance', None)
+                    and not r.isError
+                    and (not target_farm or str(a.get('farm_id') or ctx.active_farm_id or '') == target_farm)
+                ]
             if expected:
                 from app.agents.structured_results import render_public_fields
                 sources=[o for o in self.state.observations if not o['is_error'] and getattr(tool_registry.get_tool(o['tool']),'operation_kind',None) in expected]
@@ -1998,13 +2079,15 @@ class ModelTurn:
                 catalog_ms = round((time.monotonic() - catalog_started) * 1000, 3)
                 if self.action_contract.acts == {'irrigation_analysis'} and not getattr(self,'_numeric_inputs_checked',False):
                     self._numeric_inputs_checked=True
-                    analysis_tool=next((t for t in tools if t.name=='irrigation.analyze_need'),None)
-                    if analysis_tool is not None:
-                        self.arguments(analysis_tool,{})
-                        if self.interaction:
-                            self.trace('validation',check='verified_irrigation_inputs',status='waiting_user',
-                                       message='Thiếu đầu vào đã xác minh; chưa có model proposal hay backend execution.')
-                            break
+                    from app.agents.irrigation_inputs import needs_irrigation_volume_or_duration
+                    if needs_irrigation_volume_or_duration(self.state.original, is_multi_part=(len(self.requested_parts) > 1)):
+                        analysis_tool=next((t for t in tools if t.name=='irrigation.analyze_need'),None)
+                        if analysis_tool is not None:
+                            self.arguments(analysis_tool,{})
+                            if self.interaction:
+                                self.trace('validation',check='verified_irrigation_inputs',status='waiting_user',
+                                           message='Thiếu đầu vào đã xác minh; chưa có model proposal hay backend execution.')
+                                break
 
                 unsatisfied = self._unsatisfied_parts()
                 if self.selected_tools is not None and unsatisfied:
@@ -2039,9 +2122,40 @@ class ModelTurn:
 
                 # No history/raw result is appended to the retrieval query.
                 stage="retrieval"
+                top_k_limit = int(self.cfg("qwen_shortlist_top_k", 3) or 3)
                 candidates, meta = await bounded(tool_shortlist_builder.get_hybrid_shortlist(
-                    query, current_tool_context.get(), top_k=self.cfg("qwen_shortlist_top_k", 3), all_tools=retrieval_pool,
+                    query, current_tool_context.get(), top_k=top_k_limit, all_tools=retrieval_pool,
                 ), left(self.cfg("qwen_retrieval_timeout", 10)), self.stop)
+                if unsatisfied and retrieval_pool and not self.repair_tool:
+                    from app.agents.completion_contract import required_outcome, is_agronomic_advisory_clause
+                    outcome_tool_map = {
+                        "sensor_read": "database.query_sensors",
+                        "irrigation_analysis": "irrigation.analyze_need",
+                        "weather_current": "weather.get_current",
+                        "weather_forecast": "weather.get_forecast",
+                        "report_create": "report.generate",
+                        "history_read": "pump.get_history",
+                        "alarm_read": "database.get_alarms",
+                        "device_inventory": "database.get_devices",
+                    }
+                    pinned_tools = []
+                    for part_txt in unsatisfied.values():
+                        out_kind = required_outcome(part_txt)
+                        target_tname = outcome_tool_map.get(out_kind) if out_kind else (
+                            "knowledge.search" if is_agronomic_advisory_clause(part_txt) else None
+                        )
+                        if target_tname:
+                            matched_t = next((t for t in retrieval_pool if t.name == target_tname), None)
+                            if matched_t is not None and all(pt.name != matched_t.name for pt in pinned_tools):
+                                pinned_tools.append(matched_t)
+                    if pinned_tools:
+                        merged_cands = list(pinned_tools[:top_k_limit])
+                        for ct in candidates:
+                            if len(merged_cands) >= top_k_limit:
+                                break
+                            if all(mc.name != ct.name for mc in merged_cands):
+                                merged_cands.append(ct)
+                        candidates = merged_cands
                 retrieval_total_ms = round((time.monotonic() - catalog_started) * 1000, 3)
                 meta["catalog_latency_ms"] = catalog_ms
                 meta["duration_ms"] = retrieval_total_ms
@@ -2591,44 +2705,69 @@ class ModelTurn:
                         break
             return '\n\n'.join(lines)
         failure = self.target_failure.message if getattr(self,'target_failure',None) else self.action_failure_message
-        vision_index = next((i for i, (n, _, _) in enumerate(self.results) if n == "classify_pineapple_disease"), None)
-        rag_index = next((i for i, (n, _, _) in enumerate(self.results) if n == "knowledge.search" and vision_index is not None and i > vision_index), None)
-        knowledge_rendered = False
-        for name, args, result in self.results:
-            if name == "classify_pineapple_disease":
-                from app.agents.operational_results import render_diagnosis_evidence
-                rag = self.results[rag_index][2] if rag_index is not None else MCPToolResult.json_result({"documents":[]})
-                # Formatter filters retrieved paragraphs to the actual model
-                # label and validates citations. It performs no tool execution.
-                text, self.citations = render_diagnosis_evidence(result, rag, [],
-                    knowledge_summary=getattr(self, 'knowledge_summary', None),
-                    summary_citations=getattr(self, 'knowledge_summary_citations', []))
-            elif name in {"knowledge.search","web.search"} and rag_index is not None:
-                continue
-            elif name in {"knowledge.search","web.search"}:
-                if knowledge_rendered:
+        from app.agents.operational_results import is_multistep_agronomic_advisory, render_grounded_multistep_advisory
+        if not failure and not self.interaction and is_multistep_agronomic_advisory(self.state.original, self.results):
+            self.citations = getattr(self, 'knowledge_summary_citations', [])
+            advisory_md = render_grounded_multistep_advisory(
+                self.results,
+                self.state.original,
+                knowledge_summary=getattr(self, 'knowledge_summary', None),
+            )
+            lines.append(advisory_md)
+            for name, _, result in self.results:
+                if name == 'irrigation.analyze_need':
+                    from app.agents.irrigation_presentation import irrigation_presentation
+                    _, data = parse_tool_result(result)
+                    view = irrigation_presentation(data, failed=result.isError)
+                    if view:
+                        presentation_blocks.append({'type': 'irrigation_analysis', 'data': view})
+            presentation_blocks.append({'type': 'markdown', 'content': advisory_md})
+        else:
+            vision_index = next((i for i, (n, _, _) in enumerate(self.results) if n == "classify_pineapple_disease"), None)
+            rag_index = next((i for i, (n, _, _) in enumerate(self.results) if n == "knowledge.search" and vision_index is not None and i > vision_index), None)
+            knowledge_rendered = False
+            for idx_res, (name, args, result) in enumerate(self.results):
+                if name == "classify_pineapple_disease":
+                    from app.agents.operational_results import render_diagnosis_evidence
+                    rag = self.results[rag_index][2] if rag_index is not None else MCPToolResult.json_result({"documents":[]})
+                    text, self.citations = render_diagnosis_evidence(result, rag, [],
+                        knowledge_summary=getattr(self, 'knowledge_summary', None),
+                        summary_citations=getattr(self, 'knowledge_summary_citations', []))
+                elif name in {"knowledge.search","web.search"} and rag_index is not None:
                     continue
-                knowledge_rendered = True
-                text = getattr(self, 'knowledge_summary', None)
-                if text is None:
-                    text = 'Chưa tổng hợp kết quả tài liệu ở lượt này; chưa có kết luận được xác minh.'
-                self.citations = getattr(self, 'knowledge_summary_citations', [])
-            elif name in {"farm.list", "farm.get"}:
-                text = render_farm_result(name, result, args)
-            else:
-                raw, payload = parse_tool_result(result)
-                text = render_operation(name, result,args=args,query=self.state.original) or format_simple_operational_tool_response(name, payload, raw, [], args=args)
-                if not text:
-                    from app.agents.structured_results import render_public_fields
-                    text = render_public_fields(name,payload if payload is not None else raw)
-            lines.append(text)
-            if name == 'irrigation.analyze_need':
-                from app.agents.irrigation_presentation import irrigation_presentation
-                _, data = parse_tool_result(result)
-                view = irrigation_presentation(data, failed=result.isError)
-            else:
-                view = None
-            presentation_blocks.append({'type': 'irrigation_analysis', 'data': view} if view else {'type': 'markdown', 'content': text})
+                elif name in {"knowledge.search","web.search"}:
+                    if knowledge_rendered:
+                        continue
+                    knowledge_rendered = True
+                    text = getattr(self, 'knowledge_summary', None)
+                    if text is None:
+                        text = 'Chưa tổng hợp kết quả tài liệu ở lượt này; chưa có kết luận được xác minh.'
+                    self.citations = getattr(self, 'knowledge_summary_citations', [])
+                elif name in {"farm.list", "farm.get"}:
+                    text = render_farm_result(name, result, args)
+                else:
+                    raw, payload = parse_tool_result(result)
+                    eff_query = self.state.original
+                    if name == "database.query_sensors" and len(self.requested_parts) > 1:
+                        obs_id = f"e{idx_res + 1}"
+                        bound_txts = [
+                            p_txt for p_key, p_txt in self.requested_parts.items()
+                            if obs_id in self.part_evidence.get(p_key, [])
+                        ]
+                        if bound_txts:
+                            eff_query = bound_txts[0]
+                    text = render_operation(name, result,args=args,query=eff_query) or format_simple_operational_tool_response(name, payload, raw, [], args=args)
+                    if not text:
+                        from app.agents.structured_results import render_public_fields
+                        text = render_public_fields(name,payload if payload is not None else raw)
+                lines.append(text)
+                if name == 'irrigation.analyze_need':
+                    from app.agents.irrigation_presentation import irrigation_presentation
+                    _, data = parse_tool_result(result)
+                    view = irrigation_presentation(data, failed=result.isError)
+                else:
+                    view = None
+                presentation_blocks.append({'type': 'irrigation_analysis', 'data': view} if view else {'type': 'markdown', 'content': text})
         if failure:
             lines.append(failure)
             if self.results:

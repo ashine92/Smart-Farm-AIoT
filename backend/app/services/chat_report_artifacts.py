@@ -28,25 +28,27 @@ def persist_markdown(title, content, context, farm_id_override=None):
     if not identity['request_id'] or not identity['farm_id'] or not identity['user_id']:
         raise ValueError('REPORT_CONTEXT_REQUIRED')
     body='# '+title+'\n\n'+content
+    body_bytes = body.encode('utf-8')
+    body_sha = hashlib.sha256(body_bytes).hexdigest()
     digest=hashlib.sha256(json.dumps({**identity,'title':title,'body':body},ensure_ascii=False,sort_keys=True).encode()).hexdigest()
     root=report_dir();root.mkdir(parents=True,exist_ok=True)
     path=root/(digest+'.md');manifest=root/(digest+'.json')
     if not path.exists():
-        with path.open('x',encoding='utf-8') as stream:stream.write(body)
+        with path.open('xb') as stream:stream.write(body_bytes)
     source_receipts=[ctx_receipt for key in getattr(context,'_report_source_execution_ids',[])
         if (ctx_receipt:=getattr(context,'_turn_provenance',{}).get(key)) and ctx_receipt.get('request_id')==context.request_id]
-    manifest.write_text(json.dumps({**identity,'title':title,'format':'markdown','sha256':hashlib.sha256(body.encode()).hexdigest(),
+    manifest.write_text(json.dumps({**identity,'title':title,'format':'markdown','sha256':body_sha,
         'provenance':source_receipts,'provenance_status':'provided' if source_receipts else 'not_provided'},ensure_ascii=False),encoding='utf-8')
-    if path.read_text(encoding='utf-8')!=body:raise ValueError('REPORT_PERSISTENCE_MISMATCH')
+    if path.read_bytes()!=body_bytes:raise ValueError('REPORT_PERSISTENCE_MISMATCH')
     from app.citations.provenance import record_source
     from datetime import datetime,timezone
     record_source('artifact','Artifact Markdown đã lưu và đối chiếu nội dung',state='derived',
         data_time=datetime.fromtimestamp(path.stat().st_mtime,timezone.utc).isoformat(),
         url='/api/v1/reports/download/'+path.name,
-        fields=[{'parameter':'sha256','value':hashlib.sha256(body.encode()).hexdigest()},
-                {'parameter':'size_bytes','value':len(body.encode())}],
+        fields=[{'parameter':'sha256','value':body_sha},
+                {'parameter':'size_bytes','value':len(body_bytes)}],
         limitations=['Tệp tồn tại và khớp nội dung; dữ liệu cấu thành vẫn giữ giới hạn nguồn.'])
-    return path.name,len(body.encode())
+    return path.name,len(body_bytes)
 
 
 def load_owned_report(filename,user_id):

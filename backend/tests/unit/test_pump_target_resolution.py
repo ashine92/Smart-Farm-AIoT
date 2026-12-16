@@ -137,8 +137,8 @@ def control_runtime(targets,monkeypatch):
     @asynccontextmanager
     async def db(): yield DB()
     monkeypatch.setattr('app.mcp.core.operational_policy.get_session_context',db)
-    moisture=AsyncMock(return_value=25.)
-    monkeypatch.setattr('app.mcp.core.operational_policy.current_safety',moisture)
+    fao56=AsyncMock(return_value={'dr_mm': 14.5, 'raw_mm': 22.5, 'taw_mm': 45.0, 'decision_status': 'NO_IRRIGATION_NEEDED', 'balance_status': 'OPTIMAL'})
+    monkeypatch.setattr('app.mcp.core.operational_policy.current_fao56_safety',fao56)
     monkeypatch.setattr('app.mcp.core.operational_policy.current_rain',AsyncMock(return_value=0))
     rpc=AsyncMock(return_value={'status':'transport_accepted','observed':False})
     monkeypatch.setattr('app.services.device_command_service.DeviceCommandService._dispatch_rpc',rpc)
@@ -147,7 +147,7 @@ def control_runtime(targets,monkeypatch):
         return await tool_registry._execute_internal(name,arguments,timeout,context,current_tool_context.get())
     monkeypatch.setattr(tool_registry,'execute',execute)
     monkeypatch.setenv('SKIP_DB_LOGGING','1')
-    return NS(e=e,device=device,rpc=rpc,moisture=moisture)
+    return NS(e=e,device=device,rpc=rpc,fao56=fao56)
 
 
 @pytest.mark.asyncio
@@ -167,7 +167,7 @@ async def test_mapping_approval_and_fresh_checks_never_double_execute(control_ru
     r.rpc.assert_not_awaited()
     if mode=='expired': pending.expires_at=datetime.now(timezone.utc)-timedelta(seconds=1)
     if mode=='changed_mapping': r.device.metadata_['pump_control']['coil_name']='different_coil'
-    if mode=='changed_safety': r.moisture.return_value=50.
+    if mode=='changed_safety': r.fao56.return_value={'dr_mm': 0.0, 'decision_status': 'POSSIBLE_EXCESS_WATER', 'balance_status': 'SURPLUS'}
     if mode=='changed_permission': e.ctx.permissions.remove('device.control')
     result=await tool_registry.confirm_and_execute(pending.action_id,'reject' if mode=='reject' else 'confirm')
     if mode=='approve':

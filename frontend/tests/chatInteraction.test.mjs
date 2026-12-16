@@ -150,3 +150,17 @@ test('terminal finalized continuation cannot be overwritten by a late contradict
   assert.equal(updated[1].interactionResults[0].message, '### Lịch sử trạng thái bơm\n\nKết quả hoàn tất.');
   assert.equal(updated[1].interactionResults[0].stop_reason, 'ANSWER');
 });
+
+test('selection request omits selected_farm_id when ALL or when selecting farm_id itself', () => {
+  const stationSelect = { kind: 'selection', tool_name: 'pump.get_history', field: 'device_id', action_id: 'sel-dev', session_id: 'sess-1' };
+  const reqAll = interactionRequest(stationSelect, 'confirm', 'dev-uuid-1', 'sess-1', 'ALL');
+  assert.equal(reqAll.url, '/api/v1/chat/actions/select');
+  assert.deepEqual(reqAll.body, { action_id: 'sel-dev', session_id: 'sess-1', choice_id: 'dev-uuid-1' });
+  assert.equal('selected_farm_id' in reqAll.body, false);
+
+  const farmSelect = { kind: 'selection', tool_name: 'pump.get_history', field: 'farm_id', action_id: 'sel-farm', session_id: 'sess-1' };
+  const reqFarm = interactionRequest(farmSelect, 'confirm', 'farm-b', 'sess-1', 'farm-a');
+  assert.deepEqual(reqFarm.body, { action_id: 'sel-farm', session_id: 'sess-1', choice_id: 'farm-b' });
+  assert.equal('selected_farm_id' in reqFarm.body, false);
+});
+
