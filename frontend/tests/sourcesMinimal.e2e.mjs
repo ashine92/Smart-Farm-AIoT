@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH });
+const folder = new URL('../../outputs/sources-minimal/', import.meta.url); await mkdir(folder, { recursive: true });
+const results = [];
+try {
+  for (const theme of ['light', 'dark']) for (const width of [1280, 390]) {
+    const context = await browser.newContext({ viewport: { width, height: 850 }, reducedMotion: 'reduce', colorScheme: theme });
+    await context.addInitScript(theme => document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.toggle('dark', theme === 'dark')), theme);
+    const page = await context.newPage(), errors = [], requests = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('https://**/*', route => route.abort());
+    await page.route('**/api/**', route => { requests.push(route.request().url()); return route.abort(); });
+    await page.route('**/__sources-minimal', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module">import RefreshRuntime from '/@react-refresh';RefreshRuntime.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;</script><script type="module" src="/tests/fixtures/SourcesMinimalProbe.jsx"></script></body></html>` }));
+    await page.goto(process.env.TEST_BASE_URL + '/__sources-minimal', { waitUntil: 'networkidle' });
+    const panel = page.getByRole('region', { name: 'Nguồn dữ liệu và tài liệu tham chiếu' });
+    await panel.locator(':scope > details > summary').waitFor();
+    assert.equal(await panel.locator(':scope > details').getAttribute('open'), null);
+    assert.equal(await panel.getByText('Sổ tay canh tác dứa MD2', { exact: true }).isVisible(), false);
+    await page.screenshot({ path: fileURLToPath(new URL(`collapsed-${width}-${theme}.png`, folder)) });
+    await panel.locator(':scope > details > summary').focus(); await page.keyboard.press('Enter');
+    await panel.getByText('Sổ tay canh tác dứa MD2', { exact: true }).waitFor();
+    assert.equal(await panel.locator('.sf-source').count(), 3);
+    assert.doesNotMatch(await panel.innerText(), /SELECT|McpTool|exec-private|farm-private|unspecified|không dùng thời điểm|0 %/);
+    await page.screenshot({ path: fileURLToPath(new URL(`expanded-${width}-${theme}.png`, folder)) });
+    await panel.getByRole('button', { name: 'Xem thêm 2 nguồn', exact: true }).click();
+    assert.equal(await panel.locator('.sf-source').count(), 5);
+    await panel.getByText('FAO-56', { exact: true }).click();
+    await panel.getByText('Tài liệu tham khảo được khai báo, chưa đối chiếu trực tiếp.', { exact: true }).waitFor();
+    await panel.getByRole('button', { name: 'Thu gọn danh sách', exact: true }).click();
+    await panel.locator(':scope > details > summary').click();
+    await page.getByRole('button', { name: '[1]', exact: true }).click();
+    await panel.getByRole('button', { name: 'Xem tài liệu', exact: true }).waitFor();
+    await panel.locator('.sf-source').first().locator('summary').click();
+    await panel.locator(':scope > details > summary').click();
+    await page.getByRole('button', { name: '[2]', exact: true }).click();
+    await panel.getByRole('button', { name: 'Xem tài liệu', exact: true }).waitFor();
+    await panel.getByRole('button', { name: 'Xem tài liệu', exact: true }).click();
+    const calls = await page.evaluate(() => window.probeDocumentCalls);
+    assert.equal(calls.length, 1); assert.equal(calls[0].source.document_id, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+    assert.equal(calls[0].source.version, 'v1'); assert.equal(calls[0].source.content_hash, 'fixture-hash');
+    assert.equal(requests.length, 0, 'Disclosures never fetch data or rerun a tool');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.screenshot({ path: fileURLToPath(new URL(`detail-${width}-${theme}.png`, folder)) });
+    assert.deepEqual(errors, []);
+    results.push({ theme, width, passed: true, defaultCollapsed: true, keyboardDisclosure: true, inlineCitation: true, documentIdentityPreserved: true, automaticRequests: 0 });
+    console.log(`PASS minimal sources ${theme} ${width}`);
+    await context.close();
+  }
+} finally { await browser.close(); await writeFile(new URL('results.json', folder), JSON.stringify(results, null, 2)); }

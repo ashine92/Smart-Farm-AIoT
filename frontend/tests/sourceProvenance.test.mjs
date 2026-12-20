@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rolldown } from 'rolldown';
 import { safeSourceUrl,provenanceForMessage,mergeReceiptSources,documentSourceUrl } from '../src/lib/sourceProvenance.js';
+import {sourceRows, sourceDate} from '../src/lib/sourcePresentation.js';
 const entry=fileURLToPath(new URL('./__source-render.jsx',import.meta.url)).replaceAll('\\','/');
 const source=`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import SourcesPanel from ${JSON.stringify(fileURLToPath(new URL('../src/components/citations/SourcesPanel.jsx',import.meta.url)))};export const render=(props)=>renderToStaticMarkup(<SourcesPanel {...props}/>);`;
 const bundle=await rolldown({input:entry,platform:'node',plugins:[{name:'source-render',resolveId(id){if(id.replaceAll('\\','/')===entry)return entry;if(id.endsWith('.css'))return '\0css';},load(id){if(id===entry)return source;if(id==='\0css')return 'export default {};';}}]});
@@ -33,33 +34,44 @@ test('no automatic URL fetch, unsafe URLs and private arbitrary endpoints are re
  assert.equal(documentSourceUrl('e1','content'),null);
  assert.match(documentSourceUrl('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','content',{version:'v1',content_hash:'hash'}),/expected_hash=hash&expected_version=v1/);
 });
-test('UI distinguishes data sources, declarations and unavailable measurement time while hiding internal method jargon; zero is kept',()=>{
- const value=structuredClone(receipt);value.data_mode='SIMULATED';value.references=[{source_id:'ref-FAO',title:'FAO-56 khai báo trong code',verification:'declared',supports:'Chưa đối chiếu đoạn tài liệu.'}];
- value.data_sources.push({source_id:'src-kr',source_type:'knowledge_retrieval',label:'Truy hồi tri thức và bộ lọc thực tế',fields:[{parameter:'actual_legs',value:['bge_dense_learned_sparse','bm25']},{parameter:'approval_filter',value:'database_pre_and_post'}]});
- value.transformations=[{method:'Truy hồi và hợp nhất evidence theo service metadata',outputs:['retrieved evidence'],details:{actual_legs:['bge_dense_learned_sparse','bm25'],fallback_used:false,approval_filter:'database_pre_and_post'},limitations:['Nhánh fallback được ghi riêng; không gọi mọi fallback là hybrid thành công.']}];
- const html=render({provenance:[value]});assert.match(html,/Nguồn dữ liệu &amp; Tài liệu tham chiếu/);assert.match(html,/Chỉ khai báo tham chiếu/);assert.match(html,/SIMULATED/);assert.match(html,/0 mm/);assert.match(html,/không dùng thời điểm truy xuất thay thế/);
- assert.doesNotMatch(html,/<pre|"source_id":|"data_sources":|Đã được chứng nhận|Nguồn tin cậy|Phương pháp và giả định|Truy hồi và hợp nhất evidence|actual_legs|bge_dense_learned_sparse|approval_filter|Nhánh fallback được ghi riêng/);
+test('minimal sources are collapsed and hide execution metadata and measurements',()=>{
+ const value=structuredClone(receipt);value.data_mode='SIMULATED';value.references=[{source_id:'ref-FAO',title:'FAO-56',verification:'declared',supports:'Chưa đối chiếu đoạn tài liệu.'}];
+ value.data_sources.push({source_id:'src-kr',source_type:'knowledge_retrieval',label:'Truy hồi nội bộ',fields:[{parameter:'actual_legs',value:['bm25']}]});
+ const html=render({provenance:[value]});
+ assert.match(html,/Nguồn tham khảo/);assert.match(html,/Mô phỏng/);assert.match(html,/Thông tin nông trại/);assert.match(html,/chưa đối chiếu trực tiếp/);
+ assert.doesNotMatch(html,/<details[^>]*\sopen(?:[\s=>])|SELECT|source_id|exec-a|farm-a|actual_legs|Chế độ dữ liệu|không dùng thời điểm|0 mm|Chi tiết thực thi/);
+ assert.equal(sourceRows([], [value])[0].source.fields[0].value,0,'Original measured zero is retained in the source object');
 });
-test('legacy, empty, failed and missing metadata render honestly without inventing sources',()=>{
+
+test('legacy missing source state stays brief; absent source data stays absent',()=>{
  const old=provenanceForMessage({trace:[{phase:'execution',tool:'plugin.old',tool_call_id:'old',status:'error'}]});
- const html=render({provenance:old});assert.match(html,/Kết quả lịch sử chưa lưu thông tin nguồn/);assert.match(html,/chưa cung cấp tài liệu tham chiếu/);
- assert.doesNotMatch(html,/ThingsBoard|Open-Meteo|PostgreSQL/);
+ const html=render({provenance:old});assert.match(html,/Câu trả lời này chưa lưu thông tin nguồn/);
+ assert.doesNotMatch(html,/ThingsBoard|Open-Meteo|PostgreSQL|0 nguồn/);
  assert.equal(render({citations:[],provenance:[]}), '');
 });
 
-test('provider time without an offset is preserved rather than interpreted in browser timezone',()=>{
- const value=structuredClone(receipt);value.data_sources[0].data_time='2026-12-09T09:00';
- assert.match(render({provenance:[value]}),/2026-12-09T09:00 \(theo múi giờ nguồn; chưa có UTC offset\)/);
- value.data_sources[0].data_time='2026-12-09T02:00:00Z';
- assert.match(render({provenance:[value]}),/GMT\+7/);
+test('time is only shown when provided and unknown provider timezone is not guessed',()=>{
+ assert.equal(sourceDate(null),null);
+ assert.equal(sourceDate('2026-12-09T09:00'),'2026-12-09T09:00');
+ assert.match(sourceDate('2026-12-09T02:00:00Z'),/09:00/);
+ assert.doesNotMatch(render({provenance:[receipt]}),/thời điểm đo|UTC|GMT|exec-a/);
 });
 
-test('provenance reuses legacy source rows without promoting declarations or discarding technical data',()=>{
- const value=structuredClone(receipt);value.references=[{source_id:'declared-method',title:'Phương pháp được khai báo',verification:'declared'}];
- const html=render({provenance:[value]});
- assert.match(html,/ag-sources__header-btn/);assert.match(html,/ag-sources__count/);assert.match(html,/ag-source-card__trigger/);
- assert.match(html,/Chi tiết thực thi và phạm vi truy vấn/);assert.match(html,/exec-a/);assert.match(html,/Chỉ khai báo tham chiếu/);
- assert.doesNotMatch(html,/<details[^>]*\sopen(?:[\s=>])/);
+test('source rows keep document identity, deduplicate matching citations and retain versioned references',()=>{
+ const doc={source_type:'rag_document',document_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',title:'Sổ tay dứa',version:'v1',content_hash:'hash',physical_page:12};
+ const reference={...doc,source_id:'ref-doc'};
+ const rows=sourceRows([doc],[{...receipt,data_sources:[],references:[reference]}]);
+ assert.equal(rows.length,1);assert.equal(rows[0].citationIndex,1);assert.equal(rows[0].page,12);assert.equal(rows[0].source.content_hash,'hash');
+ assert.deepEqual(sourceRows([doc,{...doc,citation_index:2}])[0].citationIndices,[1,2]);
+ assert.equal(sourceRows([doc],[{...receipt,data_sources:[],references:[{...reference,version:'v2'}]}]).length,2);
+ const html=render({citations:[doc],onOpenDocument:()=>{}});assert.match(html,/ag-cite-msg-1/);assert.match(html,/Xem tài liệu/);assert.doesNotMatch(html,/exec-a|Chi tiết thực thi/);
+});
+
+test('only three sources render before show-more; unsafe URLs never become links',()=>{
+ const citations=Array.from({length:5},(_,index)=>({title:`Nguồn ${index+1}`,source_type:'web_search',url:`https://source.example.invalid/${index}`}));
+ const html=render({citations});assert.match(html,/Xem thêm 2 nguồn/);assert.doesNotMatch(html,/Nguồn 4|Nguồn 5/);
+ const unsafe=render({citations:[{title:'Unsafe',source_type:'web_search',url:'javascript:alert(1)'}]});assert.doesNotMatch(unsafe,/href=|javascript:/);
+ assert.equal(sourceRows([], [{...receipt,data_sources:[{source_id:'registry',source_type:'database',label:'Bản ghi McpTool',fields:[{parameter:'operation',value:'SELECT'}]}]}])[0].title,'Dữ liệu hệ thống');
 });
 
 test('streaming execution is not classified as legacy provenance and omits noisy missing-source banner',()=>{

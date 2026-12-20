@@ -1,0 +1,102 @@
+/* Hallmark · scope: component · theme: botanical-ledger (project) · signature: quiet source list · material: existing source metadata · inference: farm users, find the original, utilitarian */
+/* Hallmark · critique: remove technical prose and nested cards; retain explicit source links, declared-reference labels, keyboard focus and mobile wrapping. */
+/* Hallmark · verification: bundled references and sloplint script are absent; build, functional tests and rendered light/dark mobile checks replace unavailable automation without claiming a sloplint pass. */
+:root {
+  --sf-source-clear: transparent;
+  --sf-source-ink: var(--ledger-ink);
+  --sf-source-muted: var(--ledger-muted);
+  --sf-source-rule: var(--ledger-rule);
+  --sf-source-hover: var(--ledger-well);
+  --sf-source-action: var(--ledger-sage-ink);
+  --sf-source-focus: var(--ledger-focus);
+  --sf-source-notice: var(--ledger-amber-ink);
+}
+
+.sf-sources {
+  width: 100%;
+  max-width: 46rem;
+  min-width: 0;
+  margin-block: 12px 0;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--sf-source-rule);
+  color: var(--sf-source-ink);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.sf-sources summary { list-style: none; cursor: pointer; }
+.sf-sources summary::-webkit-details-marker { display: none; }
+.sf-sources__summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 4px;
+  color: var(--sf-source-muted);
+  font-weight: 500;
+}
+.sf-sources__summary:hover { color: var(--sf-source-action); }
+.sf-sources__count { font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 400; }
+.sf-sources__notice { color: var(--sf-source-notice); font-size: 12px; font-weight: 400; }
+.sf-sources__chevron, .sf-source__chevron { flex-shrink: 0; transition: transform var(--dur-micro) var(--ease-out); }
+.sf-sources > details[open] > summary > .sf-sources__chevron,
+.sf-source > details[open] > summary > .sf-source__chevron { transform: rotate(180deg); }
+.sf-sources__list { list-style: none; padding: 0; margin: 4px 0 0; }
+.sf-source { margin: 0; padding: 0; min-width: 0; border-block-end: 1px solid var(--sf-source-rule); }
+.sf-source:last-child { border-block-end: 0; }
+.sf-source__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  min-width: 0;
+  padding: 8px 4px;
+  border-radius: 4px;
+}
+.sf-source__heading > svg { flex-shrink: 0; color: var(--sf-source-muted); }
+.sf-source summary:hover { background: var(--sf-source-hover); }
+.sf-source__name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.sf-source__kind { color: var(--sf-source-muted); font-size: 12px; flex-shrink: 0; }
+.sf-source__detail { padding: 0 4px 12px 30px; min-width: 0; }
+.sf-source__detail p { margin: 0 0 8px; }
+.sf-source__note { font-size: 12px; color: var(--sf-source-muted); }
+.sf-source__excerpt { max-width: 60ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sf-source__actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.sf-source__link, .sf-sources__more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 100%;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 0;
+  background: var(--sf-source-clear);
+  color: var(--sf-source-action);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sf-source__link:hover, .sf-sources__more:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sf-sources :is(summary, button, a):focus-visible { outline: 2px solid var(--sf-source-focus); outline-offset: 3px; }
+.sf-sources :is(button, a):active { opacity: 0.75; }
+.sf-sources :is(button, a):disabled { opacity: 0.5; cursor: default; }
+.sf-sources__empty { margin: 4px 0 8px; color: var(--sf-source-muted); }
+@media (max-width: 480px) {
+  .sf-source__heading { flex-wrap: wrap; gap: 6px 8px; }
+  .sf-source__name { flex-basis: calc(100% - 50px); }
+  .sf-source__kind { margin-inline-start: 24px; }
+  .sf-source__chevron { margin-inline-start: auto; }
+  .sf-source__detail { padding-inline-start: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-sources__chevron, .sf-source__chevron { transition: none; }
+}
