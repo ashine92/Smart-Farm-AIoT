@@ -69,12 +69,113 @@ def _expand_source_numbers(snippet: str) -> set[str]:
     return raw | {_canon_num(n) for n in raw}
 
 
+from contextvars import ContextVar
+
+# 2026-12-20 (judge analysis 2b): while the data interpretation step runs, numbers the user wrote in the question
+# ("chiều nay dự báo mưa 25 mm") may be restated; they are the user's own premise, not a claimed measurement.
+USER_STATED_TEXT: ContextVar[str] = ContextVar('USER_STATED_TEXT', default='')
+
+# A user-stated number may be restated only when the statement says it is the user's figure, not a verified one.
+_USER_ATTRIBUTION = re.compile(r'(?:theo|như|mức|con số|số liệu)\s+(?:bạn|anh|chị|người dùng)\s+(?:đã\s+)?(?:nêu|cho biết|nói|đưa ra|cung cấp|đề cập)'
+                               r'|(?:bạn|anh|chị|người dùng)\s+(?:đã\s+)?(?:nêu|cho biết|nói|đưa ra|cung cấp|đề cập)', re.I)
+
+_DIFF_WORDS = re.compile(r'chênh|lệch|hiệu số|tổng|cộng|cao hơn|thấp hơn|nhiều hơn|ít hơn|difference|total', re.I)
+_HALF_WORDS = re.compile(r'một nửa|nửa|1/2|50\s*%|gấp đôi|half|double', re.I)
+
+
+_UNIT_WORDS = (('%', r'%|điểm\s*%|phần\s*trăm'), ('°C', r'°\s*C|độ\s*C'), ('m³', r'm³|m3|mét\s*khối'),
+               ('mm', r'mm'), ('m/s', r'm/s'), ('phút', r'phút'), ('giờ', r'giờ|tiếng'), ('lít', r'lít|\bl\b'))
+_KEY_UNITS = (('phút', r'minute|_min\b'), ('giờ', r'hour'), ('m³', r'_m3|volume'), ('m/s', r'wind|_ms\b'),
+              ('°C', r'temp'), ('%', r'humid|moisture|_pct|percent|probab'), ('mm', r'_mm\b|rain|precip|et0|depth'),
+              ('lít', r'litre|liter|_l\b'))
+_NUM = r'-?\d+(?:[.,]\d+)?'
+
+
+def _unit_of_words(text: str) -> str | None:
+    for unit, pattern in _UNIT_WORDS:
+        if re.match(rf'\s*(?:{pattern})', text or '', re.I):
+            return unit
+    return None
+
+
+def number_units(snippet: str) -> dict[float, set[str]]:
+    """Units the source attaches to each of its numbers: from a JSON key ("duration_minutes": 120) or from the
+    unit written after the number ("19.2%", "4.0 m³")."""
+    units: dict[float, set[str]] = {}
+    for m in re.finditer(rf'"?([A-Za-z_][\w]*)"?\s*[:=]\s*({_NUM})', snippet or ''):
+        unit = next((u for u, p in _KEY_UNITS if re.search(p, m[1], re.I)), None)
+        if unit:
+            units.setdefault(float(m[2].replace(',', '.')), set()).add(unit)
+    for m in re.finditer(rf'({_NUM})(?=\s*(?:%|°|m³|m3|mm|m/s|phút|giờ|lít))', snippet or ''):
+        unit = _unit_of_words((snippet or '')[m.end():m.end() + 12])
+        if unit:
+            units.setdefault(float(m[1].replace(',', '.')), set()).add(unit)
+    return units
+
+
+def _claim_unit(value: float, claim_text: str) -> str | None:
+    for m in re.finditer(_NUM, claim_text or ''):
+        try:
+            if abs(float(m[0].replace(',', '.')) - value) < 1e-9:
+                unit = _unit_of_words((claim_text or '')[m.end():m.end() + 14])
+                if unit:
+                    return unit
+        except ValueError:
+            continue
+    return None
+
+
+def _derived_number(value: float, sources: list[float], claim_text: str, units: dict | None = None) -> bool:
+    """2026-12-20/21 (2a; owner decision 2): a number the statement itself says it computed (a difference/sum
+    it names, or a half/double it names) is supported only when one such operation on numbers of the cited
+    source reproduces it AND the result's unit, written in the statement, is the unit the source gives every
+    operand (no minutes from cubic metres, no °C minus %). A result without a written unit is not accepted."""
+    if len(sources) > 40:
+        return False
+    unit = _claim_unit(value, claim_text)
+    if unit is None:
+        return False
+    units = units or {}
+    same = [a for a in sources if unit in units.get(a, set())]
+    close = lambda x: abs(x - value) <= max(0.05, abs(value) * 0.005)
+    if _DIFF_WORDS.search(claim_text or ''):
+        if any(close(abs(a - b)) or close(a + b) for i, a in enumerate(same) for b in same[i + 1:]):
+            return True
+    if _HALF_WORDS.search(claim_text or ''):
+        if any(close(a / 2) or close(a * 2) for a in same):
+            return True
+    return False
+
+
+# Names of methods/standards/forms (FAO-56, ISO-9001, SENSOR_2) are identifiers, not quantities.
+_IDENTIFIER = re.compile(r'\b[A-Za-z]{2,}[-_]\d+\b')
+
+
 def _numbers_supported(claim_text: str, snippet: str) -> bool:
-    claim_nums = _extract_numbers(claim_text)
+    claim_nums = _extract_numbers(_IDENTIFIER.sub(' ', claim_text or ''))
     if not claim_nums:
         return True
     src_nums = _expand_source_numbers(snippet)
-    return all(n in src_nums or _canon_num(n) in src_nums for n in claim_nums)
+    user_nums = _expand_source_numbers(USER_STATED_TEXT.get() or '') if _USER_ATTRIBUTION.search(claim_text or '') else set()
+    values = []
+    for raw in src_nums:
+        try:
+            values.append(float(raw))
+        except ValueError:
+            pass
+    values = sorted(set(values))
+    units = number_units(snippet)
+
+    def ok(n):
+        if n in src_nums or _canon_num(n) in src_nums:
+            return True
+        if n in user_nums or _canon_num(n) in user_nums:
+            return True
+        try:
+            return _derived_number(float(n), values, claim_text, units)
+        except ValueError:
+            return False
+    return all(ok(n) for n in claim_nums)
 
 
 def collect_candidates(turn, tools=('knowledge.search',), *, observation_start=0, include_prior_telemetry=True):
@@ -106,6 +207,58 @@ def collect_candidates(turn, tools=('knowledge.search',), *, observation_start=0
             prior_cand.evidence_id = f'EV{idx}'
             candidates.append(prior_cand)
     return candidates
+
+
+def collect_evidence_candidates(turn):
+    """C2.1/C1.1 (2026-12-19): verified non-document evidence for composing an answer.
+
+    Sources: valid tool results of this turn; verified read-only results and knowledge passages of
+    recent turns of this conversation within the active farm (never after the user changed farm or
+    device); and the backend's operating-policy source when a part asks about the system or an
+    operation. Every statement generated from them must cite one and pass validate_summary."""
+    from app.agents.tool_necessity import classify_part_intent, system_policy_candidates
+    from app.mcp.core.context import current_tool_context
+    steps = [dict(tool=o['tool'], status='success', output_data=turn.evidence_store[o['id']],
+                  arguments=o.get('arguments') or {}, args=o.get('arguments') or {})
+             for o in turn.state.observations
+             if not o['is_error'] and o['id'] in turn.evidence_store and o['tool'] != 'web.search']
+    current_keys = {o.get('fingerprint') for o in turn.state.observations if not o['is_error']}
+    target_changed = bool(getattr(turn, '_target_changed', lambda: False)())
+    if not target_changed:
+        if getattr(turn, '_prior_results', None) is None and hasattr(turn, '_prior_turn_result'):
+            turn._prior_turn_result('')
+        ctx = current_tool_context.get()
+        active = str(getattr(ctx, 'active_farm_id', '') or '') if ctx is not None else ''
+        for key, item in (getattr(turn, '_prior_results', None) or {}).items():
+            if key in current_keys:
+                continue
+            if str((item.get('arguments') or {}).get('farm_id') or active) != active:
+                continue
+            steps.append(dict(tool=item['tool'], status='success', output_data=item['output'],
+                              arguments=item.get('arguments') or {}, args=item.get('arguments') or {}))
+        prior_docs = getattr(turn, '_prior_knowledge_results', lambda: [])() or []
+        for item in prior_docs:
+            steps.append(dict(tool='knowledge.search', status='success', output_data=item['output']))
+    candidates = Citations.collect_evidence_from_trace(steps)
+    intents = {classify_part_intent(t) for t in (turn.requested_parts or {}).values()}
+    touches_control = any(n == 'device.control' for n, _, _ in getattr(turn, 'results', []))
+    if intents & {'system_mechanism', 'operation'} or touches_control:
+        candidates.extend(system_policy_candidates(len(candidates) + 1))
+    for index, candidate in enumerate(candidates, 1):
+        candidate.candidate_index = index
+        candidate.evidence_id = f'EV{index}'
+    return candidates
+
+
+def knowledge_abstention(parts) -> str:
+    titles = '; '.join(str(t).strip().rstrip('?.') for t in (parts or {}).values() if str(t).strip())
+    return ('Chưa có bằng chứng tài liệu hợp lệ cho phần: ' + titles + '.') if titles else \
+        'Chưa có bằng chứng tài liệu hợp lệ cho phần cần tra cứu tài liệu.'
+
+
+def user_record_parts(turn):
+    from app.agents.tool_necessity import classify_part_intent
+    return {k: t for k, t in (getattr(turn, 'requested_parts', None) or {}).items() if classify_part_intent(t) == 'user_record'}
 
 
 def knowledge_parts(turn):
@@ -166,6 +319,10 @@ def synthesis_context(turn, candidates, output_tokens, parts_override=None):
         'coverage_policy': 'Evaluate each part from the source bodies; retrieval coverage is not answer coverage.',
         'sources': sources,
     }
+    if USER_STATED_TEXT.get():
+        payload['user_stated_values_policy'] = ('Numbers written in original_request are the user\'s own premise, not verified '
+                                                'data. Restate one only as the user\'s figure, e.g. "mức mưa 25 mm bạn nêu", '
+                                                'never as a measurement or forecast value.')
     if compatibility.get('active'):
         payload['cross_turn_comparison'] = {
             'compatible': compatibility['compatible'],
@@ -237,13 +394,31 @@ def _clean_statement_text(raw_text):
     return clean
 
 
+_UNIT_QUANTITIES = {
+    '°': re.compile(r'nhiet do|temperature|\btemp|_c\b|celsius', re.I),
+    '%': re.compile(r'do am|humidity|soil_moisture|probability|xac suat|_pct|percent', re.I),
+}
+
+
+def unit_supported(text: str, snippet: str) -> bool:
+    """2026-12-20 (DS57): a unit is supported when the source shows it, or when the source's field is the
+    quantity that unit measures (a temperature field in °C, a humidity/probability field in %). The numbers
+    themselves are still checked against the source."""
+    from app.sensors.sensor_registry import strip_accents
+    plain = strip_accents(snippet or '').lower()
+    for unit, quantity in _UNIT_QUANTITIES.items():
+        if unit in (text or '') and unit not in (snippet or '') and not quantity.search(plain):
+            return False
+    return True
+
+
 def _candidate_check_error(text: str, candidate, min_support: float = 0.15) -> str | None:
     from app.agents.knowledge_grounding import scope_error
     from app.agents.action_contract import words
     from app.agents.prior_turn_evidence import telemetry_claim_error
     if any(words(text) == words(label) for label in (candidate.title, candidate.section) if label):
         return 'SYNTHESIS_TITLE_AS_ANSWER'
-    if ('%' in text and '%' not in candidate.snippet) or ('°' in text and '°' not in candidate.snippet):
+    if not unit_supported(text, candidate.snippet):
         return 'SYNTHESIS_UNSUPPORTED_UNIT'
     if not _numbers_supported(text, candidate.snippet):
         return 'SYNTHESIS_UNSUPPORTED_NUMBER'
@@ -537,7 +712,8 @@ _LIMITATION_CUES = (
 def validate_summary(draft, candidates):
     if not isinstance(draft, str) or not draft.strip() or draft.lstrip().startswith(('{', '```')):
         raise ValueError('SYNTHESIS_NOT_PROSE')
-    if re.search(r'!?\[[^\]]*\]\([^)]*\)|<[^>]+>', draft):
+    # A tag is '<name …>' / '</name>'; comparison signs such as 'Dr <= 0 mm … (>= 15 mm)' are not HTML.
+    if re.search(r'!?\[[^\]]*\]\([^)]*\)|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>', draft):
         raise ValueError('SYNTHESIS_GENERATED_LINK_OR_HTML')
     # A legitimate missing-topic notice must not trigger the shared manager's
     # whole-answer insufficient-evidence shortcut and discard valid other claims.
@@ -622,7 +798,9 @@ async def _validated_generation(turn, candidates, parts, started, *, targeted_re
             if not attempt:raise ValueError('SYNTHESIS_CONTEXT_BUDGET')
             break
         if attempt:
-            turn.trace('synthesis_repair',status='started',tool_access=False,max_attempts=1,reason_code=first_error)
+            turn.trace('synthesis_repair',status='started',tool_access=False,max_attempts=1,reason_code=first_error,
+                       rejected_detail=[{k:str(v)[:240] for k,v in r.items()} for r in
+                                        (diagnostics.get('rejected_statements') or [])[:4] if isinstance(r,dict)])
         response = None
         try:
             response = await bounded(turn.complete_model_decision(history,settings,purpose='synthesis_repair' if attempt else 'synthesis'),limit,turn.stop)
@@ -678,14 +856,48 @@ async def _validated_generation(turn, candidates, parts, started, *, targeted_re
         history, _ = synthesis_context(turn,candidates,tokens,parts_override=parts)
         repair_options = _protocol_source_options(parts,candidates,diagnostics['source_indices_by_part'],turn.state.original)
         settings.format = summary_schema(parts,len(candidates),repair_options,allow_cross_source=allow_cross)
+        hints = number_source_hints(diagnostics['rejected_statements'], candidates, repair_options)
+        if any(_CJK.search(str(r.get('text') or '')) for r in diagnostics['rejected_statements'] if isinstance(r, dict)):
+            # 2026-12-20: a degenerate first output (CJK punctuation only) repeats at temperature 0; the one repair
+            # samples with a fixed seed instead, so the run stays reproducible.
+            settings.options = {**(settings.options or {}), 'temperature': 0.3, 'seed': 7}
         history.add_user_message(json.dumps({'kind':'synthesis_validation','reason_code':error,
             'requested_parts':parts,'unresolved_parts':list(fallback[3]),
             'allowed_source_indices_by_part':repair_options,
             'rejected_statements':diagnostics['rejected_statements'],
+            **({'number_source_hints':hints} if hints else {}),
             'accepted_claims_by_part':diagnostics['lines_by_part'],
             'instruction':'Read ALL source bodies again, including tables and following paragraphs. A previous empty statement is not proof of missing evidence. Answer EVERY requested part separately, even if its answer was already mentioned in another part. For timing give times; for fertilizer division give the fertilizer shares in the SAME protocol. Use allowed_source_indices_by_part. Keep each document, cultivar, stage, amount and unit separate. Return statements: [] only if these sources really lack the answer. Do not echo titles/questions, infer quantities, create citations or call tools.'},ensure_ascii=False))
     diagnostics['generation_error'] = first_error or 'SYNTHESIS_REPAIR_BUDGET'
     return (*fallback,diagnostics)
+
+
+_CJK = re.compile(r'[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]')
+
+
+def number_source_hints(rejected, candidates, options):
+    """For a statement rejected for an unsupported number: which allowed sources do contain that number, so the
+    repair can cite the right source or drop the number. Nothing is accepted here; validation reruns as usual."""
+    hints = []
+    for item in rejected or []:
+        if not isinstance(item, dict) or item.get('reason_code') != 'SYNTHESIS_UNSUPPORTED_NUMBER' or not item.get('text'):
+            continue
+        try:
+            cited = candidates[int(item.get('source_index')) - 1].snippet
+        except (TypeError, ValueError, IndexError):
+            cited = ''
+        have = _expand_source_numbers(cited)
+        for number in sorted(_extract_numbers(item['text'])):
+            if number in have or _canon_num(number) in have:
+                continue
+            found = [i for i in (options or {}).get(item.get('part_id'), range(1, len(candidates) + 1))
+                     if 0 < i <= len(candidates) and (number in _expand_source_numbers(candidates[i - 1].snippet)
+                                                     or _canon_num(number) in _expand_source_numbers(candidates[i - 1].snippet))]
+            hints.append({'number': number, 'cited_source_index': item.get('source_index'),
+                          'found_in_source_indices': found,
+                          'instruction': 'cite a source that contains this number, or remove the number'
+                                         if found else 'no source contains this number; remove it'})
+    return hints[:8]
 
 
 async def _review_unanswered_parts(turn,candidates,parts,started,rendered,details,review_parts):
@@ -807,9 +1019,29 @@ async def synthesize_knowledge(turn):
             cand.evidence_id = f'EV{idx}'
             candidates.append(cand)
         used_web_only = bool(web_candidates) and not internal_candidates
+        # A fact the user stated is acknowledged deterministically, never "synthesized" (C2.1).
+        recorded = user_record_parts(turn)
+        parts = {k: t for k, t in parts.items() if k not in recorded}
+        if not parts:
+            turn.knowledge_summary = None
+            turn.knowledge_synthesis_outcome = {'kind': 'validated', 'missing_parts': {}, 'reason_code': None,
+                                                'answered_parts': list(recorded)}
+            status, reason = 'success', 'USER_RECORD_ONLY'
+            if turn.state.reason in {'ANSWER', 'SYNTHESIS_PENDING', 'SYNTHESIS_PARTIAL'}:
+                turn.state.reason = 'ANSWER'
+            return
+        if not candidates:
+            # C2.1: no document evidence. Answer what verified tool data, earlier turns of this
+            # conversation or the policy source support; only knowledge parts stay unanswered.
+            candidates = collect_evidence_candidates(turn)
+            if candidates:
+                turn.knowledge_summary_mode = 'tool_evidence'
         if not candidates:
             notice = _latest_web_notice(turn)
-            base_msg = 'Chưa có bằng chứng tài liệu hợp lệ để tổng hợp câu trả lời cho yêu cầu này.'
+            # C2.1: the abstention names only the parts that needed documents.
+            from app.agents.tool_necessity import is_knowledge_part
+            doc_parts = {k: t for k, t in parts.items() if is_knowledge_part(t)}
+            base_msg = knowledge_abstention(doc_parts) if doc_parts else ''
             turn.knowledge_summary = f'{base_msg}\n\n{notice}' if notice else base_msg
             turn.knowledge_missing_parts = dict(parts) if not notice else {}
             turn.knowledge_synthesis_outcome = {'kind':'missing_sources' if not notice else 'policy_blocked',

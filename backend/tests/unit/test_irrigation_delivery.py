@@ -1,4 +1,6 @@
 """Behavioral ledger and real pyfao56 tests; no hardware or LLM calls."""
+import pytest
+pytest.skip('D1 (2026-12-19): giữ nhánh hiện tại. Delivery history của master phụ thuộc zone_id/plot_id (đã bỏ, chỉ dùng farm_id) và đổi logic quyết định tưới; module chưa được port.', allow_module_level=True)
 from copy import deepcopy
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace as NS

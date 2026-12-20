@@ -591,6 +591,7 @@ class ExecutionContextBuilder:
             active_farm_id=resolved_farm_uuid,
             allowed_farms=eff_allowed_farms,
             session_id=str(session_id),
+            user_id=user_id,
             query=clean_text,
             selected_doc_ids=selected_doc_ids,
             db_history_override=db_history_override,
@@ -662,6 +663,7 @@ class ExecutionContextBuilder:
         session_id: str,
         query: str,
         selected_doc_ids: Optional[List[str]],
+        user_id: Optional[UUID] = None,
         db_history_override: Optional[List[Any]],
         inventory_override: Optional[FarmDeviceInventory],
     ) -> tuple[FarmExecutionContext, List[Any], KnowledgeExecutionContext]:
@@ -734,7 +736,7 @@ class ExecutionContextBuilder:
                             try:
                                 UUID(str(session_id))
                                 history_repo = ChatHistoryRepository(db)
-                                db_history = await history_repo.get_session_history(str(session_id))
+                                db_history = await history_repo.get_session_history(str(session_id), user_id=str(user_id) if user_id else None)
                             except Exception:
                                 db_history = []
 

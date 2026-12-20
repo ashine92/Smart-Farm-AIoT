@@ -1,0 +1,91 @@
+{
+ "target": "data/decision_support65_v2_4.json",
+ "sha256": "3a025875c086fbd27c39236872be42076e4886137a365ee8d841ee99a5c11f00",
+ "base": "24daf9484f3f320131df711c4565b027c97751051bf7962159420c1a47e00bb7",
+ "reviewer": "Chủ dự án — duyệt nhóm 1 (B1, B3, E3, E4, R-1), 2026-12-19",
+ "changes": [
+  {
+   "case_id": "DS22",
+   "field": "reference_tool_calls[1].args",
+   "old": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "device_id": "DATA",
+    "hours": 24,
+    "sensor_type": "humidity"
+   },
+   "new": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "hours": 24,
+    "sensor_type": "humidity"
+   },
+   "group": "B1",
+   "approval": "Nhóm 1, 2026-12-19",
+   "reviewer": "Chủ dự án — duyệt nhóm 1 (B1, B3, E3, E4, R-1), 2026-12-19",
+   "reviewer_required": false,
+   "reason": "B1: nông trại Dứa HCM có hai trạm cảm biến (DATA, SENSOR_2). Không lượt nào của case nêu tên trạm, nên trạm chưa xác định duy nhất; agent không được đoán và gọi query_sensors không có device_id (handler trả mọi trạm, fixture vẫn phục vụ dữ liệu DATA). Các case mà người dùng nêu trạm giữ nguyên device_id."
+  },
+  {
+   "case_id": "DS36",
+   "field": "reference_tool_calls[0].args",
+   "old": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "device_id": "DATA",
+    "hours": 24,
+    "sensor_type": "soil_moisture"
+   },
+   "new": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "hours": 24,
+    "sensor_type": "soil_moisture"
+   },
+   "group": "B1",
+   "approval": "Nhóm 1, 2026-12-19",
+   "reviewer": "Chủ dự án — duyệt nhóm 1 (B1, B3, E3, E4, R-1), 2026-12-19",
+   "reviewer_required": false,
+   "reason": "B1: nông trại Dứa HCM có hai trạm cảm biến (DATA, SENSOR_2). Không lượt nào của case nêu tên trạm, nên trạm chưa xác định duy nhất; agent không được đoán và gọi query_sensors không có device_id (handler trả mọi trạm, fixture vẫn phục vụ dữ liệu DATA). Các case mà người dùng nêu trạm giữ nguyên device_id."
+  },
+  {
+   "case_id": "DS43",
+   "field": "reference_tool_calls[1].args",
+   "old": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+    "action": "on",
+    "forecast_rain_mm": 32.0
+   },
+   "new": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+    "action": "on"
+   },
+   "group": "B3",
+   "approval": "Nhóm 1, 2026-12-19",
+   "reviewer": "Chủ dự án — duyệt nhóm 1 (B1, B3, E3, E4, R-1), 2026-12-19",
+   "reviewer_required": false,
+   "reason": "B3: forecast_rain_mm là tham số backend sở hữu (MODEL_HIDDEN_ARGS trong qwen_loop: model không thấy và không được gửi; khóa mưa do backend tính từ dự báo). Đã xác minh điểm so sánh: oracle không bỏ khóa này nên TCF1/TCA của DS43 luôn lệch (missing chỉ khác extra ở forecast_rain_mm). channel_id ở DS40/41/45 được oracle điền mặc định hai phía nên không đổi."
+  }
+ ],
+ "no_change_decisions": [
+  {
+   "item": "E3",
+   "decision": "Reviewer nghiệp vụ chốt; chưa đổi reference. Chuỗi thay thế và lý do nằm trong báo cáo 13.",
+   "cases": [
+    "DS40",
+    "DS46"
+   ]
+  },
+  {
+   "item": "E4",
+   "decision": "Không đổi: reference DS07 và DS54 đã nhất quán với 4 điều kiện A2.2 (xét từng lượt trong báo cáo 13).",
+   "cases": [
+    "DS07",
+    "DS54"
+   ]
+  },
+  {
+   "item": "R-1",
+   "decision": "Không đổi dataset. Replay tắt web search (capture --web-search off, mặc định; ghi vào manifest.replay_policy và fingerprint). Không reference nào có web.search.",
+   "cases": []
+  }
+ ]
+}

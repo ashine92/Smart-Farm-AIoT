@@ -134,7 +134,7 @@ async def test_resumed_execution_never_overwrites_or_removes_live_b_stop_event(a
     b_stop, a_stop = asyncio.Event(), asyncio.Event()
     elapsed_charges = []
     agent = NS(_stop_events={'session': b_stop} if already_streaming else {})
-    turn = NS(agent=agent, stop=a_stop, state=NS(remaining=30), pending_tool_call_id='a-call',
+    turn = NS(agent=agent, stop=a_stop, state=NS(remaining=30), pending_tool_call_id='a-call', _finalization_reserve=0,
               cfg=lambda key, default: default, trace=lambda *args, **kwargs: None,
               charge_elapsed=elapsed_charges.append)
     pending = NS(qwen_turn=turn, session_id='session', action_id='fixture', tool_call_id='a-call', tool_name='fixture.write', arguments={})

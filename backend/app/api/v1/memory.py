@@ -10,10 +10,23 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 
 from app.core.database import get_session_context
+from app.core.dependencies import get_current_user, require_farm_access
+from app.models.user import User
 from app.memory.models import AgentMemory
 from app.models.enums import MemoryStatus, MemoryType
 
-router = APIRouter(prefix="/memory", tags=["memory"])
+router = APIRouter(prefix="/memory", tags=["memory"], dependencies=[Depends(get_current_user)])
+
+def _owned_user(user_id, current_user):
+    if user_id is None:
+        return current_user.id
+    try:
+        requested = uuid.UUID(str(user_id))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid user UUID")
+    if requested != current_user.id:
+        raise HTTPException(status_code=403, detail="Chỉ được thao tác bộ nhớ của tài khoản đang đăng nhập.")
+    return current_user.id
 
 
 class MemoryItem(BaseModel):
@@ -55,21 +68,16 @@ _user_memory_settings: Dict[str, Dict[str, bool]] = {}
 @router.get("", response_model=List[Dict[str, Any]])
 async def list_memories(
     user_id: Optional[str] = Query(None),
-    farm_id: Optional[str] = Query(None),
+    farm_id: Optional[uuid.UUID] = Query(None),
+    current_user: User = Depends(get_current_user),
 ):
     """Lists stored memories for the user within authorized farm scope."""
+    owner_id = _owned_user(user_id, current_user)
     async with get_session_context() as db:
-        stmt = select(AgentMemory).where(AgentMemory.status.in_([MemoryStatus.ACTIVE, MemoryStatus.CANDIDATE]))
-        if user_id:
-            try:
-                stmt = stmt.where(AgentMemory.user_id == uuid.UUID(user_id))
-            except ValueError:
-                pass
-        if farm_id and farm_id != "00000000-0000-0000-0000-000000000000":
-            try:
-                stmt = stmt.where(AgentMemory.farm_id == uuid.UUID(farm_id))
-            except ValueError:
-                pass
+        stmt = select(AgentMemory).where(AgentMemory.user_id == owner_id, AgentMemory.status.in_([MemoryStatus.ACTIVE, MemoryStatus.CANDIDATE]))
+        if farm_id:
+            await require_farm_access(farm_id, current_user, db)
+            stmt = stmt.where(AgentMemory.farm_id == farm_id)
 
         result = await db.execute(stmt)
         memories = result.scalars().all()
@@ -90,27 +98,16 @@ async def list_memories(
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_memory(req: MemoryCreateRequest):
+async def create_memory(req: MemoryCreateRequest, current_user: User = Depends(get_current_user)):
     """Allows user or agent to explicitly store a new semantic memory fact."""
-    u_id = None
-    if req.user_id:
-        try:
-            u_id = uuid.UUID(req.user_id)
-        except ValueError:
-            u_id = None
-
-    f_id = None
-    if req.farm_id and req.farm_id != "00000000-0000-0000-0000-000000000000":
-        try:
-            f_id = uuid.UUID(req.farm_id)
-        except ValueError:
-            f_id = None
-
+    u_id = _owned_user(req.user_id, current_user)
+    try:
+        f_id = uuid.UUID(req.farm_id) if req.farm_id else None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid farm UUID")
     async with get_session_context() as db:
-        if not u_id:
-            from app.models.user import User
-            user_res = await db.execute(select(User.id).limit(1))
-            u_id = user_res.scalars().first()
+        if f_id:
+            await require_farm_access(f_id, current_user, db)
 
         new_mem = AgentMemory(
             user_id=u_id,
@@ -149,9 +146,9 @@ async def create_memory(req: MemoryCreateRequest):
 
 
 @router.get("/settings")
-async def get_memory_settings(user_id: Optional[str] = Query("default")):
+async def get_memory_settings(user_id: Optional[str] = Query(None), current_user: User = Depends(get_current_user)):
     """Returns memory toggles (Chat Summary, Profile, Procedural)."""
-    settings = _user_memory_settings.get(user_id, {
+    settings = _user_memory_settings.get(str(_owned_user(user_id, current_user)), {
         "chat_summary_enabled": True,
         "user_profile_memory_enabled": True,
         "procedural_memory_enabled": True,
@@ -160,8 +157,9 @@ async def get_memory_settings(user_id: Optional[str] = Query("default")):
 
 
 @router.put("/settings")
-async def update_memory_settings(settings: MemorySettings, user_id: Optional[str] = Query("default")):
+async def update_memory_settings(settings: MemorySettings, user_id: Optional[str] = Query(None), current_user: User = Depends(get_current_user)):
     """Updates memory toggles for user."""
+    user_id = str(_owned_user(user_id, current_user))
     _user_memory_settings[user_id] = settings.model_dump()
     return {"status": "SUCCESS", "settings": _user_memory_settings[user_id]}
 
@@ -183,23 +181,26 @@ async def list_episodic_reflections(
 
 
 @router.delete("")
-async def delete_all_memories(user_id: Optional[str] = Query(None)):
-    """Deletes all memories belonging to user (Right to be Forgotten)."""
-    if not user_id:
-        raise HTTPException(status_code=400, detail="user_id query parameter is required")
-    try:
-        u_uuid = uuid.UUID(user_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid user UUID")
-
+async def delete_all_memories(user_id: Optional[str] = Query(None), current_user: User = Depends(get_current_user)):
+    """Delete the authenticated user's memories, including their vector entries."""
+    owner_id = _owned_user(user_id, current_user)
     async with get_session_context() as db:
-        await db.execute(delete(AgentMemory).where(AgentMemory.user_id == u_uuid))
+        identifiers = list((await db.execute(select(AgentMemory.id).where(AgentMemory.user_id == owner_id))).scalars().all())
+        await db.execute(delete(AgentMemory).where(AgentMemory.user_id == owner_id))
         await db.commit()
-        return {"status": "SUCCESS", "message": f"All memories for user {user_id} deleted"}
+    if identifiers:
+        try:
+            from app.memory.vector_store import FarmMemoryVectorStore
+            store = FarmMemoryVectorStore.get_instance()
+            for identifier in identifiers:
+                await store.delete_memory(str(identifier))
+        except Exception:
+            pass
+    return {"status": "SUCCESS", "deleted_count": len(identifiers), "message": "Đã xóa bộ nhớ của tài khoản đang đăng nhập."}
 
 
 @router.put("/{memory_id}")
-async def update_memory(memory_id: str, req: MemoryUpdateRequest):
+async def update_memory(memory_id: str, req: MemoryUpdateRequest, current_user: User = Depends(get_current_user)):
     """Allows user to edit and correct an extracted memory."""
     try:
         m_uuid = uuid.UUID(memory_id)
@@ -207,7 +208,7 @@ async def update_memory(memory_id: str, req: MemoryUpdateRequest):
         raise HTTPException(status_code=400, detail="Invalid memory UUID")
 
     async with get_session_context() as db:
-        stmt = select(AgentMemory).where(AgentMemory.id == m_uuid)
+        stmt = select(AgentMemory).where(AgentMemory.id == m_uuid, AgentMemory.user_id == current_user.id)
         res = await db.execute(stmt)
         mem = res.scalars().first()
         if not mem:
@@ -239,7 +240,7 @@ async def update_memory(memory_id: str, req: MemoryUpdateRequest):
 
 
 @router.delete("/{memory_id}")
-async def delete_memory(memory_id: str):
+async def delete_memory(memory_id: str, current_user: User = Depends(get_current_user)):
     """Deletes a specific memory item from both PostgreSQL and Qdrant farm_memories."""
     try:
         m_uuid = uuid.UUID(memory_id)
@@ -247,7 +248,10 @@ async def delete_memory(memory_id: str):
         raise HTTPException(status_code=400, detail="Invalid memory UUID")
 
     async with get_session_context() as db:
-        await db.execute(delete(AgentMemory).where(AgentMemory.id == m_uuid))
+        memory = (await db.execute(select(AgentMemory.id).where(AgentMemory.id == m_uuid, AgentMemory.user_id == current_user.id))).scalar_one_or_none()
+        if memory is None:
+            raise HTTPException(status_code=404, detail="Memory item not found")
+        await db.execute(delete(AgentMemory).where(AgentMemory.id == m_uuid, AgentMemory.user_id == current_user.id))
         await db.commit()
         try:
             from app.memory.vector_store import FarmMemoryVectorStore

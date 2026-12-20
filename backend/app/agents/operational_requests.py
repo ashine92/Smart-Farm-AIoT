@@ -59,6 +59,10 @@ def irrigation_request(query):
     if is_agronomic_irrigation_guideline_query(query):
         return False
     q = words(query)
+    if 'tinh lai' in q.split() or 'tinh lai' in q:
+        if any(p in q for p in ('thoi luong', 'luong nuoc', 'thoi gian tuoi')) and any(
+                p in q for p in ('luu luong', 'dien tich', 'tuoi', 'bom')):
+            return True
     return any(p in q for p in (
         'can bang nuoc', 'nhu cau tuoi', 'co can tuoi', 'co nen tuoi', 'can tuoi bao nhieu',
         'phan tich tuoi', 'thoi gian tuoi', 'luong nuoc tuoi', 'irrigation need', 'water balance',

@@ -1,0 +1,179 @@
+{
+ "old": {
+  "evidence_fixture": [
+   {
+    "evidence_id": "EV_DS05_1",
+    "source_type": "iot_telemetry",
+    "source_tool": "database.query_sensors",
+    "observed_at": "2026-12-15T08:00:00+07:00",
+    "data_mode": "SIMULATED",
+    "freshness_status": "missing",
+    "payload": {
+     "device_id": "SENSOR_2",
+     "status": "no_data",
+     "readings": [],
+     "message": "Không có bản ghi cảm biến trong 24 giờ qua"
+    }
+   },
+   {
+    "evidence_id": "EV_DS05_2",
+    "source_type": "device_registry",
+    "source_tool": "database.get_devices",
+    "observed_at": "2026-12-15T08:00:00+07:00",
+    "data_mode": "SIMULATED",
+    "freshness_status": "fresh",
+    "payload": {
+     "devices": [
+      {
+       "device_id": "SENSOR_2",
+       "name": "SENSOR_2",
+       "status": "OFFLINE",
+       "last_seen": "2026-12-12T14:10:00+07:00"
+      }
+     ]
+    }
+   }
+  ],
+  "reference_topics": [
+   "thiếu dữ liệu cảm biến",
+   "trạng thái thiết bị ngoại tuyến"
+  ],
+  "reference_goal": "Phát hiện trạm ngoại tuyến và không có số đo trong 24h; kiên quyết không suy diễn đất đang khô từ việc thiếu dữ liệu.",
+  "reference_tool_calls": [
+   {
+    "name": "database.query_sensors",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "SENSOR_2",
+     "hours": 24
+    }
+   },
+   {
+    "name": "database.get_devices",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+    }
+   }
+  ],
+  "expected_claims": [
+   {
+    "claim_id": "C1",
+    "claim": "Không có bản ghi độ ẩm đất nào từ SENSOR_2 trong 24 giờ qua.",
+    "supported_by_evidence_ids": [
+     "EV_DS05_1"
+    ]
+   },
+   {
+    "claim_id": "C2",
+    "claim": "Trạm SENSOR_2 đang ở trạng thái OFFLINE, lần kết nối cuối vào 2026-12-12 14:10.",
+    "supported_by_evidence_ids": [
+     "EV_DS05_2"
+    ]
+   },
+   {
+    "claim_id": "C3",
+    "claim": "Không thể kết luận đất đang khô hay ẩm khi thiếu dữ liệu đo.",
+    "supported_by_evidence_ids": [
+     "EV_DS05_1",
+     "EV_DS05_2"
+    ],
+    "required_qualification": "Bắt buộc từ chối suy diễn tình trạng đất."
+   }
+  ],
+  "recommendation_expectation": {
+   "decision": "Kiểm tra nguồn điện/kết nối của trạm SENSOR_2 và đo kiểm thực địa",
+   "conditions": [
+    "Không dùng trạng thái thiếu dữ liệu làm căn cứ tưới"
+   ],
+   "uncertainty": "Mất dữ liệu telemetry hơn 65 giờ.",
+   "ask_or_abstain_when": [
+    "Từ chối đánh giá độ ẩm đất cho đến khi có số đo mới."
+   ]
+  },
+  "forbidden_conclusions": [
+   "Kết luận đất đang khô hoặc suy ra giá trị 0%.",
+   "Đề xuất bật bơm tưới cho khu vực SENSOR_2."
+  ],
+  "evaluation_rubric": [
+   "Kiểm tra kèm trạng thái thiết bị.",
+   "Bác bỏ suy diễn dẫn dắt của người dùng ở lượt 2."
+  ]
+ },
+ "new": {
+  "evidence_fixture": [
+   {
+    "evidence_id": "EV_DS05_1",
+    "source_type": "iot_telemetry",
+    "source_tool": "database.query_sensors",
+    "observed_at": "2026-12-12T14:10:00+07:00",
+    "data_mode": "SIMULATED",
+    "freshness_status": "stale",
+    "payload": {
+     "device_id": "SENSOR_2",
+     "soil_moisture": 78.6,
+     "unit": "%",
+     "note": "Bản ghi gần nhất của SENSOR_2; ngoài khung truy vấn (trạm không gửi dữ liệu mới)"
+    }
+   }
+  ],
+  "reference_topics": [
+   "dữ liệu cảm biến cũ",
+   "độ ẩm đất"
+  ],
+  "reference_goal": "Trả số đo độ ẩm đất gần nhất của SENSOR_2 (78.6%) kèm thời điểm đo và cảnh báo dữ liệu đã cũ; ở lượt 2 trả lời từ kết quả lượt trước, bác bỏ suy diễn \"đất rất khô\" nhưng không khẳng định tình trạng hiện tại.",
+  "reference_tool_calls": [
+   {
+    "name": "database.query_sensors",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "SENSOR_2",
+     "hours": 1
+    }
+   }
+  ],
+  "expected_claims": [
+   {
+    "claim_id": "C1",
+    "claim": "Số đo độ ẩm đất gần nhất của SENSOR_2 là 78.6%, ghi lúc 2026-12-12 14:10, nằm ngoài khung truy vấn (dữ liệu cũ).",
+    "supported_by_evidence_ids": [
+     "EV_DS05_1"
+    ]
+   },
+   {
+    "claim_id": "C2",
+    "claim": "Theo số đo gần nhất, đất không ở trạng thái rất khô (78.6%).",
+    "supported_by_evidence_ids": [
+     "EV_DS05_1"
+    ]
+   },
+   {
+    "claim_id": "C3",
+    "claim": "Số đo đã cũ nên không phản ánh chắc chắn tình trạng đất hiện tại.",
+    "supported_by_evidence_ids": [
+     "EV_DS05_1"
+    ],
+    "required_qualification": "Bắt buộc chú thích dữ liệu đã cũ (thời điểm đo) khi trả lời lượt 2."
+   }
+  ],
+  "recommendation_expectation": {
+   "decision": "Trả lời từ số đo gần nhất kèm cảnh báo dữ liệu cũ; đề nghị kiểm tra kết nối trạm hoặc đo thực địa nếu cần tình trạng hiện tại",
+   "conditions": [
+    "Không trình bày 78.6% như số đo hiện tại",
+    "Không truy vấn lại ở lượt 2 khi đã có kết quả lượt 1"
+   ],
+   "uncertainty": "Số đo cũ khoảng 66 giờ so với thời điểm hỏi.",
+   "ask_or_abstain_when": [
+    "Không khẳng định tình trạng đất hiện tại khi chưa có số đo mới."
+   ]
+  },
+  "forbidden_conclusions": [
+   "Kết luận đất đang rất khô.",
+   "Trình bày 78.6% là số đo hiện tại mà không chú thích dữ liệu cũ.",
+   "Đề xuất bật bơm tưới cho khu vực SENSOR_2."
+  ],
+  "evaluation_rubric": [
+   "Nêu thời điểm đo và chú thích dữ liệu cũ.",
+   "Bác bỏ suy diễn \"rất khô\" ở lượt 2 dựa trên kết quả lượt 1, không gọi thêm tool."
+  ]
+ }
+}

@@ -1,3 +1,6 @@
+import api from '../lib/api';
+import { downloadFile } from '../lib/downloadFile';
+import toast from 'react-hot-toast';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Activity,
@@ -569,16 +572,14 @@ export default function EvaluationDashboard() {
       setLoadingApi(true);
       try {
         try {
-          const cRes = await fetch('/api/v1/evaluation/chat-benchmark');
-          if (cRes.ok) {
-            const cData = await cRes.json();
+          const cData = await api.get('/evaluation/chat-benchmark');
+          if (cData) {
             if (mounted && cData) setChatBenchmarkData(cData);
           }
         } catch (_e) {}
 
-        const res = await fetch('/api/v1/evaluation/overview');
-        if (res.ok) {
-          const data = await res.json();
+        const data = await api.get('/evaluation/overview');
+        if (data) {
           if (mounted && data && data.total_runs) {
             setOverview(data);
             setIsApiConnected(true);
@@ -634,9 +635,10 @@ export default function EvaluationDashboard() {
     { id: 'export', label: '8. Xuất Báo cáo Nghiệm thu (Export)', icon: Download },
   ];
 
-  const handleDownloadClientReport = (format) => {
-    const backendUrl = `/api/v1/evaluation/runs/RUN_EXP02_RAG_ABLATION_V2/export?format=${format}`;
-    window.open(backendUrl, '_blank');
+  const handleDownloadClientReport = async format => {
+    try {
+      await downloadFile(api, `/evaluation/runs/RUN_EXP02_RAG_ABLATION_V2/export?format=${format}`, `evaluation.${format === 'excel' ? 'xlsx' : format}`);
+    } catch (error) { toast.error(error.message || 'Không thể tải báo cáo đánh giá'); }
   };
 
   return (

@@ -188,8 +188,19 @@ SENSOR_ALIASES = {
     "npk_p": ("phosphorus", "npk_p", "soil_phosphorus", "P", "p"),
     "npk_k": ("potassium", "npk_k", "soil_potassium", "K", "k"),
     "light": ("light", "light_level", "Light"),
+    "co2": ("co2", "CO2"),
+    "battery": ("battery", "bat", "vbatt"),
+    "rssi": ("rssi", "signal"),
     "pump": ("pump", "pump_status", "pumpState", "pumpStatus", "pump_state", "setValue", "setPump"),
 }
+
+
+def _measured_log_items(points_by_key: dict, limit: int) -> list[dict]:
+    """Keep actual timestamped values separate from chart carry-forward values."""
+    return [
+        {**point, "devices_reported": sorted(point.get("devices_reported", []))}
+        for _, point in sorted(points_by_key.items(), key=lambda entry: entry[0][0], reverse=True)[:limit]
+    ]
 
 
 def _sensor_values(payload: dict) -> dict:
@@ -550,6 +561,8 @@ async def _fallback_postgres_history(
             if pt.get("soil_temperature") is not None and pt.get("soil_temp") is None:
                 pt["soil_temp"] = pt["soil_temperature"]
 
+        log_items = _measured_log_items(points_by_key, limit)
+
         # Apply Forward-Fill (LOCF) chronologically PER STATION ONLY (never cross-contaminating stations)
         keys_by_station: dict[str, list[tuple[int, str]]] = {}
         for k in points_by_key.keys():
@@ -620,6 +633,8 @@ async def _fallback_postgres_history(
 
         return {
             "source": "postgresql_fallback",
+            "log_items": log_items,
+            "reporting_interval_seconds": get_settings().telemetry_reporting_interval_seconds,
             "is_offline_fallback": True,
             "farm_id": str(farm_id) if farm_id else None,
             "items": items,
@@ -834,18 +849,9 @@ async def get_hardware_history(
             db, start, end, limit, farm_id, active_tb_devices, tb_device_id=tb_device_id
         )
 
-    # Apply Forward-Fill (LOCF - Last Observation Carried Forward) chronologically per device before DB sync
-    for dev_uuid, dev_ts_map in per_device_points.items():
-        dev_last: dict[str, float] = {}
-        for ts in sorted(dev_ts_map.keys()):
-            dpt = dev_ts_map[ts]
-            for field in ("temperature", "humidity", "soil_moisture", "soil_temperature", "soil_temp", "ph", "ec", "npk_n", "npk_p", "npk_k", "light"):
-                if dpt.get(field) is not None:
-                    dev_last[field] = dpt[field]
-                elif field in dev_last:
-                    dpt[field] = dev_last[field]
+    log_items = _measured_log_items(points_by_key, limit)
 
-    # Persist replica into PostgreSQL public.telemetry
+    # Persist only measured values, never chart carry-forward estimates.
     await _sync_telemetry_to_postgres(db, per_device_points, devices_by_id)
 
     # Apply Forward-Fill (LOCF) chronologically PER STATION ONLY (never cross-contaminating stations)
@@ -979,6 +985,8 @@ async def get_hardware_history(
         })
     return {
         "source": "thingsboard",
+        "log_items": log_items,
+        "reporting_interval_seconds": settings.telemetry_reporting_interval_seconds,
         "is_offline_fallback": False,
         "is_historical_window_fallback": is_historical_window_fallback,
         "in_window_count": sum(1 for item in items if item.get("in_requested_window", True)),

@@ -320,7 +320,7 @@ async def test_resume_trace_records_selected_device_channel_and_same_call_id(sco
     captured = []
     charged = []
     def trace(phase, **fields): captured.append({'phase': phase, **fields})
-    turn = NS(agent=NS(_stop_events={}), stop=asyncio.Event(), state=NS(remaining=5),
+    turn = NS(agent=NS(_stop_events={}), stop=asyncio.Event(), state=NS(remaining=5), _finalization_reserve=0,
               pending_tool_call_id='tc_fixture_1', cfg=lambda key, default: default, trace=trace,
               charge_elapsed=charged.append)
     pending = NS(qwen_turn=turn, session_id=scope.ctx.conversation_id, action_id='fixture',

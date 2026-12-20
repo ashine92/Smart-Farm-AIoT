@@ -61,6 +61,82 @@ def _pump_state_vi(state_val):
     return str(state_val or 'Chưa rõ')
 
 
+UNRETRIEVED_TEXT = 'Chưa truy xuất được phần này trong lần chạy hiện tại.'
+# Wording that describes the retrieval run itself (a replay/fixture harness, or "no data for this
+# call"), not a verified fact about the farm. Such text is never shown as an answer.
+_RUN_ARTIFACT_RE = re.compile(r'replay|fixture|mô\s+phỏng|bộ\s+dữ\s+liệu|cho\s+lời\s+gọi\s+này|for\s+this\s+call', re.I)
+
+
+def public_error_text(data, raw=None) -> str:
+    """C2.2 (2026-12-19): user-facing text for a failed tool call.
+
+    A failed retrieval proves nothing about the real world, so a not-found style failure is shown
+    as "chưa truy xuất được ... trong lần chạy hiện tại", never as a claim that the data does not
+    exist; internal error codes and harness wording are not shown. Codes in the public policy
+    catalogue keep their reviewed message. The original code stays in the trace and logs."""
+    from app.mcp.core.operational_policy import MESSAGES
+    if isinstance(data, dict):
+        code = str(data.get('error_code') or '').strip()
+        message = data.get('message') or data.get('error')
+        clean = (isinstance(message, str) and message.strip() and not code.startswith('FIXTURE')
+                 and not _RUN_ARTIFACT_RE.search(message) and not re.search(r'\b[A-Z0-9]+_[A-Z0-9_]+\b', message))
+        if clean:
+            return message.strip()  # the service's own user-facing wording
+        if code in MESSAGES:
+            return MESSAGES[code]
+        return UNRETRIEVED_TEXT
+    text = str(raw or '').strip()
+    if not text or _RUN_ARTIFACT_RE.search(text):
+        return UNRETRIEVED_TEXT
+    return 'Chưa thể thực hiện yêu cầu. Vui lòng thử lại sau.'  # raw service text is never shown
+
+
+_DURATION_RE = re.compile(r'\d+(?:[.,]\d+)?\s*(?:phút|phut|giờ|gio)\b', re.I)
+_PUMP_CONTEXT_RE = re.compile(r'tưới|bơm|bật', re.I)
+
+
+def untimed_duration_note(text: str, results=()) -> str | None:
+    """C2.1: an advisory pump-run duration is never a timer. Added when the answer states one."""
+    from app.agents.tool_necessity import UNTIMED_CONTROL_FACT
+    if not text or UNTIMED_CONTROL_FACT in text:
+        return None
+    advisory = any(name == 'irrigation.analyze_need' and not getattr(result, 'isError', False)
+                   for name, _, result in (results or ()))
+    for line in text.split('\n'):
+        if _DURATION_RE.search(line) and _PUMP_CONTEXT_RE.search(line) and (
+                advisory or re.search(r'thời\s+lượng|thời\s+gian\s+tưới|chạy\s+bơm|bật\s+bơm|tưới\s+khoảng', line, re.I)):
+            return UNTIMED_CONTROL_FACT
+    return None
+
+
+def control_block_text(data) -> str | None:
+    """C1.3: a blocked pump command names the lock and its reason from the policy result."""
+    from app.mcp.core.operational_policy import MESSAGES
+    if not isinstance(data, dict):
+        return None
+    status = str(data.get('status') or '').upper()
+    if data.get('allowed') is not False and status not in {'BLOCKED', 'REJECTED'}:
+        return None
+    codes = [str(c) for c in (data.get('interlocks_triggered') or []) if c]
+    if data.get('error_code'):
+        codes.append(str(data['error_code']))
+    lines = ['Chưa gửi lệnh điều khiển bơm: yêu cầu bị chặn bởi kiểm tra an toàn của hệ thống.']
+    reason = data.get('reason') or data.get('message')
+    if isinstance(reason, str) and reason.strip():
+        lines.append('Lý do: ' + reason.strip().rstrip('.') + '.')
+    for code in dict.fromkeys(codes):
+        label = MESSAGES.get(code) or MESSAGES.get(code.replace('SURPLUS', 'EXCESS_WATER'))
+        if label and label not in lines:
+            lines.append(label)
+    lines.append('Không có lệnh nào được gửi tới thiết bị.')
+    return '\n\n'.join(lines)
+
+
+OFFLINE_ADVICE = ('Thiết bị đang mất kết nối (OFFLINE), nên hệ thống không thể gửi hay xác nhận lệnh từ xa. '
+                  'Hãy kiểm tra kết nối của thiết bị và xử lý tại chỗ theo quy trình vận hành an toàn của trang trại; '
+                  'hệ thống chưa có quy trình (SOP) đã xác minh nên không đưa chỉ dẫn thao tác điện hay thiết bị.')
+
+
 def control_receipt(result):
     """Transport acknowledgment is not an observed hardware state."""
     if result is None or result.isError:return None
@@ -79,7 +155,13 @@ def render_operation(tool, result, args=None, query=''):
     if result.isError:
         if tool in {'weather.get_current','weather.get_forecast'} and re.search(r'GPS|tọa độ',raw,re.I):
             return 'Chưa có đủ tọa độ GPS của trang trại để lấy thời tiết đúng vị trí. Vui lòng cập nhật GPS; chưa có kết quả thời tiết được xác minh.'
-        return data.get('message', 'Chưa thể thực hiện yêu cầu. Vui lòng thử lại sau.') if isinstance(data, dict) else 'Chưa thể thực hiện yêu cầu. Vui lòng thử lại sau.'
+        if tool == 'device.control':
+            blocked = control_block_text(data)
+            if blocked:
+                return blocked
+            if re.search(r'offline', raw or '', re.I):
+                return OFFLINE_ADVICE
+        return public_error_text(data, raw)
     if tool=='database.get_alarms' and isinstance(data,list):
         if not data:return 'Không có cảnh báo trong phạm vi trang trại/bộ lọc đã truy vấn; chưa suy ra toàn bộ lịch sử.'
         from app.agents.structured_results import table
@@ -130,7 +212,10 @@ def render_operation(tool, result, args=None, query=''):
             ]
 
             outcome_bullets = []
-            if data.get('status') in {'NO_HISTORY', 'CURRENT_ONLY_NO_HISTORY'} or sample_count == 0:
+            if data.get('samples_not_listed'):
+                outcome_bullets.append(
+                    f"- Nguồn báo đã đọc lịch sử ({window_label}) nhưng không kèm danh sách mẫu; chưa thể nêu số lần bật/tắt.")
+            elif data.get('status') in {'NO_HISTORY', 'CURRENT_ONLY_NO_HISTORY'} or sample_count == 0:
                 outcome_bullets.append(
                     f"- Không có mẫu trạng thái hợp lệ trong khoảng yêu cầu ({window_label}); không thể kết luận bơm không hoạt động."
                 )
@@ -228,6 +313,11 @@ def render_operation(tool, result, args=None, query=''):
             return 'Đã nhận kết quả cập nhật nhưng chưa xác minh được tọa độ sau khi lưu.'
         return f"Đã cập nhật GPS của {data.get('name')}: vĩ độ {data.get('latitude')}, kinh độ {data.get('longitude')}. Đã đọc lại dữ liệu sau khi lưu."
     if tool == 'device.control':
+        blocked = control_block_text(data)
+        if blocked:
+            return blocked
+        if re.search(r'offline', json.dumps(data, ensure_ascii=False, default=str), re.I) and not (data.get('state_lifecycle') or {}).get('acknowledged'):
+            return OFFLINE_ADVICE
         life = data.get('state_lifecycle') or {}
         if life.get('observed'):
             return f"Thiết bị đã xác nhận trạng thái: {life.get('observed_state', 'đã cập nhật')}."
@@ -246,13 +336,22 @@ def render_operation(tool, result, args=None, query=''):
             'INSUFFICIENT_DATA':'chưa đủ dữ liệu', 'MODEL_UNCALIBRATED':'mô hình chưa được hiệu chuẩn',
             'SENSOR_CONFLICT':'có dữ liệu mâu thuẫn cần kiểm tra', 'MODEL_ERROR':'chưa phân tích được do lỗi mô hình',
         }.get(status, 'chưa xác định')
-        lines = [f"Phân tích tưới ngày {data.get('target_date', 'hôm nay')} — {data.get('farm_name', 'trang trại đã chọn')}.", f'Gợi ý từ mô hình: {decision}.', 'Theo mô hình: ' + str(rec.get('rationale_vi') or 'Chưa có kết luận đủ dữ liệu.')]
+        lines = [f"Phân tích tưới ngày {data.get('target_date', 'hôm nay')} — {data.get('farm_name', 'trang trại đã chọn')}.", f'Gợi ý từ mô hình: {decision}.', 'Theo mô hình: ' + _irrigation_rationale(rec)]
         if data.get('include_forecast') is False or (args or {}).get('include_forecast') is False:
             lines.append('Phân tích này không tính mưa dự báo (include_forecast=false), theo yêu cầu.')
+        gross = qty.get('gross_depth_mm')
+        note = qty.get('duration_calculation_note')
         for label, key, unit in [('Lượng nước', 'volume_m3', 'm³'), ('Thời gian tưới', 'duration_minutes', 'phút')]:
             value = qty.get(key)
-            unavailable = 'mô hình chưa đề xuất cho kết quả này' if status == 'NO_IRRIGATION_NEEDED' else 'chưa đủ dữ liệu để tính'
-            lines.append(f"{label}: {value} {unit}." if value is not None else f'{label}: {unavailable}.')
+            if value is not None:
+                lines.append(f"{label}: {value} {unit}.")
+            elif status == 'NO_IRRIGATION_NEEDED':
+                lines.append(f'{label}: mô hình chưa đề xuất cho kết quả này.')
+            elif key == 'volume_m3' and gross is not None:
+                # The depth is computed; only the conversion to m³ needs the irrigated area.
+                lines.append(f'{label}: lớp nước {gross} mm; chưa quy đổi ra m³ vì thiếu diện tích tưới.')
+            else:
+                lines.append(f'{label}: chưa tính được' + (f' ({note})' if note else ' vì thiếu dữ liệu đầu vào') + '.')
         if data.get('calibration_status') != 'CALIBRATED':
             lines.append('Thông số mô hình chưa được hiệu chuẩn đầy đủ tại trang trại. Cần đối chiếu số đo và kiểm tra thực địa trước khi tưới.')
         if data.get('assumptions'):
@@ -275,6 +374,25 @@ def render_operation(tool, result, args=None, query=''):
         lines.append('Kết quả hỗ trợ quyết định từ mô hình; chưa phải lệnh bật bơm.')
         return '\n\n'.join(lines)
     return None
+
+
+def _irrigation_rationale(rec):
+    """The model's own explanation; without one, the computed values it decided on (never a fake verdict)."""
+    if rec.get('rationale_vi'):
+        return str(rec['rationale_vi'])
+    parts = []
+    dr, raw = rec.get('root_zone_depletion_mm'), rec.get('readily_available_water_mm')
+    if isinstance(dr, (int, float)) and isinstance(raw, (int, float)):
+        relation = '>' if dr > raw else '≤'
+        parts.append(f'độ hụt ẩm vùng rễ Dr = {dr} mm {relation} ngưỡng dễ hút RAW = {raw} mm')
+    if rec.get('rain_postpone_applied'):
+        rain = rec.get('forecast_rain_mm')
+        parts.append('hoãn tưới vì mưa dự báo' + (f' {rain} mm' if rain is not None else '') + ' vượt ngưỡng hoãn')
+    elif rec.get('forecast_rain_mm') is not None:
+        parts.append(f"mưa dự báo {rec.get('forecast_rain_mm')} mm")
+    if not parts:
+        return 'công cụ không trả kèm diễn giải cho kết luận này.'
+    return '; '.join(parts) + '.'
 
 
 async def diagnose_with_evidence(result, user_message, registry, trace):
@@ -637,7 +755,7 @@ def render_grounded_multistep_advisory(
     else:
         if irr_entry is not None and irr_entry[1].isError:
             raw_err, err_obj = parse_tool_result(irr_entry[1])
-            err_detail = err_obj.get("message") if isinstance(err_obj, dict) else raw_err
+            err_detail = public_error_text(err_obj, raw_err)
             sec2_lines.append(f"- **Trạng thái FAO-56:** Chưa tính được cân bằng nước FAO-56 ({err_detail}).")
         if sm_obs:
             if sm_obs["value"] < 22.0:
@@ -702,3 +820,22 @@ def render_grounded_multistep_advisory(
 
     sections.append("\n\n".join(sec3_lines))
     return "\n\n---\n\n".join(sections)
+
+
+def approval_summary(interaction: dict, reason: str | None = None) -> str:
+    """2026-12-20 (judge analysis 2c): the text answer states what the confirmation card proposes, so a reader
+    (or read-aloud) without the card knows the target and that nothing was sent. Values come from the card only."""
+    it = interaction or {}
+    if it.get('tool_name') != 'device.control':
+        return 'Chưa thực hiện thao tác. Vui lòng kiểm tra và xác nhận thông tin trên thẻ.'
+    verb = {'on': 'bật', 'off': 'tắt'}.get(it.get('pump_action'), 'điều khiển')
+    target = [f"thiết bị **{it['device_name']}**" if it.get('device_name') else None,
+              f"kênh **{it['channel_id']}**" if it.get('channel_id') else None,
+              f"trang trại {it['farm_name']}" if it.get('farm_name') else None]
+    lines = [f"Đã tạo đề xuất **{verb} bơm**: " + (', '.join(t for t in target if t) or 'đối tượng trên thẻ') + '.']
+    if reason:
+        lines.append(f'Lý do đề xuất: {reason}.')
+    lines.append('Trạng thái: **chờ bạn xác nhận** — bơm chưa chạy/chưa đổi trạng thái và chưa có lệnh nào được gửi tới thiết bị.')
+    label = it.get('confirm_label') or 'Xác nhận'
+    lines.append(f'Bấm "{label}" trên thẻ để thực hiện, hoặc từ chối để hủy đề xuất.')
+    return '\n\n'.join(lines)

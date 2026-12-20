@@ -15,6 +15,37 @@ import {
   Layers,
 } from 'lucide-react';
 import './SourcesPanel.css';
+import { mergeReceiptSources, safeSourceUrl } from '../../lib/sourceProvenance';
+
+function sourceTime(value) {
+  if (!value) return 'Chưa có thời điểm đo; không dùng thời điểm truy xuất thay thế.';
+  if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(value)) return `${value} (theo múi giờ nguồn; chưa có UTC offset)`;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : `${date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} (GMT+7)`;
+}
+
+function ReceiptSourceCard({ source }) {
+  const [expanded, setExpanded] = useState(false);
+  const link = safeSourceUrl(source.url);
+  const fields = (source.fields || []).filter(field => field.value != null);
+  return <article className="ag-source-card">
+    <button type="button" className="ag-source-card__trigger" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      <Database size={14} aria-hidden="true" />
+      <span className="ag-source-card__summary"><span className="ag-source-card__title">{source.title || source.label || source.source_id}</span>
+        <span className="ag-source-card__subtitle">{source.verification === 'declared' ? 'Chỉ khai báo tham chiếu' : 'Nguồn được ghi nhận trong kết quả thực thi'}</span></span>
+      <ChevronDown size={14} aria-hidden="true" />
+    </button>
+    <div className="px-3 pb-3 text-xs space-y-1">
+      <p>{sourceTime(source.data_time)}</p>
+      {fields.map((field, index) => <p key={index}>{field.label || field.parameter}: {Array.isArray(field.value) ? field.value.join(', ') : String(field.value)}{field.unit ? ` ${field.unit}` : ''}</p>)}
+      {expanded && <div className="space-y-1">
+        {source.provider && <p>Nguồn cung cấp: {source.provider}</p>}
+        {source.supports && <p>{source.supports}</p>}
+        {link && <a href={link} target="_blank" rel="noopener noreferrer" className="ag-source-action-btn">Mở nguồn gốc <ExternalLink size={12} /></a>}
+      </div>}
+    </div>
+  </article>;
+}
 
 const GROUP_META = {
   rag: {
@@ -514,6 +545,7 @@ function SourceItemCard({
 
 export default function SourcesPanel({
   citations = [],
+  provenance = [],
   messageId = 'msg',
   activeCitationIndex = null,
   onOpenDocument = null,
@@ -525,6 +557,10 @@ export default function SourcesPanel({
   const normalizedCitations = Array.isArray(citations)
     ? citations.map(normalizeLegacyCitation).filter(Boolean)
     : [];
+  const receipts = Array.isArray(provenance) ? provenance : [];
+  const receiptSources = mergeReceiptSources(receipts);
+  const receiptCount = receiptSources.sources.length + receiptSources.references.length;
+  const missing = [...new Set(receipts.flatMap(receipt => receipt.missing || []))];
 
   // Expand & highlight when user clicks an inline [1], [2] citation in the message body
   useEffect(() => {
@@ -552,8 +588,7 @@ export default function SourcesPanel({
     return () => window.clearTimeout(timer);
   }, [activeCitationIndex, messageId]);
 
-  // Rule 2.1 & Section 4: NEVER render Sources panel when citations list is empty
-  if (normalizedCitations.length === 0) {
+  if (normalizedCitations.length === 0 && receiptCount === 0 && missing.length === 0) {
     return null;
   }
 
@@ -594,7 +629,7 @@ export default function SourcesPanel({
             Nguồn dữ liệu & Tài liệu tham chiếu
           </span>
           <span className="ag-sources__count">
-            {normalizedCitations.length} nguồn đối chứng
+            {normalizedCitations.length + receiptCount} nguồn và tham chiếu
           </span>
           <ChevronDown
             size={14}
@@ -606,6 +641,18 @@ export default function SourcesPanel({
 
       {!panelCollapsed && (
         <div className="ag-sources__body">
+          {receipts.some(receipt => receipt.data_mode) && <p className="text-xs">Chế độ dữ liệu: {[...new Set(receipts.map(receipt => receipt.data_mode).filter(Boolean))].join(', ')}</p>}
+          {missing.map(message => <p key={message} className="text-xs text-muted-foreground">{message}</p>)}
+          {receiptSources.sources.map(source => <ReceiptSourceCard key={`data:${source.source_id}:${source.data_time || ''}:${source.version || ''}`} source={source} />)}
+          {receiptSources.references.map(source => <ReceiptSourceCard key={`reference:${source.source_id}:${source.version || ''}`} source={source} />)}
+          {receipts.length > 0 && !receiptSources.references.length && <p className="text-xs text-muted-foreground">Kết quả chưa cung cấp tài liệu tham chiếu.</p>}
+          {receipts.length > 0 && <details className="text-xs">
+            <summary className="cursor-pointer">Chi tiết thực thi và phạm vi truy vấn</summary>
+            {receipts.map((receipt, index) => <div key={receipt.execution_id || index} className="py-2">
+              <p>{receipt.tool} · {receipt.execution_id}</p>
+              {Object.entries(receipt.scope || {}).filter(([key]) => ['farm_id', 'device_id', 'zone_id', 'batch_id'].includes(key)).map(([key, value]) => <p key={key}>{key}: {String(value)}</p>)}
+            </div>)}
+          </details>}
           {activeGroupKeys.map((gk) => {
             const gMeta = GROUP_META[gk] || GROUP_META.other;
             const GroupIcon = gMeta.icon;

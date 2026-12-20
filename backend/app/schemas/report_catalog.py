@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
+from app.schemas.report import ReportFormat
 
 
 class ReportDefinitionOut(BaseModel):
@@ -29,6 +30,10 @@ class ReportGenerateIn(BaseModel):
     to_date: Optional[datetime] = None
     zone_id: Optional[str] = None
     batch_id: Optional[uuid.UUID] = None
+
+
+class ReportCatalogExportIn(ReportGenerateIn):
+    format: ReportFormat
 
 
 class ReportPreviewOut(BaseModel):

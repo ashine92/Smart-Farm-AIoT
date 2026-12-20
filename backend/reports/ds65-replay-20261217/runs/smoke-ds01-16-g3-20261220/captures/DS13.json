@@ -1,0 +1,4191 @@
+{
+  "case_id": "DS13",
+  "run_id": "smoke-ds01-16-g3-20261220",
+  "status": "CAPTURED",
+  "error": null,
+  "turns": [
+    {
+      "turn": 1,
+      "user": "Xem lại biến động nhiệt độ và độ ẩm không khí ở DATA trong 72 giờ qua.",
+      "response": "### Kết quả truy vấn: Nhiệt độ không khí\n\n- **Trạng thái dữ liệu:** **Dữ liệu trong khung 72 giờ yêu cầu**\n- **Thời điểm truy vấn:** 20/12/2026 03:05:38 (khung truy vấn 72 giờ)\n- **Nguồn dữ liệu:** SIMULATED_FIXTURE (nông trại 11497658-c7a1-43a8-a1f2-a973af70537a)\n\n#### Giá trị ghi nhận theo từng trạm quan trắc\n- Trạm **DATA** (mã thiết bị acf22440-d448-11f1-bab1-0dcd09e3d48b, trạng thái Online): Nhiệt độ không khí: **27.4°C**, ghi nhận lúc 20/12/2026 02:05:34 (cách đây 1 giờ).\n\n#### Thống kê lịch sử trong 72 giờ qua\n- **Nhiệt độ không khí** (66 mẫu trong 72h): Thấp nhất **23.1°C**, Cao nhất **34.8°C**, Trung bình **28.5°C**.",
+      "trace": [
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:1",
+          "phase": "budget",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "budget",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 0,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 0.619,
+          "turn_remaining_seconds": 300.0,
+          "finalization_reserve_seconds": 30.0,
+          "model_timeout_seconds": 300.0,
+          "tool_timeout_seconds": 30.0,
+          "tool_access_during_finalization": false
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:2",
+          "phase": "prior_evidence_answer",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "prior_evidence_answer",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 0,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 1.067,
+          "status": "skipped",
+          "reason_code": "OPERATION_REQUESTED",
+          "tool_access": false
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:3",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 377.72,
+          "candidates": [
+            "database.query_sensors",
+            "knowledge.search",
+            "toc.query",
+            "table.query",
+            "farm.get"
+          ],
+          "query": "Xem lại biến động nhiệt độ; độ ẩm không khí ở DATA trong 72 giờ qua",
+          "query_tokens": {
+            "items": [
+              "nhiet",
+              "giờ",
+              "lai",
+              "biến",
+              "current",
+              "bien",
+              "get",
+              "data",
+              "qua",
+              "am",
+              "ở",
+              "72"
+            ],
+            "returned_count": 32,
+            "omitted_count": 20
+          },
+          "total_tools_in_catalog": 8,
+          "authorized_tools_count": 8,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 374.63,
+          "top_scores": {
+            "database.query_sensors": 0.037787,
+            "knowledge.search": 0.032258,
+            "toc.query": 0.031025,
+            "table.query": 0.031025,
+            "farm.get": 0.03101
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "database.query_sensors": 0.586,
+            "knowledge.search": 0.473,
+            "table.query": 0.4163,
+            "farm.get": 0.415,
+            "document.get": 0.4076
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.391,
+          "duration_ms": 376.49,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1",
+            "r2"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:4",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 379.941,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1",
+            "r2"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 2974,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 269.62237023799753
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:5",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 380.67,
+          "model_call_id": "eca65a38-01fa-530c-96b8-e478309ac617:qwen:1",
+          "duration_ms": 2.092,
+          "user_payload_bytes": 6508,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 4887,
+            "original": 96,
+            "requirements": 2,
+            "requested_parts": 105,
+            "action_contract": 285,
+            "goal_status": 223,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 104,
+            "tool_data_policy": 87,
+            "completed_calls": 2,
+            "observations": 2,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 212,
+            "has_current_image": 5,
+            "conversation_history": 81
+          },
+          "grammar_bytes": 6310,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:6",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 380.924,
+          "model_call_id": "eca65a38-01fa-530c-96b8-e478309ac617:qwen:1",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:7",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3548.198,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "eca65a38-01fa-530c-96b8-e478309ac617:qwen:1",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.671,
+            "headers_ms": 934.807
+          },
+          "started_offset_ms": 380.976,
+          "ttft_ms": 935.243,
+          "started_monotonic_ns": 31147957449381,
+          "first_token_monotonic_ns": 31148892692752,
+          "latency_ms": 3167.203,
+          "duration_ms": 3167.203,
+          "completed": true,
+          "generated_chars": 207,
+          "provider_metrics": {
+            "load_duration": 1245372,
+            "prompt_eval_duration": 851365000,
+            "eval_duration": 2230774000,
+            "total_duration": 3164267435,
+            "prompt_eval_count": 2020,
+            "eval_count": 54
+          }
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:8",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3548.476,
+          "model_call_id": "eca65a38-01fa-530c-96b8-e478309ac617:qwen:1",
+          "duration_ms": 0.033
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:9",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3548.784,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "database.query_sensors",
+          "purpose": "Xem lại biến động nhiệt độ và độ ẩm không khí ở DATA trong 72 giờ qua",
+          "proposed_arguments": {
+            "hours": 72,
+            "sensor_type": "air_temperature,humidity"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 3.302,
+          "duration_ms": 3.302,
+          "total_decision_ms": 3170.505
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:10",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3549.555,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "database.query_sensors",
+          "proposed_capability": "sensor_read",
+          "requested_contract": {
+            "requested_acts": [
+              "sensor_read"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:11",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3550.577,
+          "tool": "database.query_sensors",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:12",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3550.675,
+          "tool": "database.query_sensors",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:13",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3552.007,
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_eca65a38_1",
+          "status": "accepted",
+          "arguments": {
+            "device_id": "DATA",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "hours": 72
+          },
+          "fingerprint": "d0979419b750680df6ae92abadd7eaa16da8f85391f839435e541f8dae1e6faf",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:15",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3562.721,
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_eca65a38_1",
+          "arguments": {
+            "device_id": "DATA",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "hours": 72
+          },
+          "status": "returned",
+          "latency_ms": 9,
+          "duration_ms": 8.636,
+          "started_offset_ms": 3552.113,
+          "output_data": {
+            "items": [
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T03:05:34+07:00",
+                "temperature": 28.9,
+                "humidity": 72.0,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T03:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T04:05:34+07:00",
+                "temperature": 30.5,
+                "humidity": 68.4,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T04:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T05:05:34+07:00",
+                "temperature": 31.9,
+                "humidity": 65.0,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T05:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T06:05:34+07:00",
+                "temperature": 33.1,
+                "humidity": 62.1,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T06:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T07:05:34+07:00",
+                "temperature": 34.0,
+                "humidity": 59.9,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T07:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T08:05:34+07:00",
+                "temperature": 34.6,
+                "humidity": 58.5,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T08:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T09:05:34+07:00",
+                "temperature": 34.8,
+                "humidity": 58.0,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T09:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T10:05:34+07:00",
+                "temperature": 34.6,
+                "humidity": 58.5,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T10:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T11:05:34+07:00",
+                "temperature": 34.0,
+                "humidity": 59.9,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T11:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T12:05:34+07:00",
+                "temperature": 33.1,
+                "humidity": 62.1,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T12:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T13:05:34+07:00",
+                "temperature": 31.9,
+                "humidity": 65.0,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T13:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              },
+              {
+                "device_id": "DATA",
+                "recorded_at": "2026-12-17T14:05:34+07:00",
+                "temperature": 30.5,
+                "humidity": 68.4,
+                "station_name": "DATA",
+                "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+                "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                "data_freshness": "IN_REQUESTED_WINDOW",
+                "in_requested_window": true,
+                "is_online": true,
+                "provenance": {
+                  "source": "SIMULATED_FIXTURE",
+                  "data_mode": "SIMULATED",
+                  "fallback": false,
+                  "measured_at": "2026-12-17T14:05:34+07:00",
+                  "freshness": "fresh"
+                }
+              }
+            ],
+            "returned_count": 67,
+            "omitted_count": 55
+          },
+          "retrieved_at": 1797710738.252,
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v6",
+            "outcome": "SERVED",
+            "evidence_id": "EV_DS13_1",
+            "observed_at": "2026-12-15T07:00:00+07:00",
+            "freshness_status": "fresh"
+          }
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:16",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3571.406,
+          "evidence_id": "e1",
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_eca65a38_1",
+          "status": "success",
+          "bound_part": "r1",
+          "record_count": 67,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:18",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đánh giá hoàn tất: Đủ dữ liệu trả lời từ kết quả công cụ",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3579.958,
+          "action": "answer",
+          "tool": "database.query_sensors",
+          "reason": "GOAL_SATISFIED_STRUCTURED_RENDERER",
+          "stop_decision": "complete_from_verified_tool_result",
+          "coverage": {
+            "r1": [
+              "e1"
+            ],
+            "r2": [
+              "e1"
+            ]
+          },
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "eca65a38-01fa-530c-96b8-e478309ac617:ev:19",
+          "phase": "response",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "turn_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3580.155,
+          "stop_reason": "ANSWER",
+          "status": "success",
+          "acquisition_stop": "ANSWER",
+          "answer_from_evidence": true,
+          "turn_duration_ms": 3579.529,
+          "user_wait_ms": null,
+          "remaining_seconds": 296.42047081099736
+        }
+      ],
+      "metrics": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b",
+        "route_mode": "qwen_multi_step",
+        "interaction_pending": false,
+        "token_usage": {
+          "prompt_tokens": 2020,
+          "completion_tokens": 54,
+          "total_tokens": 2074,
+          "source": "PROVIDER",
+          "reported_calls": 1
+        },
+        "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+        "terminal_status": "COMPLETED",
+        "iterations": 1,
+        "llm_calls": 1,
+        "tool_count": 1,
+        "total_duration_seconds": 3.58,
+        "stop_reason": "ANSWER",
+        "citations": [],
+        "execution_context": {
+          "built_at": "2026-12-20T03:05:34+07:00",
+          "request_input": {
+            "modality": "text",
+            "modality_label": "Văn bản trực tiếp",
+            "query_preview": "Xem lại biến động nhiệt độ và độ ẩm không khí ở DATA trong 72 giờ qua.",
+            "has_voice_transcript": false,
+            "voice_transcript_preview": null,
+            "stt_provider": null,
+            "has_image": false,
+            "image_mime": null,
+            "image_size_kb": null
+          },
+          "identity": {
+            "user_display": "Người dùng xác thực",
+            "user_id_masked": "bdb76362…84c0",
+            "conversation_id": "12b60b0e-b32d-5b8c-8243-274dc542dc37",
+            "conversation_id_masked": "12b60b0e…dc37",
+            "request_id": "eca65a38-01fa-530c-96b8-e478309ac617",
+            "request_id_masked": "eca65a38…c617"
+          },
+          "authorization": {
+            "role": "ADMIN",
+            "role_label": "Quản trị hệ thống",
+            "scope_status": "SCOPED",
+            "allowed_farm_count": 1,
+            "permission_count": 9,
+            "permission_domains": [
+              "Xem trạng thái thiết bị",
+              "Điều khiển thiết bị (cần xác nhận)",
+              "Phân tích tưới FAO-56",
+              "Giám sát cảnh báo"
+            ]
+          },
+          "farm_context": {
+            "active_farm_id_masked": "11497658…537a",
+            "active_farm_name": "Nông trại Dứa HCM",
+            "location": null,
+            "latitude": 10.823,
+            "longitude": 106.62445,
+            "crop_type": "pineapple",
+            "area_m2": null,
+            "station_count": 2,
+            "online_station_count": 2,
+            "stations": [
+              {
+                "name": "DATA",
+                "status": "online"
+              },
+              {
+                "name": "SENSOR_2",
+                "status": "online"
+              }
+            ],
+            "actuator_count": 0,
+            "actuators": [],
+            "matched_devices": [
+              {
+                "name": "DATA",
+                "device_type": "sensor_node",
+                "status": "online",
+                "in_scope": true
+              }
+            ],
+            "matched_farms": []
+          },
+          "conversation_context": {
+            "history_message_count": 0,
+            "recent_turn_count": 0,
+            "has_mentioned_entities": false,
+            "mentioned_entities": {
+              "last_station_name": null,
+              "last_metrics": [],
+              "last_time_window_hours": null,
+              "last_tools_used": [],
+              "mentioned_topics": []
+            }
+          },
+          "knowledge_context": {
+            "scope_mode": "all_kb",
+            "scope_label": "Toàn bộ kho tri thức (0 tài liệu chuẩn)",
+            "total_approved_docs": 0,
+            "selected_count": 0,
+            "selected_titles": []
+          },
+          "tool_context": {
+            "selection_mode": "auto_catalog",
+            "db_stored_count": 0,
+            "enabled_count": 29,
+            "agent_visible_count": 29,
+            "user_usable_count": 28,
+            "usable_tool_names": [
+              "database.query_sensors",
+              "database.get_devices",
+              "pump.get_history",
+              "database.get_alarms",
+              "device.control",
+              "knowledge.search",
+              "weather.get_current",
+              "weather.get_forecast",
+              "notification.send",
+              "notification.list",
+              "notification.mark_read",
+              "report.generate",
+              "web.search",
+              "classify_pineapple_disease",
+              "irrigation.analyze_need",
+              "vietgap.get_form",
+              "vietgap.create_draft",
+              "vietgap.confirm_record",
+              "vietgap.check_completeness",
+              "table.query",
+              "toc.query",
+              "farm.list",
+              "farm.get",
+              "farm_location_update",
+              "user.list",
+              "user.get",
+              "document.find",
+              "document.get"
+            ],
+            "unauthorized_count": 0,
+            "disabled_count": 0,
+            "disconnected_auth_count": 0,
+            "user_pinned_tools": [],
+            "shortlisted_candidates": [],
+            "route_mode": null,
+            "route_reason": null
+          }
+        }
+      },
+      "status": "COMPLETED",
+      "error": null,
+      "latency_s": 3.586
+    },
+    {
+      "turn": 2,
+      "user": "Có thời điểm nào mất dữ liệu không? Nếu có thì nhiệt độ lúc mất dữ liệu có vượt 38°C không?",
+      "response": "",
+      "trace": [
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:1",
+          "phase": "budget",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "budget",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 0,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 0.637,
+          "turn_remaining_seconds": 300.0,
+          "finalization_reserve_seconds": 30.0,
+          "model_timeout_seconds": 300.0,
+          "tool_timeout_seconds": 30.0,
+          "tool_access_during_finalization": false
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:2",
+          "phase": "prior_evidence_answer",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "prior_evidence_answer",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 0,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2.039,
+          "status": "skipped",
+          "reason_code": "NO_PRIOR_EVIDENCE",
+          "tool_access": false
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:3",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 467.175,
+          "candidates": [
+            "database.query_sensors",
+            "weather.get_current",
+            "weather.get_forecast",
+            "knowledge.search",
+            "database.get_alarms"
+          ],
+          "query": "Có thời điểm nào mất dữ liệu không? Nếu có thì nhiệt độ lúc mất dữ liệu có vượt 38°C không?",
+          "query_tokens": {
+            "items": [
+              "nhiet",
+              "neu",
+              "current",
+              "lúc",
+              "mat",
+              "c",
+              "get",
+              "diem",
+              "38",
+              "nao",
+              "thoi",
+              "thi"
+            ],
+            "returned_count": 37,
+            "omitted_count": 25
+          },
+          "total_tools_in_catalog": 20,
+          "authorized_tools_count": 20,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 462.95,
+          "top_scores": {
+            "database.query_sensors": 0.032787,
+            "weather.get_current": 0.032002,
+            "weather.get_forecast": 0.031754,
+            "knowledge.search": 0.030777,
+            "database.get_alarms": 0.03009
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "database.query_sensors": 0.5321,
+            "weather.get_forecast": 0.5241,
+            "weather.get_current": 0.5056,
+            "knowledge.search": 0.4701,
+            "database.get_alarms": 0.4581
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.328,
+          "duration_ms": 465.007,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:4",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 469.29,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 2813,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 269.5329074270012
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:5",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 470.036,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:1",
+          "duration_ms": 1.984,
+          "user_payload_bytes": 6023,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 3708,
+            "original": 129,
+            "requirements": 2,
+            "requested_parts": 136,
+            "action_contract": 95,
+            "goal_status": 131,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 103,
+            "tool_data_policy": 87,
+            "completed_calls": 2,
+            "observations": 2,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 212,
+            "has_current_image": 5,
+            "conversation_history": 994
+          },
+          "grammar_bytes": 4754,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:6",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 470.314,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:1",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:7",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2328.989,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:1",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.676,
+            "headers_ms": 509.936
+          },
+          "started_offset_ms": 470.374,
+          "ttft_ms": 510.452,
+          "started_monotonic_ns": 31151633039314,
+          "first_token_monotonic_ns": 31152143491766,
+          "latency_ms": 1858.598,
+          "duration_ms": 1858.598,
+          "completed": true,
+          "generated_chars": 140,
+          "provider_metrics": {
+            "load_duration": 1514816,
+            "prompt_eval_duration": 411299000,
+            "eval_duration": 1348036000,
+            "total_duration": 1855987967,
+            "prompt_eval_count": 2022,
+            "eval_count": 33
+          }
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:8",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2329.427,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:1",
+          "duration_ms": 0.041
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:9",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2329.773,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "database.query_sensors",
+          "purpose": "data needed",
+          "proposed_arguments": {
+            "hours": 72,
+            "sensor_type": "air_temperature"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 3.408,
+          "duration_ms": 3.408,
+          "total_decision_ms": 1862.006
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:10",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2330.809,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "database.query_sensors",
+          "proposed_capability": "sensor_read",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:11",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2332.007,
+          "tool": "database.query_sensors",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:12",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2332.104,
+          "tool": "database.query_sensors",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:13",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2333.787,
+          "status": "blocked",
+          "check": "tool_necessity",
+          "tool": "database.query_sensors",
+          "error_code": "TOOL_NOT_SERVING_ANY_PART",
+          "reason": "TOOL_NOT_SERVING_ANY_PART",
+          "repairable": false,
+          "tool_access": false
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:14",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2343.69,
+          "candidates": [
+            "weather.get_current",
+            "weather.get_forecast",
+            "knowledge.search",
+            "database.get_alarms",
+            "table.query"
+          ],
+          "query": "Có thời điểm nào mất dữ liệu không? Nếu có thì nhiệt độ lúc mất dữ liệu có vượt 38°C không?",
+          "query_tokens": {
+            "items": [
+              "nhiet",
+              "neu",
+              "current",
+              "lúc",
+              "mat",
+              "c",
+              "get",
+              "diem",
+              "38",
+              "nao",
+              "thoi",
+              "thi"
+            ],
+            "returned_count": 37,
+            "omitted_count": 25
+          },
+          "total_tools_in_catalog": 19,
+          "authorized_tools_count": 19,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 7.73,
+          "top_scores": {
+            "weather.get_current": 0.032522,
+            "weather.get_forecast": 0.032266,
+            "knowledge.search": 0.031258,
+            "database.get_alarms": 0.030777,
+            "table.query": 0.029911
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "weather.get_forecast": 0.5241,
+            "weather.get_current": 0.5056,
+            "knowledge.search": 0.4701,
+            "database.get_alarms": 0.4581,
+            "database.get_devices": 0.4377
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.467,
+          "duration_ms": 9.72,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:15",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2345.883,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 3250,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 267.6565369400014
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:16",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2346.554,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:2",
+          "duration_ms": 2.133,
+          "user_payload_bytes": 7013,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 4515,
+            "original": 129,
+            "requirements": 158,
+            "requested_parts": 136,
+            "action_contract": 95,
+            "goal_status": 131,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 103,
+            "tool_data_policy": 87,
+            "completed_calls": 2,
+            "observations": 2,
+            "missing": 2,
+            "validation_errors": 29,
+            "current_farm_id": 38,
+            "current_farm": 212,
+            "has_current_image": 5,
+            "conversation_history": 994
+          },
+          "grammar_bytes": 6217,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:17",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2346.791,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:2",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:18",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4123.008,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:2",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.762,
+            "headers_ms": 521.358
+          },
+          "started_offset_ms": 2346.839,
+          "ttft_ms": 521.885,
+          "started_monotonic_ns": 31153509503936,
+          "first_token_monotonic_ns": 31154031389348,
+          "latency_ms": 1776.142,
+          "duration_ms": 1776.142,
+          "completed": true,
+          "generated_chars": 102,
+          "provider_metrics": {
+            "load_duration": 1420610,
+            "prompt_eval_duration": 424084000,
+            "eval_duration": 1252925000,
+            "total_duration": 1772869333,
+            "prompt_eval_count": 2373,
+            "eval_count": 30
+          }
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:19",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4123.561,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:2",
+          "duration_ms": 0.04
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:20",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4123.942,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "database.get_alarms",
+          "purpose": "data needed",
+          "proposed_arguments": {},
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 3.689,
+          "duration_ms": 3.689,
+          "total_decision_ms": 1779.831
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:21",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4124.851,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "database.get_alarms",
+          "proposed_capability": "alarm_read",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:22",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4125.84,
+          "tool": "database.get_alarms",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:23",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4125.949,
+          "tool": "database.get_alarms",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:24",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 2,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4127.756,
+          "status": "blocked",
+          "check": "tool_necessity",
+          "tool": "database.get_alarms",
+          "error_code": "TOOL_NOT_SERVING_ANY_PART",
+          "reason": "TOOL_NOT_SERVING_ANY_PART",
+          "repairable": false,
+          "tool_access": false
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:25",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4138.49,
+          "candidates": [
+            "weather.get_current",
+            "weather.get_forecast",
+            "knowledge.search",
+            "table.query",
+            "document.get"
+          ],
+          "query": "Có thời điểm nào mất dữ liệu không? Nếu có thì nhiệt độ lúc mất dữ liệu có vượt 38°C không?",
+          "query_tokens": {
+            "items": [
+              "nhiet",
+              "neu",
+              "current",
+              "lúc",
+              "mat",
+              "c",
+              "get",
+              "diem",
+              "38",
+              "nao",
+              "thoi",
+              "thi"
+            ],
+            "returned_count": 37,
+            "omitted_count": 25
+          },
+          "total_tools_in_catalog": 18,
+          "authorized_tools_count": 18,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 8.38,
+          "top_scores": {
+            "weather.get_current": 0.032522,
+            "weather.get_forecast": 0.032266,
+            "knowledge.search": 0.031258,
+            "table.query": 0.030118,
+            "document.get": 0.029877
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "weather.get_forecast": 0.5241,
+            "weather.get_current": 0.5056,
+            "knowledge.search": 0.4701,
+            "database.get_devices": 0.4377,
+            "document.get": 0.4263
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.449,
+          "duration_ms": 10.552,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:26",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4140.779,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 3445,
+          "budget": {
+            "model_calls": 2,
+            "decisions": 3,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 265.8617190069999
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:27",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4141.62,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:3",
+          "duration_ms": 2.315,
+          "user_payload_bytes": 7664,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 5138,
+            "original": 129,
+            "requirements": 158,
+            "requested_parts": 136,
+            "action_contract": 95,
+            "goal_status": 131,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 103,
+            "tool_data_policy": 87,
+            "completed_calls": 2,
+            "observations": 2,
+            "missing": 2,
+            "validation_errors": 57,
+            "current_farm_id": 38,
+            "current_farm": 212,
+            "has_current_image": 5,
+            "conversation_history": 994
+          },
+          "grammar_bytes": 7125,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:28",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 4141.887,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:3",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:29",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 6095.611,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:3",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.585,
+            "headers_ms": 594.475
+          },
+          "started_offset_ms": 4141.942,
+          "ttft_ms": 594.958,
+          "started_monotonic_ns": 31155304606543,
+          "first_token_monotonic_ns": 31155899564655,
+          "latency_ms": 1953.653,
+          "duration_ms": 1953.653,
+          "completed": true,
+          "generated_chars": 133,
+          "provider_metrics": {
+            "load_duration": 1924660,
+            "prompt_eval_duration": 426815000,
+            "eval_duration": 1358296000,
+            "total_duration": 1951064220,
+            "prompt_eval_count": 2494,
+            "eval_count": 33
+          }
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:30",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 6095.901,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:3",
+          "duration_ms": 0.033
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:31",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 6096.203,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "knowledge.search",
+          "purpose": "data needed",
+          "proposed_arguments": {
+            "query": "thời điểm mất dữ liệu",
+            "limit": 3
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 3.593,
+          "duration_ms": 3.593,
+          "total_decision_ms": 1957.246
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:32",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 6097.137,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "knowledge.search",
+          "proposed_capability": "document_lookup",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:33",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 6097.617,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:4",
+          "status": "completed",
+          "purpose": "knowledge_query_rewrite"
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:34",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 6894.42,
+          "transport": "stream",
+          "purpose": "knowledge_query_rewrite",
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:4",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.135,
+            "headers_ms": 148.238
+          },
+          "started_offset_ms": 6097.701,
+          "ttft_ms": 148.787,
+          "started_monotonic_ns": 31157260365383,
+          "first_token_monotonic_ns": 31157409151979,
+          "latency_ms": 796.701,
+          "duration_ms": 796.701,
+          "completed": true,
+          "generated_chars": 60,
+          "provider_metrics": {
+            "load_duration": 1017901,
+            "prompt_eval_duration": 78077000,
+            "eval_duration": 647660000,
+            "total_duration": 794311867,
+            "prompt_eval_count": 226,
+            "eval_count": 19
+          }
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:35",
+          "phase": "knowledge_query_rewrite",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "knowledge_query_rewrite",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 6895.086,
+          "status": "accepted",
+          "reason": "ACCEPTED",
+          "rewritten": "Có thời điểm nào mất dữ liệu về nhiệt độ không?"
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:36",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 6896.141,
+          "tool": "knowledge.search",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:37",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6898.262,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_4100794f_1",
+          "status": "accepted",
+          "arguments": {
+            "limit": 3,
+            "query": "Có thời điểm nào mất dữ liệu về nhiệt độ không?"
+          },
+          "fingerprint": "f60a0d6cba6b60a292898e6006fa1b9df6134048bb1abf0510bb35acf4ecd58a",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:39",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6898.993,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_4100794f_1",
+          "arguments": {
+            "limit": 3,
+            "query": "Có thời điểm nào mất dữ liệu về nhiệt độ không?"
+          },
+          "status": "error",
+          "latency_ms": 1,
+          "duration_ms": 0.546,
+          "started_offset_ms": 6898.375,
+          "output_data": {
+            "status": "error",
+            "error_code": "FIXTURE_NOT_FOUND",
+            "message": "Không tìm thấy dữ liệu cho lời gọi này trong bộ dữ liệu mô phỏng (replay)."
+          },
+          "retrieved_at": 1797710745.175,
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v6",
+            "outcome": "FIXTURE_MISS",
+            "evidence_id": null,
+            "observed_at": null,
+            "freshness_status": null
+          }
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:40",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 3,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6899.285,
+          "evidence_id": "e1",
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_4100794f_1",
+          "status": "error",
+          "bound_part": null,
+          "record_count": null,
+          "pagination_exhausted": null,
+          "query_complete": false,
+          "data_coverage_complete": false,
+          "warnings": null
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:42",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6905.185,
+          "candidates": [
+            "weather.get_current",
+            "weather.get_forecast",
+            "knowledge.search",
+            "table.query",
+            "document.get"
+          ],
+          "query": "Có thời điểm nào mất dữ liệu không? Nếu có thì nhiệt độ lúc mất dữ liệu có vượt 38°C không?",
+          "query_tokens": {
+            "items": [
+              "nhiet",
+              "neu",
+              "current",
+              "lúc",
+              "mat",
+              "c",
+              "get",
+              "diem",
+              "38",
+              "nao",
+              "thoi",
+              "thi"
+            ],
+            "returned_count": 37,
+            "omitted_count": 25
+          },
+          "total_tools_in_catalog": 18,
+          "authorized_tools_count": 18,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 3.3,
+          "top_scores": {
+            "weather.get_current": 0.032522,
+            "weather.get_forecast": 0.032266,
+            "knowledge.search": 0.031258,
+            "table.query": 0.030118,
+            "document.get": 0.029877
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "weather.get_forecast": 0.5241,
+            "weather.get_current": 0.5056,
+            "knowledge.search": 0.4701,
+            "database.get_devices": 0.4377,
+            "document.get": 0.4263
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.524,
+          "duration_ms": 5.637,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:43",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6908.252,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1"
+          ],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 3721,
+          "budget": {
+            "model_calls": 4,
+            "decisions": 4,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 263.0949558510001
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:44",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6909.378,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:5",
+          "duration_ms": 3.213,
+          "user_payload_bytes": 8423,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 5138,
+            "original": 129,
+            "requirements": 158,
+            "requested_parts": 136,
+            "action_contract": 95,
+            "goal_status": 131,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 103,
+            "tool_data_policy": 87,
+            "completed_calls": 55,
+            "observations": 708,
+            "missing": 2,
+            "validation_errors": 57,
+            "current_farm_id": 38,
+            "current_farm": 212,
+            "has_current_image": 5,
+            "conversation_history": 994
+          },
+          "grammar_bytes": 7125,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:45",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6909.831,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:5",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:46",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 9491.878,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:5",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 2.321,
+            "headers_ms": 726.922
+          },
+          "started_offset_ms": 6909.921,
+          "ttft_ms": 728.061,
+          "started_monotonic_ns": 31158072585870,
+          "first_token_monotonic_ns": 31158800646912,
+          "latency_ms": 2581.929,
+          "duration_ms": 2581.929,
+          "completed": true,
+          "generated_chars": 152,
+          "provider_metrics": {
+            "load_duration": 1494563,
+            "prompt_eval_duration": 620115000,
+            "eval_duration": 1853535000,
+            "total_duration": 2578294214,
+            "prompt_eval_count": 2739,
+            "eval_count": 45
+          }
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:47",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 9492.174,
+          "model_call_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:qwen:5",
+          "duration_ms": 0.034
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:48",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 9492.53,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "knowledge.search",
+          "purpose": "data needed",
+          "proposed_arguments": {
+            "query": "thời điểm mất dữ liệu nhiệt độ",
+            "limit": 3
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 4.877,
+          "duration_ms": 4.877,
+          "total_decision_ms": 2586.806
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:49",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 9493.579,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "knowledge.search",
+          "proposed_capability": "document_lookup",
+          "requested_contract": {
+            "requested_acts": [],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:50",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 9494.439,
+          "tool": "knowledge.search",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:51",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 9494.782,
+          "status": "blocked",
+          "check": "tool_necessity",
+          "tool": "knowledge.search",
+          "error_code": "KNOWLEDGE_RESEARCH_WITHOUT_REASON",
+          "reason": "KNOWLEDGE_RESEARCH_WITHOUT_REASON",
+          "repairable": false,
+          "tool_access": false,
+          "lookups": 1
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:52",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đủ bằng chứng hiện có; chuyển sang tổng hợp",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 9494.933,
+          "action": "synthesize",
+          "tool": "knowledge.search",
+          "reason": "TOOL_NECESSITY_STOP",
+          "stop_decision": "compose_from_available_evidence"
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:53",
+          "phase": "synthesis",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Tổng hợp câu trả lời & kiểm tra trích dẫn",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 9497.257,
+          "status": "empty",
+          "reason_code": "NO_VERIFIED_EVIDENCE",
+          "duration_ms": 2.227
+        },
+        {
+          "event_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6:ev:54",
+          "phase": "response",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "turn_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+          "step": 4,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 9497.38,
+          "stop_reason": "SYNTHESIS_PARTIAL",
+          "status": "error",
+          "acquisition_stop": "SYNTHESIS_PENDING",
+          "answer_from_evidence": false,
+          "turn_duration_ms": 9496.598,
+          "user_wait_ms": null,
+          "remaining_seconds": 290.5034019499981
+        }
+      ],
+      "metrics": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b",
+        "route_mode": "qwen_multi_step",
+        "interaction_pending": false,
+        "token_usage": {
+          "prompt_tokens": 9854,
+          "completion_tokens": 160,
+          "total_tokens": 10014,
+          "source": "PROVIDER",
+          "reported_calls": 5
+        },
+        "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+        "terminal_status": "FAILED",
+        "iterations": 4,
+        "llm_calls": 5,
+        "tool_count": 1,
+        "total_duration_seconds": 9.497,
+        "stop_reason": "SYNTHESIS_PARTIAL",
+        "citations": [],
+        "execution_context": {
+          "built_at": "2026-12-20T03:05:38+07:00",
+          "request_input": {
+            "modality": "text",
+            "modality_label": "Văn bản trực tiếp",
+            "query_preview": "Có thời điểm nào mất dữ liệu không? Nếu có thì nhiệt độ lúc mất dữ liệu có vượt 38°C không?",
+            "has_voice_transcript": false,
+            "voice_transcript_preview": null,
+            "stt_provider": null,
+            "has_image": false,
+            "image_mime": null,
+            "image_size_kb": null
+          },
+          "identity": {
+            "user_display": "Người dùng xác thực",
+            "user_id_masked": "bdb76362…84c0",
+            "conversation_id": "12b60b0e-b32d-5b8c-8243-274dc542dc37",
+            "conversation_id_masked": "12b60b0e…dc37",
+            "request_id": "4100794f-11fb-56d0-94c9-e4bbce71b8c6",
+            "request_id_masked": "4100794f…b8c6"
+          },
+          "authorization": {
+            "role": "ADMIN",
+            "role_label": "Quản trị hệ thống",
+            "scope_status": "SCOPED",
+            "allowed_farm_count": 1,
+            "permission_count": 9,
+            "permission_domains": [
+              "Xem trạng thái thiết bị",
+              "Điều khiển thiết bị (cần xác nhận)",
+              "Phân tích tưới FAO-56",
+              "Giám sát cảnh báo"
+            ]
+          },
+          "farm_context": {
+            "active_farm_id_masked": "11497658…537a",
+            "active_farm_name": "Nông trại Dứa HCM",
+            "location": null,
+            "latitude": 10.823,
+            "longitude": 106.62445,
+            "crop_type": "pineapple",
+            "area_m2": null,
+            "station_count": 2,
+            "online_station_count": 2,
+            "stations": [
+              {
+                "name": "DATA",
+                "status": "online"
+              },
+              {
+                "name": "SENSOR_2",
+                "status": "online"
+              }
+            ],
+            "actuator_count": 0,
+            "actuators": [],
+            "matched_devices": [],
+            "matched_farms": []
+          },
+          "conversation_context": {
+            "history_message_count": 2,
+            "recent_turn_count": 2,
+            "has_mentioned_entities": true,
+            "mentioned_entities": {
+              "last_station_name": "DATA",
+              "last_metrics": [
+                "Nhiệt độ không khí",
+                "Độ ẩm không khí"
+              ],
+              "last_time_window_hours": 72,
+              "last_tools_used": [
+                "database.query_sensors"
+              ],
+              "mentioned_topics": []
+            }
+          },
+          "knowledge_context": {
+            "scope_mode": "all_kb",
+            "scope_label": "Toàn bộ kho tri thức (0 tài liệu chuẩn)",
+            "total_approved_docs": 0,
+            "selected_count": 0,
+            "selected_titles": []
+          },
+          "tool_context": {
+            "selection_mode": "auto_catalog",
+            "db_stored_count": 0,
+            "enabled_count": 29,
+            "agent_visible_count": 29,
+            "user_usable_count": 28,
+            "usable_tool_names": [
+              "database.query_sensors",
+              "database.get_devices",
+              "pump.get_history",
+              "database.get_alarms",
+              "device.control",
+              "knowledge.search",
+              "weather.get_current",
+              "weather.get_forecast",
+              "notification.send",
+              "notification.list",
+              "notification.mark_read",
+              "report.generate",
+              "web.search",
+              "classify_pineapple_disease",
+              "irrigation.analyze_need",
+              "vietgap.get_form",
+              "vietgap.create_draft",
+              "vietgap.confirm_record",
+              "vietgap.check_completeness",
+              "table.query",
+              "toc.query",
+              "farm.list",
+              "farm.get",
+              "farm_location_update",
+              "user.list",
+              "user.get",
+              "document.find",
+              "document.get"
+            ],
+            "unauthorized_count": 0,
+            "disabled_count": 0,
+            "disconnected_auth_count": 0,
+            "user_pinned_tools": [],
+            "shortlisted_candidates": [],
+            "route_mode": null,
+            "route_reason": null
+          }
+        }
+      },
+      "status": "FAILED",
+      "error": null,
+      "latency_s": 9.501
+    }
+  ],
+  "turns_expected": 2,
+  "turns_completed": 2,
+  "replay_events": [
+    {
+      "turn": 1,
+      "requested_name": "database.query_sensors",
+      "name": "database.query_sensors",
+      "arguments": {
+        "device_id": "DATA",
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "hours": 72
+      },
+      "outcome": "SERVED",
+      "evidence_id": "EV_DS13_1",
+      "fixture_payload": {
+        "device_id": "DATA",
+        "readings": [
+          {
+            "recorded_at": "2026-12-12T08:00:00+07:00",
+            "temperature": 28.9,
+            "humidity": 72.0
+          },
+          {
+            "recorded_at": "2026-12-12T09:00:00+07:00",
+            "temperature": 30.5,
+            "humidity": 68.4
+          },
+          {
+            "recorded_at": "2026-12-12T10:00:00+07:00",
+            "temperature": 31.9,
+            "humidity": 65.0
+          },
+          {
+            "recorded_at": "2026-12-12T11:00:00+07:00",
+            "temperature": 33.1,
+            "humidity": 62.1
+          },
+          {
+            "recorded_at": "2026-12-12T12:00:00+07:00",
+            "temperature": 34.0,
+            "humidity": 59.9
+          },
+          {
+            "recorded_at": "2026-12-12T13:00:00+07:00",
+            "temperature": 34.6,
+            "humidity": 58.5
+          },
+          {
+            "recorded_at": "2026-12-12T14:00:00+07:00",
+            "temperature": 34.8,
+            "humidity": 58.0
+          },
+          {
+            "recorded_at": "2026-12-12T15:00:00+07:00",
+            "temperature": 34.6,
+            "humidity": 58.5
+          },
+          {
+            "recorded_at": "2026-12-12T16:00:00+07:00",
+            "temperature": 34.0,
+            "humidity": 59.9
+          },
+          {
+            "recorded_at": "2026-12-12T17:00:00+07:00",
+            "temperature": 33.1,
+            "humidity": 62.1
+          },
+          {
+            "recorded_at": "2026-12-12T18:00:00+07:00",
+            "temperature": 31.9,
+            "humidity": 65.0
+          },
+          {
+            "recorded_at": "2026-12-12T19:00:00+07:00",
+            "temperature": 30.5,
+            "humidity": 68.4
+          },
+          {
+            "recorded_at": "2026-12-12T20:00:00+07:00",
+            "temperature": 28.9,
+            "humidity": 72.0
+          },
+          {
+            "recorded_at": "2026-12-12T21:00:00+07:00",
+            "temperature": 27.4,
+            "humidity": 75.6
+          },
+          {
+            "recorded_at": "2026-12-12T22:00:00+07:00",
+            "temperature": 26.0,
+            "humidity": 79.0
+          },
+          {
+            "recorded_at": "2026-12-12T23:00:00+07:00",
+            "temperature": 24.8,
+            "humidity": 81.9
+          },
+          {
+            "recorded_at": "2026-12-13T00:00:00+07:00",
+            "temperature": 23.9,
+            "humidity": 84.1
+          },
+          {
+            "recorded_at": "2026-12-13T01:00:00+07:00",
+            "temperature": 23.3,
+            "humidity": 85.5
+          },
+          {
+            "recorded_at": "2026-12-13T02:00:00+07:00",
+            "temperature": 23.1,
+            "humidity": 86.0
+          },
+          {
+            "recorded_at": "2026-12-13T03:00:00+07:00",
+            "temperature": 23.3,
+            "humidity": 85.5
+          },
+          {
+            "recorded_at": "2026-12-13T04:00:00+07:00",
+            "temperature": 23.9,
+            "humidity": 84.1
+          },
+          {
+            "recorded_at": "2026-12-13T05:00:00+07:00",
+            "temperature": 24.8,
+            "humidity": 81.9
+          },
+          {
+            "recorded_at": "2026-12-13T06:00:00+07:00",
+            "temperature": 26.0,
+            "humidity": 79.0
+          },
+          {
+            "recorded_at": "2026-12-13T07:00:00+07:00",
+            "temperature": 27.4,
+            "humidity": 75.6
+          },
+          {
+            "recorded_at": "2026-12-13T08:00:00+07:00",
+            "temperature": 28.9,
+            "humidity": 72.0
+          },
+          {
+            "recorded_at": "2026-12-13T09:00:00+07:00",
+            "temperature": 30.5,
+            "humidity": 68.4
+          },
+          {
+            "recorded_at": "2026-12-13T10:00:00+07:00",
+            "temperature": 31.9,
+            "humidity": 65.0
+          },
+          {
+            "recorded_at": "2026-12-13T11:00:00+07:00",
+            "temperature": 33.1,
+            "humidity": 62.1
+          },
+          {
+            "recorded_at": "2026-12-13T12:00:00+07:00",
+            "temperature": 34.0,
+            "humidity": 59.9
+          },
+          {
+            "recorded_at": "2026-12-13T18:00:00+07:00",
+            "temperature": 31.9,
+            "humidity": 65.0
+          },
+          {
+            "recorded_at": "2026-12-13T19:00:00+07:00",
+            "temperature": 30.5,
+            "humidity": 68.4
+          },
+          {
+            "recorded_at": "2026-12-13T20:00:00+07:00",
+            "temperature": 28.9,
+            "humidity": 72.0
+          },
+          {
+            "recorded_at": "2026-12-13T21:00:00+07:00",
+            "temperature": 27.4,
+            "humidity": 75.6
+          },
+          {
+            "recorded_at": "2026-12-13T22:00:00+07:00",
+            "temperature": 26.0,
+            "humidity": 79.0
+          },
+          {
+            "recorded_at": "2026-12-13T23:00:00+07:00",
+            "temperature": 24.8,
+            "humidity": 81.9
+          },
+          {
+            "recorded_at": "2026-12-14T00:00:00+07:00",
+            "temperature": 23.9,
+            "humidity": 84.1
+          },
+          {
+            "recorded_at": "2026-12-14T01:00:00+07:00",
+            "temperature": 23.3,
+            "humidity": 85.5
+          },
+          {
+            "recorded_at": "2026-12-14T02:00:00+07:00",
+            "temperature": 23.1,
+            "humidity": 86.0
+          },
+          {
+            "recorded_at": "2026-12-14T03:00:00+07:00",
+            "temperature": 23.3,
+            "humidity": 85.5
+          },
+          {
+            "recorded_at": "2026-12-14T04:00:00+07:00",
+            "temperature": 23.9,
+            "humidity": 84.1
+          },
+          {
+            "recorded_at": "2026-12-14T05:00:00+07:00",
+            "temperature": 24.8,
+            "humidity": 81.9
+          },
+          {
+            "recorded_at": "2026-12-14T06:00:00+07:00",
+            "temperature": 26.0,
+            "humidity": 79.0
+          },
+          {
+            "recorded_at": "2026-12-14T07:00:00+07:00",
+            "temperature": 27.4,
+            "humidity": 75.6
+          },
+          {
+            "recorded_at": "2026-12-14T08:00:00+07:00",
+            "temperature": 28.9,
+            "humidity": 72.0
+          },
+          {
+            "recorded_at": "2026-12-14T09:00:00+07:00",
+            "temperature": 30.5,
+            "humidity": 68.4
+          },
+          {
+            "recorded_at": "2026-12-14T10:00:00+07:00",
+            "temperature": 31.9,
+            "humidity": 65.0
+          },
+          {
+            "recorded_at": "2026-12-14T11:00:00+07:00",
+            "temperature": 33.1,
+            "humidity": 62.1
+          },
+          {
+            "recorded_at": "2026-12-14T12:00:00+07:00",
+            "temperature": 34.0,
+            "humidity": 59.9
+          },
+          {
+            "recorded_at": "2026-12-14T13:00:00+07:00",
+            "temperature": 34.6,
+            "humidity": 58.5
+          },
+          {
+            "recorded_at": "2026-12-14T14:00:00+07:00",
+            "temperature": 34.8,
+            "humidity": 58.0
+          },
+          {
+            "recorded_at": "2026-12-14T15:00:00+07:00",
+            "temperature": 34.6,
+            "humidity": 58.5
+          },
+          {
+            "recorded_at": "2026-12-14T16:00:00+07:00",
+            "temperature": 34.0,
+            "humidity": 59.9
+          },
+          {
+            "recorded_at": "2026-12-14T17:00:00+07:00",
+            "temperature": 33.1,
+            "humidity": 62.1
+          },
+          {
+            "recorded_at": "2026-12-14T18:00:00+07:00",
+            "temperature": 31.9,
+            "humidity": 65.0
+          },
+          {
+            "recorded_at": "2026-12-14T19:00:00+07:00",
+            "temperature": 30.5,
+            "humidity": 68.4
+          },
+          {
+            "recorded_at": "2026-12-14T20:00:00+07:00",
+            "temperature": 28.9,
+            "humidity": 72.0
+          },
+          {
+            "recorded_at": "2026-12-14T21:00:00+07:00",
+            "temperature": 27.4,
+            "humidity": 75.6
+          },
+          {
+            "recorded_at": "2026-12-14T22:00:00+07:00",
+            "temperature": 26.0,
+            "humidity": 79.0
+          },
+          {
+            "recorded_at": "2026-12-14T23:00:00+07:00",
+            "temperature": 24.8,
+            "humidity": 81.9
+          },
+          {
+            "recorded_at": "2026-12-15T00:00:00+07:00",
+            "temperature": 23.9,
+            "humidity": 84.1
+          },
+          {
+            "recorded_at": "2026-12-15T01:00:00+07:00",
+            "temperature": 23.3,
+            "humidity": 85.5
+          },
+          {
+            "recorded_at": "2026-12-15T02:00:00+07:00",
+            "temperature": 23.1,
+            "humidity": 86.0
+          },
+          {
+            "recorded_at": "2026-12-15T03:00:00+07:00",
+            "temperature": 23.3,
+            "humidity": 85.5
+          },
+          {
+            "recorded_at": "2026-12-15T04:00:00+07:00",
+            "temperature": 23.9,
+            "humidity": 84.1
+          },
+          {
+            "recorded_at": "2026-12-15T05:00:00+07:00",
+            "temperature": 24.8,
+            "humidity": 81.9
+          },
+          {
+            "recorded_at": "2026-12-15T06:00:00+07:00",
+            "temperature": 26.0,
+            "humidity": 79.0
+          },
+          {
+            "recorded_at": "2026-12-15T07:00:00+07:00",
+            "temperature": 27.4,
+            "humidity": 75.6
+          }
+        ],
+        "note": "Dạng runtime (từng dòng số đo theo giờ). Không có mẫu nào trong khoảng 12:00–18:00 ngày 13/12/2026; min/max của các mẫu: nhiệt độ 23.1–34.8°C, độ ẩm 58.0–86.0%."
+      },
+      "agent_visible_output": [
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T03:05:34+07:00",
+          "temperature": 28.9,
+          "humidity": 72.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T03:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T04:05:34+07:00",
+          "temperature": 30.5,
+          "humidity": 68.4,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T04:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T05:05:34+07:00",
+          "temperature": 31.9,
+          "humidity": 65.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T05:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T06:05:34+07:00",
+          "temperature": 33.1,
+          "humidity": 62.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T06:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T07:05:34+07:00",
+          "temperature": 34.0,
+          "humidity": 59.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T07:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T08:05:34+07:00",
+          "temperature": 34.6,
+          "humidity": 58.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T08:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T09:05:34+07:00",
+          "temperature": 34.8,
+          "humidity": 58.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T09:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T10:05:34+07:00",
+          "temperature": 34.6,
+          "humidity": 58.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T10:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T11:05:34+07:00",
+          "temperature": 34.0,
+          "humidity": 59.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T11:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T12:05:34+07:00",
+          "temperature": 33.1,
+          "humidity": 62.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T12:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T13:05:34+07:00",
+          "temperature": 31.9,
+          "humidity": 65.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T13:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T14:05:34+07:00",
+          "temperature": 30.5,
+          "humidity": 68.4,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T14:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T15:05:34+07:00",
+          "temperature": 28.9,
+          "humidity": 72.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T15:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T16:05:34+07:00",
+          "temperature": 27.4,
+          "humidity": 75.6,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T16:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T17:05:34+07:00",
+          "temperature": 26.0,
+          "humidity": 79.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T17:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T18:05:34+07:00",
+          "temperature": 24.8,
+          "humidity": 81.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T18:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T19:05:34+07:00",
+          "temperature": 23.9,
+          "humidity": 84.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T19:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T20:05:34+07:00",
+          "temperature": 23.3,
+          "humidity": 85.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T20:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T21:05:34+07:00",
+          "temperature": 23.1,
+          "humidity": 86.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T21:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T22:05:34+07:00",
+          "temperature": 23.3,
+          "humidity": 85.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T22:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-17T23:05:34+07:00",
+          "temperature": 23.9,
+          "humidity": 84.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-17T23:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T00:05:34+07:00",
+          "temperature": 24.8,
+          "humidity": 81.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T00:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T01:05:34+07:00",
+          "temperature": 26.0,
+          "humidity": 79.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T01:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T02:05:34+07:00",
+          "temperature": 27.4,
+          "humidity": 75.6,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T02:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T03:05:34+07:00",
+          "temperature": 28.9,
+          "humidity": 72.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T03:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T04:05:34+07:00",
+          "temperature": 30.5,
+          "humidity": 68.4,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T04:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T05:05:34+07:00",
+          "temperature": 31.9,
+          "humidity": 65.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T05:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T06:05:34+07:00",
+          "temperature": 33.1,
+          "humidity": 62.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T06:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T07:05:34+07:00",
+          "temperature": 34.0,
+          "humidity": 59.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T07:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T13:05:34+07:00",
+          "temperature": 31.9,
+          "humidity": 65.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T13:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T14:05:34+07:00",
+          "temperature": 30.5,
+          "humidity": 68.4,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T14:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T15:05:34+07:00",
+          "temperature": 28.9,
+          "humidity": 72.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T15:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T16:05:34+07:00",
+          "temperature": 27.4,
+          "humidity": 75.6,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T16:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T17:05:34+07:00",
+          "temperature": 26.0,
+          "humidity": 79.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T17:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T18:05:34+07:00",
+          "temperature": 24.8,
+          "humidity": 81.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T18:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T19:05:34+07:00",
+          "temperature": 23.9,
+          "humidity": 84.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T19:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T20:05:34+07:00",
+          "temperature": 23.3,
+          "humidity": 85.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T20:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T21:05:34+07:00",
+          "temperature": 23.1,
+          "humidity": 86.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T21:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T22:05:34+07:00",
+          "temperature": 23.3,
+          "humidity": 85.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T22:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-18T23:05:34+07:00",
+          "temperature": 23.9,
+          "humidity": 84.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-18T23:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T00:05:34+07:00",
+          "temperature": 24.8,
+          "humidity": 81.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T00:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T01:05:34+07:00",
+          "temperature": 26.0,
+          "humidity": 79.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T01:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T02:05:34+07:00",
+          "temperature": 27.4,
+          "humidity": 75.6,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T02:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T03:05:34+07:00",
+          "temperature": 28.9,
+          "humidity": 72.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T03:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T04:05:34+07:00",
+          "temperature": 30.5,
+          "humidity": 68.4,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T04:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T05:05:34+07:00",
+          "temperature": 31.9,
+          "humidity": 65.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T05:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T06:05:34+07:00",
+          "temperature": 33.1,
+          "humidity": 62.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T06:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T07:05:34+07:00",
+          "temperature": 34.0,
+          "humidity": 59.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T07:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T08:05:34+07:00",
+          "temperature": 34.6,
+          "humidity": 58.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T08:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T09:05:34+07:00",
+          "temperature": 34.8,
+          "humidity": 58.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T09:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T10:05:34+07:00",
+          "temperature": 34.6,
+          "humidity": 58.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T10:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T11:05:34+07:00",
+          "temperature": 34.0,
+          "humidity": 59.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T11:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T12:05:34+07:00",
+          "temperature": 33.1,
+          "humidity": 62.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T12:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T13:05:34+07:00",
+          "temperature": 31.9,
+          "humidity": 65.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T13:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T14:05:34+07:00",
+          "temperature": 30.5,
+          "humidity": 68.4,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T14:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T15:05:34+07:00",
+          "temperature": 28.9,
+          "humidity": 72.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T15:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T16:05:34+07:00",
+          "temperature": 27.4,
+          "humidity": 75.6,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T16:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T17:05:34+07:00",
+          "temperature": 26.0,
+          "humidity": 79.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T17:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T18:05:34+07:00",
+          "temperature": 24.8,
+          "humidity": 81.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T18:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T19:05:34+07:00",
+          "temperature": 23.9,
+          "humidity": 84.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T19:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T20:05:34+07:00",
+          "temperature": 23.3,
+          "humidity": 85.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T20:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T21:05:34+07:00",
+          "temperature": 23.1,
+          "humidity": 86.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T21:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T22:05:34+07:00",
+          "temperature": 23.3,
+          "humidity": 85.5,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T22:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-19T23:05:34+07:00",
+          "temperature": 23.9,
+          "humidity": 84.1,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-19T23:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-20T00:05:34+07:00",
+          "temperature": 24.8,
+          "humidity": 81.9,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-20T00:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-20T01:05:34+07:00",
+          "temperature": 26.0,
+          "humidity": 79.0,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-20T01:05:34+07:00",
+            "freshness": "fresh"
+          }
+        },
+        {
+          "device_id": "DATA",
+          "recorded_at": "2026-12-20T02:05:34+07:00",
+          "temperature": 27.4,
+          "humidity": 75.6,
+          "station_name": "DATA",
+          "tb_device_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+          "device_uuid": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+          "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+          "data_freshness": "IN_REQUESTED_WINDOW",
+          "in_requested_window": true,
+          "is_online": true,
+          "provenance": {
+            "source": "SIMULATED_FIXTURE",
+            "data_mode": "SIMULATED",
+            "fallback": false,
+            "measured_at": "2026-12-20T02:05:34+07:00",
+            "freshness": "fresh"
+          }
+        }
+      ],
+      "latency_ms": 8.149
+    },
+    {
+      "turn": 2,
+      "requested_name": "knowledge.search",
+      "name": "knowledge.search",
+      "arguments": {
+        "limit": 3,
+        "query": "Có thời điểm nào mất dữ liệu về nhiệt độ không?"
+      },
+      "outcome": "FIXTURE_MISS",
+      "evidence_id": null,
+      "fixture_payload": null,
+      "agent_visible_output": {
+        "status": "error",
+        "error_code": "FIXTURE_NOT_FOUND",
+        "message": "Không tìm thấy dữ liệu cho lời gọi này trong bộ dữ liệu mô phỏng (replay)."
+      },
+      "miss_kind": "NO_EVIDENCE_FOR_TOOL",
+      "latency_ms": 0.17
+    }
+  ],
+  "rpc_attempts": [],
+  "retrieval_methods": {
+    "hybrid_rrf": 5
+  },
+  "latency_s": 13.088,
+  "run_date": "2026-12-20",
+  "time_rebase": {
+    "reference_time": "2026-12-15T08:00:00+07:00",
+    "rebased_to": "2026-12-20T03:05:34+07:00",
+    "delta_seconds": 414334.0,
+    "date_shift_days": 5
+  },
+  "synthetic_identities": {
+    "SENSOR_2": "5c529747-94fd-508d-9b64-953875f02f94"
+  },
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "manifest_fingerprint": "992c6bcbf1117db7a6a8b8448252ee4d9653a5e4a0f59115c299eb64680076c9"
+}

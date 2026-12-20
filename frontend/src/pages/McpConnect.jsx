@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
+import { notifyMcpToolsChanged, loadAllMcpTools } from '../lib/mcpSync';
 import { cn } from '../lib/utils';
 
 export default function McpConnect() {
@@ -83,9 +84,8 @@ export default function McpConnect() {
         if (found) {
           setServerData(found);
           // Fetch tools for this server
-          const toolsRes = await api.get('/mcp/tools?page=1&page_size=100');
-          const allTools = toolsRes.items || toolsRes.data?.items || [];
-          setToolsList(allTools.filter(t => t.server_id === found.id));
+          const allTools = await loadAllMcpTools(api);
+          setToolsList(allTools.filter(tool => [String(found.id), found.name?.toLowerCase()].includes(String(tool.server_id).toLowerCase())));
         } else {
           toast.error(`Không tìm thấy MCP Server: ${serverId}`);
         }
@@ -118,6 +118,7 @@ export default function McpConnect() {
               `Kết nối Google Drive MCP thành công! Tài khoản: ${res.data?.connection?.google_email || 'Google User'}`,
               { id: toastId }
             );
+            notifyMcpToolsChanged();
             await fetchStatus();
           } catch (err) {
             toast.error(err.message || 'Xác thực Google OAuth thất bại', { id: toastId });
@@ -133,6 +134,7 @@ export default function McpConnect() {
               `Kết nối Notion Workspace thành công! Khám phá được ${res.data?.tools_count || 0} công cụ.`,
               { id: toastId }
             );
+            notifyMcpToolsChanged();
             await fetchStatus();
           } catch (err) {
             toast.error(err.message || 'Xác thực Notion OAuth thất bại', { id: toastId });
@@ -175,6 +177,7 @@ export default function McpConnect() {
       await api.post('/mcp/google-drive/disconnect');
       toast.success('Đã ngắt kết nối Google Drive MCP thành công');
       setTestResult(null);
+      notifyMcpToolsChanged();
       await fetchStatus();
     } catch (err) {
       toast.error(err.message || 'Lỗi khi ngắt kết nối Google Drive');
@@ -199,6 +202,7 @@ export default function McpConnect() {
       } else {
         toast.error(`Kiểm thử thất bại: ${res.data?.error || 'Lỗi không xác định'}`);
       }
+      notifyMcpToolsChanged();
       await fetchStatus();
     } catch (err) {
       setTestResult({
@@ -249,6 +253,7 @@ export default function McpConnect() {
       );
       setNotionToken('');
       setNotionWorkspaceName('');
+      notifyMcpToolsChanged();
       await fetchStatus();
     } catch (err) {
       toast.error(err.message || 'Xác thực token thất bại', { id: toastId });
@@ -264,6 +269,7 @@ export default function McpConnect() {
       await api.post('/mcp/notion/disconnect');
       toast.success('Đã ngắt kết nối Notion MCP Server');
       setTestResult(null);
+      notifyMcpToolsChanged();
       await fetchStatus();
     } catch (err) {
       toast.error(err.message || 'Lỗi ngắt kết nối Notion');
@@ -286,6 +292,7 @@ export default function McpConnect() {
       } else {
         toast.error(`Kiểm thử thất bại: ${res.data?.error || 'Lỗi'}`);
       }
+      notifyMcpToolsChanged();
       await fetchStatus();
     } catch (err) {
       setTestResult({
@@ -305,6 +312,7 @@ export default function McpConnect() {
     try {
       const res = await api.post(`/mcp/servers/${serverData.id}/discover`);
       toast.success(`Đã đồng bộ ${res.data?.length || 0} công cụ từ MCP Server`);
+      notifyMcpToolsChanged();
       await fetchStatus();
     } catch (err) {
       toast.error(err.message || 'Lỗi đồng bộ công cụ');

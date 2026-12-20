@@ -17,6 +17,8 @@ import {requestPumpControl} from '../lib/pumpControl';
 import toast from 'react-hot-toast';
 import FarmLocationModal from './FarmLocationModal';
 import FarmLocationMap from './FarmLocationMap';
+import TelemetryLogTable, { readingClass } from './TelemetryLogTable';
+import { forecastAdvice, outsideRange, loadHistoryWindow } from '../lib/dashboardTelemetry';
 
 // ---------------------------------------------------------------------------
 // Helpers & Formatters
@@ -265,11 +267,9 @@ export default function FarmMonitoringDashboard({ farmId }) {
   const [lastRefreshedAt, setLastRefreshedAt] = useState(new Date());
   const [telemetrySource, setTelemetrySource] = useState('thingsboard');
 
-  // ── Microclimate Telemetry Log Table State (B7) ──────────────────────────
-  const [logSearchQuery, setLogSearchQuery] = useState('');
-  const [logStatusFilter, setLogStatusFilter] = useState('all');
-  const [logPage, setLogPage] = useState(1);
-  const LOG_PAGE_SIZE = 15;
+  const [logItems, setLogItems] = useState([]);
+  const [telemetryError, setTelemetryError] = useState('');
+  const [reportingInterval, setReportingInterval] = useState(300);
 
   // ── Visible Telemetry Cue Keys & Modal State ─────────────────────────────
   const [visibleCueKeys, setVisibleCueKeys] = useState(() => {
@@ -367,6 +367,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
     try {
       if (!silent) {
         setLoadingTelemetry(true);
+        setLogItems([]);
       }
       const now = new Date();
       let fromDate = new Date();
@@ -383,11 +384,14 @@ export default function FarmMonitoringDashboard({ farmId }) {
       }
 
       const toDate = (timeRange === 'custom' && customEnd) ? new Date(customEnd) : now;
+      if (!Number.isFinite(fromDate.getTime()) || !Number.isFinite(toDate.getTime()) || fromDate >= toDate) {
+        throw new Error('Khoảng thời gian không hợp lệ.');
+      }
 
       const params = new URLSearchParams({
         from: fromDate.toISOString(),
         to: toDate.toISOString(),
-        limit: '500',
+        limit: '10000',
         farm_id: selectedFarmId,
       });
 
@@ -396,9 +400,15 @@ export default function FarmMonitoringDashboard({ farmId }) {
         params.append(isUuid ? 'device_id' : 'tb_device_id', selectedDeviceId);
       }
 
-      const res = await api.get(`/hardware/history?${params.toString()}`, { signal: controller.signal });
+      const data = await loadHistoryWindow(async (from, to, limit) => {
+        params.set('from', new Date(from).toISOString());
+        params.set('to', new Date(to).toISOString());
+        params.set('limit', String(limit));
+        const res = await api.get(`/hardware/history?${params.toString()}`, { signal: controller.signal });
+        return res?.data || res;
+      }, fromDate.getTime(), toDate.getTime(), 10000, controller.signal);
       if (controller.signal.aborted || seq !== telemetrySeqRef.current) return;
-      const data = res?.data || res;
+      setTelemetryError('');
 
       if (data) {
         if (data.source) {
@@ -408,9 +418,9 @@ export default function FarmMonitoringDashboard({ farmId }) {
         const rawItems = Array.isArray(data.items) ? data.items : [];
         const chronological = [...rawItems].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
         setTelemetryItems(chronological);
-        if (!silent) {
-          setLogPage(1);
-        }
+        setLogItems((data.log_items || data.items || []).filter(row => row.in_requested_window !== false
+          && row.timestamp >= fromDate.getTime() && row.timestamp <= toDate.getTime()));
+        setReportingInterval(data.reporting_interval_seconds || 300);
 
         // Normalize latest readings, preserving all incoming ThingsBoard telemetry fields
         const latest = data.latest || {};
@@ -466,14 +476,14 @@ export default function FarmMonitoringDashboard({ farmId }) {
           sht_temp: latest.sht_temp ?? latest.temperature ?? latest.temp ?? null,
           sht_hum: latest.sht_hum ?? latest.humidity ?? latest.hum ?? null,
           moisture: latest.moisture ?? latest.soil_moisture ?? null,
-          soil_temp: latest.soil_temp ?? latest.soil_temperature ?? latest.temperature ?? latest.sht_temp ?? null,
+          soil_temp: latest.soil_temp ?? latest.soil_temperature ?? null,
           ph: latest.ph ?? latest.pH ?? null,
           conductivity: latest.conductivity ?? latest.ec ?? null,
           salinity: latest.salinity ?? null,
           npk_n: latest.npk_n ?? latest.nitrogen ?? null,
           npk_p: latest.npk_p ?? latest.phosphorus ?? null,
           npk_k: latest.npk_k ?? latest.potassium ?? null,
-          pump: effectivePumpNum ?? 0,
+          pump: effectivePumpNum,
           raw_observed_pump: observedPumpRaw,
           latest_pump_ts: latestPumpSampleTs,
           light: latest.light ?? latest.lux ?? null,
@@ -496,7 +506,9 @@ export default function FarmMonitoringDashboard({ farmId }) {
     } catch (err) {
       if (err?.code === 'ERR_CANCELED' || controller.signal.aborted) return;
       console.error('Error fetching hardware telemetry:', err);
+      if (seq === telemetrySeqRef.current) setTelemetryError('Không tải được đầy đủ nhật ký. Dữ liệu bên dưới có thể đã cũ; hãy thử tải lại.');
     } finally {
+      if (seq === telemetrySeqRef.current) telemetryAbortRef.current = null;
       if (!silent && seq === telemetrySeqRef.current) {
         setLoadingTelemetry(false);
       }
@@ -536,7 +548,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
     }
     const pollTimer = selectedFarmId
       ? setInterval(() => {
-          if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+          if (!telemetryAbortRef.current && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
             fetchTelemetry({ silent: true });
           }
         }, 10000)
@@ -885,7 +897,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
 
   // Today weather record from timeline
   const todayRecord = useMemo(() => {
-    return (weatherData?.timeline || []).find(p => p.is_today) || (weatherData?.timeline || [])[0] || null;
+    return (weatherData?.timeline || []).find(p => p.is_today) || null;
   }, [weatherData]);
 
   return (
@@ -1374,111 +1386,13 @@ export default function FarmMonitoringDashboard({ farmId }) {
         </div>
       </div>
 
-      {/* ── B4: SENSOR TRENDS (3 DUAL-AXIS CHARTS) ────────────────────────── */}
-      <div className="space-y-4">
-        <div>
-          <h2 className="text-lg font-bold text-foreground">Xu hướng Cảm biến Đa chiều (Dual-Axis Trends)</h2>
-          <p className="text-xs text-muted-foreground">
-            Đối chiếu tương quan vi khí hậu và môi trường đất rễ mà không bị nội suy đứt đoạn dữ liệu.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Chart 1: Air Temp & Air Humidity */}
-          <div className="bg-card/70 backdrop-blur-md rounded-2xl border border-border/60 p-4 shadow-sm space-y-3">
-            <div className="flex items-center justify-between border-b border-border/40 pb-2">
-              <span className="text-xs font-bold text-foreground">1. Nhiệt độ & Độ ẩm Không khí</span>
-              <div className="flex items-center gap-3 text-[10px] font-semibold">
-                <span className="text-amber-500">● Nhiệt độ (°C)</span>
-                <span className="text-blue-500">● Độ ẩm (%)</span>
-              </div>
-            </div>
-            <div className="h-60 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
-                  <XAxis dataKey="timeLabel" tick={{ fontSize: 10 }} />
-                  <YAxis yAxisId="left" domain={['auto', 'auto']} tick={{ fontSize: 10, fill: '#f59e0b' }} />
-                  <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 10, fill: '#3b82f6' }} />
-                  <Tooltip
-                    formatter={(v, name) => [v, name === 'temp' ? 'Nhiệt độ (°C)' : 'Độ ẩm (%RH)']}
-                    labelFormatter={(idx, p) => p?.[0] ? formatTimestamp(p[0].payload.timestamp) : ''}
-                  />
-                  <Area yAxisId="left" type="monotone" dataKey="temp" stroke="#f59e0b" strokeWidth={2} fillOpacity={0.1} fill="#f59e0b" connectNulls={false} />
-                  <Area yAxisId="right" type="monotone" dataKey="hum" stroke="#3b82f6" strokeWidth={2} fillOpacity={0.1} fill="#3b82f6" connectNulls={false} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* Chart 2: Soil Moisture & Soil pH */}
-          <div className="bg-card/70 backdrop-blur-md rounded-2xl border border-border/60 p-4 shadow-sm space-y-3">
-            <div className="flex items-center justify-between border-b border-border/40 pb-2">
-              <span className="text-xs font-bold text-foreground">2. Độ ẩm, Nhiệt độ đất & pH</span>
-              <div className="flex items-center gap-2.5 text-[10px] font-semibold">
-                <span className="text-emerald-500">● Độ ẩm (%)</span>
-                <span className="text-orange-500">● T-đất (°C)</span>
-                <span className="text-purple-500">● pH</span>
-              </div>
-            </div>
-            <div className="h-60 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
-                  <XAxis dataKey="timeLabel" tick={{ fontSize: 10 }} />
-                  <YAxis yAxisId="left" domain={[0, 100]} tick={{ fontSize: 10, fill: '#10b981' }} />
-                  <YAxis yAxisId="right" orientation="right" domain={[4, 9]} tick={{ fontSize: 10, fill: '#a855f7' }} />
-                  <Tooltip
-                    formatter={(v, name) => [
-                      v,
-                      name === 'moisture' ? 'Độ ẩm đất (%)' : (name === 'soil_temp' ? 'Nhiệt độ đất (°C)' : 'pH đất')
-                    ]}
-                    labelFormatter={(idx, p) => p?.[0] ? formatTimestamp(p[0].payload.timestamp) : ''}
-                  />
-                  <Area yAxisId="left" type="monotone" dataKey="moisture" stroke="#10b981" strokeWidth={2} fillOpacity={0.1} fill="#10b981" connectNulls={false} />
-                  <Line yAxisId="right" type="monotone" dataKey="soil_temp" stroke="#f97316" strokeWidth={2} dot={false} connectNulls={false} />
-                  <Line yAxisId="right" type="monotone" dataKey="ph" stroke="#a855f7" strokeWidth={1.5} strokeDasharray="3 3" dot={false} connectNulls={false} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* Chart 3: Soil EC & Salinity */}
-          <div className="bg-card/70 backdrop-blur-md rounded-2xl border border-border/60 p-4 shadow-sm space-y-3">
-            <div className="flex items-center justify-between border-b border-border/40 pb-2">
-              <span className="text-xs font-bold text-foreground">3. EC & Độ mặn Đất</span>
-              <div className="flex items-center gap-3 text-[10px] font-semibold">
-                <span className="text-cyan-500">● EC (µS/cm)</span>
-                <span className="text-rose-500">● Độ mặn (g/L)</span>
-              </div>
-            </div>
-            <div className="h-60 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
-                  <XAxis dataKey="timeLabel" tick={{ fontSize: 10 }} />
-                  <YAxis yAxisId="left" domain={['auto', 'auto']} tick={{ fontSize: 10, fill: '#06b6d4' }} />
-                  <YAxis yAxisId="right" orientation="right" domain={[0, 'auto']} tick={{ fontSize: 10, fill: '#f43f5e' }} />
-                  <Tooltip
-                    formatter={(v, name) => [v, name === 'ec' ? 'EC (µS/cm)' : 'Độ mặn (g/L)']}
-                    labelFormatter={(idx, p) => p?.[0] ? formatTimestamp(p[0].payload.timestamp) : ''}
-                  />
-                  <Area yAxisId="left" type="monotone" dataKey="ec" stroke="#06b6d4" strokeWidth={2} fillOpacity={0.1} fill="#06b6d4" connectNulls={false} />
-                  <Line yAxisId="right" type="monotone" dataKey="salinity" stroke="#f43f5e" strokeWidth={2} dot={false} connectNulls={false} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* ── B5: N-P-K NUTRIENT MONITORING ─────────────────────────────────── */}
       <div className="bg-card/70 backdrop-blur-md rounded-2xl border border-border/60 p-5 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-foreground">Giám sát Dinh dưỡng Khoáng N-P-K Đất</h2>
+            <h2 className="text-base font-bold text-foreground">Xu hướng cảm biến đa chiều · NPK</h2>
             <p className="text-xs text-muted-foreground">
-              Định lượng hàm lượng Đạm (N), Lân (P), Kali (K) sẵn có theo tiêu chuẩn bón phân dứa MD2
+              Theo dõi số đo Đạm (N), Lân (P), Kali (K); ngưỡng hiển thị là cấu hình tham khảo, cần hiệu chuẩn với xét nghiệm đất.
             </p>
           </div>
           <div className="flex gap-3 text-xs">
@@ -1501,7 +1415,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
                 <div className="text-xl font-black text-foreground mt-0.5 tabular-nums">
                   {item.val !== null && item.val !== undefined ? `${Number(item.val).toFixed(0)} ${item.unit}` : '--'}
                 </div>
-                <span className="text-[10px] text-muted-foreground">Ngưỡng tối ưu: {item.optimal} mg/kg</span>
+                <span className="text-[10px] text-muted-foreground">Khoảng tham khảo: {item.optimal} mg/kg</span>
               </div>
               <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center font-bold text-base", item.bg, item.color)}>
                 {item.key.replace('npk_', '').toUpperCase()}
@@ -1550,11 +1464,11 @@ export default function FarmMonitoringDashboard({ farmId }) {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
                 <Sun size={20} className="text-amber-500" />
-                <span>Thời tiết & Dữ liệu Khí tượng (Open-Meteo)</span>
+                <span>Thời tiết & dữ liệu khí tượng</span>
               </h2>
               <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center gap-1">
                 <Clock size={11} />
-                Thời gian ghi nhận: {formatTimestamp(currentWeather?.current?.observed_at || weatherData?.fetched_at || lastRefreshedAt)}
+                Thời gian ghi nhận: {formatTimestamp(currentWeather?.current?.observed_at || weatherData?.fetched_at)}
               </span>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -1582,6 +1496,10 @@ export default function FarmMonitoringDashboard({ farmId }) {
           </div>
         </div>
 
+        {(weatherData?.source === 'offline-climatology' || currentWeather?.source === 'offline-climatology' || currentWeather?.current?.source === 'offline-climatology') && (
+          <p role="status" className="text-sm text-red-600 dark:text-red-400">Dữ liệu khí hậu ước tính ngoại tuyến; không phải quan trắc hoặc dự báo trực tiếp. Chưa đủ dữ liệu để đưa ra khuyến nghị tưới thực tế.</p>
+        )}
+
         {/* 6 Meteorological Parameters Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {/* 1. Nhiệt độ */}
@@ -1594,10 +1512,10 @@ export default function FarmMonitoringDashboard({ farmId }) {
               <div className="text-xl font-bold text-foreground">
                 {currentWeather?.current?.temperature_c != null
                   ? `${currentWeather.current.temperature_c}°C`
-                  : (todayRecord?.tmax_c != null ? `${todayRecord.tmax_c}°C` : '28.5°C')}
+                  : (todayRecord?.tmax_c != null ? `${todayRecord.tmax_c}°C` : '--')}
               </div>
               <div className="text-[10px] text-muted-foreground mt-0.5">
-                Min: {todayRecord?.tmin_c ?? 24}°C • Max: {todayRecord?.tmax_c ?? 32}°C
+                Min: {todayRecord?.tmin_c ?? '--'}°C • Max: {todayRecord?.tmax_c ?? '--'}°C
               </div>
             </div>
             <div className="text-[9px] text-muted-foreground pt-1 border-t border-border/40">
@@ -1615,7 +1533,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
               <div className="text-xl font-bold text-foreground">
                 {currentWeather?.current?.humidity_pct != null
                   ? `${currentWeather.current.humidity_pct}%`
-                  : (todayRecord?.rhmean_pct != null ? `${todayRecord.rhmean_pct}%` : '75%')}
+                  : (todayRecord?.rhmean_pct != null ? `${todayRecord.rhmean_pct}%` : '--')}
               </div>
               <div className="text-[10px] text-muted-foreground mt-0.5">
                 Độ ẩm tương đối trung bình
@@ -1636,7 +1554,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
               <div className="text-xl font-bold text-foreground">
                 {currentWeather?.current?.wind_speed_2m_ms != null
                   ? `${currentWeather.current.wind_speed_2m_ms} m/s`
-                  : (todayRecord?.wind_speed_2m_ms != null ? `${todayRecord.wind_speed_2m_ms} m/s` : '2.0 m/s')}
+                  : (todayRecord?.wind_speed_2m_ms != null ? `${todayRecord.wind_speed_2m_ms} m/s` : '--')}
               </div>
               <div className="text-[10px] text-muted-foreground mt-0.5">
                 Đo tại độ cao chuẩn 2m
@@ -1657,7 +1575,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
               <div className="text-xl font-bold text-foreground">
                 {currentWeather?.current?.solar_radiation_mj_m2 != null
                   ? `${currentWeather.current.solar_radiation_mj_m2} MJ/m²`
-                  : (todayRecord?.solar_radiation_mj_m2 != null ? `${todayRecord.solar_radiation_mj_m2} MJ/m²` : '18.2 MJ/m²')}
+                  : (todayRecord?.solar_radiation_mj_m2 != null ? `${todayRecord.solar_radiation_mj_m2} MJ/m²` : '--')}
               </div>
               <div className="text-[10px] text-muted-foreground mt-0.5">
                 Bức xạ sóng ngắn ngày
@@ -1678,10 +1596,10 @@ export default function FarmMonitoringDashboard({ farmId }) {
               <div className="text-xl font-bold text-foreground">
                 {currentWeather?.current?.rain_mm != null
                   ? `${currentWeather.current.rain_mm} mm`
-                  : (todayRecord?.rain_mm != null ? `${todayRecord.rain_mm} mm` : '0.0 mm')}
+                  : (todayRecord?.rain_mm != null ? `${todayRecord.rain_mm} mm` : '--')}
               </div>
               <div className="text-[10px] text-muted-foreground mt-0.5">
-                Mưa ngày thực nhận
+                Lượng mưa theo nguồn khí tượng
               </div>
             </div>
             <div className="text-[9px] text-muted-foreground pt-1 border-t border-border/40">
@@ -1699,7 +1617,7 @@ export default function FarmMonitoringDashboard({ farmId }) {
               <div className="text-xl font-bold text-foreground">
                 {currentWeather?.current?.pressure_hpa != null
                   ? `${currentWeather.current.pressure_hpa} hPa`
-                  : '1013.2 hPa'}
+                  : '--'}
               </div>
               <div className="text-[10px] text-muted-foreground mt-0.5">
                 Áp suất khí quyển mặt đất
@@ -1719,11 +1637,11 @@ export default function FarmMonitoringDashboard({ farmId }) {
             <div className="flex items-center gap-2">
               <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
                 <CloudRain size={20} className="text-primary" />
-                <span>Cân bằng Nước Vùng Rễ & Dự báo Nhu cầu Tưới (FAO-56)</span>
+                <span>Cân bằng nước khí hậu & tham khảo nhu cầu tưới</span>
               </h2>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Mô hình cân bằng ẩm: B(t) = Σ [P(d) - ETo(d)]. Phản ánh lượng mưa thực tế so với nhu cầu bốc thoát hơi nước.
+              B(t) = Σ [P(d) − ET₀(d)] là cân bằng khí hậu, chưa phải lượng thiếu hụt nước vùng rễ. Cần đối chiếu Kc, mưa hữu hiệu, đất, độ ẩm và lịch sử tưới trước khi vận hành bơm.
             </p>
           </div>
 
@@ -1738,18 +1656,6 @@ export default function FarmMonitoringDashboard({ farmId }) {
               <span>{showFormulaDetails ? 'Ẩn cách tính' : 'Xem công thức & cách tính'}</span>
             </button>
 
-            {weatherData?.summary && (
-              <span className={cn(
-                "px-3 py-1.5 rounded-xl text-xs font-bold border",
-                weatherData.summary.balance_status === 'DEFICIT'
-                  ? "bg-rose-500/10 text-rose-500 border-rose-500/20"
-                  : weatherData.summary.balance_status === 'SURPLUS'
-                    ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
-                    : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-              )}>
-                {weatherData.summary.balance_status === 'DEFICIT' ? '⚠️ Thâm hụt ẩm' : (weatherData.summary.balance_status === 'SURPLUS' ? '🌧️ Thặng dư nước' : '✅ Cân bằng tối ưu')}
-              </span>
-            )}
           </div>
         </div>
 
@@ -1776,13 +1682,13 @@ export default function FarmMonitoringDashboard({ farmId }) {
                 <div className="p-3 rounded-lg bg-card border border-border/60 space-y-1.5">
                   <div className="font-bold text-foreground text-xs">2. Nhu cầu nước dứa MD2 (ETc)</div>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    <span className="font-mono font-semibold text-primary">ETc = Kc × ET₀</span> với hệ số cây trồng Kc = 0.30 - 0.50 (thực vật CAM dứa MD2 đóng khí khổng ban ngày, lượng bốc thoát thực tế thấp 1.5 - 2.5 mm/ngày).
+                    <span className="font-mono font-semibold text-primary">ETc = Kc × ET₀</span> với hệ số cây trồng Kc phụ thuộc giai đoạn sinh trưởng và cần hiệu chuẩn; không suy ra thời lượng tưới chỉ từ ET₀.
                   </p>
                 </div>
                 <div className="p-3 rounded-lg bg-card border border-border/60 space-y-1.5">
                   <div className="font-bold text-foreground text-xs">3. Ngưỡng cạn kiệt & Kích hoạt tưới</div>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    Ngưỡng nước dễ tiêu <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">RAW = p × TAW ≈ 25 mm</span>. Kích hoạt tưới khi cạn kiệt Dr ≥ RAW. Tự động hoãn tưới nếu dự báo mưa 24h tới ≥ 15 mm.
+                    Ngưỡng nước dễ tiêu <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">RAW = p × TAW</span>. Kích hoạt tưới khi cạn kiệt Dr ≥ RAW. Trạng thái khóa bơm lấy từ kết quả kiểm tra an toàn của máy chủ; bảng dự báo dùng quy tắc tham khảo riêng (mưa ngày ≥ 10 mm, P − ET₀ ≤ −2,5 mm).
                   </p>
                 </div>
               </div>
@@ -1900,12 +1806,13 @@ export default function FarmMonitoringDashboard({ farmId }) {
         <div className="space-y-3 pt-2 border-t border-border/40">
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Bảng Khuyến nghị Tưới 7 Ngày Tới (Forecast Decision Table)
+              Bảng khuyến nghị 7 ngày tới (tham khảo)
             </div>
             <span className="text-[11px] text-muted-foreground">
-              Cập nhật đồng bộ Open-Meteo
+              Nguồn: {weatherData?.source || 'Chưa có dữ liệu'}
             </span>
           </div>
+          <p className="text-xs text-muted-foreground">Quy tắc tham khảo: hoãn tưới khi mưa ngày ≥ 10 mm; cân nhắc tưới khi P − ET₀ ≤ −2,5 mm. Nhiệt độ ngoài 20–35°C hiển thị đỏ. Chưa xác định thời lượng tưới khi thiếu thông số đất và lưu lượng bơm.</p>
 
           <div className="overflow-x-auto rounded-xl border border-border/60 bg-card">
             <table className="w-full text-left text-xs">
@@ -1921,322 +1828,30 @@ export default function FarmMonitoringDashboard({ farmId }) {
               </thead>
               <tbody className="divide-y divide-border/40">
                 {(weatherData?.timeline || []).filter(p => p.is_forecast).slice(0, 7).map((day) => {
-                  const isDeficit = day.daily_balance < 0;
+                  const advice = forecastAdvice(day, weatherData?.source);
                   return (
                     <tr key={day.date} className="hover:bg-muted/20 transition-colors">
-                      <td className="py-2.5 px-3 font-semibold text-foreground font-mono">{day.date}</td>
-                      <td className="py-2.5 px-3 text-muted-foreground font-mono">
-                        <span className="text-blue-500 font-semibold">{day.tmin_c}°C</span> - <span className="text-amber-500 font-semibold">{day.tmax_c}°C</span>
+                      <td className={cn("py-2.5 px-3 font-semibold font-mono", readingClass(false))}>{day.date}</td>
+                      <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                        <span className={readingClass(outsideRange(day.tmin_c, SENSOR_META.sht_temp.normal))}>{day.tmin_c ?? '--'}°C</span> – <span className={readingClass(outsideRange(day.tmax_c, SENSOR_META.sht_temp.normal))}>{day.tmax_c ?? '--'}°C</span>
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-blue-500 font-semibold">{day.rain_mm} mm</td>
-                      <td className="py-2.5 px-3 font-mono text-amber-500 font-semibold">{day.et0_mm} mm</td>
-                      <td className={cn("py-2.5 px-3 font-mono font-bold", isDeficit ? "text-rose-500" : "text-emerald-500")}>
-                        {day.daily_balance > 0 ? '+' : ''}{day.daily_balance} mm
+                      <td className={cn("py-2.5 px-3 font-mono", readingClass(advice.deferred))}>{day.rain_mm ?? '--'} mm</td>
+                      <td className={cn("py-2.5 px-3 font-mono", readingClass(false))}>{day.et0_mm ?? '--'} mm</td>
+                      <td className={cn("py-2.5 px-3 font-mono", readingClass(day.daily_balance != null && day.daily_balance <= -2.5))}>
+                        {day.daily_balance > 0 ? '+' : ''}{day.daily_balance ?? '--'} mm
                       </td>
-                      <td className="py-2.5 px-3">
-                        {day.rain_mm >= 10 ? (
-                          <span className="text-amber-600 dark:text-amber-400 font-medium">Hoãn tưới (Dự báo mưa lớn)</span>
-                        ) : isDeficit && Math.abs(day.daily_balance) >= 2.5 ? (
-                          <span className="text-blue-600 dark:text-blue-400 font-medium">Tưới nhỏ giọt (30 phút)</span>
-                        ) : (
-                          <span className="text-slate-600 dark:text-slate-400">Không cần tưới (Độ ẩm ổn định)</span>
-                        )}
-                      </td>
+                      <td className={cn("py-2.5 px-3 font-medium", readingClass(advice.deferred))}>{advice.label}</td>
                     </tr>
                   );
                 })}
+                {!(weatherData?.timeline || []).some(day => day.is_forecast) && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">Chưa có dữ liệu dự báo.</td></tr>}
               </tbody>
             </table>
           </div>
         </div>
       </div>
 
-      {/* ── B7: NHẬT KÝ GHI LOG DỮ LIỆU VI KHÍ HẬU & QUAN TRẮC IOT ──────────── */}
-      {(() => {
-        const reversedLogs = [...telemetryItems].reverse().map((row, idx) => {
-          const airTemp = row.sht_temp ?? row.temperature ?? null;
-          const airHum = row.sht_hum ?? row.humidity ?? null;
-          const soilTemp = row.soil_temp ?? row.soil_temperature ?? null;
-          const soilMoist = row.soil_moisture ?? row.moisture ?? null;
-          const phVal = row.ph ?? row.pH ?? null;
-          const ecVal = row.ec ?? row.conductivity ?? null;
-          const nVal = row.npk_n ?? row.nitrogen ?? null;
-          const pVal = row.npk_p ?? row.phosphorus ?? null;
-          const kVal = row.npk_k ?? row.potassium ?? null;
-          const pumpOn = row.pump === 1 || row.pump === true || row.pump > 0.5;
-          const stationLabel = Array.isArray(row.devices_reported) && row.devices_reported.length > 0
-            ? row.devices_reported.join(', ')
-            : (devices[0]?.name || 'Trạm quan trắc IoT');
-          const timeStr = row.recorded_at || formatTimestamp(row.timestamp);
-
-          let statusKey = 'normal';
-          let statusLabel = 'Bình thường';
-          let statusClass = 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
-
-          if (
-            (airTemp !== null && (airTemp > 35 || airTemp < 18)) ||
-            (soilMoist !== null && (soilMoist < 22 || soilMoist > 85)) ||
-            (phVal !== null && (phVal < 4.5 || phVal > 7.0))
-          ) {
-            statusKey = 'warning';
-            statusLabel = 'Cảnh báo ngưỡng';
-            statusClass = 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
-          } else if (
-            airTemp !== null && airTemp >= 24 && airTemp <= 31 &&
-            (soilMoist === null || (soilMoist >= 45 && soilMoist <= 75))
-          ) {
-            statusKey = 'optimal';
-            statusLabel = 'Tối ưu (MD2)';
-            statusClass = 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
-          }
-
-          return {
-            key: `${row.timestamp || idx}-${idx}`,
-            timeStr,
-            stationLabel,
-            airTemp,
-            airHum,
-            soilTemp,
-            soilMoist,
-            phVal,
-            ecVal,
-            nVal,
-            pVal,
-            kVal,
-            pumpOn,
-            statusKey,
-            statusLabel,
-            statusClass,
-          };
-        });
-
-        const filteredLogs = reversedLogs.filter((item) => {
-          if (logStatusFilter !== 'all' && item.statusKey !== logStatusFilter) return false;
-          if (logSearchQuery.trim()) {
-            const q = logSearchQuery.toLowerCase().trim();
-            return (
-              String(item.timeStr).toLowerCase().includes(q) ||
-              String(item.stationLabel).toLowerCase().includes(q) ||
-              String(item.statusLabel).toLowerCase().includes(q)
-            );
-          }
-          return true;
-        });
-
-        const totalPages = Math.max(1, Math.ceil(filteredLogs.length / LOG_PAGE_SIZE));
-        const safePage = Math.min(logPage, totalPages);
-        const pageItems = filteredLogs.slice((safePage - 1) * LOG_PAGE_SIZE, safePage * LOG_PAGE_SIZE);
-
-        const handleExportCsv = () => {
-          if (filteredLogs.length === 0) {
-            toast.error('Không có bản ghi nhật ký vi khí hậu nào để xuất CSV.');
-            return;
-          }
-          const headers = [
-            'Thoi gian ghi nhan',
-            'Tram quan trac',
-            'Nhiet do KK (C)',
-            'Do am KK (%RH)',
-            'Nhiet do dat (C)',
-            'Do am dat (%)',
-            'pH dat',
-            'EC (uS/cm)',
-            'N (mg/kg)',
-            'P (mg/kg)',
-            'K (mg/kg)',
-            'May bom',
-            'Danh gia vi khi hau',
-          ];
-          const csvRows = [
-            headers.join(','),
-            ...filteredLogs.map((r) => [
-              `"${r.timeStr}"`,
-              `"${r.stationLabel}"`,
-              r.airTemp != null ? r.airTemp.toFixed(1) : '',
-              r.airHum != null ? r.airHum.toFixed(1) : '',
-              r.soilTemp != null ? r.soilTemp.toFixed(1) : '',
-              r.soilMoist != null ? r.soilMoist.toFixed(1) : '',
-              r.phVal != null ? r.phVal.toFixed(2) : '',
-              r.ecVal != null ? r.ecVal.toFixed(0) : '',
-              r.nVal != null ? r.nVal.toFixed(0) : '',
-              r.pVal != null ? r.pVal.toFixed(0) : '',
-              r.kVal != null ? r.kVal.toFixed(0) : '',
-              r.pumpOn ? 'ON' : 'OFF',
-              `"${r.statusLabel}"`,
-            ].join(',')),
-          ];
-          const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `nhat-ky-vi-khi-hau-${selectedFarmId ? selectedFarmId.slice(0, 8) : 'farm'}-${timeRange}.csv`;
-          a.click();
-          URL.revokeObjectURL(url);
-          toast.success(`Đã xuất ${filteredLogs.length} bản ghi nhật ký vi khí hậu ra tệp CSV!`);
-        };
-
-        return (
-          <div className="bg-card/70 backdrop-blur-md rounded-2xl border border-border/60 p-5 shadow-sm space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-border/40 pb-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
-                    <Clock size={19} className="text-primary" />
-                    <span>Nhật ký Ghi Log Dữ liệu Vi khí hậu & Quan trắc IoT</span>
-                  </h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                    Đã lưu: {filteredLogs.length} bản ghi ({telemetrySource === 'postgresql_fallback' ? 'PostgreSQL Storage' : 'ThingsBoard ⇄ PostgreSQL Sync'})
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Toàn bộ chuỗi dữ liệu vi khí hậu (Nhiệt độ, Độ ẩm KK, Nhiệt độ/Độ ẩm đất, pH, EC, NPK, Trạng thái bơm) được ghi log tự động vào bảng <code className="px-1 py-0.5 rounded bg-muted font-mono text-[11px]">public.telemetry</code> và đối chiếu ngưỡng sinh trưởng dứa MD2.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="text"
-                    value={logSearchQuery}
-                    onChange={(e) => {
-                      setLogSearchQuery(e.target.value);
-                      setLogPage(1);
-                    }}
-                    placeholder="Tìm theo giờ, trạm, trạng thái..."
-                    className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-border bg-card text-foreground w-48 sm:w-56 focus:ring-1 focus:ring-primary outline-none"
-                  />
-                </div>
-
-                <select
-                  value={logStatusFilter}
-                  onChange={(e) => {
-                    setLogStatusFilter(e.target.value);
-                    setLogPage(1);
-                  }}
-                  className="px-3 py-1.5 text-xs rounded-xl border border-border bg-card text-foreground font-medium cursor-pointer"
-                >
-                  <option value="all">Tất cả trạng thái ({reversedLogs.length})</option>
-                  <option value="optimal">Tối ưu MD2</option>
-                  <option value="warning">Cảnh báo vượt ngưỡng</option>
-                  <option value="normal">Bình thường</option>
-                </select>
-
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition cursor-pointer"
-                >
-                  Xuất CSV ({filteredLogs.length})
-                </button>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto rounded-xl border border-border/60 bg-card">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-muted/40 border-b border-border/60 text-muted-foreground font-semibold">
-                  <tr>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Thời gian ghi log</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Trạm quan trắc</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">T-Không khí</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Ẩm KK</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">T-Đất (Rễ)</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Ẩm đất</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">pH đất</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">EC (µS/cm)</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">N - P - K (mg/kg)</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Máy bơm</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Đánh giá Vi khí hậu</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/40 font-mono text-[11px]">
-                  {pageItems.length === 0 ? (
-                    <tr>
-                      <td colSpan={11} className="py-8 text-center text-muted-foreground font-sans">
-                        Chưa có bản ghi nhật ký vi khí hậu nào trong khung thời gian hoặc bộ lọc đã chọn.
-                      </td>
-                    </tr>
-                  ) : (
-                    pageItems.map((row) => (
-                      <tr key={row.key} className="hover:bg-muted/20 transition-colors">
-                        <td className="py-2 px-3 font-semibold text-foreground whitespace-nowrap">{row.timeStr}</td>
-                        <td className="py-2 px-3 font-sans font-medium text-foreground/90 whitespace-nowrap">{row.stationLabel}</td>
-                        <td className="py-2 px-3 text-amber-500 font-semibold whitespace-nowrap">
-                          {row.airTemp != null ? `${Number(row.airTemp).toFixed(1)}°C` : '--'}
-                        </td>
-                        <td className="py-2 px-3 text-blue-500 font-semibold whitespace-nowrap">
-                          {row.airHum != null ? `${Number(row.airHum).toFixed(1)}%` : '--'}
-                        </td>
-                        <td className="py-2 px-3 text-orange-500 font-semibold whitespace-nowrap">
-                          {row.soilTemp != null ? `${Number(row.soilTemp).toFixed(1)}°C` : '--'}
-                        </td>
-                        <td className="py-2 px-3 text-emerald-500 font-bold whitespace-nowrap">
-                          {row.soilMoist != null ? `${Number(row.soilMoist).toFixed(1)}%` : '--'}
-                        </td>
-                        <td className="py-2 px-3 text-purple-500 font-semibold whitespace-nowrap">
-                          {row.phVal != null ? Number(row.phVal).toFixed(2) : '--'}
-                        </td>
-                        <td className="py-2 px-3 text-cyan-500 font-semibold whitespace-nowrap">
-                          {row.ecVal != null ? Number(row.ecVal).toFixed(0) : '--'}
-                        </td>
-                        <td className="py-2 px-3 text-muted-foreground whitespace-nowrap">
-                          {row.nVal != null || row.pVal != null || row.kVal != null
-                            ? `${row.nVal != null ? Number(row.nVal).toFixed(0) : '--'} / ${row.pVal != null ? Number(row.pVal).toFixed(0) : '--'} / ${row.kVal != null ? Number(row.kVal).toFixed(0) : '--'}`
-                            : '--'}
-                        </td>
-                        <td className="py-2 px-3 whitespace-nowrap">
-                          <span className={cn(
-                            "px-2 py-0.5 rounded-full text-[10px] font-bold border",
-                            row.pumpOn
-                              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                              : "bg-muted text-muted-foreground border-border"
-                          )}>
-                            {row.pumpOn ? 'ON' : 'OFF'}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 font-sans whitespace-nowrap">
-                          <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-semibold border", row.statusClass)}>
-                            {row.statusLabel}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {filteredLogs.length > LOG_PAGE_SIZE && (
-              <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
-                <span>
-                  Hiển thị {(safePage - 1) * LOG_PAGE_SIZE + 1} – {Math.min(safePage * LOG_PAGE_SIZE, filteredLogs.length)} trên tổng số {filteredLogs.length} bản ghi log
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={safePage <= 1}
-                    onClick={() => setLogPage((p) => Math.max(1, p - 1))}
-                    className="px-2.5 py-1 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-40 cursor-pointer"
-                  >
-                    Trước
-                  </button>
-                  <span className="px-2 font-semibold text-foreground">
-                    Trang {safePage} / {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={safePage >= totalPages}
-                    onClick={() => setLogPage((p) => Math.min(totalPages, p + 1))}
-                    className="px-2.5 py-1 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-40 cursor-pointer"
-                  >
-                    Sau
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })()}
+      <TelemetryLogTable key={`${selectedFarmId}:${selectedDeviceId}:${timeRange}:${customStart}:${customEnd}`} items={logItems} sensorMeta={SENSOR_META} source={telemetrySource} intervalSeconds={reportingInterval} loading={loadingTelemetry} error={telemetryError} />
 
       {/* ── CẤU HÌNH CHỈ SỐ TELEMETRY THINGSBOARD MODAL ───────────────────── */}
       {showConfigModal && (

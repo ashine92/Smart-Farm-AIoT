@@ -117,7 +117,7 @@ class EmbeddingService:
                 # Capping max_length=512 matches our 800-char chunks (~250 tokens) and speeds up CPU embedding 30x-50x.
                 results = self._model.encode(
                     texts,
-                    batch_size=12,
+                    batch_size=settings.embedding_cpu_batch_size if self.device=='cpu' else 12,
                     max_length=512,
                     return_dense=True,
                     return_sparse=True,
@@ -213,3 +213,29 @@ class EmbeddingService:
         if not results:
             raise EmbeddingError("Failed to encode query text: empty result")
         return results[0]
+
+    async def encode_retrieval_query(self, query: str) -> HybridEmbedding:
+        """Bound query work to one managed job, retaining it across caller timeouts."""
+        from collections import OrderedDict
+        if not hasattr(self, "_retrieval_cache"):
+            self._retrieval_cache = OrderedDict()
+            self._retrieval_job = None
+            self._retrieval_query = None
+        key = (self.model_name, query)
+        if key in self._retrieval_cache:
+            self._retrieval_cache.move_to_end(key)
+            return self._retrieval_cache[key]
+        if self._retrieval_job is not None and not self._retrieval_job.done():
+            if key != self._retrieval_query:
+                raise RuntimeError("EMBEDDING_QUERY_WORKER_BUSY")
+        else:
+            self._retrieval_query = key
+            async def encode():
+                value = await self.encode_single_query(query)
+                self._retrieval_cache[key] = value
+                while len(self._retrieval_cache)>64:
+                    self._retrieval_cache.popitem(last=False)
+                return value
+            self._retrieval_job = asyncio.create_task(encode())
+            self._retrieval_job.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+        return await asyncio.shield(self._retrieval_job)

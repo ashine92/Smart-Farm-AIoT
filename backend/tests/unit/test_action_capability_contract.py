@@ -47,7 +47,8 @@ async def test_wrong_capability_redecides_not_history_schema_repair(capability_e
     await turn.run()
     assert turn.interaction['kind'] == 'selection'
     assert turn.pending_tool == 'device.control'
-    assert turn.pending_args['duration_minutes'] == 1
+    # Timed pump runs were removed (2026-12-18 decision, DS62): a duration is never carried into the proposal.
+    assert 'duration_minutes' not in turn.pending_args
     assert turn.state.model_calls == 2 and not e.calls
     assert not turn._pump_history_windows
     assert turn.argument_repairs == 0 and turn.capability_redecisions == 1
@@ -116,12 +117,13 @@ async def test_previous_turn_does_not_pin_tool_or_contract(capability_env):
     assert not history_turn.state.trace and history_turn.last_decision is None
     assert history_turn.action_contract.acts == {'history_read'}
     assert control_turn.action_contract.acts == {'pump_control'}
-    assert e.ctx._previous_target == {}  # Model decisions are not inherited as authority.
+    assert getattr(e.ctx, '_previous_target', {}) == {}  # Model decisions are not inherited as authority.
 
 
 def test_metadata_changes_invalidate_catalog_fingerprint(capability_env):
     t = capability_env.registry.get_tool('device.control')
-    assert t.operation_kind == 'pump_control' and '1 phút' in t.description
+    # Timed runs were removed (DS62 decision); the description must not promise a timer.
+    assert t.operation_kind == 'pump_control' and 'pending action' in t.description
     before = tool_search_text(t)
     assert tool_search_text(t.model_copy(update={'operation_kind': 'history_read'})) != before
     assert tool_search_text(t.model_copy(update={'description': t.description + ' changed'})) != before

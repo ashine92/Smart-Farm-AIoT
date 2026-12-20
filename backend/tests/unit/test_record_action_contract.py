@@ -31,5 +31,8 @@ def test_record_confirmation_remains_registered_for_approval_but_not_model_catal
     register_vietgap_tools()
     assert tool_registry.has_tool('vietgap.confirm_record')
     assert tool_registry.get_tool('vietgap.confirm_record').operation_kind == 'record_confirm'
-    assert 'vietgap.confirm_record' in HIDDEN_SYSTEM_TOOLS
+    # D5 (2026-12-19): the branch keeps confirm_record visible to the model; it is gated by
+    # requires_confirmation and an issued single-use draft token instead.
+    assert 'vietgap.confirm_record' not in HIDDEN_SYSTEM_TOOLS
+    assert tool_registry.get_tool('vietgap.confirm_record').requires_confirmation
     assert 'vietgap.create_draft' not in HIDDEN_SYSTEM_TOOLS

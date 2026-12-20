@@ -218,93 +218,27 @@ async def test_google_drive_connection(
             detail="Tài khoản chưa được kết nối Google Drive MCP hoặc token đã hết hạn."
         )
 
+    if payload.tool_name != 'tools/list' or payload.arguments:
+        raise HTTPException(status_code=422, detail='HEALTH_DISCOVERY_ONLY: Chỉ dùng tools/list với arguments rỗng.')
     drive_client = GoogleDriveMcpClient(timeout=15.0)
-    t0 = time.time()
+    t0 = time.monotonic()
     try:
-        res = await drive_client.call_tool(payload.tool_name, payload.arguments or {}, token=token)
-        latency_ms = round((time.time() - t0) * 1000, 1)
-
-        # Convert CallToolResult to serializable dict
-        res_dump = res.model_dump() if hasattr(res, "model_dump") else getattr(res, "__dict__", str(res))
-
-        # Check if MCP tool returned an error (e.g. caller does not have permission)
-        is_error = getattr(res, "isError", False)
-        error_text = ""
-        if is_error and hasattr(res, "content") and res.content:
-            text_parts = [getattr(c, "text", "") for c in res.content if hasattr(c, "text")]
-            error_text = " ".join(text_parts).strip()
-
-        if is_error:
-            if "permission" in error_text.lower() or "developer preview" in error_text.lower() or "403" in error_text:
-                try:
-                    await oauth_svc.update_drive_status(current_user.id, "BLOCKED_PREVIEW", error_text)
-                except Exception as dbe:
-                    logger.debug(f"Could not update drive status: {dbe}")
-                return ApiResponse(
-                    data={
-                        "status": "BLOCKED_PREVIEW",
-                        "latency_ms": latency_ms,
-                        "error": error_text or "The caller does not have permission (Developer Preview required)",
-                        "preview_status_message": "Dự án Google Cloud cần được cấp quyền Developer Preview Early Access.",
-                        "preview_url": "https://developers.google.com/workspace/preview",
-                        "result": res_dump,
-                        "tool": payload.tool_name,
-                    },
-                    message="Google Drive MCP Server yêu cầu quyền Developer Preview (HTTP 403)"
-                )
-            else:
-                try:
-                    await oauth_svc.update_drive_status(current_user.id, "ERROR", error_text)
-                except Exception as dbe:
-                    logger.debug(f"Could not update drive status: {dbe}")
-                return ApiResponse(
-                    data={
-                        "status": "FAIL",
-                        "latency_ms": latency_ms,
-                        "error": error_text or "Lỗi thực thi công cụ Google Drive",
-                        "result": res_dump,
-                        "tool": payload.tool_name,
-                    },
-                    message=f"Kiểm thử Google Drive MCP thất bại: {error_text}"
-                )
-
-        try:
-            await oauth_svc.update_drive_status(current_user.id, "CONNECTED")
-        except Exception as dbe:
-            logger.debug(f"Could not update drive status: {dbe}")
-
-        return ApiResponse(
-            data={"status": "PASS", "latency_ms": latency_ms, "result": res_dump, "tool": payload.tool_name},
-            message="Kiểm thử Google Drive MCP thành công"
-        )
-    except PermissionError as pe:
-        latency_ms = round((time.time() - t0) * 1000, 1)
-        try:
-            await oauth_svc.update_drive_status(current_user.id, "BLOCKED_PREVIEW", str(pe))
-        except Exception as dbe:
-            logger.debug(f"Could not update drive status: {dbe}")
-        return ApiResponse(
-            data={
-                "status": "BLOCKED_PREVIEW",
-                "latency_ms": latency_ms,
-                "error": str(pe),
-                "preview_status_message": "Dự án Google Cloud cần được cấp quyền Developer Preview Early Access.",
-                "preview_url": "https://developers.google.com/workspace/preview",
-            },
-            message="Google Drive MCP Server yêu cầu quyền Developer Preview (HTTP 403)"
-        )
-    except Exception as e:
-        latency_ms = round((time.time() - t0) * 1000, 1)
-        err_msg = str(e)
-        target_status = "BLOCKED_PREVIEW" if ("preview" in err_msg.lower() or "403" in err_msg) else "ERROR"
-        try:
-            await oauth_svc.update_drive_status(current_user.id, target_status, err_msg)
-        except Exception as dbe:
-            logger.debug(f"Could not update drive status: {dbe}")
-        return ApiResponse(
-            data={"status": target_status, "latency_ms": latency_ms, "error": err_msg},
-            message=f"Kiểm thử Google Drive MCP thất bại: {err_msg}"
-        )
+        discovered = await drive_client.list_tools(token=token)
+        try: await oauth_svc.update_drive_status(current_user.id,'CONNECTED')
+        except Exception: logger.warning('Could not persist Drive discovery health')
+        return ApiResponse(data={'status':'PASS', 'phase':'discovery', 'transport':'streamable_http',
+            'endpoint':drive_client.endpoint_url, 'method':'POST', 'rpc_method':'tools/list',
+            'latency_ms':round((time.monotonic()-t0)*1000,1), 'tools_count':len(discovered)},
+            message='Đã initialize và tools/list; chưa kiểm chứng quyền tools/call.')
+    except Exception as error:
+        from app.mcp.client.health import classify_mcp_failure
+        code, message = classify_mcp_failure(error)
+        try: await oauth_svc.update_drive_status(current_user.id,'ERROR',message)
+        except Exception: logger.warning('Could not persist Drive discovery failure')
+        return ApiResponse(data={'status':'FAIL', 'phase':'discovery', 'error_code':code,
+            'endpoint':drive_client.endpoint_url, 'method':'POST', 'rpc_method':'tools/list',
+            'latency_ms':round((time.monotonic()-t0)*1000,1), 'error':message},
+            message=message)
     finally:
         await drive_client.disconnect()
 

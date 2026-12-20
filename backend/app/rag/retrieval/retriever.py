@@ -7,6 +7,7 @@ import logging
 import re
 import time
 from typing import List, Dict, Any, Optional
+from app.rag.timing import phase
 
 from app.core.config import settings
 from app.rag.models import (
@@ -84,12 +85,14 @@ class KnowledgeRetriever:
             try:
                 # 2a. BGE-M3 Dense + Sparse Encoding
                 t_emb = time.perf_counter()
-                hybrid_emb = await self.embedding_service.encode_single_query(sq.query)
+                with phase("query_embedding"):
+                    hybrid_emb = await self.embedding_service.encode_retrieval_query(sq.query)
                 retrieval_meta["latencies_ms"]["embedding"] = round((time.perf_counter() - t_emb) * 1000, 2)
 
                 # 2b. Qdrant Hybrid Search (Dense + Sparse + RRF)
                 t_search = time.perf_counter()
-                sq_results = await self.vector_store.hybrid_search(
+                with phase("dense_sparse_rrf"):
+                    sq_results = await self.vector_store.hybrid_search(
                     query_dense=hybrid_emb.dense,
                     query_sparse=hybrid_emb.sparse,
                     filters=filters if filters else None,
@@ -103,7 +106,8 @@ class KnowledgeRetriever:
                 logger.warning("Primary Qdrant hybrid retrieval failed (%s). Activating local fallback search.", e)
                 retrieval_meta["fallback_used"] = True
                 try:
-                    sq_results = await self.fallback_search.search(sq.query, limit=top_k, eligible_doc_ids=doc_ids)
+                    with phase("local_fallback"):
+                        sq_results = await self.fallback_search.search(sq.query, limit=top_k, eligible_doc_ids=doc_ids)
                 except Exception as fe:
                     logger.error("Fallback search also failed: %s", fe)
                     sq_results = []
@@ -119,7 +123,8 @@ class KnowledgeRetriever:
         t_rerank = time.perf_counter()
         if settings.reranker_enabled and candidate_pool:
             try:
-                candidate_pool = await self.reranker.rerank(query, candidate_pool, top_k=top_k)
+                with phase("rerank"):
+                    candidate_pool = await self.reranker.rerank(query, candidate_pool, top_k=top_k)
             except Exception as rerank_err:
                 logger.warning("Reranking failed (%s). Keeping standard hybrid scores.", rerank_err)
         else:
@@ -129,7 +134,8 @@ class KnowledgeRetriever:
         # Step 5: Parent Expansion (Child -> Parent Context resolution)
         t_parent = time.perf_counter()
         if settings.parent_child_enabled:
-            candidate_pool = await self._expand_parents(candidate_pool)
+            with phase("parent_expansion"):
+                candidate_pool = await self._expand_parents(candidate_pool)
         retrieval_meta["latencies_ms"]["parent_expansion"] = round((time.perf_counter() - t_parent) * 1000, 2)
 
         # Step 6: Relevance Thresholding

@@ -43,10 +43,15 @@ async def test_farm_list_then_draft_does_not_finish_early_or_invent_fields(env):
     e.registry.register('vietgap.create_draft','Tạo bản nháp C3',draft,ToolInputSchema(properties={'form_code':{'type':'string'},'data':{'type':'object'}},required=['form_code','data']),operation_kind='draft_create')
     turn=e.turn([proposal('farm.list'),proposal('vietgap.create_draft',{'form_code':'C3','data':{}})],query='Tạo bản nháp ghi nhận C3 cho trang trại.',selected_tools=['farm.list','vietgap.create_draft'])
     text=await turn.run()
-    assert calls==['farm','draft'] and turn.state.reason=='CLARIFY'
+    # Branch design: the shortlist follows the requested operation kind, so an unneeded
+    # farm.list lookup is refused (TOOL_OUTSIDE_SHORTLIST) and never executed.
+    assert calls==['draft'] and turn.state.reason=='CLARIFY'
+    assert any(t.get('reason')=='TOOL_OUTSIDE_SHORTLIST' or t.get('code')=='TOOL_OUTSIDE_SHORTLIST' for t in turn.state.trace)
     assert not turn.goal_status()['all_parts_satisfied']
     assert 'activity_date' in text
-    assert turn.evidence_store['e2']['preview']=={}
+    draft_evidence=[v for v in turn.evidence_store.values() if isinstance(v,dict) and 'preview' in v]
+    # No value is invented for the draft: every previewed field is still empty.
+    assert draft_evidence and not any(v not in (None,'',[],{}) for v in draft_evidence[-1]['preview'].values())
 
 @pytest.mark.asyncio
 async def test_user_list_finishes_once_and_renders_without_json(env):
@@ -301,3 +306,13 @@ async def test_embedding_timeout_does_not_recompute_same_query(monkeypatch):
     with pytest.raises(TimeoutError):await asyncio.wait_for(service.encode_single_query('same query'),.001)
     result=await service.encode_single_query('same query')
     assert model.encode.call_count==1 and result.dense==[1.,0.]
+
+def test_model_guessed_alarm_severity_never_reaches_the_handler(env):
+    # 2026-12-20: "high" / "mild,moderate,severe" are not AlarmSeverity values; the handler would refuse to query.
+    env.registry.register('database.get_alarms','Alarms',AsyncMock(),ToolInputSchema(properties={'farm_id':{'type':'string'},'severity':{'type':'string'}}),operation_kind='alarm_read')
+    tool=env.registry.get_tool('database.get_alarms')
+    turn=env.turn([],query='Có cảnh báo nào đang kích hoạt liên quan tới độ mặn hay EC không?')
+    for guess in ('high','mild,moderate,severe'):
+        assert 'severity' not in turn.arguments(tool,{'severity':guess})
+    turn=env.turn([],query='Liệt kê cảnh báo nghiêm trọng đang mở.')
+    assert turn.arguments(tool,{'severity':'high'})['severity']=='critical'

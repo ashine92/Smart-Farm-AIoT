@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
-const report=new URL('../../backend/reports/agritech-ui/',import.meta.url);
+const report=process.env.UI_REPORT_DIR ? new URL(process.env.UI_REPORT_DIR) : new URL('../../backend/reports/agritech-ui/',import.meta.url);
 await mkdir(report,{recursive:true});
 const farm={id:'a1111111-1111-4111-8111-111111111111',name:'SIMULATED · Nông trại kiểm thử giao diện',area:1200,location:'Dữ liệu mô phỏng',latitude:10.8,longitude:106.7,timezone:'Asia/Ho_Chi_Minh'};
 const project={id:'b1111111-1111-4111-8111-111111111111',name:'SIMULATED · Tri thức canh tác',description:'Fixture giao diện, không phải dữ liệu sản xuất',domain:'agriculture',documents:[],document_count:0};

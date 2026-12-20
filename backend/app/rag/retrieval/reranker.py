@@ -109,7 +109,12 @@ class BGEReranker(BaseReranker):
         top_k: int = 5
     ) -> List[RetrievalResult]:
         """Asynchronously compute reranked candidate list in worker thread."""
-        return await asyncio.to_thread(self._rerank_sync, query, candidates, top_k)
+        pending=getattr(self,"_pending_rerank",None)
+        if pending is not None and not pending.done():
+            raise RuntimeError("RERANKER_WORKER_BUSY")
+        self._pending_rerank=asyncio.create_task(asyncio.to_thread(self._rerank_sync, query, candidates, top_k))
+        self._pending_rerank.add_done_callback(lambda task:None if task.cancelled() else task.exception())
+        return await asyncio.shield(self._pending_rerank)
 
 
 def get_reranker() -> BaseReranker:

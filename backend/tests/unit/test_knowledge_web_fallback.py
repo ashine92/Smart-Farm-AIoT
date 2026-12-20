@@ -140,7 +140,8 @@ async def test_web_tool_preserves_provider_url_and_does_not_trust_domain_in_path
     provider = [{"href": WEB_URL, "title": "Pineapple planting", "body": "Healthy pineapple shoots."},
                 {"href": "https://untrusted.example/fao.org/article", "title": "Other", "body": "Another snippet."},
                 {"href": "https://", "title": "Invalid", "body": "No usable source."}]
-    with patch("app.mcp.tools.web_search.asyncio.to_thread", new_callable=AsyncMock, return_value=provider):
+    # The provider runs in an executor via _search_provider; patch that seam so no real network is used.
+    with patch("app.mcp.tools.web_search._search_provider", return_value=provider):
         payload = parse_tool_result(await search_web("pineapple planting"))[1]
     assert payload["results"][0]["url"] == WEB_URL
     assert payload["results"][0]["is_trusted_source"] is True

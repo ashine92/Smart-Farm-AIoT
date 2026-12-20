@@ -115,9 +115,17 @@ async def test_draft_confirmation_is_real_grant_then_publication_is_opt_in_and_r
     # A diagnosis alone is not a production activity. The operator supplies this
     # additional SIMULATED harvest explicitly; the model does not invent it.
     data={'activity_date':str(date.today()),'product_name_variety':'SIMULATED MD2','plot_reference':'SIMULATED plot','area_m2':1000,'batch_id':str(s.batch),'harvest_quantity':1,'application_reason':'SIMULATED harvest observation; no spraying performed'}
-    pending=parse_tool_result(await vietgap_create_draft('C3',data,str(s.farm)))[1]
-    assert pending['status']=='pending_confirmation' and pending['draft_ready']
+    # D5 (2026-12-19): branch flow. The draft issues a single-use token bound to form,
+    # farm and user; confirm_record always passes through the approval interceptor.
+    import app.mcp.tools.vietgap_tool as vg
+    vg._issued_drafts.clear()
+    draft=parse_tool_result(await vietgap_create_draft('C3',data,str(s.farm)))[1]
+    assert draft['status']=='DRAFT_READY'
+    # Token fields are redacted in every tool result; take the server-side issued token.
+    assert len(vg._issued_drafts)==1;token=next(iter(vg._issued_drafts))
     assert (await vietgap_confirm_record('C3',data,'CONFIRM_VIETGAP_C3_FAKE',str(s.farm))).isError
+    pending=parse_tool_result(await tool_registry.execute('vietgap.confirm_record',{'form_code':'C3','draft_data':data,'confirmation_token':token,'farm_id':str(s.farm)}))[1]
+    assert pending['status']=='pending_confirmation' and pending['action_id']
     result=await tool_registry.confirm_and_execute(pending['action_id'],'confirm')
     assert not result.isError,parse_tool_result(result)
     record=parse_tool_result(result)[1]['record']

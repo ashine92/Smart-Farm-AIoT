@@ -139,7 +139,7 @@ api.interceptors.response.use(
 
       const normalizedError = new Error(message);
       // Login distinguishes unavailable services from rejected credentials.
-      normalizedError.response = { status: error.response.status };
+      normalizedError.response = { status: error.response.status, data: error.response.data };
       normalizedError.code = error.code;
       return Promise.reject(normalizedError);
     }

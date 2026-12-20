@@ -411,13 +411,28 @@ class ToolRegistry:
         context: Optional[Dict[str, Any]] = None,
     ) -> MCPToolResult:
         """Wrapper for execute that calls _execute_with_logging."""
-        result = await self._execute_with_logging(name, arguments, timeout, context)
+        # Explicit evaluation runs carry a per-case business-tool cap (shared ledger).
+        from app.core.config import get_settings
+        from app.mcp.core.context import current_tool_context as _ctx_var
+        settings = get_settings()
+        evaluation_case = getattr(_ctx_var.get(), '_evaluation_case_key', None)
+        blocked = None
+        if getattr(settings, 'evaluation_budget_enabled', False) and evaluation_case and self.resolve_name(name) != 'system.search_tools':
+            from app.core.evaluation_budget import BudgetLedger, BudgetBlocked
+            try:
+                BudgetLedger(settings.ragas_ledger_path).consume_business_tool(evaluation_case)
+            except BudgetBlocked as exc:
+                blocked = MCPToolResult.error('EVALUATION_TOOL_LIMIT: ' + str(exc))
+        result = blocked if blocked is not None else await self._execute_with_logging(name, arguments, timeout, context)
         from app.core.public_data import redact
         from app.core.tool_evidence import save_result
         from app.mcp.core.context import current_tool_context
         result.content = redact(result.content)
         result.provenance = redact(result.provenance) or {}
-        execution_id = result.provenance.get('execution_id') or str(uuid.uuid4())
+        # A result object can be returned again (cache/reuse); each execution gets its own
+        # evidence record instead of colliding with the artifact already written for it.
+        execution_id = (result.provenance.get('execution_id') if not result.provenance.get('evidence_artifact')
+                        else None) or str(uuid.uuid4())
         result.provenance['execution_id'] = execution_id
         result.provenance['evidence_artifact'] = save_result(execution_id, self.resolve_name(name), arguments or {}, result, current_tool_context.get())
         return result
@@ -597,6 +612,14 @@ class ToolRegistry:
                 # Safety input is always server-owned and refreshed on confirmation.
                 sanitized_args.pop('soil_moisture_pct', None)
                 sanitized_args.pop('forecast_rain_mm', None)
+
+        # Resolve a unique, valid email recipient before an approval is created (fails closed).
+        if name == 'notification.send' and sanitized_args.get('type') == 'email':
+            from app.mcp.tools.recipients import resolve_email_recipient
+            resolved = await resolve_email_recipient(sanitized_args.get('recipient'), exec_context)
+            if not resolved:
+                return MCPToolResult.json_result({'status': 'clarification_required', 'message': 'Chưa xác định duy nhất người nhận email có địa chỉ hợp lệ. Hãy chọn tài khoản hoặc cung cấp email đã xác minh; chưa gửi.'})
+            sanitized_args['recipient'] = resolved
 
         # Check confirmation if required (Interceptor Pattern)
         if tool.requires_confirmation:

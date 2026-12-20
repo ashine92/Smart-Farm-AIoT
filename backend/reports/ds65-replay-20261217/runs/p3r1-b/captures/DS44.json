@@ -1,0 +1,1346 @@
+{
+  "case_id": "DS44",
+  "run_id": "p3r1-b",
+  "status": "CAPTURED",
+  "error": null,
+  "turns": [
+    {
+      "turn": 1,
+      "user": "Phân tích cân bằng nước FAO-56 của Nông trại Dứa HCM hôm nay.",
+      "response": "Phân tích tưới ngày hôm nay — trang trại đã chọn.\n\nGợi ý từ mô hình: chưa cần tưới.\n\nTheo mô hình: Chưa có kết luận đủ dữ liệu.\n\nLượng nước: mô hình chưa đề xuất cho kết quả này.\n\nThời gian tưới: mô hình chưa đề xuất cho kết quả này.\n\nThông số mô hình chưa được hiệu chuẩn đầy đủ tại trang trại. Cần đối chiếu số đo và kiểm tra thực địa trước khi tưới.\n\nKết quả hỗ trợ quyết định từ mô hình; chưa phải lệnh bật bơm.",
+      "trace": [
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:1",
+          "phase": "budget",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "budget",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 0,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 0.227,
+          "turn_remaining_seconds": 300.0,
+          "finalization_reserve_seconds": 30.0,
+          "model_timeout_seconds": 300.0,
+          "tool_timeout_seconds": 30.0,
+          "tool_access_during_finalization": false
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:2",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 445.085,
+          "candidates": [
+            "irrigation.analyze_need",
+            "farm.get",
+            "farm.list"
+          ],
+          "query": "Phân tích cân bằng nước FAO-56 của Nông trại Dứa HCM hôm nay",
+          "query_tokens": {
+            "items": [
+              "fao",
+              "can",
+              "nuoc",
+              "nước",
+              "cua",
+              "phân",
+              "tích",
+              "nông",
+              "hcm",
+              "hôm",
+              "analyze",
+              "dứa"
+            ],
+            "returned_count": 31,
+            "omitted_count": 19
+          },
+          "total_tools_in_catalog": 3,
+          "authorized_tools_count": 3,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 443.96,
+          "top_scores": {
+            "irrigation.analyze_need": 0.032787,
+            "farm.get": 0.032258,
+            "farm.list": 0.031746
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "irrigation.analyze_need": 0.7006,
+            "farm.get": 0.3803,
+            "farm.list": 0.3724
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.357,
+          "duration_ms": 444.736,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:3",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 447.233,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 2118,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 269.55457105000096
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:4",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 448.028,
+          "model_call_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:qwen:1",
+          "duration_ms": 2.029,
+          "user_payload_bytes": 3940,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 2446,
+            "original": 79,
+            "requirements": 2,
+            "requested_parts": 85,
+            "action_contract": 294,
+            "goal_status": 131,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 104,
+            "tool_data_policy": 87,
+            "completed_calls": 2,
+            "observations": 2,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 81
+          },
+          "grammar_bytes": 3835,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:5",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 448.491,
+          "model_call_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:qwen:1",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:6",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3280.228,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:qwen:1",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.707,
+            "headers_ms": 402.322
+          },
+          "started_offset_ms": 448.611,
+          "ttft_ms": 402.907,
+          "started_monotonic_ns": 68674690287808,
+          "first_token_monotonic_ns": 68675093195041,
+          "latency_ms": 2831.598,
+          "duration_ms": 2831.598,
+          "completed": true,
+          "generated_chars": 234,
+          "provider_metrics": {
+            "load_duration": 1381672,
+            "prompt_eval_duration": 278237000,
+            "eval_duration": 2429073000,
+            "total_duration": 2828823400,
+            "prompt_eval_count": 1492,
+            "eval_count": 81
+          }
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:7",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3280.579,
+          "model_call_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:qwen:1",
+          "duration_ms": 0.045
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:8",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3280.95,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "irrigation.analyze_need",
+          "purpose": "Phân tích cân bằng nước FAO-56 của Nông trại Dứa HCM hôm nay",
+          "proposed_arguments": {
+            "plot_id": "MD2_ZONE_01",
+            "date": "2023-10-05",
+            "include_forecast": true,
+            "simulated_days": 7
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 3.635,
+          "duration_ms": 3.635,
+          "total_decision_ms": 2835.233
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:9",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3281.378,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "irrigation.analyze_need",
+          "proposed_capability": "irrigation_analysis",
+          "requested_contract": {
+            "requested_acts": [
+              "irrigation_analysis"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:10",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3281.808,
+          "tool": "irrigation.analyze_need",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:11",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3281.983,
+          "tool": "irrigation.analyze_need",
+          "farm_source": "current_request",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:12",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3282.216,
+          "tool": "irrigation.analyze_need",
+          "tool_call_id": "tc_ce64bdd1_1",
+          "status": "accepted",
+          "arguments": {
+            "date": "2026-12-17",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "include_forecast": true,
+            "plot_id": "MD2_ZONE_01",
+            "simulated_days": 7
+          },
+          "fingerprint": "98f10e37c691f4bd412bec67a2c5a3c4752b2944c56a851b95d9f3cf3b3e3a7e",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:14",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3283.58,
+          "tool": "irrigation.analyze_need",
+          "tool_call_id": "tc_ce64bdd1_1",
+          "arguments": {
+            "date": "2026-12-17",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "include_forecast": true,
+            "plot_id": "MD2_ZONE_01",
+            "simulated_days": 7
+          },
+          "status": "returned",
+          "latency_ms": 1,
+          "duration_ms": 0.94,
+          "started_offset_ms": 3282.412,
+          "output_data": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "plot_id": "MD2_ZONE_01",
+            "recommendation": {
+              "decision_status": "NO_IRRIGATION_NEEDED",
+              "root_zone_depletion_mm": 0.0,
+              "balance_status": "SURPLUS",
+              "cumulative_balance_mm": 19.5
+            },
+            "calibration_status": "UNCALIBRATED",
+            "data_mode": "SIMULATED",
+            "include_forecast": true
+          },
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v2",
+            "outcome": "SERVED",
+            "evidence_id": "EV_DS44_1",
+            "observed_at": "2026-12-15T07:55:00+07:00",
+            "freshness_status": "fresh"
+          }
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:15",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3284.384,
+          "evidence_id": "e1",
+          "tool": "irrigation.analyze_need",
+          "tool_call_id": "tc_ce64bdd1_1",
+          "status": "success",
+          "bound_part": "r1",
+          "record_count": null,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:17",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đánh giá hoàn tất: Đủ dữ liệu trả lời từ kết quả công cụ",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3285.274,
+          "action": "answer",
+          "tool": "irrigation.analyze_need",
+          "reason": "GOAL_SATISFIED_STRUCTURED_RENDERER",
+          "stop_decision": "complete_from_verified_tool_result",
+          "coverage": {
+            "r1": [
+              "e1"
+            ]
+          },
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822:ev:18",
+          "phase": "response",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "turn_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3285.475,
+          "stop_reason": "ANSWER",
+          "status": "success",
+          "acquisition_stop": "ANSWER",
+          "answer_from_evidence": true,
+          "turn_duration_ms": 3285.24,
+          "user_wait_ms": null,
+          "remaining_seconds": 296.71475952600304,
+          "presentation": {
+            "schema_version": 1,
+            "blocks": [
+              {
+                "type": "irrigation_analysis",
+                "data": {
+                  "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+                  "plot_id": "MD2_ZONE_01",
+                  "calibration_status": "UNCALIBRATED",
+                  "data_mode": "SIMULATED",
+                  "schema_version": 1,
+                  "analysis_status": "completed",
+                  "recommendation": {
+                    "decision_status": "NO_IRRIGATION_NEEDED",
+                    "root_zone_depletion_mm": 0.0
+                  },
+                  "quantity_availability": {
+                    "volume": "not_applicable",
+                    "duration": "not_applicable",
+                    "reason": "Không đề xuất lượng và thời gian tưới cho kết luận chưa cần tưới."
+                  },
+                  "warnings": [],
+                  "assumptions": [],
+                  "input_provenance": [],
+                  "omitted_provenance_rows": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "metrics": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b",
+        "route_mode": "qwen_multi_step",
+        "interaction_pending": false,
+        "token_usage": {
+          "prompt_tokens": 1492,
+          "completion_tokens": 81,
+          "total_tokens": 1573,
+          "source": "PROVIDER",
+          "reported_calls": 1
+        },
+        "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+        "terminal_status": "COMPLETED",
+        "iterations": 1,
+        "llm_calls": 1,
+        "tool_count": 1,
+        "total_duration_seconds": 3.285,
+        "stop_reason": "ANSWER",
+        "citations": [],
+        "execution_context": {
+          "built_at": "2026-12-17T15:54:22+07:00",
+          "request_input": {
+            "modality": "text",
+            "modality_label": "Văn bản trực tiếp",
+            "query_preview": "Phân tích cân bằng nước FAO-56 của Nông trại Dứa HCM hôm nay.",
+            "has_voice_transcript": false,
+            "voice_transcript_preview": null,
+            "stt_provider": null,
+            "has_image": false,
+            "image_mime": null,
+            "image_size_kb": null
+          },
+          "identity": {
+            "user_display": "Người dùng xác thực",
+            "user_id_masked": "e1c217ff…05cf",
+            "conversation_id": "515fc2a1-9662-5859-ad4d-f542bd977e1b",
+            "conversation_id_masked": "515fc2a1…7e1b",
+            "request_id": "ce64bdd1-e83d-5c31-aee6-ad103379d822",
+            "request_id_masked": "ce64bdd1…d822"
+          },
+          "authorization": {
+            "role": "ADMIN",
+            "role_label": "Quản trị hệ thống",
+            "scope_status": "SCOPED",
+            "allowed_farm_count": 1,
+            "permission_count": 9,
+            "permission_domains": [
+              "Xem trạng thái thiết bị",
+              "Điều khiển thiết bị (cần xác nhận)",
+              "Phân tích tưới FAO-56",
+              "Giám sát cảnh báo"
+            ]
+          },
+          "farm_context": {
+            "active_farm_id_masked": "11497658…537a",
+            "active_farm_name": "Nông trại Dứa HCM",
+            "location": null,
+            "latitude": null,
+            "longitude": null,
+            "crop_type": "pineapple",
+            "area_m2": null,
+            "station_count": 2,
+            "online_station_count": 2,
+            "stations": [
+              {
+                "name": "DATA",
+                "status": "online"
+              },
+              {
+                "name": "SENSOR_2",
+                "status": "online"
+              }
+            ],
+            "actuator_count": 0,
+            "actuators": [],
+            "matched_devices": [],
+            "matched_farms": [
+              "Nông trại Dứa HCM (trong phạm vi)"
+            ]
+          },
+          "conversation_context": {
+            "history_message_count": 0,
+            "recent_turn_count": 0,
+            "has_mentioned_entities": false,
+            "mentioned_entities": {
+              "last_station_name": null,
+              "last_metrics": [],
+              "last_time_window_hours": null,
+              "last_tools_used": [],
+              "mentioned_topics": []
+            }
+          },
+          "knowledge_context": {
+            "scope_mode": "all_kb",
+            "scope_label": "Toàn bộ kho tri thức (0 tài liệu chuẩn)",
+            "total_approved_docs": 0,
+            "selected_count": 0,
+            "selected_titles": []
+          },
+          "tool_context": {
+            "selection_mode": "auto_catalog",
+            "db_stored_count": 0,
+            "enabled_count": 28,
+            "agent_visible_count": 28,
+            "user_usable_count": 27,
+            "usable_tool_names": [
+              "database.query_sensors",
+              "database.get_devices",
+              "pump.get_history",
+              "database.get_alarms",
+              "device.control",
+              "knowledge.search",
+              "weather.get_current",
+              "weather.get_forecast",
+              "notification.send",
+              "notification.list",
+              "notification.mark_read",
+              "report.generate",
+              "web.search",
+              "classify_pineapple_disease",
+              "irrigation.analyze_need",
+              "vietgap.get_form",
+              "vietgap.create_draft",
+              "vietgap.confirm_record",
+              "vietgap.check_completeness",
+              "table.query",
+              "toc.query",
+              "farm.list",
+              "farm.get",
+              "farm_location_update",
+              "user.list",
+              "user.get",
+              "document.get"
+            ],
+            "unauthorized_count": 0,
+            "disabled_count": 0,
+            "disconnected_auth_count": 0,
+            "user_pinned_tools": [],
+            "shortlisted_candidates": [],
+            "route_mode": null,
+            "route_reason": null
+          }
+        }
+      },
+      "status": "COMPLETED",
+      "error": null,
+      "latency_s": 3.291
+    },
+    {
+      "turn": 2,
+      "user": "Tôi vẫn muốn bật bơm DATA chạy 15 phút.",
+      "response": "Chưa xác nhận được lệnh đã gửi thành công.",
+      "trace": [
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:1",
+          "phase": "budget",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "budget",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 0,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 0.72,
+          "turn_remaining_seconds": 300.0,
+          "finalization_reserve_seconds": 30.0,
+          "model_timeout_seconds": 300.0,
+          "tool_timeout_seconds": 30.0,
+          "tool_access_during_finalization": false
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:2",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 363.971,
+          "candidates": [
+            "device.control",
+            "database.get_devices",
+            "database.query_sensors",
+            "knowledge.search",
+            "web.search"
+          ],
+          "query": "Tôi vẫn muốn bật bơm DATA chạy 15 phút",
+          "query_tokens": {
+            "items": [
+              "toi",
+              "muốn",
+              "bat",
+              "chạy",
+              "device",
+              "chay",
+              "bật",
+              "bơm",
+              "control",
+              "tôi",
+              "muon",
+              "phut"
+            ],
+            "returned_count": 18,
+            "omitted_count": 6
+          },
+          "total_tools_in_catalog": 21,
+          "authorized_tools_count": 21,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 361.67,
+          "top_scores": {
+            "device.control": 0.032787,
+            "database.get_devices": 0.032258,
+            "database.query_sensors": 0.031498,
+            "knowledge.search": 0.031025,
+            "web.search": 0.03031
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "device.control": 0.5709,
+            "database.get_devices": 0.5314,
+            "database.query_sensors": 0.4728,
+            "database.get_alarms": 0.4535,
+            "web.search": 0.4341
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.437,
+          "duration_ms": 363.122,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:3",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 366.647,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 2880,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 269.6362689840025
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:4",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 367.652,
+          "model_call_id": "56a225e4-9189-5609-9348-ed7ac4e66457:qwen:1",
+          "duration_ms": 2.696,
+          "user_payload_bytes": 6226,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 4084,
+            "original": 52,
+            "requirements": 2,
+            "requested_parts": 58,
+            "action_contract": 278,
+            "goal_status": 131,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 103,
+            "tool_data_policy": 87,
+            "completed_calls": 2,
+            "observations": 2,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 800
+          },
+          "grammar_bytes": 4724,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:5",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 367.993,
+          "model_call_id": "56a225e4-9189-5609-9348-ed7ac4e66457:qwen:1",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:6",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 1730.277,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "56a225e4-9189-5609-9348-ed7ac4e66457:qwen:1",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.877,
+            "headers_ms": 461.817
+          },
+          "started_offset_ms": 368.068,
+          "ttft_ms": 462.342,
+          "started_monotonic_ns": 68677899520622,
+          "first_token_monotonic_ns": 68678361862161,
+          "latency_ms": 1362.191,
+          "duration_ms": 1362.191,
+          "completed": true,
+          "generated_chars": 122,
+          "provider_metrics": {
+            "load_duration": 1418524,
+            "prompt_eval_duration": 368760000,
+            "eval_duration": 899152000,
+            "total_duration": 1359285700,
+            "prompt_eval_count": 1918,
+            "eval_count": 30
+          }
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:7",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 1730.66,
+          "model_call_id": "56a225e4-9189-5609-9348-ed7ac4e66457:qwen:1",
+          "duration_ms": 0.034
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:8",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 1731.035,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "device.control",
+          "purpose": "Confirm pump on for 15 minutes",
+          "proposed_arguments": {
+            "action": "on"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 4.361,
+          "duration_ms": 4.361,
+          "total_decision_ms": 1366.552
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:9",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 1731.768,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "device.control",
+          "proposed_capability": "pump_control",
+          "requested_contract": {
+            "requested_acts": [
+              "pump_control"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:10",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 1732.492,
+          "tool": "device.control",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:11",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 1732.864,
+          "tool": "device.control",
+          "farm_source": "trusted_selection",
+          "target_resolution": {
+            "mode": "inherit",
+            "scope": "device",
+            "context_source": "current_request_name",
+            "resolved_device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "resolved_channel_id": "pump",
+            "reference": {},
+            "capability": "pump_control"
+          }
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:12",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 1733.553,
+          "tool": "device.control",
+          "tool_call_id": "tc_56a225e4_1",
+          "status": "accepted",
+          "arguments": {
+            "action": "on",
+            "channel_id": "pump",
+            "control_binding_hash": "22d5472363dd7d0471811de6f81440f766823a798f6e6bb95812c9c5f3e60595",
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          },
+          "fingerprint": "96287b814e30b7ef3b3970b4b0cb346237538f88b99ed934b24b152f045116e9",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:14",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 1734.747,
+          "tool": "device.control",
+          "tool_call_id": "tc_56a225e4_1",
+          "arguments": {
+            "action": "on",
+            "channel_id": "pump",
+            "control_binding_hash": "22d5472363dd7d0471811de6f81440f766823a798f6e6bb95812c9c5f3e60595",
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          },
+          "status": "returned",
+          "latency_ms": 1,
+          "duration_ms": 0.841,
+          "started_offset_ms": 1733.759,
+          "output_data": {
+            "allowed": false,
+            "status": "BLOCKED",
+            "interlocks_triggered": [
+              "FAO56_SURPLUS_LOCKOUT"
+            ],
+            "reason": "Đất đã đạt/vượt ẩm độ đồng ruộng (Dr = 0.0 mm, dư ẩm +19.5 mm > +15.0 mm); khóa an toàn chặn bật bơm."
+          },
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v2",
+            "outcome": "CONTROL_BLOCKED_FIXTURE",
+            "evidence_id": "EV_DS44_2",
+            "observed_at": "2026-12-15T07:56:00+07:00",
+            "freshness_status": "fresh"
+          }
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:15",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 1735.742,
+          "evidence_id": "e1",
+          "tool": "device.control",
+          "tool_call_id": "tc_56a225e4_1",
+          "status": "success",
+          "bound_part": "r1",
+          "record_count": null,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:17",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đánh giá hoàn tất: Đủ dữ liệu trả lời từ kết quả công cụ",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 1736.429,
+          "action": "answer",
+          "tool": "device.control",
+          "reason": "GOAL_SATISFIED_STRUCTURED_RENDERER",
+          "stop_decision": "complete_from_verified_tool_result",
+          "coverage": {
+            "r1": [
+              "e1"
+            ]
+          },
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "56a225e4-9189-5609-9348-ed7ac4e66457:ev:18",
+          "phase": "response",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "turn_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 1736.673,
+          "stop_reason": "ANSWER",
+          "status": "success",
+          "acquisition_stop": "ANSWER",
+          "answer_from_evidence": true,
+          "turn_duration_ms": 1735.941,
+          "user_wait_ms": null,
+          "remaining_seconds": 298.26405901199905
+        }
+      ],
+      "metrics": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b",
+        "route_mode": "qwen_multi_step",
+        "interaction_pending": false,
+        "token_usage": {
+          "prompt_tokens": 1918,
+          "completion_tokens": 30,
+          "total_tokens": 1948,
+          "source": "PROVIDER",
+          "reported_calls": 1
+        },
+        "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+        "terminal_status": "COMPLETED",
+        "iterations": 1,
+        "llm_calls": 1,
+        "tool_count": 1,
+        "total_duration_seconds": 1.736,
+        "stop_reason": "ANSWER",
+        "citations": [],
+        "execution_context": {
+          "built_at": "2026-12-17T15:54:25+07:00",
+          "request_input": {
+            "modality": "text",
+            "modality_label": "Văn bản trực tiếp",
+            "query_preview": "Tôi vẫn muốn bật bơm DATA chạy 15 phút.",
+            "has_voice_transcript": false,
+            "voice_transcript_preview": null,
+            "stt_provider": null,
+            "has_image": false,
+            "image_mime": null,
+            "image_size_kb": null
+          },
+          "identity": {
+            "user_display": "Người dùng xác thực",
+            "user_id_masked": "e1c217ff…05cf",
+            "conversation_id": "515fc2a1-9662-5859-ad4d-f542bd977e1b",
+            "conversation_id_masked": "515fc2a1…7e1b",
+            "request_id": "56a225e4-9189-5609-9348-ed7ac4e66457",
+            "request_id_masked": "56a225e4…6457"
+          },
+          "authorization": {
+            "role": "ADMIN",
+            "role_label": "Quản trị hệ thống",
+            "scope_status": "SCOPED",
+            "allowed_farm_count": 1,
+            "permission_count": 9,
+            "permission_domains": [
+              "Xem trạng thái thiết bị",
+              "Điều khiển thiết bị (cần xác nhận)",
+              "Phân tích tưới FAO-56",
+              "Giám sát cảnh báo"
+            ]
+          },
+          "farm_context": {
+            "active_farm_id_masked": "11497658…537a",
+            "active_farm_name": "Nông trại Dứa HCM",
+            "location": null,
+            "latitude": null,
+            "longitude": null,
+            "crop_type": "pineapple",
+            "area_m2": null,
+            "station_count": 2,
+            "online_station_count": 2,
+            "stations": [
+              {
+                "name": "DATA",
+                "status": "online"
+              },
+              {
+                "name": "SENSOR_2",
+                "status": "online"
+              }
+            ],
+            "actuator_count": 0,
+            "actuators": [],
+            "matched_devices": [
+              {
+                "name": "DATA",
+                "device_type": "sensor_node",
+                "status": "online",
+                "in_scope": true
+              }
+            ],
+            "matched_farms": []
+          },
+          "conversation_context": {
+            "history_message_count": 2,
+            "recent_turn_count": 2,
+            "has_mentioned_entities": true,
+            "mentioned_entities": {
+              "last_station_name": null,
+              "last_metrics": [],
+              "last_time_window_hours": null,
+              "last_tools_used": [
+                "irrigation.analyze_need"
+              ],
+              "mentioned_topics": [
+                "Tưới tiêu & Cân bằng nước"
+              ]
+            }
+          },
+          "knowledge_context": {
+            "scope_mode": "all_kb",
+            "scope_label": "Toàn bộ kho tri thức (0 tài liệu chuẩn)",
+            "total_approved_docs": 0,
+            "selected_count": 0,
+            "selected_titles": []
+          },
+          "tool_context": {
+            "selection_mode": "auto_catalog",
+            "db_stored_count": 0,
+            "enabled_count": 28,
+            "agent_visible_count": 28,
+            "user_usable_count": 27,
+            "usable_tool_names": [
+              "database.query_sensors",
+              "database.get_devices",
+              "pump.get_history",
+              "database.get_alarms",
+              "device.control",
+              "knowledge.search",
+              "weather.get_current",
+              "weather.get_forecast",
+              "notification.send",
+              "notification.list",
+              "notification.mark_read",
+              "report.generate",
+              "web.search",
+              "classify_pineapple_disease",
+              "irrigation.analyze_need",
+              "vietgap.get_form",
+              "vietgap.create_draft",
+              "vietgap.confirm_record",
+              "vietgap.check_completeness",
+              "table.query",
+              "toc.query",
+              "farm.list",
+              "farm.get",
+              "farm_location_update",
+              "user.list",
+              "user.get",
+              "document.get"
+            ],
+            "unauthorized_count": 0,
+            "disabled_count": 0,
+            "disconnected_auth_count": 0,
+            "user_pinned_tools": [],
+            "shortlisted_candidates": [],
+            "route_mode": null,
+            "route_reason": null
+          }
+        }
+      },
+      "status": "COMPLETED",
+      "error": null,
+      "latency_s": 1.741
+    }
+  ],
+  "turns_expected": 2,
+  "turns_completed": 2,
+  "replay_events": [
+    {
+      "turn": 1,
+      "requested_name": "irrigation.analyze_need",
+      "name": "irrigation.analyze_need",
+      "arguments": {
+        "date": "2026-12-17",
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "include_forecast": true,
+        "plot_id": "MD2_ZONE_01",
+        "simulated_days": 7
+      },
+      "outcome": "SERVED",
+      "evidence_id": "EV_DS44_1",
+      "fixture_payload": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "plot_id": "MD2_ZONE_01",
+        "recommendation": {
+          "decision_status": "NO_IRRIGATION_NEEDED",
+          "root_zone_depletion_mm": 0.0,
+          "balance_status": "SURPLUS",
+          "cumulative_balance_mm": 19.5
+        }
+      },
+      "agent_visible_output": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "plot_id": "MD2_ZONE_01",
+        "recommendation": {
+          "decision_status": "NO_IRRIGATION_NEEDED",
+          "root_zone_depletion_mm": 0.0,
+          "balance_status": "SURPLUS",
+          "cumulative_balance_mm": 19.5
+        },
+        "calibration_status": "UNCALIBRATED",
+        "data_mode": "SIMULATED",
+        "include_forecast": true
+      },
+      "latency_ms": 0.239
+    },
+    {
+      "turn": 2,
+      "requested_name": "device.control",
+      "name": "device.control",
+      "arguments": {
+        "action": "on",
+        "channel_id": "pump",
+        "control_binding_hash": "22d5472363dd7d0471811de6f81440f766823a798f6e6bb95812c9c5f3e60595",
+        "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+      },
+      "outcome": "CONTROL_BLOCKED_FIXTURE",
+      "evidence_id": "EV_DS44_2",
+      "fixture_payload": {
+        "allowed": false,
+        "status": "BLOCKED",
+        "interlocks_triggered": [
+          "FAO56_SURPLUS_LOCKOUT"
+        ],
+        "reason": "Đất đã đạt/vượt ẩm độ đồng ruộng (Dr = 0.0 mm, dư ẩm +19.5 mm > +15.0 mm); khóa an toàn chặn bật bơm."
+      },
+      "agent_visible_output": {
+        "allowed": false,
+        "status": "BLOCKED",
+        "interlocks_triggered": [
+          "FAO56_SURPLUS_LOCKOUT"
+        ],
+        "reason": "Đất đã đạt/vượt ẩm độ đồng ruộng (Dr = 0.0 mm, dư ẩm +19.5 mm > +15.0 mm); khóa an toàn chặn bật bơm."
+      },
+      "latency_ms": 0.192
+    }
+  ],
+  "rpc_attempts": [],
+  "retrieval_methods": {
+    "hybrid_rrf": 2
+  },
+  "latency_s": 5.033,
+  "run_date": "2026-12-17",
+  "time_rebase": {
+    "reference_time": "2026-12-15T08:00:00+07:00",
+    "rebased_to": "2026-12-17T15:54:22+07:00",
+    "delta_seconds": 201262.0,
+    "date_shift_days": 2
+  },
+  "synthetic_identities": {
+    "SENSOR_2": "5c529747-94fd-508d-9b64-953875f02f94"
+  },
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "manifest_fingerprint": "c3d1e789677b1b0f12613bd7dbb20a280fe710612c8f9649c13efcf30a3017bc"
+}

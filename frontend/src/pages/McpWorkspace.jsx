@@ -11,7 +11,9 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
-import { loadAllMcpTools, notifyMcpToolsChanged } from '../lib/mcpSync';
+import { loadAllMcpTools, notifyMcpToolsChanged, MCP_TOOLS_CHANGED } from '../lib/mcpSync';
+import { mcpToolStats, isMcpToolAvailable } from '../lib/mcpAvailability';
+import { rememberMcpOAuthProvider, consumeMcpOAuthProvider } from '../lib/mcpOAuthReturn';
 import { cn } from '../lib/utils';
 import LatencyWaterfallChart from '../components/LatencyWaterfallChart';
 import {
@@ -540,6 +542,8 @@ export default function McpWorkspace() {
   // Tools State
   const [tools, setTools] = useState([]);
   const [loadingTools, setLoadingTools] = useState(false);
+  const toolsRequestRef = useRef(0);
+  const refreshToolsRef = useRef(null);
   const [toolSearch, setToolSearch] = useState('');
   const [toolSourceFilter, setToolSourceFilter] = useState('ALL'); // ALL | INTERNAL | EXTERNAL
   const [selectedToolDetail, setSelectedToolDetail] = useState(null);
@@ -625,7 +629,7 @@ export default function McpWorkspace() {
     isHandlingOAuth.current = true;
 
     // Distinguish Google OAuth from Notion OAuth
-    if (state && state.startsWith('gauth_')) {
+    if (consumeMcpOAuthProvider(state) === 'google-drive' || state?.startsWith('gauth_')) {
       setLoadingGoogle(true);
       const toastId = toast.loading('Đang xác thực Google Drive MCP OAuth 2.0...');
       try {
@@ -634,6 +638,7 @@ export default function McpWorkspace() {
           `Kết nối Google Drive MCP thành công! Tài khoản: ${res.data?.google_email || 'Google User'}`,
           { id: toastId }
         );
+        notifyMcpToolsChanged();
         fetchGoogleStatus();
         fetchTools();
       } catch (err) {
@@ -653,6 +658,7 @@ export default function McpWorkspace() {
         `Kết nối Notion thành công! Đã phát hiện ${res.data?.tools_count || 0} công cụ.`,
         { id: toastId }
       );
+      notifyMcpToolsChanged();
       fetchNotionStatus();
       fetchTools();
       fetchServers();
@@ -670,6 +676,7 @@ export default function McpWorkspace() {
       const redirectUri = window.location.origin + window.location.pathname;
       const res = await api.post('/mcp/google-drive/authorize', { redirect_uri: redirectUri });
       if (res.data?.authorization_url) {
+        rememberMcpOAuthProvider(res.data, 'google-drive');
         toast.loading('Đang chuyển hướng sang trang ủy quyền Google Drive...');
         window.location.href = res.data.authorization_url;
       }
@@ -692,7 +699,9 @@ export default function McpWorkspace() {
       toast.success('Đã ngắt kết nối Google Drive MCP');
       setGoogleConn(null);
       setGoogleTestResult(null);
+      notifyMcpToolsChanged();
       fetchTools();
+      fetchServers();
     } catch (err) {
       toast.error(err.message || 'Lỗi ngắt kết nối Google Drive');
     } finally {
@@ -753,6 +762,7 @@ export default function McpWorkspace() {
       setShowNotionModal(false);
       setNotionTokenInput('');
       setNotionWorkspaceNameInput('');
+      notifyMcpToolsChanged();
       fetchNotionStatus();
       fetchTools();
       fetchServers();
@@ -773,6 +783,7 @@ export default function McpWorkspace() {
         mcp_server_url: 'https://mcp.notion.com/mcp'
       });
       if (res.data?.authorization_url) {
+        rememberMcpOAuthProvider(res.data, 'notion');
         toast.loading('Đang chuyển hướng sang trang ủy quyền Notion...');
         window.location.href = res.data.authorization_url;
       }
@@ -797,6 +808,7 @@ export default function McpWorkspace() {
       toast.success('Đã ngắt kết nối Notion Workspace');
       setNotionConn(null);
       setNotionTestResult(null);
+      notifyMcpToolsChanged();
       fetchTools();
       fetchServers();
     } catch (err) {
@@ -837,20 +849,43 @@ export default function McpWorkspace() {
   };
 
   const fetchTools = async () => {
+    const request = ++toolsRequestRef.current;
     setLoadingTools(true);
     try {
       const toolList = await loadAllMcpTools(api);
+      if (request !== toolsRequestRef.current) return;
       setTools(toolList);
       if (toolList.length > 0 && !consoleSelectedTool) {
         setConsoleSelectedTool(toolList[0]);
         initDefaultArgs(toolList[0]);
       }
     } catch (err) {
-      toast.error('Lỗi tải danh sách MCP Tools');
+      if (request === toolsRequestRef.current) toast.error('Lỗi tải danh sách MCP Tools');
     } finally {
-      setLoadingTools(false);
+      if (request === toolsRequestRef.current) setLoadingTools(false);
     }
   };
+  refreshToolsRef.current = fetchTools;
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'hidden') refreshToolsRef.current?.();
+    };
+    const onStorage = event => { if (event.key === MCP_TOOLS_CHANGED) refresh(); };
+    window.addEventListener(MCP_TOOLS_CHANGED, refresh);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 15000);
+    return () => {
+      ++toolsRequestRef.current;
+      window.clearInterval(timer);
+      window.removeEventListener(MCP_TOOLS_CHANGED, refresh);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
 
   const fetchExecutions = async () => {
     setLoadingExecutions(true);
@@ -939,6 +974,7 @@ export default function McpWorkspace() {
       notifyMcpToolsChanged();
       toast.success(`Đã ${newStatus ? 'kích hoạt' : 'tắt'} máy chủ ${server.name}`);
       fetchServers();
+      fetchTools();
     } catch (err) {
       toast.error(err.message || 'Lỗi cập nhật máy chủ');
     }
@@ -949,6 +985,7 @@ export default function McpWorkspace() {
     try {
       const res = await api.post(`/mcp/servers/${serverId}/discover`);
       toast.success(`Khám phá thành công ${res.data?.length || 0} công cụ từ MCP Server`);
+      notifyMcpToolsChanged();
       fetchTools();
       fetchServers();
     } catch (err) {
@@ -1091,15 +1128,15 @@ export default function McpWorkspace() {
   }, [tools, toolSearch, toolSourceFilter]);
 
   const stats = useMemo(() => {
-    const activeToolsCount = tools.filter(t => t.enabled).length;
+    const toolStats = mcpToolStats(tools);
     const activeServersCount = servers.filter(s => s.enabled).length;
     const successExecutions = executions.filter(e => e.status === 'SUCCESS').length;
     const rate = executions.length > 0 ? Math.round((successExecutions / executions.length) * 100) : 100;
     return {
       totalServers: servers.length,
       activeServers: activeServersCount,
-      totalTools: tools.length,
-      activeTools: activeToolsCount,
+      totalTools: toolStats.registered,
+      activeTools: toolStats.available,
       totalExecutions: executions.length,
       successRate: rate,
     };
@@ -1213,8 +1250,8 @@ export default function McpWorkspace() {
             <div className="p-4 rounded-xl border border-border/60 bg-white dark:bg-slate-900/80 shadow-xs space-y-1">
               <span className="text-xs text-muted-foreground flex items-center gap-1.5"><Wrench size={14} className="text-emerald-500" /> MCP Tools</span>
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-foreground">{stats.activeTools}</span>
-                <span className="text-xs text-muted-foreground">/ {stats.totalTools} khả dụng</span>
+                <span className="text-2xl font-bold text-foreground" aria-label="Số MCP Tools khả dụng">{stats.activeTools}</span>
+                <span className="text-xs text-muted-foreground">khả dụng / {stats.totalTools} đã đăng ký</span>
               </div>
             </div>
 
@@ -1538,7 +1575,7 @@ export default function McpWorkspace() {
 
               <div className="text-xs text-muted-foreground whitespace-nowrap">
                 Hiển thị <span className="font-semibold text-foreground">{filteredTools.length}</span> / {tools.length} công cụ
-                <p className="mt-1">Khả dụng cho Trợ lý AI: {tools.filter(tool => tool.agent_available).length}</p>
+                <p className="mt-1">Khả dụng cho Trợ lý AI: {tools.filter(isMcpToolAvailable).length}</p>
               </div>
             </div>
           </div>

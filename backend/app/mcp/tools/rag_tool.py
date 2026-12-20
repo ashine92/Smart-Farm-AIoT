@@ -37,6 +37,12 @@ async def search_knowledge(
     """Search the knowledge base for farming techniques and manuals with selective documents filter."""
     if top_k is not None and isinstance(top_k, int) and top_k > 0:
         limit = top_k
+    from uuid import UUID
+    try:
+        doc_ids = [UUID(str(value)) for value in doc_ids] if doc_ids else None
+        project_ids = [UUID(str(value)) for value in project_ids] if project_ids else None
+    except (ValueError, TypeError):
+        return MCPToolResult.error('INVALID_ENTITY_ID: Cần UUID tài liệu/project thật trước khi tìm kiếm tri thức.')
     try:
         from app.core.database import get_session_context
         from sqlalchemy import select
@@ -60,6 +66,18 @@ async def search_knowledge(
 
             res = await db.execute(stmt)
             eligible_docs = res.scalars().all()
+            # A source the user named explicitly ("tài liệu của X") restricts the search;
+            # it is never silently replaced with another publisher.
+            from app.mcp.core.context import current_tool_context
+            from app.agents.action_contract import words
+            from app.mcp.tools.document_scope import publisher_reference
+            issuer = publisher_reference(getattr(current_tool_context.get(), '_original_request', '') or '')
+            if issuer and eligible_docs:
+                scoped = [d for d in eligible_docs if any(v and words(issuer) in words(v) for v in (d.publisher, d.author_or_organization, d.title))]
+                if not scoped:
+                    return MCPToolResult.json_result({'status': 'no_results', 'query': query, 'has_sufficient_evidence': False, 'documents': [], 'evidence': [],
+                        'error_code': 'SOURCE_DOCUMENT_UNRESOLVED', 'message': 'Chưa xác định được tài liệu thuộc nguồn bạn chỉ định: ' + issuer + '. Hãy chọn tài liệu thật; chưa thay bằng nguồn khác.'})
+                eligible_docs = scoped
 
             if not eligible_docs:
                 logger.info("No published knowledge_documents in DB")
@@ -123,6 +141,23 @@ async def search_knowledge(
 
         pipeline = get_rag_pipeline()
         results = await pipeline.search(query=query, limit=limit, doc_ids=doc_ids)
+        # Defence in depth: evidence outside the approved/source-scoped catalogue is dropped.
+        if isinstance(results, dict) and doc_catalog:
+            def _in_scope(entry):
+                if not isinstance(entry, dict):
+                    return False
+                meta = entry.get('metadata') or {}
+                identity = entry.get('document_id') or meta.get('doc_id') or meta.get('document_id') or entry.get('id')
+                return str(identity) in doc_catalog
+            documents = results.get('documents') or []
+            scoped_docs = [d for d in documents if _in_scope(d)]
+            kept_chunks = {str(d.get('chunk_id')) for d in scoped_docs if d.get('chunk_id')}
+            results = {**results, 'documents': scoped_docs,
+                       'evidence': [e for e in (results.get('evidence') or []) if _in_scope(e) or str((e.get('metadata') or {}).get('chunk_id')) in kept_chunks]}
+            if len(scoped_docs) != len(documents):
+                results['warnings'] = [*(results.get('warnings') or []), 'OUT_OF_SCOPE_EVIDENCE_OMITTED']
+            if documents and not scoped_docs:
+                results.update(status='no_results', has_sufficient_evidence=False)
 
         status = results.get("status", "no_results") if isinstance(results, dict) else "retrieval_error"
         evidence_list = results.get("evidence", []) if isinstance(results, dict) else []
@@ -232,10 +267,11 @@ def register_rag_tools() -> None:
     tool_registry.register(
         name="knowledge.search",
         description=(
-            "Search verified agricultural guidelines in Vietnamese or English: pineapple cultivation, "
+            "Search verified agricultural guidelines (documents, not live data) in Vietnamese or English: pineapple cultivation, "
             "seasonal irrigation schedules/intervals/duration in dry season, shoot/sucker selection before planting, "
             "soil/bed preparation, fertilization, and disease management. "
-            "Tra cứu tài liệu kỹ thuật canh tác dứa, chu kỳ tưới mùa khô, bao nhiêu ngày tưới một lần, làm đất lên luống và sâu bệnh."
+            "Tra cứu tài liệu kỹ thuật canh tác dứa, chu kỳ tưới mùa khô, bao nhiêu ngày tưới một lần, làm đất lên luống và sâu bệnh. "
+            "Không dùng để lấy số đo cảm biến, trạng thái thiết bị/máy bơm, thời tiết, cảnh báo hay kết quả lệnh điều khiển hiện tại."
         ),
         handler=search_knowledge,
         input_schema=ToolInputSchema(

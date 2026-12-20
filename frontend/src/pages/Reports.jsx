@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
+import { downloadFile } from '../lib/downloadFile';
 import { cn } from '../lib/utils';
 import {
   REPORT_CATEGORIES,
@@ -37,7 +38,12 @@ export default function Reports() {
     : (farms[0]?.id || '');
 
   // Active section tab: 'library' (Thư viện báo cáo) or 'schedules' (Gửi định kỳ)
-  const activeSection = searchParams.get('section') || 'library';
+  const activeSection = canManageSchedule && searchParams.get('section') === 'schedules' ? 'schedules' : 'library';
+  const changeSection = section => setSearchParams(previous => {
+    const next = new URLSearchParams(previous);
+    next.set('tab', 'reports'); next.set('section', section);
+    return next;
+  });
 
   // ── 1. REPORT LIBRARY STATES ──────────────────────────────────────────────
   const [catalog, setCatalog] = useState([]);
@@ -51,6 +57,9 @@ export default function Reports() {
   const [previewData, setPreviewData] = useState(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const previewRequestRef = useRef(0);
+  const previewPeriodRef = useRef(null);
+  const openedReportCodeRef = useRef(null);
 
   // ── 2. SCHEDULE MANAGEMENT STATES ─────────────────────────────────────────
   const [schedules, setSchedules] = useState([]);
@@ -100,7 +109,7 @@ export default function Reports() {
         const found = farmList.find(f => f.id === stored);
         const resolvedId = found ? found.id : farmList[0].id;
         setSelectedFarmId(prev => {
-          const current = (prev && prev !== 'undefined' && prev !== 'null') ? prev : resolvedId;
+          const current = farmList.some(farm => farm.id === prev) ? prev : resolvedId;
           localStorage.setItem('farmId', current);
           return current;
         });
@@ -133,13 +142,13 @@ export default function Reports() {
   // Fetch active users for schedule recipients
   const fetchUsers = useCallback(async () => {
     try {
-      const res = await api.get('/users?is_active=true&limit=100');
+      const res = await api.get(isAdmin ? '/users?is_active=true&page_size=100' : `/farms/${effectiveFarmId}/users?limit=100`);
       const items = Array.isArray(res) ? res : (res?.items || res?.data?.items || res?.data || []);
       setUsersList(items);
     } catch (err) {
       console.error('Error fetching users:', err);
     }
-  }, []);
+  }, [isAdmin, effectiveFarmId]);
 
   useEffect(() => {
     fetchCatalog();
@@ -154,23 +163,30 @@ export default function Reports() {
 
   // ── PREVIEW REPORT ────────────────────────────────────────────────────────
   const handleOpenPreview = async (report) => {
-    setSelectedReport(report);
-    setPreviewModalOpen(true);
     const targetFarmId = effectiveFarmId;
-    if (!targetFarmId) {
-      toast.error('Vui lòng chọn hoặc thêm Nông trại để xem dữ liệu báo cáo');
-      return;
-    }
-
+    if (!targetFarmId) { toast.error('Vui lòng chọn nông trại để xem báo cáo'); return; }
+    const request = ++previewRequestRef.current;
+    const end = new Date();
+    const start = new Date(end); start.setDate(start.getDate() - 30);
+    const period = { from_date: start.toISOString(), to_date: end.toISOString() };
+    previewPeriodRef.current = null;
+    setSelectedReport(report);
+    setPreviewData(null);
+    setPreviewModalOpen(true);
     try {
       setLoadingPreview(true);
       const res = await api.post('/reports/generate', {
         farm_id: targetFarmId,
         report_code: report.code,
+        ...period,
       });
       const data = res?.report_code ? res : (res?.data || res);
-      setPreviewData(data);
+      if (request === previewRequestRef.current) {
+        previewPeriodRef.current = period;
+        setPreviewData(data);
+      }
     } catch (err) {
+      if (request !== previewRequestRef.current) return;
       console.error('Error generating report preview:', err);
       let msg = 'Không thể tạo bản xem trước báo cáo';
       const detail = err.response?.data?.detail;
@@ -184,53 +200,28 @@ export default function Reports() {
       toast.error(msg);
       setPreviewData(null);
     } finally {
-      setLoadingPreview(false);
+      if (request === previewRequestRef.current) setLoadingPreview(false);
     }
   };
 
+  useEffect(() => {
+    const code = searchParams.get('code');
+    if (!code || !effectiveFarmId || !catalog.length || openedReportCodeRef.current === `${effectiveFarmId}:${code}`) return;
+    const report = catalog.find(item => item.code === code);
+    if (report) { openedReportCodeRef.current = `${effectiveFarmId}:${code}`; handleOpenPreview(report); }
+  }, [searchParams, catalog, effectiveFarmId]);
+
   // ── EXPORT REPORT (PDF, EXCEL, CSV) ───────────────────────────────────────
   const handleExport = async (format) => {
-    const targetFarmId = effectiveFarmId;
-    if (!targetFarmId) {
-      toast.error('Vui lòng chọn Farm trước khi xuất');
-      return;
-    }
+    if (isExporting || loadingPreview || !previewData || !previewPeriodRef.current || previewData.status !== 'AVAILABLE' || userRole === 'FARMER') return;
     try {
       setIsExporting(true);
-      const token = localStorage.getItem('accessToken');
-      const response = await fetch('/api/v1/reports/export', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          farm_id: targetFarmId,
-          report_type: selectedReport?.code?.startsWith('TQ') ? 'FARM_OVERVIEW' : 'FARM_OPERATIONS',
-          format: format,
-        }),
+      await downloadFile(api, '/reports/catalog/export', `${selectedReport.code}.${format === 'EXCEL' ? 'xlsx' : format.toLowerCase()}`, {
+        method: 'post', data: { farm_id: previewData.farm_id || effectiveFarmId, report_code: selectedReport.code, ...previewPeriodRef.current, format },
       });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || 'Không thể xuất báo cáo');
-      }
-
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${selectedReport?.code || 'report'}_${new Date().toISOString().slice(0, 10)}.${format.toLowerCase() === 'excel' ? 'xlsx' : format.toLowerCase()}`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
       toast.success(`Xuất tệp ${format} thành công`);
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setIsExporting(false);
-    }
+    } catch (error) { toast.error(error.message || 'Không thể xuất báo cáo'); }
+    finally { setIsExporting(false); }
   };
 
   // ── SCHEDULE ACTIONS ──────────────────────────────────────────────────────
@@ -241,6 +232,7 @@ export default function Reports() {
       toast.error('Vui lòng chọn Farm trước khi tạo lịch');
       return;
     }
+    if (scheduleForm.channels.length === 0) { toast.error('Vui lòng chọn ít nhất một kênh nhận báo cáo'); return; }
     if (scheduleForm.recipient_ids.length === 0) {
       toast.error('Vui lòng chọn ít nhất một người nhận báo cáo');
       return;
@@ -295,11 +287,13 @@ export default function Reports() {
   const handleRunNow = async (sch) => {
     try {
       toast.loading(`Đang khởi chạy báo cáo ${sch.report_code}...`, { id: 'run-now' });
-      await api.post(`/reports/schedules/${sch.id}/run-now`);
+      const result = await api.post(`/reports/schedules/${sch.id}/run-now`);
+      const execution = result?.data || result;
+      if (execution.status !== 'SUCCESS') throw new Error(execution.error_detail || 'Thực thi báo cáo chưa thành công');
       toast.success(`Đã hoàn thành và phát hành báo cáo ${sch.report_code}!`, { id: 'run-now' });
       fetchSchedules();
     } catch (err) {
-      toast.error('Lỗi khi thực thi lịch gửi', { id: 'run-now' });
+      toast.error(err.message || 'Lỗi khi thực thi lịch gửi', { id: 'run-now' });
     }
   };
 
@@ -369,6 +363,8 @@ export default function Reports() {
                   value={effectiveFarmId}
                   onChange={(e) => {
                     const newId = e.target.value;
+                    ++previewRequestRef.current;
+                    setPreviewModalOpen(false); setPreviewData(null);
                     setSelectedFarmId(newId);
                     localStorage.setItem('farmId', newId);
                     toast.success('Đã chọn nông trại');
@@ -387,7 +383,7 @@ export default function Reports() {
             {/* Section Selector */}
             <div className="flex items-center gap-2 bg-muted/60 p-1.5 rounded-xl border border-border/50">
               <button
-                onClick={() => setSearchParams({ section: 'library' })}
+                onClick={() => changeSection('library')}
                 className={cn(
                   "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
                   activeSection === 'library'
@@ -401,7 +397,7 @@ export default function Reports() {
 
               {canManageSchedule && (
                 <button
-                  onClick={() => setSearchParams({ section: 'schedules' })}
+                  onClick={() => changeSection('schedules')}
                   className={cn(
                     "flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
                     activeSection === 'schedules'
@@ -773,7 +769,7 @@ export default function Reports() {
                             {previewData.table_rows.map((row, idx) => (
                               <tr key={idx} className="hover:bg-muted/20">
                                 {previewData.table_headers?.map((h, cIdx) => (
-                                  <td key={cIdx} className="p-3 text-foreground">{row[h] || '-'}</td>
+                                  <td key={cIdx} className="p-3 text-foreground">{row[h] ?? '-'}</td>
                                 ))}
                               </tr>
                             ))}
@@ -793,7 +789,7 @@ export default function Reports() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleExport('PDF')}
-                    disabled={isExporting || previewData?.status === 'DATA_PENDING'}
+                    disabled={isExporting || loadingPreview || !previewData || previewData.status !== 'AVAILABLE' || userRole === 'FARMER'}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-card border border-border/60 hover:bg-muted disabled:opacity-40"
                   >
                     <Download size={13} />
@@ -801,7 +797,7 @@ export default function Reports() {
                   </button>
                   <button
                     onClick={() => handleExport('EXCEL')}
-                    disabled={isExporting || previewData?.status === 'DATA_PENDING'}
+                    disabled={isExporting || loadingPreview || !previewData || previewData.status !== 'AVAILABLE' || userRole === 'FARMER'}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-card border border-border/60 hover:bg-muted disabled:opacity-40"
                   >
                     <Download size={13} />

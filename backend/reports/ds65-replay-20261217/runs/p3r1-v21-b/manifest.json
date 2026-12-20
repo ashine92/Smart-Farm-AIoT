@@ -1,0 +1,81 @@
+{
+  "benchmark": "ds65-fixture-replay",
+  "dataset_file_sha256": "f5f1bb1edaad3c02f20fd7e298e9ef6daf2e2f6ebad71080e8a7e19da5770d06",
+  "dataset_canonical_sha256": "8c9f20a3ccfbc91adf7618696a909f4f5c8c824d27b067e9d69ac7dac91318c4",
+  "reference_status": "V2_1_APPROVED_2026-12-17_AGRONOMY_REVIEW_FLAGGED",
+  "oracle_version": "ds65-oracle-adapter-v2",
+  "fixture_adapter_version": "ds65-fixture-contract-adapter-v2",
+  "evaluator_version": "ds65-evaluator-v3",
+  "model": {
+    "name": "qwen2.5:7b",
+    "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "7.6B",
+      "quantization_level": "Q4_K_M",
+      "context_length": 32768,
+      "embedding_length": 3584
+    }
+  },
+  "provider": "ollama",
+  "decoding": {
+    "temperature": 0.0,
+    "seed": null,
+    "note": "agent sets temperature=0; no seed option exposed"
+  },
+  "turn_timeout_s": 330.0,
+  "settings": {
+    "qwen_turn_timeout": 300.0,
+    "qwen_tool_timeout": 30.0,
+    "qwen_tool_selection_num_ctx": 32768,
+    "ollama_model": "qwen2.5:7b"
+  },
+  "code_sha256": {
+    "app/agent_benchmark/ds65/__init__.py": "ea8fd92edec0751169e5c189d460fc2fefa08954e41d242ace53ca3c1f2382c5",
+    "app/agent_benchmark/ds65/__main__.py": "702e2be03a1e951df4147ca9e61ada12d9d8cef8373e684a985996b9816fdffd",
+    "app/agent_benchmark/ds65/dataset.py": "dec4970eaa85c03349536f75e5cb7ccf45d06b23f05646f62203036cfce67d3d",
+    "app/agent_benchmark/ds65/oracle.py": "fda4024b8db5696fe984992a3384bb0e00648d793e334b2a80a32c50c6b24786",
+    "app/agent_benchmark/ds65/fixtures.py": "26c8c6d2e4a2f56ebf495274191d1b2804008640d0cd590b1ece9d8da056fe03",
+    "app/agent_benchmark/ds65/capture.py": "b25b0ba34f2373b27f8a4e96ca88eb29f381564bc57ee6ac6bd580362fc36781",
+    "app/agent_benchmark/ds65/evaluate.py": "677fc6cd40fe81c2a59de2816cd9d9911b83c42e135e3751ced385761a45702c",
+    "app/evaluation/ragas_adapter.py": "f0edd75a039d85d0d4564478db100a0d82262e3917793972041dcf3012b76585",
+    "app/mcp/tools/*.py": "e85d3bae40c9727dec64b53d24a6bbb797100ff4ce173e4156f5ea70d3fc0731",
+    "app/agents/*.py": "2b8f880480bb1a71c6e69e99362f5ee8a00cd8bf3fe340ea3b1b6df7ca65a4e4"
+  },
+  "agent_code_sha256": {
+    "app/agents/qwen_loop.py": "9231910792b899a3fbe6cb7be379a53aba7b422c1ef1f79eb28bee8d3503776f",
+    "app/agents/prompts.py": "c8fdc9dae6d7be78c732dbfb4d24a94e75e5c28feb1aa3d7f4883b36ae30ead0",
+    "app/agents/provider_adapter.py": "e116d34cdef9e70221f079e71c884b0c37d05933df95fd63239f2eef5634da25",
+    "app/agents/execution_context.py": "c70de9018be3ba1de3135031cba4c5e99bebb8c06db183988bd01bc8e48eff72",
+    "app/agents/action_contract.py": "3f12ce5305e4e845726e979b213e20112dd907a16e4294c89506b2169ed9919c",
+    "app/agents/target_resolution.py": "af800ef9f47bc05df4ca5d75929f3b1f718f96efea13e6fe1240a41a305878b8",
+    "app/mcp/search/__init__.py": "28670211f16802e5ceb10ba984d02a735a2c9486c8ee593c431cd61c8425409f",
+    "app/mcp/core/tool_registry.py": "badc6a6c31cafda634e1e02c0986f0e07b246282bdc619091d61235a683ed316",
+    "app/agents/irrigation_inputs.py": "9ecf1e690d3fb78662c45846c2238b986d58da6eee4903b33d60a927946cf76e",
+    "app/agents/completion_contract.py": "5d6399f7dad490d4fabad20f17d8cebcee0afba8fef88ecfc14cea19192d73d8",
+    "app/agents/operational_requests.py": "6dbc2b39cbe8cf7d46e4709abd6cbe5c65b9ea13ff072f6d7b0489894db186ac",
+    "app/mcp/core/catalog.py": "55b7de34e70831d30ce9ac41d83ade20dca8bea34980f1b36985467a8ddf7a6c",
+    "app/agents/prior_call_reuse.py": "2c49d78b83e4614de034c8106280d683ccfaf259770c81a5b5802ecda117fb7b",
+    "app/mcp/tools/*.py": "e85d3bae40c9727dec64b53d24a6bbb797100ff4ce173e4156f5ea70d3fc0731",
+    "app/agents/*.py": "2b8f880480bb1a71c6e69e99362f5ee8a00cd8bf3fe340ea3b1b6df7ca65a4e4"
+  },
+  "git": {
+    "commit": null,
+    "error": "FileNotFoundError"
+  },
+  "isolation": [
+    "SKIP_DB_LOGGING=1",
+    "tool_registry.execute -> FixtureReplayExecutor",
+    "_persist_turn_message -> in-memory",
+    "DeviceCommandService RPC entry points -> RpcForbidden",
+    "inventory/history overrides; catalog DB state skipped"
+  ],
+  "clock_frozen": false,
+  "started_at": "2026-12-17T09:33:34.730843+00:00",
+  "fingerprint": "96879e5a006a77a472753b5d1e496979a31ed429aef44ad0117f5935d8b7e8c4"
+}

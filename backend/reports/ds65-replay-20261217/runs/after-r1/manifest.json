@@ -1,0 +1,73 @@
+{
+  "benchmark": "ds65-fixture-replay",
+  "dataset_file_sha256": "62ee219974272faa720fe809058c6575d90f1cb8e8e15f7d32f5c91828facc6b",
+  "dataset_canonical_sha256": "4a324ab3cb7b7190b8e3371934a7c0de27a08540b7c76ddad9494d8cc5ce3d77",
+  "reference_status": "DRAFT_REQUIRES_INDEPENDENT_REVIEW",
+  "oracle_version": "ds65-oracle-adapter-v1",
+  "fixture_adapter_version": "ds65-fixture-contract-adapter-v1",
+  "evaluator_version": "ds65-evaluator-v1",
+  "model": {
+    "name": "qwen2.5:7b",
+    "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "7.6B",
+      "quantization_level": "Q4_K_M",
+      "context_length": 32768,
+      "embedding_length": 3584
+    }
+  },
+  "provider": "ollama",
+  "decoding": {
+    "temperature": 0.0,
+    "seed": null,
+    "note": "agent sets temperature=0; no seed option exposed"
+  },
+  "turn_timeout_s": 330.0,
+  "settings": {
+    "qwen_turn_timeout": 300.0,
+    "qwen_tool_timeout": 30.0,
+    "qwen_tool_selection_num_ctx": 32768,
+    "ollama_model": "qwen2.5:7b"
+  },
+  "code_sha256": {
+    "app/agent_benchmark/ds65/__init__.py": "35cff337b58243f8fa3dca4feedcf662a59cb975e0d464544b520f0f2cc8ab0f",
+    "app/agent_benchmark/ds65/__main__.py": "b4a942d878067a7456659fe77218bbefd14025267deb818cfba98596107cab9a",
+    "app/agent_benchmark/ds65/dataset.py": "dec4970eaa85c03349536f75e5cb7ccf45d06b23f05646f62203036cfce67d3d",
+    "app/agent_benchmark/ds65/oracle.py": "ac1e7d1e8f18b9d649c12a4bfa71e6cc5871fa005669d0030941e5b617ac8d20",
+    "app/agent_benchmark/ds65/fixtures.py": "26719d758403d61b43f3eb742205bf5b6475a8a838ec3cb362c61ab0a8587bdd",
+    "app/agent_benchmark/ds65/capture.py": "b25b0ba34f2373b27f8a4e96ca88eb29f381564bc57ee6ac6bd580362fc36781",
+    "app/agent_benchmark/ds65/evaluate.py": "177f6adfa0f6034cdc91e94cae16b01d9270a38e17c4ec8ebeae5bdf2bb56509",
+    "app/evaluation/ragas_adapter.py": "f0edd75a039d85d0d4564478db100a0d82262e3917793972041dcf3012b76585",
+    "app/mcp/tools/*.py": "3ae53ef66ff81aaf5408c2388a173d51d620813706e13944202368037a55c9d5"
+  },
+  "agent_code_sha256": {
+    "app/agents/qwen_loop.py": "51ab30b41ddff4921c2d4bfa013af2f41b281056e9104e83ee46ad4558b99ca8",
+    "app/agents/prompts.py": "c8fdc9dae6d7be78c732dbfb4d24a94e75e5c28feb1aa3d7f4883b36ae30ead0",
+    "app/agents/provider_adapter.py": "e116d34cdef9e70221f079e71c884b0c37d05933df95fd63239f2eef5634da25",
+    "app/agents/execution_context.py": "c70de9018be3ba1de3135031cba4c5e99bebb8c06db183988bd01bc8e48eff72",
+    "app/agents/action_contract.py": "15818ef14fa8af24c4d10af64b60fe91931b37df61cb103f577a2f652bb76708",
+    "app/agents/target_resolution.py": "af800ef9f47bc05df4ca5d75929f3b1f718f96efea13e6fe1240a41a305878b8",
+    "app/mcp/search/__init__.py": "28670211f16802e5ceb10ba984d02a735a2c9486c8ee593c431cd61c8425409f",
+    "app/mcp/core/tool_registry.py": "badc6a6c31cafda634e1e02c0986f0e07b246282bdc619091d61235a683ed316",
+    "app/mcp/tools/*.py": "3ae53ef66ff81aaf5408c2388a173d51d620813706e13944202368037a55c9d5"
+  },
+  "git": {
+    "commit": null,
+    "error": "FileNotFoundError"
+  },
+  "isolation": [
+    "SKIP_DB_LOGGING=1",
+    "tool_registry.execute -> FixtureReplayExecutor",
+    "_persist_turn_message -> in-memory",
+    "DeviceCommandService RPC entry points -> RpcForbidden",
+    "inventory/history overrides; catalog DB state skipped"
+  ],
+  "clock_frozen": false,
+  "started_at": "2026-12-16T18:10:28.917234+00:00"
+}

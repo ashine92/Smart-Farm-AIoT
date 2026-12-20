@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -52,7 +52,8 @@ export default function Notifications() {
   const isAdmin = userRole === 'ADMIN';
 
   // Active section tab: 'inbox' or 'broadcast'
-  const activeTab = searchParams.get('tab') || 'inbox';
+  const requestedTab = searchParams.get('tab') || (searchParams.has('code') && searchParams.has('state') ? 'email' : null);
+  const activeTab = ['inbox', 'email', 'settings', ...(isAdmin ? ['broadcast'] : [])].includes(requestedTab) ? requestedTab : 'inbox';
 
   // ── Inbox States ──────────────────────────────────────────────────────────
   const [notifications, setNotifications] = useState([]);
@@ -61,6 +62,7 @@ export default function Notifications() {
   const [selectedType, setSelectedType] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
+  const readingIds = useRef(new Set());
 
   // ── Broadcast Admin States ────────────────────────────────────────────────
   const [history, setHistory] = useState([]);
@@ -135,34 +137,33 @@ export default function Notifications() {
   }, [activeTab, fetchNotifications, fetchBroadcastHistory, isAdmin]);
 
   // Mark single as read
-  const handleMarkAsRead = async (notif) => {
-    if (notif.read_at) return;
+  const handleMarkAsRead = async notif => {
+    if (readingIds.current.has(notif.id)) return;
+    readingIds.current.add(notif.id);
     try {
-      await api.post(`/notifications/${notif.id}/read`);
-      setNotifications(prev =>
-        prev.map(n => (n.id === notif.id ? { ...n, read_at: new Date().toISOString() } : n))
-      );
-      setUnreadCount(prev => Math.max(0, prev - 1));
-      if (notif.metadata_json?.action_url) {
-        navigate(notif.metadata_json.action_url);
+      if (!notif.read_at) {
+        await api.post(`/notifications/${notif.id}/read`);
+        setNotifications(previous => unreadOnly
+          ? previous.filter(item => item.id !== notif.id)
+          : previous.map(item => item.id === notif.id ? { ...item, read_at: new Date().toISOString() } : item));
+        setUnreadCount(previous => Math.max(0, previous - 1));
       }
-    } catch (err) {
-      toast.error('Không thể đánh dấu đã đọc');
-    }
+      if (notif.metadata_json?.action_url) {
+        const target = new URL(notif.metadata_json.action_url, window.location.origin);
+        if (target.origin === window.location.origin) navigate(target.pathname + target.search + target.hash);
+        else if (['http:', 'https:'].includes(target.protocol)) window.location.assign(target.href);
+      }
+    } catch (error) { toast.error(error.message || 'Không thể đánh dấu đã đọc'); }
+    finally { readingIds.current.delete(notif.id); }
   };
 
-  // Mark all as read
   const handleMarkAllRead = async () => {
     try {
       await api.post('/notifications/mark-all-read');
-      setNotifications(prev =>
-        prev.map(n => ({ ...n, read_at: n.read_at || new Date().toISOString() }))
-      );
+      setNotifications(previous => unreadOnly ? [] : previous.map(item => ({ ...item, read_at: item.read_at || new Date().toISOString() })));
       setUnreadCount(0);
       toast.success('Đã đánh dấu tất cả thông báo là đã đọc');
-    } catch (err) {
-      toast.error('Có lỗi khi cập nhật trạng thái');
-    }
+    } catch (error) { toast.error(error.message || 'Có lỗi khi cập nhật trạng thái'); }
   };
 
   // Handle Admin broadcast submission

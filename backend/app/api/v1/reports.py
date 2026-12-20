@@ -22,6 +22,7 @@ from app.schemas.report import ReportRequest, ReportFormat, ReportType
 from app.schemas.report_catalog import (
     ReportDefinitionOut,
     ReportGenerateIn,
+    ReportCatalogExportIn,
     ReportPreviewOut,
     ReportScheduleIn,
     ReportScheduleUpdateIn,
@@ -212,6 +213,30 @@ async def generate_report_preview(
         batch_id=payload.batch_id,
     )
     return data
+
+
+@router.post("/catalog/export")
+async def export_catalog_report(
+    payload: ReportCatalogExportIn,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Export exactly the selected catalog code with the same access checks as preview."""
+    if current_user.role == UserRole.FARMER:
+        raise HTTPException(status_code=403, detail="Vai trò nông dân không có quyền xuất báo cáo quản trị.")
+    preview = await generate_report_preview(payload, db, current_user)
+    if preview['status'] == 'DATA_PENDING':
+        raise HTTPException(status_code=409, detail=preview.get('dependency_note') or 'Chưa đủ dữ liệu báo cáo.')
+    from app.services.report_catalog_export import catalog_report_data
+    data = catalog_report_data(preview)
+    if payload.format in (ReportFormat.EXCEL, ReportFormat.XLSX):
+        content, extension, media_type = report_service.render_excel(data), 'xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    elif payload.format == ReportFormat.CSV:
+        content, extension, media_type = report_service.render_csv(data).encode('utf-8-sig'), 'csv', 'text/csv; charset=utf-8'
+    else:
+        content, extension, media_type = report_service.render_pdf(data), 'pdf', 'application/pdf'
+    filename = re.sub(r'[^a-zA-Z0-9_-]', '_', preview['report_code']) + '.' + extension
+    return Response(content=content, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 # ── PERIODIC REPORT SCHEDULING (PHASE 6) ────────────────────────────────────

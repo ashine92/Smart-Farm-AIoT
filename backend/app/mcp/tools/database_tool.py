@@ -345,6 +345,14 @@ async def get_alarms(
     severity: Optional[str] = None,
 ) -> MCPToolResult:
     """Get active alarms from PostgreSQL."""
+    # "all" means no severity filter; anything else must be a real severity.
+    if severity:
+        from app.models.enums import AlarmSeverity
+        severity = str(severity).strip().lower()
+        if severity == 'all':
+            severity = None
+        elif severity not in {s.value for s in AlarmSeverity}:
+            return MCPToolResult.error('INVALID_ALARM_SEVERITY: Mức cảnh báo không hợp lệ; chưa truy vấn.')
     from app.mcp.core.context import current_tool_context
     ctx = current_tool_context.get()
     is_all_farms = str(farm_id or "").strip().upper() == "ALL"
@@ -385,7 +393,7 @@ async def get_alarms(
             params = [UUID(str(target_farm_id))]
 
         if severity:
-            query += " AND a.severity = $2"
+            query += " AND lower(a.severity::text) = $2"
             params.append(severity)
         query += " ORDER BY a.triggered_at DESC"
 
@@ -599,7 +607,7 @@ def register_database_tools() -> None:
             properties={
                 "farm_id": {"type": "string", "description": "Farm UUID (optional, inferred from context)"},
                 "hours": {"type": "integer", "description": "Hours of history to query", "default": 24},
-                "sensor_type": {"type": "string", "description": "Optional sensor type filter"},
+                "sensor_type": {"type": "string", "description": "Ignored by the handler: every reading of the station is returned. Do not split one request into several calls by sensor type."},
                 "device_id": {"type": "string", "description": "Optional monitoring station / ThingsBoard device ID or name (e.g. 'SENSOR_2', 'sensor', 'ALL')"},
             },
             required=[],
@@ -616,7 +624,10 @@ def register_database_tools() -> None:
     )
     tool_registry.register(
         name="database.get_devices",
-        description="Get device list and status from the database",
+        description=(
+            "Get the registered devices of a farm (pumps, sensor stations, controllers) with their current status, online/offline state and last seen time. "
+            "Use to check whether a pump or device exists, is online or is ready before proposing control; read-only, never changes a device."
+        ),
         handler=get_devices,
         input_schema=ToolInputSchema(
             properties={
@@ -626,12 +637,19 @@ def register_database_tools() -> None:
             required=[],
         ),
         required_permission="device.view",
-        additional_search_text="danh sách thiết bị mã sensor controller trạm quan trắc ThingsBoard devices",
+        additional_search_text=(
+            "danh sách thiết bị mã sensor controller trạm quan trắc ThingsBoard devices "
+            "trạng thái máy bơm thiết bị trực tuyến ngoại tuyến online offline kết nối sẵn sàng kiểm tra bơm pump status"
+        ),
         tags=["devices", "hardware", "iot"],
     )
     tool_registry.register(
         name="pump.get_history",
-        description="Truy xuất lịch sử vận hành bật/tắt của máy bơm tưới, thời gian chạy và lưu lượng nước đã tưới.",
+        description=(
+            "Truy xuất lịch sử trạng thái BẬT/TẮT quan sát được của máy bơm tưới từ telemetry relay; chỉ truyền days hoặc hours, backend tự tính mốc thời gian. "
+            "Thời điểm là mẫu quan sát đầu tiên, không phải thời điểm chuyển chính xác; trạng thái relay không chứng minh có nước chảy "
+            "và không cung cấp lưu lượng/thể tích nước. Danh sách rỗng nghĩa là không có mẫu trong cửa sổ, không có nghĩa là bơm không chạy."
+        ),
         handler=get_pump_history,
         input_schema=ToolInputSchema(
             properties={
@@ -667,7 +685,10 @@ def register_database_tools() -> None:
     )
     tool_registry.register(
         name="device.control",
-        description="Control a device by turning it on or off. State-changing action.",
+        description=(
+            "Propose turning a pump/device on or off: creates a pending action that the user must confirm on a card; nothing is sent before confirmation. "
+            "Not a status check (use database.get_devices or pump.get_history). Timed runs need a binding that supports timed control."
+        ),
         handler=control_device,
         input_schema=ToolInputSchema(
             properties={

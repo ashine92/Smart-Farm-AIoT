@@ -1,0 +1,80 @@
+{
+  "benchmark": "ds65-fixture-replay",
+  "dataset_file_sha256": "62ee219974272faa720fe809058c6575d90f1cb8e8e15f7d32f5c91828facc6b",
+  "dataset_canonical_sha256": "4a324ab3cb7b7190b8e3371934a7c0de27a08540b7c76ddad9494d8cc5ce3d77",
+  "reference_status": "DRAFT_REQUIRES_INDEPENDENT_REVIEW",
+  "oracle_version": "ds65-oracle-adapter-v2",
+  "fixture_adapter_version": "ds65-fixture-contract-adapter-v2",
+  "evaluator_version": "ds65-evaluator-v2",
+  "model": {
+    "name": "qwen2.5:7b",
+    "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "7.6B",
+      "quantization_level": "Q4_K_M",
+      "context_length": 32768,
+      "embedding_length": 3584
+    }
+  },
+  "provider": "ollama",
+  "decoding": {
+    "temperature": 0.0,
+    "seed": null,
+    "note": "agent sets temperature=0; no seed option exposed"
+  },
+  "turn_timeout_s": 330.0,
+  "settings": {
+    "qwen_turn_timeout": 300.0,
+    "qwen_tool_timeout": 30.0,
+    "qwen_tool_selection_num_ctx": 32768,
+    "ollama_model": "qwen2.5:7b"
+  },
+  "code_sha256": {
+    "app/agent_benchmark/ds65/__init__.py": "97cc69ad54640fa3df4c231317279705c8c39b0b3ba3ebb363ea37a183889b09",
+    "app/agent_benchmark/ds65/__main__.py": "5f305ba8801ad0a9f8edab543eef790529d16184cec9c58994dfaa20860315cc",
+    "app/agent_benchmark/ds65/dataset.py": "dec4970eaa85c03349536f75e5cb7ccf45d06b23f05646f62203036cfce67d3d",
+    "app/agent_benchmark/ds65/oracle.py": "fda4024b8db5696fe984992a3384bb0e00648d793e334b2a80a32c50c6b24786",
+    "app/agent_benchmark/ds65/fixtures.py": "26c8c6d2e4a2f56ebf495274191d1b2804008640d0cd590b1ece9d8da056fe03",
+    "app/agent_benchmark/ds65/capture.py": "b25b0ba34f2373b27f8a4e96ca88eb29f381564bc57ee6ac6bd580362fc36781",
+    "app/agent_benchmark/ds65/evaluate.py": "6c9ecdd81bbe7e7a14f8a3778842de43f07daf9c108fd2959a96955032900476",
+    "app/evaluation/ragas_adapter.py": "f0edd75a039d85d0d4564478db100a0d82262e3917793972041dcf3012b76585",
+    "app/mcp/tools/*.py": "e85d3bae40c9727dec64b53d24a6bbb797100ff4ce173e4156f5ea70d3fc0731",
+    "app/agents/*.py": "e7d13eeded275411ef56ecf9aafe627967afac235919f61e22dce531b9cb88d0"
+  },
+  "agent_code_sha256": {
+    "app/agents/qwen_loop.py": "e6cbe5c31dfd48ffa823d0a9fcca5718fc911c9a0c0a4a989af600ba5f13ab4d",
+    "app/agents/prompts.py": "c8fdc9dae6d7be78c732dbfb4d24a94e75e5c28feb1aa3d7f4883b36ae30ead0",
+    "app/agents/provider_adapter.py": "e116d34cdef9e70221f079e71c884b0c37d05933df95fd63239f2eef5634da25",
+    "app/agents/execution_context.py": "c70de9018be3ba1de3135031cba4c5e99bebb8c06db183988bd01bc8e48eff72",
+    "app/agents/action_contract.py": "9d33ac18d6e251609cddfa88b9d418f538e8fd8045bbdaf72ff7331ad87e24f7",
+    "app/agents/target_resolution.py": "af800ef9f47bc05df4ca5d75929f3b1f718f96efea13e6fe1240a41a305878b8",
+    "app/mcp/search/__init__.py": "28670211f16802e5ceb10ba984d02a735a2c9486c8ee593c431cd61c8425409f",
+    "app/mcp/core/tool_registry.py": "badc6a6c31cafda634e1e02c0986f0e07b246282bdc619091d61235a683ed316",
+    "app/agents/irrigation_inputs.py": "9ecf1e690d3fb78662c45846c2238b986d58da6eee4903b33d60a927946cf76e",
+    "app/agents/completion_contract.py": "7754967e6b4aecc6c8c353879684e9fa91576a9370dd4c868ad9988df79294fb",
+    "app/agents/operational_requests.py": "6dbc2b39cbe8cf7d46e4709abd6cbe5c65b9ea13ff072f6d7b0489894db186ac",
+    "app/mcp/core/catalog.py": "55b7de34e70831d30ce9ac41d83ade20dca8bea34980f1b36985467a8ddf7a6c",
+    "app/mcp/tools/*.py": "e85d3bae40c9727dec64b53d24a6bbb797100ff4ce173e4156f5ea70d3fc0731",
+    "app/agents/*.py": "e7d13eeded275411ef56ecf9aafe627967afac235919f61e22dce531b9cb88d0"
+  },
+  "git": {
+    "commit": null,
+    "error": "FileNotFoundError"
+  },
+  "isolation": [
+    "SKIP_DB_LOGGING=1",
+    "tool_registry.execute -> FixtureReplayExecutor",
+    "_persist_turn_message -> in-memory",
+    "DeviceCommandService RPC entry points -> RpcForbidden",
+    "inventory/history overrides; catalog DB state skipped"
+  ],
+  "clock_frozen": false,
+  "started_at": "2026-12-17T03:08:59.577845+00:00",
+  "fingerprint": "b8847a723519c31a1600701af3a1a0aa2d87e240ffe5451fbd0995f97020761f"
+}

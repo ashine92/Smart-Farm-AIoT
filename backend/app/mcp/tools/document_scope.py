@@ -55,3 +55,21 @@ def document_name_reference(query: str) -> Optional[str]:
         if len(candidate) >= 3 and candidate.casefold() not in {"này", "đó", "trên", "mới nhất"}:
             return candidate
     return None
+
+
+def document_identity(doc):
+    from app.citations.provenance import document_reference
+    document_reference(doc)
+    return {'id':str(doc.id),'document_id':str(doc.id),'title':doc.title,
+        'publisher':doc.publisher,'source_url':doc.source_url}
+
+def publisher_reference(request):
+    """Parse a literal source qualifier ("tài liệu của/do X"), never select a tool or invent an issuer.
+
+    Only the phrase directly attached to "tài liệu" counts, so "Theo tài liệu, nhu cầu nước
+    của cây dứa" does not turn "cây dứa" into a document issuer.
+    """
+    import re
+    match = re.search(r'tài liệu\s+(?:của|do)\s+([^,;\n.!?]+)', request or '', flags=re.I)
+    return match.group(1).strip()[:160] or None if match else None
+

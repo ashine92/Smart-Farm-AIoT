@@ -25,13 +25,18 @@ await writeFile(compiled,output[0].code);
 const { render } = await import(pathToFileURL(compiled).href);
 
 test('Pump payload preserves backend preview duration without inventing auto-stop',()=>{
-  const html=render({kind:'approval',tool_name:'device.control',pump_action:'on',duration_minutes:5/60,status:'PENDING',title:'Bật bơm',action_id:'p'});
+  // 2026-12-21: the reversal is described only when the backend reports a timed control (verified mapping).
+  const html=render({kind:'approval',tool_name:'device.control',pump_action:'on',duration_minutes:5/60,backend_timed_control:true,reversal_action:'off',status:'PENDING',title:'Bật bơm',action_id:'p'});
   assert.match(html,/Xác nhận gửi lệnh Bật/);assert.match(html,/5 giây/);
   assert.doesNotMatch(html,/Hành động bơm|Thời lượng bơm \(giây\)|Tạo bản xác nhận mới/);
   assert.match(html,/Xác nhận/);
   assert.match(html,/Xác nhận cả hai lệnh/);
   assert.match(html,/Lệnh bật lại vẫn phải qua kiểm tra an toàn và quyền hiện tại/);
   assert.doesNotMatch(html,/role="timer"/);
+  const advisory=render({kind:'approval',tool_name:'device.control',pump_action:'on',duration_minutes:15,status:'PENDING',title:'Bật bơm',action_id:'p-adv'});
+  assert.match(advisory,/Thời lượng tham khảo — không phải bộ hẹn giờ, bơm không tự tắt: 15 phút/);
+  assert.match(advisory,/hệ thống không hẹn giờ tự tắt/);
+  assert.doesNotMatch(advisory,/Xác nhận cả hai lệnh|lệnh đảo/);
   const unspecified=render({kind:'approval',tool_name:'device.control',pump_action:'on',status:'PENDING',title:'Bật bơm',action_id:'p-empty'});
   assert.doesNotMatch(unspecified,/Thời lượng:|role="timer"/);
   const accepted=render({kind:'approval',tool_name:'device.control',pump_action:'on',status:'EXECUTED',title:'Bật bơm',duration_minutes:5/60,rpc_accepted_at:new Date().toISOString()});

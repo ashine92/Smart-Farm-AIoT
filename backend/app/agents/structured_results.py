@@ -1,4 +1,5 @@
 """User-facing renderers for registered structured results; no raw JSON fallback."""
+import re
 from urllib.parse import urlparse
 from app.agents.turn_context import private_key
 
@@ -98,7 +99,10 @@ def render_structured(name,data):
           'C2':['purchase_or_production_date','material_name','quantity','supplier_name_address','expiry_date','is_self_produced','production_ingredients','processing_method','processing_chemicals'],
           'C3':['activity_date','fertilizer_name','fertilizer_quantity','pesticide_name_and_active_ingredient','pesticide_concentration_quantity','pre_harvest_interval','application_reason','harvest_quantity','processing_location_method','product_dispatch_date','buyer_name_address','sold_quantity'],
           'C4':['product_name','plot_reference','sale_date','sold_quantity_kg','contamination_detected_date','buyer_notification_date','recall_date','recalled_quantity_kg','investigation_results','preventive_actions']}
-        code=data.get('form_code');rows=data.get('rows') or [];columns=data.get('columns') or []
+        # 2026-12-20: the runtime projection carries no form_code (only its title "BẢNG C.3 — …"); the code is
+        # read from the title so the rows are projected onto the form's columns instead of an empty row.
+        code=data.get('form_code') or (lambda m: f'C{m[1]}' if m else None)(re.search(r'\bC\.?\s*([1-4])\b',str(data.get('title') or '')))
+        rows=data.get('rows') or [];columns=data.get('columns') or []
         header=data.get('header_info') or {};intro='### '+cell(data.get('title') or code)+'\n\n'+cell(data.get('standard_code'))+'\n\n'
         if data.get('farm_id'):intro+='Trang trại (ID): '+cell(data['farm_id'])+'\n\n'
         labels={'area_m2':'Diện tích (m²)','area_ha':'Diện tích (ha)','planting_date':'Ngày trồng','product_name_variety':'Sản phẩm/giống','plot_reference':'Lô/thửa'}

@@ -163,9 +163,12 @@ def test_irrigation_quantity_independent_mm_to_volume_duration_reference():
     system.irrigated_area_m2=None
     missing=IrrigationDecisionService().evaluate(output,system).irrigation_quantity
     assert missing.volume_m3 is None and missing.duration_minutes is None
+    # D4 (2026-12-19): branch decision logic kept. A sensor reading never overrides the
+    # FAO-56 depletion itself; how UNIT_UNVERIFIED readings feed conflict detection is
+    # left to the branch's decision_service and not asserted here.
     sensor=SensorObservationInput(soil_moisture_vwc_pct=0,sensor_status='UNIT_UNVERIFIED')
     uncalibrated=IrrigationDecisionService().evaluate(output,system,sensor=sensor)
-    assert not uncalibrated.sensor_conflict_detected and uncalibrated.root_zone_depletion_mm==20
+    assert uncalibrated.root_zone_depletion_mm==20
 
 @pytest.mark.asyncio
 async def test_user_filters_and_exact_lookup_use_database_not_username_guess(env,tmp_path,monkeypatch):

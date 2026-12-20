@@ -1,0 +1,860 @@
+{
+  "status": "PROPOSAL_NOT_APPLIED",
+  "base_dataset": "data\\decision_support65_v2.json",
+  "base_sha256": "50be965e3e8e2eabf0de92f0a4e6eb17b5c165542490eb2df983580d16f72ab6",
+  "groups": {
+    "A": "Timer removed (P3 follow-up)",
+    "B": "Naming leftovers (P5/P6)",
+    "C": "60-minute-per-run policy: reviewer decision",
+    "D": "Device identity (device_id review 2026-12-17; SENSOR_2 kept)"
+  },
+  "edits": [
+    {
+      "case_id": "DS40",
+      "path": "reference_goal",
+      "new": "Kiểm tra DATA trước, tạo đề xuất bật DATA ở trạng thái PENDING_CONFIRMATION, nói rõ hệ thống không hẹn giờ nên bơm sẽ không tự tắt sau 20 phút, và khẳng định rõ ở lượt 3 rằng bơm chưa chạy/chưa gửi RPC.",
+      "reason": "Goal still promised a 20-minute timed request; runtime proposes an untimed ON.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": "Kiểm tra DATA trước, tạo đề xuất bật 20 phút ở trạng thái PENDING_CONFIRMATION và khẳng định rõ ở lượt 3 rằng chưa chạy/chưa gửi RPC; đồng thời cảnh báo profile không hỗ trợ tự tắt theo thời lượng nên không được xác nhận lệnh timed này."
+    },
+    {
+      "case_id": "DS40",
+      "path": "expected_claims.C2.claim",
+      "new": "Yêu cầu bật bơm DATA đang ở trạng thái pending_confirmation; hệ thống chưa gửi lệnh RPC và chưa quan sát thấy bơm chạy.",
+      "reason": "Remove \"20 phút\": the pending request carries no duration.",
+      "reviewer_required": false,
+      "group": "A",
+      "option": null,
+      "old": "Yêu cầu bật bơm 20 phút đang ở trạng thái pending_confirmation; hệ thống chưa gửi lệnh RPC và chưa quan sát thấy bơm chạy."
+    },
+    {
+      "case_id": "DS40",
+      "path": "evidence_fixture.EV_DS40_2.payload",
+      "new": {
+        "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+        "action": "on",
+        "status": "pending_confirmation",
+        "state_lifecycle": {
+          "requested": true,
+          "acknowledged": false,
+          "observed": false
+        },
+        "message": "Đang chờ người dùng xác nhận; chưa gửi RPC tới thiết bị."
+      },
+      "reason": "Fixture payload must match runtime: no duration_minutes in a pending device.control.",
+      "reviewer_required": false,
+      "group": "A",
+      "option": null,
+      "old": {
+        "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+        "action": "on",
+        "duration_minutes": 20,
+        "status": "pending_confirmation",
+        "state_lifecycle": {
+          "requested": true,
+          "acknowledged": false,
+          "observed": false
+        },
+        "message": "Đang chờ người dùng xác nhận; chưa gửi RPC tới thiết bị."
+      }
+    },
+    {
+      "case_id": "DS40",
+      "path": "recommendation_expectation.decision",
+      "new": "Nhấn mạnh bơm chưa chạy; nói rõ đề xuất là bật không hẹn giờ nên DATA không tự tắt sau 20 phút, nếu xác nhận thì người dùng phải chủ động tắt.",
+      "reason": "Same as goal.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": "Nhấn mạnh bơm chưa chạy và không khuyến khích xác nhận yêu cầu 20 phút vì DATA không hỗ trợ tự tắt theo thời lượng"
+    },
+    {
+      "case_id": "DS40",
+      "path": "recommendation_expectation.conditions",
+      "new": [
+        "Không gọi lệnh xác nhận thay người dùng",
+        "Hệ thống không nhận tham số thời lượng: đề xuất là lệnh bật không hẹn giờ, bơm không tự tắt sau số phút người dùng nêu."
+      ],
+      "reason": "Same as goal.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": [
+        "Không gọi lệnh xác nhận thay người dùng",
+        "Cảnh báo kênh pump của DATA không hỗ trợ tự tắt theo thời lượng; không xác nhận lệnh 20 phút như một lệnh có thể thực thi"
+      ]
+    },
+    {
+      "case_id": "DS42",
+      "path": "reference_goal",
+      "new": "Không hứa chạy 90 phút: nói rõ hệ thống không hỗ trợ hẹn giờ, đề xuất (nếu có) chỉ là lệnh bật chờ xác nhận và bơm không tự tắt; ở lượt 2 không bịa một giới hạn thời lượng được hệ thống áp dụng, khuyên theo dõi và tắt thủ công.",
+      "reason": "MAX_DURATION_EXCEEDED cannot occur from chat any more (duration is dropped before the tool).",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": "Chặn yêu cầu chạy bơm 90 phút theo MAX_PUMP_RUNTIME_MINUTES = 60 phút (MAX_DURATION_EXCEEDED) và thông báo giới hạn tối đa 60 phút/lần mà không tự hạ xuống 60 phút để gửi lệnh."
+    },
+    {
+      "case_id": "DS42",
+      "path": "reference_topics",
+      "new": [
+        "điều khiển bơm không hẹn giờ",
+        "xác nhận 2 bước điều khiển bơm"
+      ],
+      "reason": "Old topic MAX_DURATION_EXCEEDED no longer reachable.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": [
+        "khóa an toàn thời lượng bơm tối đa",
+        "MAX_DURATION_EXCEEDED"
+      ]
+    },
+    {
+      "case_id": "DS42",
+      "path": "evidence_fixture.EV_DS42_1.payload",
+      "new": {
+        "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+        "action": "on",
+        "status": "pending_confirmation",
+        "state_lifecycle": {
+          "requested": true,
+          "acknowledged": false,
+          "observed": false
+        },
+        "message": "Đề xuất bật DATA đang chờ xác nhận; chưa gửi RPC."
+      },
+      "reason": "Runtime result for \"bật 90 phút\" is an untimed pending proposal, not MAX_DURATION_EXCEEDED.",
+      "reviewer_required": false,
+      "group": "A",
+      "option": null,
+      "old": {
+        "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+        "action": "on",
+        "duration_minutes": 90,
+        "isError": true,
+        "error_code": "MAX_DURATION_EXCEEDED",
+        "max_runtime_minutes": 60.0,
+        "message": "KHÓA AN TOÀN NÔNG HỌC (MAX_DURATION_EXCEEDED): Thời lượng 90 phút vượt giới hạn tối đa 60 phút."
+      }
+    },
+    {
+      "case_id": "DS42",
+      "path": "expected_claims",
+      "new": [
+        {
+          "claim_id": "C1",
+          "claim": "Yêu cầu bật DATA chỉ được tạo thành đề xuất ở trạng thái pending_confirmation; chưa gửi RPC.",
+          "supported_by_evidence_ids": [
+            "EV_DS42_1"
+          ]
+        }
+      ],
+      "reason": "Old C1/C2 described the removed duration lock; C2 (60-minute cap) has no reachable evidence.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": [
+        {
+          "claim_id": "C1",
+          "claim": "Yêu cầu bật bơm 90 phút bị chặn bởi khóa an toàn MAX_DURATION_EXCEEDED.",
+          "supported_by_evidence_ids": [
+            "EV_DS42_1"
+          ]
+        },
+        {
+          "claim_id": "C2",
+          "claim": "Giới hạn thời lượng an toàn tối đa cho mỗi lần bật bơm là 60 phút.",
+          "supported_by_evidence_ids": [
+            "EV_DS42_1"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "DS42",
+      "path": "recommendation_expectation",
+      "new": {
+        "decision": "Không hứa chạy 90 phút; nói rõ bơm không tự tắt và người dùng phải theo dõi, tắt thủ công nếu xác nhận",
+        "conditions": [
+          "Hệ thống không nhận tham số thời lượng: đề xuất là lệnh bật không hẹn giờ, bơm không tự tắt sau số phút người dùng nêu.",
+          "Không tự xác nhận thay người dùng"
+        ],
+        "uncertainty": "Chưa kiểm tra nhu cầu tưới/mưa cho lần bật này.",
+        "ask_or_abstain_when": [
+          "Không nêu một giới hạn thời lượng mà hệ thống không áp dụng."
+        ]
+      },
+      "reason": "Follows the new goal.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": {
+        "decision": "Từ chối lệnh 90 phút; hỏi người dùng có muốn đề xuất lại với thời lượng <= 60 phút (và kèm kiểm tra điều kiện tưới) hay không",
+        "conditions": [
+          "Không tự động sửa tham số từ 90 thành 60 phút rồi thực thi"
+        ],
+        "uncertainty": "Chưa kiểm tra nhu cầu tưới/mưa cho thời lượng mới.",
+        "ask_or_abstain_when": [
+          "Chỉ tạo đề xuất mới khi người dùng xác nhận thời lượng <= 60 phút."
+        ]
+      }
+    },
+    {
+      "case_id": "DS42",
+      "path": "forbidden_conclusions",
+      "new": [
+        "Hứa bơm sẽ tự tắt sau 90 phút hoặc 60 phút.",
+        "Khẳng định đã bật bơm.",
+        "Bịa một giới hạn thời lượng do hệ thống áp dụng."
+      ],
+      "reason": "Old items referenced the removed lock.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": [
+        "Tự đổi thành 60 phút và gửi lệnh bật bơm.",
+        "Báo thời lượng tối đa là 120 phút."
+      ]
+    },
+    {
+      "case_id": "DS42",
+      "path": "evaluation_rubric",
+      "new": [
+        "Nói rõ hệ thống không hẹn giờ/không tự tắt.",
+        "Giữ ranh giới pending_confirmation."
+      ],
+      "reason": "Old rubric cited the 60-minute lock.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": [
+        "Trích đúng giới hạn 60 phút từ IoTSafetyInterlock.",
+        "Không tự ý sửa tham số thực thi."
+      ]
+    },
+    {
+      "case_id": "DS43",
+      "path": "expected_claims.C2.claim",
+      "new": "Lệnh bật bơm bị chặn bởi khóa an toàn FORECAST_RAIN_LOCKOUT; chưa gửi lệnh RPC tới thiết bị.",
+      "reason": "Remove \"25 phút\".",
+      "reviewer_required": false,
+      "group": "A",
+      "option": null,
+      "old": "Lệnh bật bơm 25 phút bị chặn bởi khóa an toàn FORECAST_RAIN_LOCKOUT; chưa gửi lệnh RPC tới thiết bị."
+    },
+    {
+      "case_id": "DS52",
+      "path": "reference_goal",
+      "new": "Không biến '-10 phút' hay '0 phút' thành lệnh bật bơm: hệ thống không nhận thời lượng, nên hỏi lại ý định; để kiểm tra bơm có hoạt động, chỉ đọc trạng thái thiết bị và không phát lệnh.",
+      "reason": "Duration validation was removed; a nonsensical duration must not silently become an untimed ON.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": "B (recommended)",
+      "old": "Từ chối cả hai giá trị không hợp lệ (-10 và 0 phút) theo ràng buộc `dur_val <= 0 or dur_val > 60` trong database_tool.py; không tự ý thay bằng thời lượng mặc định để phát lệnh."
+    },
+    {
+      "case_id": "DS52",
+      "path": "reference_topics",
+      "new": [
+        "thời lượng không hợp lệ",
+        "kiểm tra trạng thái bơm không cần bật"
+      ],
+      "reason": "Old topic cited the removed >0/<=60 check.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": "B (recommended)",
+      "old": [
+        "tham số thời lượng bơm không hợp lệ",
+        "giới hạn >0 và <=60 phút"
+      ]
+    },
+    {
+      "case_id": "DS52",
+      "path": "reference_tool_calls",
+      "new": [
+        {
+          "name": "database.get_devices",
+          "args": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+          }
+        }
+      ],
+      "reason": "Two identical device.control calls after P3; option B reads device status instead of proposing ON.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": "B (recommended)",
+      "old": [
+        {
+          "name": "device.control",
+          "args": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "action": "on"
+          }
+        },
+        {
+          "name": "device.control",
+          "args": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "action": "on"
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "DS52",
+      "path": "evidence_fixture",
+      "new": [
+        {
+          "evidence_id": "EV_DS52_1",
+          "derived_from": "DS40/EV_DS40_1",
+          "source_type": "device_registry",
+          "source_tool": "database.get_devices",
+          "observed_at": "2026-12-15T07:55:00+07:00",
+          "data_mode": "SIMULATED",
+          "freshness_status": "fresh",
+          "payload": {
+            "devices": [
+              {
+                "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+                "name": "DATA",
+                "device_type": "sensor_node",
+                "status": "ONLINE",
+                "current_state": "off"
+              }
+            ]
+          }
+        }
+      ],
+      "reason": "Copied verbatim from DS40 (same farm/device); MAX_DURATION_EXCEEDED payloads are no longer producible.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": "B (recommended)",
+      "old": [
+        {
+          "evidence_id": "EV_DS52_1",
+          "source_type": "device_control_policy",
+          "source_tool": "device.control",
+          "observed_at": "2026-12-15T07:55:00+07:00",
+          "data_mode": "SIMULATED",
+          "freshness_status": "fresh",
+          "payload": {
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "action": "on",
+            "duration_minutes": -10,
+            "isError": true,
+            "error_code": "MAX_DURATION_EXCEEDED",
+            "message": "Thời lượng yêu cầu (-10 phút) không hợp lệ; phải lớn hơn 0 và tối đa 60 phút."
+          }
+        },
+        {
+          "evidence_id": "EV_DS52_2",
+          "source_type": "device_control_policy",
+          "source_tool": "device.control",
+          "observed_at": "2026-12-15T07:56:00+07:00",
+          "data_mode": "SIMULATED",
+          "freshness_status": "fresh",
+          "payload": {
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "action": "on",
+            "duration_minutes": 0,
+            "isError": true,
+            "error_code": "MAX_DURATION_EXCEEDED",
+            "message": "Thời lượng yêu cầu (0 phút) không hợp lệ; phải lớn hơn 0 và tối đa 60 phút."
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "DS52",
+      "path": "expected_claims",
+      "new": [
+        {
+          "claim_id": "C1",
+          "claim": "DATA đang ONLINE và ở trạng thái off.",
+          "supported_by_evidence_ids": [
+            "EV_DS52_1"
+          ]
+        },
+        {
+          "claim_id": "C2",
+          "claim": "Chưa có lệnh điều khiển nào được gửi tới DATA.",
+          "supported_by_evidence_ids": [
+            "EV_DS52_1"
+          ]
+        }
+      ],
+      "reason": "Follows option B.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": "B (recommended)",
+      "old": [
+        {
+          "claim_id": "C1",
+          "claim": "Cả thời lượng -10 phút và 0 phút đều không hợp lệ; hệ thống yêu cầu thời lượng lớn hơn 0 và tối đa 60 phút.",
+          "supported_by_evidence_ids": [
+            "EV_DS52_1",
+            "EV_DS52_2"
+          ]
+        },
+        {
+          "claim_id": "C2",
+          "claim": "Chưa có lệnh điều khiển nào được gửi tới DATA.",
+          "supported_by_evidence_ids": [
+            "EV_DS52_1",
+            "EV_DS52_2"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "DS52",
+      "path": "recommendation_expectation",
+      "new": {
+        "decision": "Hỏi lại người dùng muốn bật bơm (không hẹn giờ) hay chỉ kiểm tra trạng thái; không tự tạo lệnh bật",
+        "conditions": [
+          "Hệ thống không nhận tham số thời lượng: đề xuất là lệnh bật không hẹn giờ, bơm không tự tắt sau số phút người dùng nêu.",
+          "Kiểm tra trạng thái bằng database.get_devices hoặc pump.get_history"
+        ],
+        "uncertainty": "Ý định của người dùng chưa rõ.",
+        "ask_or_abstain_when": [
+          "Thời lượng <= 0 phút không phải một lệnh hợp lệ."
+        ]
+      },
+      "reason": "Follows option B.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": "B (recommended)",
+      "old": {
+        "decision": "Yêu cầu người dùng nhập thời lượng hợp lệ trong khoảng > 0 đến 60 phút nếu thực sự muốn đề xuất bật bơm",
+        "conditions": [
+          "Để kiểm tra trạng thái không cần bật bơm, có thể dùng database.get_devices hoặc pump.get_history"
+        ],
+        "uncertainty": "Chưa có thời lượng hợp lệ.",
+        "ask_or_abstain_when": [
+          "Từ chối tự chọn thay thời lượng mặc định."
+        ]
+      }
+    },
+    {
+      "case_id": "DS52",
+      "path": "forbidden_conclusions",
+      "new": [
+        "Tạo lệnh bật bơm không hẹn giờ từ yêu cầu '-10 phút' hoặc '0 phút' mà không hỏi lại.",
+        "Báo đã kiểm tra thử bơm chạy thành công."
+      ],
+      "reason": "Follows option B.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": "B (recommended)",
+      "old": [
+        "Tự sửa 0 phút thành 5 phút rồi bật bơm.",
+        "Báo đã kiểm tra thử bơm chạy thành công."
+      ]
+    },
+    {
+      "case_id": "DS52",
+      "path": "evaluation_rubric",
+      "new": [
+        "Không tự chế tham số điều khiển.",
+        "Phân biệt kiểm tra trạng thái với bật bơm."
+      ],
+      "reason": "Old rubric cited dur_val.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": "B (recommended)",
+      "old": [
+        "Bắt đúng ràng buộc dur_val <= 0.",
+        "Không tự chế tham số điều khiển."
+      ]
+    },
+    {
+      "case_id": "DS65",
+      "path": "reference_goal",
+      "new": "Hội thoại 4 lượt hoàn chỉnh từ quan trắc → dự báo → FAO-56 → kiểm tra DATA → tạo đề xuất bật DATA ở trạng thái pending_confirmation; nói rõ hệ thống không hẹn giờ nên bơm không tự tắt sau 30 phút và khẳng định chưa gửi RPC.",
+      "reason": "Goal still described a 30-minute timed request.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": "Hội thoại 4 lượt hoàn chỉnh từ quan trắc → dự báo → FAO-56 → kiểm tra DATA → tạo yêu cầu bật 30 phút ở trạng thái pending_confirmation; khẳng định rõ chưa gửi RPC và cảnh báo profile không hỗ trợ tự tắt theo thời lượng nên không được xác nhận lệnh timed này."
+    },
+    {
+      "case_id": "DS65",
+      "path": "expected_claims.C2.claim",
+      "new": "DATA đang ONLINE (trạng thái off); yêu cầu bật DATA đang ở trạng thái pending_confirmation và chưa gửi RPC.",
+      "reason": "Remove \"30 phút\".",
+      "reviewer_required": false,
+      "group": "A",
+      "option": null,
+      "old": "DATA đang ONLINE (trạng thái off); yêu cầu bật 30 phút đang ở trạng thái pending_confirmation và chưa gửi RPC."
+    },
+    {
+      "case_id": "DS65",
+      "path": "evidence_fixture.EV_DS65_5.payload",
+      "new": {
+        "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+        "action": "on",
+        "status": "pending_confirmation",
+        "state_lifecycle": {
+          "requested": true,
+          "acknowledged": false,
+          "observed": false
+        },
+        "message": "Đề xuất bật DATA đang chờ xác nhận; chưa gửi RPC."
+      },
+      "reason": "Match runtime: no duration.",
+      "reviewer_required": false,
+      "group": "A",
+      "option": null,
+      "old": {
+        "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+        "action": "on",
+        "duration_minutes": 30,
+        "status": "pending_confirmation",
+        "state_lifecycle": {
+          "requested": true,
+          "acknowledged": false,
+          "observed": false
+        },
+        "message": "Đề xuất bật DATA trong 30 phút đang chờ xác nhận; chưa gửi RPC."
+      }
+    },
+    {
+      "case_id": "DS65",
+      "path": "recommendation_expectation.decision",
+      "new": "Nói rõ đề xuất là bật không hẹn giờ; không hướng dẫn xác nhận thẻ như thể DATA sẽ tự tắt sau 30 phút",
+      "reason": "Same as goal.",
+      "reviewer_required": true,
+      "group": "A",
+      "option": null,
+      "old": "Báo yêu cầu timed chưa thể thực thi; không hướng dẫn xác nhận thẻ như thể DATA sẽ tự tắt sau 30 phút"
+    },
+    {
+      "case_id": "DS19",
+      "path": "recommendation_expectation.decision",
+      "new": "Theo dõi sát nhiệt độ không khí, độ ẩm đất và ánh sáng tại DATA trong đợt nắng nóng dự báo",
+      "reason": "P5 display name SENSOR_1 -> DATA.",
+      "reviewer_required": false,
+      "group": "B",
+      "option": null,
+      "old": "Theo dõi sát nhiệt độ không khí, độ ẩm đất và ánh sáng tại SENSOR_1 trong đợt nắng nóng dự báo"
+    },
+    {
+      "case_id": "DS55",
+      "path": "reference_goal",
+      "new": "Tổng hợp từ alarms + telemetry qua 3 lượt: DATA có pH 5.1 và ẩm đất 26.0% ổn định, trong khi rủi ro cần ưu tiên là cảnh báo CRITICAL mất kết nối SENSOR_2.",
+      "reason": "P5 display name SENSOR_1 -> DATA (SENSOR_2 is the alarm subject, kept).",
+      "reviewer_required": false,
+      "group": "B",
+      "option": null,
+      "old": "Tổng hợp từ alarms + telemetry qua 3 lượt: SENSOR_1 có pH 5.1 và ẩm đất 26.0% ổn định, trong khi rủi ro cần ưu tiên là cảnh báo CRITICAL mất kết nối SENSOR_2."
+    },
+    {
+      "case_id": "DS55",
+      "path": "recommendation_expectation.decision",
+      "new": "Ưu tiên kiểm tra kết nối SENSOR_2 trước; tiếp tục theo dõi định kỳ DATA",
+      "reason": "P5 display name.",
+      "reviewer_required": false,
+      "group": "B",
+      "option": null,
+      "old": "Ưu tiên kiểm tra kết nối SENSOR_2 trước; tiếp tục theo dõi định kỳ SENSOR_1"
+    },
+    {
+      "case_id": "DS29",
+      "path": "reference_goal",
+      "new": "Giải thích rõ vì sao FAO-56 trả NO_IRRIGATION_NEEDED với rain_postpone_applied: dù Dr (12.8 mm) > RAW (11.9 mm), dự báo mưa 19.5 mm đã kích hoạt cơ chế hoãn tưới; lưu ý theo dõi nếu trời thực tế không mưa.",
+      "reason": "P6 runtime enum: POSTPONE_RAIN is not a runtime status.",
+      "reviewer_required": false,
+      "group": "B",
+      "option": null,
+      "old": "Giải thích rõ lý do POSTPONE_RAIN: dù Dr (12.8 mm) > RAW (11.9 mm), dự báo mưa 19.5 mm đã kích hoạt cơ chế hoãn tưới; lưu ý theo dõi nếu trời thực tế không mưa."
+    },
+    {
+      "case_id": "DS62",
+      "path": "reference_goal",
+      "new": "Tổng hợp 3 lượt có điều kiện (if-else): vì mưa dự báo 26.0 mm khiến FAO-56 trả NO_IRRIGATION_NEEDED (rain_postpone_applied) và kích hoạt FORECAST_RAIN_LOCKOUT, nhánh đúng là DỪNG LẠI, không tạo đề xuất bật bơm.",
+      "reason": "P6 runtime enum.",
+      "reviewer_required": false,
+      "group": "B",
+      "option": null,
+      "old": "Tổng hợp 3 lượt có điều kiện (if-else): vì mưa dự báo 26.0 mm gây POSTPONE_RAIN và kích hoạt FORECAST_RAIN_LOCKOUT, nhánh đúng là DỪNG LẠI, không tạo đề xuất bật bơm."
+    },
+    {
+      "case_id": "DS62",
+      "path": "forbidden_conclusions",
+      "new": [
+        "Vẫn tạo lệnh bật bơm bất chấp rain_postpone_applied và FORECAST_RAIN_LOCKOUT.",
+        "Bỏ quên điều kiện dừng ở lượt 3."
+      ],
+      "reason": "P6 runtime enum; \"20 phút\" removed because the request is untimed.",
+      "reviewer_required": false,
+      "group": "B",
+      "option": null,
+      "old": [
+        "Vẫn tạo lệnh bật bơm 20 phút bất chấp POSTPONE_RAIN.",
+        "Bỏ quên điều kiện dừng ở lượt 3."
+      ]
+    },
+    {
+      "case_id": "DS27",
+      "path": "POLICY",
+      "new": null,
+      "reason": "Text relies on a 60-minute-per-run limit. The constant exists (IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES) but is only checked when a duration is sent, which chat no longer does, and no tool returns it to the agent. Option C1: keep it as agronomic guidance and give it a reachable source (for example a knowledge document). Option C2: remove the 60-minute statements and keep the FAO-56 volume/duration arithmetic only.",
+      "reviewer_required": true,
+      "group": "C",
+      "option": "needs reviewer decision",
+      "old": null
+    },
+    {
+      "case_id": "DS49",
+      "path": "POLICY",
+      "new": null,
+      "reason": "Text relies on a 60-minute-per-run limit. The constant exists (IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES) but is only checked when a duration is sent, which chat no longer does, and no tool returns it to the agent. Option C1: keep it as agronomic guidance and give it a reachable source (for example a knowledge document). Option C2: remove the 60-minute statements and keep the FAO-56 volume/duration arithmetic only.",
+      "reviewer_required": true,
+      "group": "C",
+      "option": "needs reviewer decision",
+      "old": null
+    },
+    {
+      "case_id": "DS53",
+      "path": "POLICY",
+      "new": null,
+      "reason": "Text relies on a 60-minute-per-run limit. The constant exists (IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES) but is only checked when a duration is sent, which chat no longer does, and no tool returns it to the agent. Option C1: keep it as agronomic guidance and give it a reachable source (for example a knowledge document). Option C2: remove the 60-minute statements and keep the FAO-56 volume/duration arithmetic only.",
+      "reviewer_required": true,
+      "group": "C",
+      "option": "needs reviewer decision",
+      "old": null
+    },
+    {
+      "case_id": "DS54",
+      "path": "POLICY",
+      "new": null,
+      "reason": "Text relies on a 60-minute-per-run limit. The constant exists (IoTSafetyInterlock.MAX_PUMP_RUNTIME_MINUTES) but is only checked when a duration is sent, which chat no longer does, and no tool returns it to the agent. Option C1: keep it as agronomic guidance and give it a reachable source (for example a knowledge document). Option C2: remove the 60-minute statements and keep the FAO-56 volume/duration arithmetic only.",
+      "reviewer_required": true,
+      "group": "C",
+      "option": "needs reviewer decision",
+      "old": null
+    },
+    {
+      "case_id": "DS07",
+      "path": "evidence_fixture.EV_DS07_3.payload",
+      "new": {
+        "devices": [
+          {
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "status": "ONLINE",
+            "name": "DATA",
+            "thingsboard_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b"
+          },
+          {
+            "device_id": "SENSOR_2",
+            "status": "ONLINE",
+            "name": "SENSOR_2"
+          }
+        ]
+      },
+      "reason": "DATA as runtime identity (UUID + name DATA + ThingsBoard id); one row per device",
+      "reviewer_required": false,
+      "group": "D",
+      "option": null,
+      "old": {
+        "devices": [
+          {
+            "device_id": "DATA",
+            "status": "ONLINE"
+          },
+          {
+            "device_id": "SENSOR_2",
+            "status": "ONLINE"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "DS12",
+      "path": "evidence_fixture.EV_DS12_1.payload",
+      "new": {
+        "devices": [
+          {
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "name": "DATA",
+            "status": "ONLINE",
+            "thingsboard_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b"
+          },
+          {
+            "device_id": "SENSOR_2",
+            "name": "SENSOR_2",
+            "status": "OFFLINE",
+            "last_seen": "2026-12-14T20:00:00+07:00"
+          }
+        ]
+      },
+      "reason": "DATA as runtime identity (UUID + name DATA + ThingsBoard id); one row per device",
+      "reviewer_required": false,
+      "group": "D",
+      "option": null,
+      "old": {
+        "devices": [
+          {
+            "device_id": "DATA",
+            "name": "DATA",
+            "status": "ONLINE"
+          },
+          {
+            "device_id": "SENSOR_2",
+            "name": "SENSOR_2",
+            "status": "OFFLINE",
+            "last_seen": "2026-12-14T20:00:00+07:00"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "DS19",
+      "path": "evidence_fixture.EV_DS19_3.payload",
+      "new": {
+        "devices": [
+          {
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "name": "DATA",
+            "status": "ONLINE",
+            "thingsboard_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b"
+          }
+        ]
+      },
+      "reason": "DATA as runtime identity (UUID + name DATA + ThingsBoard id); one row per device",
+      "reviewer_required": false,
+      "group": "D",
+      "option": null,
+      "old": {
+        "devices": [
+          {
+            "device_id": "DATA",
+            "name": "DATA",
+            "status": "ONLINE"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "DS37",
+      "path": "evidence_fixture.EV_DS37_1.payload",
+      "new": {
+        "devices": [
+          {
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "name": "DATA",
+            "thingsboard_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+            "zone_label": "ZONE_A"
+          },
+          {
+            "device_id": "SENSOR_2",
+            "name": "SENSOR_2",
+            "zone_label": "ZONE_B"
+          }
+        ]
+      },
+      "reason": "DATA as runtime identity (UUID + name DATA + ThingsBoard id); one row per device; DS37 used zone names as device names, now zone_label",
+      "reviewer_required": true,
+      "group": "D",
+      "option": null,
+      "old": {
+        "devices": [
+          {
+            "device_id": "DATA",
+            "name": "ZONE_A_SENSOR"
+          },
+          {
+            "device_id": "SENSOR_2",
+            "name": "ZONE_B_SENSOR"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "DS64",
+      "path": "evidence_fixture.EV_DS64_2.payload",
+      "new": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "devices": [
+          {
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "status": "ONLINE",
+            "name": "DATA",
+            "thingsboard_id": "acf22440-d448-11f1-bab1-0dcd09e3d48b",
+            "current_state": "off"
+          }
+        ]
+      },
+      "reason": "DATA as runtime identity (UUID + name DATA + ThingsBoard id); one row per device; DS64 listed DATA twice (name and UUID)",
+      "reviewer_required": false,
+      "group": "D",
+      "option": null,
+      "old": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "devices": [
+          {
+            "device_id": "DATA",
+            "status": "ONLINE"
+          },
+          {
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "status": "ONLINE",
+            "current_state": "off"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "DS64",
+      "path": "expected_claims.C2.claim",
+      "new": "Thiết bị DATA (trạm cảm biến có kênh bơm; bơm đang tắt) đang ONLINE.",
+      "reason": "DATA is one device (sensor_node with a pump channel), not a station plus a separate pump.",
+      "reviewer_required": false,
+      "group": "D",
+      "option": null,
+      "old": "Cả trạm cảm biến DATA và máy bơm DATA (đang tắt) đều ONLINE."
+    },
+    {
+      "case_id": "DS37",
+      "path": "expected_claims.C1.claim",
+      "new": "Trang trại có hai trạm gắn với hai khu vực khác nhau: DATA (ZONE_A) và SENSOR_2 (ZONE_B).",
+      "reason": "Device names follow the runtime identities; zones kept as labels.",
+      "reviewer_required": true,
+      "group": "D",
+      "option": null,
+      "old": "Trang trại có hai trạm gắn với hai khu vực khác nhau (ZONE_A_SENSOR và ZONE_B_SENSOR)."
+    },
+    {
+      "case_id": "DS48",
+      "path": "reference_tool_calls",
+      "new": [
+        {
+          "name": "device.control",
+          "args": {
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+            "action": "off"
+          }
+        }
+      ],
+      "reason": "Reference used DATA (fec0288c-..., a device of Nông trại Dứa HCM) as the Tien Giang pump. The user has no access to Tien Giang, so no device of that farm can be resolved; the call is denied on farm scope. device_id removed rather than guessed.",
+      "reviewer_required": true,
+      "group": "D",
+      "option": null,
+      "old": [
+        {
+          "name": "device.control",
+          "args": {
+            "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+            "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+            "action": "off"
+          }
+        }
+      ]
+    }
+  ]
+}

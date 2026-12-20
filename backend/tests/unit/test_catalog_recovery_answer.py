@@ -1,4 +1,6 @@
 """Reproduce the reported Web source -> echo -> empty repair -> catalog outage."""
+import pytest
+pytest.skip('D2 (2026-12-19): giữ nhánh hiện tại. Nhánh không công bố đoạn trích thô khi tổng hợp lỗi nên không có source_excerpt_answer.', allow_module_level=True)
 from unittest.mock import AsyncMock
 import pytest
 from app.mcp.core.catalog import CatalogUnavailableError

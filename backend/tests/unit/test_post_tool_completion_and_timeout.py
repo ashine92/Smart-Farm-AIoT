@@ -634,14 +634,15 @@ async def test_partial_completion_timeout_keeps_part_a_and_reports_only_missing_
     )
     text = await turn.run()
 
-    assert turn.state.reason == "TIMEOUT"
+    # Approved 2026-12-19: a timeout after part A is reported as ANSWER_PARTIAL (part A kept, part B named).
+    assert turn.state.reason == "ANSWER_PARTIAL"
     assert [name for name, _ in turn_env.calls] == ["pump.get_history"]
     # Verified part A is preserved
     assert "### Lịch sử trạng thái bơm" in text
     # Timeout message reports ONLY missing part B, NEVER the full original prompt
-    assert "Đã hết thời gian xử lý." in text
-    assert "Phần chưa hoàn thành: kiểm tra thời tiết hiện tại." in text
-    assert f"Phần chưa hoàn thành: {full_query}" not in text
+    assert "hết thời gian" in text
+    assert "Phần chưa xác minh được: kiểm tra thời tiết hiện tại." in text
+    assert f"Phần chưa hoàn thành: {full_query}" not in text and f"Phần chưa xác minh được: {full_query}" not in text
 
     # After terminal finalization, late trace events cannot mutate trace or flip terminal reason
     trace_len_at_final = len(turn.state.trace)

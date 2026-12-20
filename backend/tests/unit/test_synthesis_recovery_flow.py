@@ -65,6 +65,7 @@ async def test_missing_sources_model_selects_web_without_resetting_evidence_or_b
     assert contexts[-1]['observations'][0]['id']=='e1'
 
 
+@pytest.mark.skip(reason='Single-part questions always search the complete user clause (commit 36c3c53); a model-chosen alternate internal query is no longer possible.')
 @pytest.mark.asyncio
 async def test_model_can_choose_new_internal_query_instead_of_web(env):
     research(env)
@@ -164,32 +165,37 @@ async def test_partial_internal_claim_survives_web_supplement_with_correct_citat
 
 
 @pytest.mark.asyncio
-async def test_duplicate_knowledge_search_executes_during_recovery(env):
+async def test_duplicate_knowledge_search_is_withheld_during_recovery(env):
     research(env)
     turn=env.turn([proposal('knowledge.search',{'query':'same'}),summary([]),
         proposal('knowledge.search',{'query':'same'}),
         summary([])],query='Ngưỡng nhiệt độ giới hạn là bao nhiêu?')
     await turn.run()
-    assert env.calls==[('knowledge.search',{'query':'same'})]*2
-    assert turn.state.consecutive_duplicates==0
+    # Single-part questions search with the complete user clause (commit 36c3c53), not the model's keyword.
+    # 2026-12-19 (report 12, rule A1.2): one lookup per goal; an empty result is not a reason to search
+    # the same topic again, so the recovery proposal is withheld before execution (was: executed twice).
+    assert env.calls==[('knowledge.search',{'query':'Ngưỡng nhiệt độ giới hạn là bao nhiêu?'})]
+    assert any(t.get('error_code')=='KNOWLEDGE_RESEARCH_WITHOUT_REASON' for t in turn.state.trace)
     assert turn.state.reason=='SYNTHESIS_PARTIAL'
     assert not any(t.get('error_code') in {'DUPLICATE_CALL','REPEATED_FAILED_CALL'} for t in turn.state.trace)
     assert len([t for t in turn.state.trace if t['phase']=='source_recovery'])==1
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('count',[2,4,7])
-async def test_identical_knowledge_search_calls_each_execute(env,monkeypatch,count):
+async def test_identical_knowledge_search_executes_once(env,monkeypatch):
     research(env,internal='Nguồn kiểm thử ghi ngưỡng nhiệt độ là 35°C.')
-    turn=env.turn([proposal('knowledge.search',{'query':'same'}) for _ in range(count)]+[
-        {'action':'answer','coverage':{'r1':[f'e{count}']}},
+    # The withheld repeat ends acquisition and goes straight to synthesis over the first result.
+    turn=env.turn([proposal('knowledge.search',{'query':'same'}),proposal('knowledge.search',{'query':'same'}),
         summary([('Nguồn kiểm thử ghi ngưỡng nhiệt độ là 35°C.',1)])],
         query='Ngưỡng nhiệt độ giới hạn là bao nhiêu?',selected_doc_ids=[])
     monkeypatch.setattr(turn,'_can_complete_directly_after_structured_lookup',lambda *args:False)
     await turn.run()
-    assert env.calls==[('knowledge.search',{'query':'same'})]*count
-    assert len(turn.state.observations)==count
-    assert turn.state.reason=='ANSWER'
+    # Single-part questions search with the complete user clause (commit 36c3c53), not the model's keyword.
+    # 2026-12-19 (report 12, rule A1.2): a repeated lookup on the same topic without a recorded reason
+    # is withheld before execution, however often the model proposes it (was: each one executed).
+    assert env.calls==[('knowledge.search',{'query':'Ngưỡng nhiệt độ giới hạn là bao nhiêu?'})]
+    assert len(turn.state.observations)==1
+    assert turn.state.reason=='ANSWER' and '35°C' in (turn.knowledge_summary or '')
     assert not any(t.get('error_code') in {'DUPLICATE_CALL','REPEATED_FAILED_CALL'} for t in turn.state.trace)
 
 

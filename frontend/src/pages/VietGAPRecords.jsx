@@ -4,6 +4,7 @@ import {
   RefreshCw, Filter, Sparkles, ChevronRight, X, Calendar, Layers, ShieldCheck, Trash2, HelpCircle, Edit2
 } from 'lucide-react';
 import api from '../lib/api';
+import { downloadFile } from '../lib/downloadFile';
 import toast from 'react-hot-toast';
 
 const C1_INDICATOR_OPTIONS = [
@@ -110,25 +111,11 @@ export default function VietGAPRecords() {
       toast.error('Vui lòng chọn trang trại');
       return;
     }
-    const token = localStorage.getItem('accessToken');
     const formCode = activeTab.toUpperCase();
-    const url = `/api/v1/vietgap/export/${format}?farm_id=${selectedFarmId}&form_code=${formCode}`;
+    const url = `/vietgap/export/${format}?farm_id=${selectedFarmId}&form_code=${formCode}`;
     try {
       toast.loading(`Đang khởi tạo file ${format.toUpperCase()}...`, { id: 'export' });
-      const response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-      if (!response.ok) throw new Error('Export failed');
-      const blob = await response.blob();
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = downloadUrl;
-      a.download = `VietGAP_${formCode}_${new Date().toISOString().slice(0, 10)}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      await downloadFile(api, url, `VietGAP_${formCode}_${new Date().toISOString().slice(0, 10)}.${format === 'pdf' ? 'pdf' : 'xlsx'}`);
       toast.success(`Đã xuất biểu mẫu ${formCode} (${format.toUpperCase()}) thành công!`, { id: 'export' });
     } catch (e) {
       toast.error('Lỗi khi tải file xuất', { id: 'export' });

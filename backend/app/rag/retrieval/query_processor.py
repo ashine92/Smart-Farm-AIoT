@@ -20,36 +20,31 @@ logger = logging.getLogger(__name__)
 class QueryProcessor:
     """Analyzes and conditionally decomposes user agronomy queries."""
 
+    # Ported from f224d00 (positive subject match), keeping this branch's pineapple aliases.
+    CROP_ALIASES = {"pineapple": ("dứa", "khóm", "trái thơm", "cây thơm", "pineapple", "ananas"),
+                    "lettuce": ("xà lách", "lettuce")}
+
+    @classmethod
+    def explicit_crops(cls, text):
+        return [crop for crop, aliases in cls.CROP_ALIASES.items()
+                if any(re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", text or "", re.I) for alias in aliases)]
+
+    @classmethod
+    def supports_explicit_crop(cls, query, passage):
+        expected = cls.explicit_crops(query)
+        if not expected or not passage:
+            return True
+        # A crop used incidentally (e.g. as an erosion barrier) does not identify the
+        # subject of a recommendation in a mixed-crop manual.
+        return any(re.search(
+            r"(?:(?<!\w)(?:cây|trồng|giống|crop|growing|planting)\s+|(?:^|[.!?\n])\s*(?:#{1,6}\s*)?)"
+            + re.escape(alias) + r"(?!\w)", passage, re.I)
+            for crop in expected for alias in cls.CROP_ALIASES[crop])
+
     COMPLEX_INDICATORS = [
         " và ", " đồng thời ", " kết hợp ", " so sánh ", " khác gì ",
         " nếu ", " thì ", " giai đoạn ", " quy trình ", " ngoài ra "
     ]
-
-    OTHER_CROP_MARKERS = (
-        ("xà lách", "lettuce"),
-        ("cà chua", "tomato"),
-        ("lúa", "rice"),
-        ("cà phê", "coffee"),
-        ("sầu riêng", "durian"),
-        ("thanh long", "dragon fruit"),
-    )
-
-    @classmethod
-    def supports_explicit_crop(cls, query: str, candidate_text: str) -> bool:
-        """Reject off-crop chunks when user explicitly asks about pineapple (or another specific crop)."""
-        q = (query or "").casefold()
-        c = (candidate_text or "").casefold()
-        if not q or not c:
-            return True
-        asks_pineapple = any(term in q for term in ("dứa", "khóm", "thơm", "pineapple", "md2", "queen"))
-        if asks_pineapple:
-            has_pineapple = any(term in c for term in ("dứa", "khóm", "thơm", "pineapple", "ananas", "md2", "queen"))
-            if has_pineapple:
-                return True
-            for vi_term, en_term in cls.OTHER_CROP_MARKERS:
-                if vi_term in c or en_term in c:
-                    return False
-        return True
 
     def __init__(
         self,
@@ -80,7 +75,7 @@ class QueryProcessor:
         cultivar = "MD2" if "md2" in q_lower or "md-2" in q_lower else ("Queen" if "queen" in q_lower else None)
         
         # Crop
-        crop = "lettuce" if "xà lách" in q_lower or "lettuce" in q_lower else "pineapple"
+        crop = next(iter(self.explicit_crops(query)), "pineapple")
 
         # Growth stage
         growth_stage = None

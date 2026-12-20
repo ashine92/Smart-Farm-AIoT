@@ -51,7 +51,33 @@ class BudgetLedger:
                   key TEXT PRIMARY KEY, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
                 CREATE TABLE IF NOT EXISTS case_tool_counts (
                   case_key TEXT PRIMARY KEY, used INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS caps (
+                  category TEXT PRIMARY KEY, usd_nano INTEGER NOT NULL);
             """)
+
+    def set_cap(self, category, usd):
+        """Store a per-ledger USD cap. It can only tighten LIMITS, never loosen them,
+        and a stored cap can only be lowered."""
+        if category not in LIMITS:
+            raise BudgetBlocked("Invalid accounting category")
+        value = money(usd)
+        if value <= 0 or value > money(LIMITS[category][0]):
+            raise BudgetBlocked("A ledger cap must be positive and may only tighten the category limit")
+        with self.transaction() as db:
+            old = db.execute("SELECT usd_nano FROM caps WHERE category=?", (category,)).fetchone()
+            if old is not None and value > old[0]:
+                raise BudgetBlocked("A stored ledger cap can only be lowered")
+            db.execute("INSERT OR REPLACE INTO caps(category, usd_nano) VALUES(?,?)", (category, value))
+        return value / SCALE
+
+    def category_usage(self, category):
+        with self.transaction() as db:
+            row = db.execute("SELECT COALESCE(SUM(cost_nano),0) c, COUNT(*) n FROM requests WHERE category=?", (category,)).fetchone()
+            by = {r[0]: r[1] / SCALE for r in db.execute(
+                "SELECT status, SUM(cost_nano) FROM requests WHERE category=? GROUP BY status", (category,))}
+            cap = db.execute("SELECT usd_nano FROM caps WHERE category=?", (category,)).fetchone()
+        return {"usd_including_reserved": row[0] / SCALE, "requests": row[1], "usd_by_status": by,
+                "ledger_cap_usd": cap[0] / SCALE if cap else None}
 
     @contextmanager
     def transaction(self):
@@ -88,7 +114,9 @@ class BudgetLedger:
             usage = {r["category"]: r for r in current}
             group = usage.get(category, {"c": 0, "i": 0, "o": 0})
             usd, inp, out = LIMITS[category]
-            if group["c"] + cost > money(usd):
+            cap = db.execute("SELECT usd_nano FROM caps WHERE category=?", (category,)).fetchone()
+            limit_nano = min(money(usd), cap[0]) if cap else money(usd)
+            if group["c"] + cost > limit_nano:
                 raise BudgetBlocked(f"{category} USD limit reached")
             if inp is not None and (group["i"] + input_tokens > inp or group["o"] + output_tokens > out):
                 raise BudgetBlocked(f"{category} token limit reached")
@@ -107,7 +135,7 @@ class BudgetLedger:
             db.execute("INSERT INTO requests(id,category,case_key,input_tokens,output_tokens,cost_nano,status,model,pricing_hash) VALUES(?,?,?,?,?,?,'reserved',?,?)",
                        (identifier, category, case_key, input_tokens, output_tokens, cost, pricing["model"], digest))
             for threshold in (50, 75, 90):
-                if (group["c"] + cost) * 100 >= money(usd) * threshold:
+                if (group["c"] + cost) * 100 >= limit_nano * threshold:
                     db.execute("INSERT OR IGNORE INTO notices(key) VALUES(?)", (f"{category}:{threshold}%",))
             if sum(r["c"] for r in current) + cost >= money(10):
                 db.execute("INSERT OR IGNORE INTO notices(key) VALUES('total:$10 checkpoint')")

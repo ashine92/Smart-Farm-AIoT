@@ -32,6 +32,8 @@ def _get_context_user_scope() -> Dict[str, Any]:
     return {
         "user_id": ctx.user_id,
         "user_role": ctx.user_role,
+        "permissions": ctx.permissions or set(),
+        "raw_allowed_farm_ids": ctx.allowed_farm_ids,
         "allowed_farm_ids": ctx.allowed_farm_ids or set(),
         "active_farm_id": ctx.active_farm_id,
     }
@@ -44,41 +46,63 @@ async def list_farms(limit: int = 50, offset: int = 0) -> MCPToolResult:
     except ValueError as e:
         return MCPToolResult.error(str(e))
 
+    user_role = scope["user_role"]
+    is_admin = user_role == UserRole.ADMIN or user_role == "ADMIN"
+    if not is_admin and scope["permissions"] and "farm.view" not in scope["permissions"]:
+        return MCPToolResult.error("Quyền truy cập bị từ chối: Bạn không có quyền xem danh sách trang trại.")
+
+    safe_limit = max(0, int(limit)) if isinstance(limit, (int, float)) and not isinstance(limit, bool) else 50
+    safe_offset = max(0, int(offset)) if isinstance(offset, (int, float)) and not isinstance(offset, bool) else 0
+    if safe_limit == 0:
+        return MCPToolResult.json_result([])
+
     async with get_session_context() as session:
         repo = FarmRepository(session)
-        user_role = scope["user_role"]
         user_id = scope["user_id"]
 
-        if user_role == UserRole.ADMIN or user_role == "ADMIN":
-            farms = await repo.list(offset=offset, limit=limit)
+        if is_admin:
+            farms = await repo.list(offset=safe_offset, limit=safe_limit)
         elif user_role == UserRole.FARM_MANAGER or user_role == "FARM_MANAGER":
-            assignment_repo = FarmAssignmentRepository(session)
-            assigned_ids = await assignment_repo.get_assigned_farm_ids(user_id)
-            if not assigned_ids:
-                farms = await repo.list(offset=offset, limit=limit)
+            if scope["raw_allowed_farm_ids"] is not None:
+                allowed_ids = list(scope["allowed_farm_ids"])
             else:
-                farms = await repo.list(offset=offset, limit=limit, filters=[Farm.id.in_(assigned_ids)])
+                assignment_repo = FarmAssignmentRepository(session)
+                allowed_ids = list(await assignment_repo.get_assigned_farm_ids(user_id))
+                if scope["active_farm_id"] and scope["active_farm_id"] not in allowed_ids:
+                    allowed_ids.append(scope["active_farm_id"])
+            if allowed_ids:
+                farms = await repo.list(offset=safe_offset, limit=safe_limit, filters=[Farm.id.in_(allowed_ids)])
+            else:
+                farms = []
         else:
-            # Farmer role
+            # Farmer / other scoped roles
             allowed_ids = list(scope["allowed_farm_ids"])
             if allowed_ids:
-                farms = await repo.list(offset=offset, limit=limit, filters=[Farm.id.in_(allowed_ids)])
+                farms = await repo.list(offset=safe_offset, limit=safe_limit, filters=[Farm.id.in_(allowed_ids)])
             else:
                 farms = []
 
-        result = [
-            {
-                "id": str(f.id),
-                "name": f.name,
-                "location": f.location,
-                "area_m2": f.area_m2,
-                "crop_type": f.crop_type,
-                "latitude": f.latitude,
-                "longitude": f.longitude,
-                "description": f.description,
-            }
-            for f in farms
-        ]
+        seen_ids = set()
+        result = []
+        for f in farms:
+            fid = str(f.id)
+            if fid in seen_ids:
+                continue
+            seen_ids.add(fid)
+            result.append(
+                {
+                    "id": fid,
+                    "name": f.name,
+                    "location": f.location,
+                    "area_m2": f.area_m2,
+                    "crop_type": f.crop_type,
+                    "latitude": f.latitude,
+                    "longitude": f.longitude,
+                    "description": f.description,
+                }
+            )
+            if len(result) >= safe_limit:
+                break
         return MCPToolResult.json_result(result)
 
 
@@ -276,6 +300,7 @@ def register_farm_tools() -> None:
     """Register Farm & Plot tools into the global MCP registry."""
     tool_registry.register(
         name="farm.list",
+        operation_kind='farm_lookup',
         description="Liệt kê danh sách các trang trại mà người dùng hiện tại có quyền truy cập.",
         handler=list_farms,
         input_schema=ToolInputSchema(
@@ -293,6 +318,7 @@ def register_farm_tools() -> None:
 
     tool_registry.register(
         name="farm.get",
+        operation_kind="farm_profile",
         description="Lấy thông tin chi tiết của một trang trại (diện tích, tọa độ, mô tả).",
         handler=get_farm,
         input_schema=ToolInputSchema(
@@ -304,12 +330,13 @@ def register_farm_tools() -> None:
         required_permission="farm.view",
         category="farm",
         aliases=["farm_location_get", "farm.get_location"],
-        additional_search_text="chi tiết trang trại thông tin nông trại farm detail get farm vị trí tọa độ gps coordinates",
+        additional_search_text="chi tiết trang trại thông tin nông trại diện tích địa chỉ farm profile area address detail get farm vị trí tọa độ gps coordinates",
         tags=["farm", "management", "gis", "location"],
     )
 
     tool_registry.register(
         name="farm_location_update",
+        operation_kind="farm_location_update",
         description="Cập nhật tọa độ GPS (vĩ độ, kinh độ) cho trang trại và làm mới cache thời tiết. Yêu cầu phê duyệt xác nhận.",
         handler=update_farm_location,
         input_schema=ToolInputSchema(
@@ -317,7 +344,7 @@ def register_farm_tools() -> None:
                 "latitude": {"type": "number", "description": "Vĩ độ WGS84 trong khoảng [-90.0, 90.0]"},
                 "longitude": {"type": "number", "description": "Kinh độ WGS84 trong khoảng [-180.0, 180.0]"},
                 "farm_id": {"type": "string", "description": "UUID của trang trại (tùy chọn nếu đã chọn farm)"},
-                "location_name": {"type": "string", "description": "Tên địa chỉ hoặc địa danh mới (tùy chọn)"},
+                "location_name": {"type": "string", "description": "Địa chỉ/địa danh mới, chỉ dùng nếu người dùng yêu cầu đổi địa chỉ rõ ràng. Không điền lý do cập nhật hoặc tên trang trại vào đây."},
                 "reason": {"type": "string", "description": "Lý do cập nhật tọa độ"},
             },
             required=["latitude", "longitude"],

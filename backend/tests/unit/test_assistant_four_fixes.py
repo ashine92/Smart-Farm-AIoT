@@ -445,7 +445,8 @@ async def test_multistep_grounded_turn_sensors_fao56_and_kb_fertilization_synthe
     )
     inv = FarmDeviceInventory(
         farms=[FarmInventoryRecord(id=farm_id, name="Vườn Dứa MD2 Tân Phước", location="Tiền Giang", latitude=10.48, longitude=106.23, area_m2=10000, crop_type="pineapple")],
-        devices=[DeviceInventoryRecord(id=uuid4(), farm_id=farm_id, name="Trạm DATA", device_type="sensor_node", tb_id=str(uuid4()))],
+        # 2026-12-19 (B1): the station's ThingsBoard id is the one its telemetry rows carry below.
+        devices=[DeviceInventoryRecord(id=uuid4(), farm_id=farm_id, name="Trạm DATA", device_type="sensor_node", tb_id="tb-station-01")],
     )
     execution = NS(
         identity=NS(request_id=ctx.request_id, conversation_id=ctx.conversation_id, user_id=ctx.user_id),

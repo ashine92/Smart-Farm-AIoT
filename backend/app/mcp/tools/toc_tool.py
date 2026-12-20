@@ -33,6 +33,7 @@ def _extract_toc_from_markdown_file(md_path: Path, doc_id: str) -> Optional[Dict
     try:
         content = md_path.read_text(encoding="utf-8", errors="replace")
         entries: List[Dict[str, Any]] = []
+        heading_stack=[]
         heading_pattern = re.compile(r"^(#{1,4})\s+(.+)$")
         num_pattern = re.compile(r"^(?:\*\*)?([IVXLCDM]+|\d+(?:\.\d+)*)[\.\-\)]*\s*(.+)$")
 
@@ -44,6 +45,8 @@ def _extract_toc_from_markdown_file(md_path: Path, doc_id: str) -> Optional[Dict
             clean_title = re.sub(r"\*+", "", m.group(2)).strip()
             if not clean_title or clean_title == "***":
                 continue
+            heading_stack=[entry for entry in heading_stack if entry[0]<level]
+            heading_stack.append((level,clean_title))
 
             sec_num = None
             nm = num_pattern.match(clean_title)
@@ -54,11 +57,12 @@ def _extract_toc_from_markdown_file(md_path: Path, doc_id: str) -> Optional[Dict
                 "entry_id": f"md_sec_{len(entries) + 1}",
                 "number": sec_num,
                 "title": clean_title,
+                "section_path":[title for _,title in heading_stack],
                 "level": level,
                 "target_printed_page": None,
-                "target_pdf_page": max(1, idx // 45 + 1),
+                "target_pdf_page": None,
                 "resolution_status": "resolved_from_markdown",
-                "source_pdf_page": 1,
+                "source_pdf_page": None,
             })
 
         if entries:
@@ -108,26 +112,15 @@ async def query_document_toc(
     Looks up sections, chapters, and page locations in the Structured Table of Contents.
     """
     try:
-        # If doc_id not directly passed, try discovering from shared dir or review dir
-        target_doc_id = doc_id
-        if not target_doc_id:
-            shared_docs_dir = _get_shared_kb_dir() / "documents"
-            if shared_docs_dir.exists():
-                for sub in shared_docs_dir.iterdir():
-                    if sub.is_dir() and ((sub / "toc.json").exists() or (sub / "content.md").exists()):
-                        target_doc_id = sub.name
-                        break
-        if not target_doc_id:
-            review_dir = _get_review_kb_dir()
-            if review_dir.exists():
-                for sub in review_dir.iterdir():
-                    if sub.is_dir() and ((sub / "toc.json").exists() or (sub / "content.md").exists()):
-                        target_doc_id = sub.name
-                        break
-
-        if not target_doc_id:
-            return MCPToolResult.error("Không tìm thấy tài liệu nào có Structured TOC JSON.")
-
+        from app.mcp.tools.document_tool import get_document
+        from app.agents.knowledge_fallback import parse_tool_result
+        if not doc_id:
+            return MCPToolResult.json_result({'status':'clarification_required','message':'Hãy chọn tài liệu để tra mục lục; chưa chọn tài liệu mặc định.'})
+        import uuid
+        try: target_doc_id = str(uuid.UUID(doc_id))
+        except (ValueError,TypeError): return MCPToolResult.error('INVALID_ENTITY_ID: Cần UUID tài liệu thật.')
+        permission_result = await get_document(target_doc_id)
+        if permission_result.isError: return permission_result
         toc_data = _load_document_toc(target_doc_id)
         if not toc_data or "toc_entries" not in toc_data:
             return MCPToolResult.error(f"Không có dữ liệu mục lục (toc.json) cho tài liệu {target_doc_id}.")
@@ -138,19 +131,23 @@ async def query_document_toc(
         q_lower = query.lower().strip()
         sec_num_clean = section_number.strip().rstrip(".") if section_number else None
 
+        hierarchy=[]
         for entry in entries:
             num = entry.get("number")
             title = entry.get("title", "")
             title_lower = title.lower()
+            level=entry.get('level') or 1
+            hierarchy=[parent for parent in hierarchy if parent[0]<level]
+            hierarchy.append((level,title))
 
             is_match = False
 
             # Direct section number match (e.g. "2.4.3")
-            if sec_num_clean and num and (num == sec_num_clean or num.startswith(sec_num_clean)):
+            if sec_num_clean and num and (num == sec_num_clean or num.startswith(sec_num_clean+'.')):
                 is_match = True
-            elif sec_num_clean and title.startswith(sec_num_clean):
+            elif sec_num_clean and re.match(re.escape(sec_num_clean)+r'(?:\b|\.)',title):
                 is_match = True
-            elif q_lower in title_lower or (num and num.lower() in q_lower):
+            elif q_lower and (q_lower in title_lower or (num and re.search(r'(?<!\w)'+re.escape(num.lower())+r'(?!\w)',q_lower))):
                 is_match = True
 
             if is_match:
@@ -158,6 +155,7 @@ async def query_document_toc(
                     "entry_id": entry.get("entry_id"),
                     "number": entry.get("number"),
                     "title": entry.get("title"),
+                    "section_path":entry.get('section_path') or [parent_title for _,parent_title in hierarchy],
                     "level": entry.get("level"),
                     "target_printed_page": entry.get("target_printed_page"),
                     "target_pdf_page": entry.get("target_pdf_page"),
@@ -182,8 +180,12 @@ async def query_document_toc(
             "document_id": target_doc_id,
             "total_matches": len(matched_entries),
             "matches": matched_entries,
-            "source": "structured_toc_json",
+            "source": toc_data.get("source", "structured_toc_json"),
         }
+        from app.citations.provenance import record_source
+        record_source('document_structure','Mục lục của tài liệu đã giải quyết',provider=result['source'],
+            scope={'document_id':target_doc_id},state='derived',fields=[{'parameter':'matches','value':matched_entries}],
+            limitations=['Mục từ Markdown chỉ xác minh tiêu đề; không tự suy ra số trang PDF còn thiếu.'])
 
         return MCPToolResult.json_result(result)
 
@@ -205,10 +207,11 @@ def register_toc_tools() -> None:
         input_schema=ToolInputSchema(
             properties={
                 "query": {"type": "string", "description": "Tên chương, mục hoặc nội dung cần tra trong mục lục."},
-                "doc_id": {"type": "string", "description": "ID tài liệu (tùy chọn)."},
+                "doc_id": {"type": "string", "format":"uuid", "x-entity-collection":"documents", "description": "ID tài liệu (tùy chọn)."},
                 "section_number": {"type": "string", "description": "Số hiệu mục cần tìm (ví dụ: '2.4.3', 'II', 'Chương III')."},
             },
             required=["query"],
         ),
+        operation_kind="document_toc",
         required_permission="kb.view",
     )

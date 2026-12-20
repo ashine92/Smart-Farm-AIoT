@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import DocumentDetailModal from '../components/DocumentDetailModal';
+import UploadDocumentModal from '../components/UploadDocumentModal';
 import SourcesPanel from '../components/citations/SourcesPanel';
 import { provenanceForMessage } from '../lib/sourceProvenance';
 import VoiceConversationModal, { NANO_VOICES } from '../components/VoiceConversationModal';
@@ -28,6 +29,7 @@ import './ChatFocus.css';
 import './ChatResponse.css';
 import { toast } from 'react-hot-toast';
 import { cn } from '../lib/utils';
+import api from '../lib/api';
 import ChatToolInfoPopover from '../components/ChatToolInfoPopover';
 import LatencyWaterfallChart from '../components/LatencyWaterfallChart';
 import {
@@ -1849,6 +1851,7 @@ export default function Chat() {
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState(null);
   const [showAssistantSettings, setShowAssistantSettings] = useState(false);
+  const [showRagUpload, setShowRagUpload] = useState(false);
   const [assistantSettingsTab, setAssistantSettingsTab] = useState('memories');
   const [semanticMemories, setSemanticMemories] = useState([]);
   const [isLoadingMemories, setIsLoadingMemories] = useState(false);
@@ -2511,45 +2514,23 @@ export default function Chat() {
   const handleSaveAssistantSettings = async () => {
     setIsSavingSettings(true);
     try {
-      const res = await fetch('/api/v1/memory/settings', {
-        method: 'PUT',
-        headers: authHeaders,
-        body: JSON.stringify(memorySettings),
-      });
+      await api.put('/memory/settings', memorySettings);
       localStorage.setItem('assistant_guardrails', JSON.stringify(guardrailSettings));
       localStorage.setItem('assistant_voice', JSON.stringify(voiceSettings));
-      if (res.ok) {
-        toast.success('Đã lưu cấu hình Trợ lý AI thành công!');
-      } else {
-        toast.success('Đã lưu cấu hình Trợ lý vào bộ nhớ máy khách');
-      }
+      toast.success('Đã lưu cấu hình Trợ lý AI thành công!');
       setShowAssistantSettings(false);
-    } catch (e) {
-      localStorage.setItem('assistant_guardrails', JSON.stringify(guardrailSettings));
-      localStorage.setItem('assistant_voice', JSON.stringify(voiceSettings));
-      toast.success('Đã lưu cấu hình Trợ lý thành công');
-      setShowAssistantSettings(false);
-    } finally {
-      setIsSavingSettings(false);
-    }
+    } catch (error) {
+      toast.error(error.message || 'Không thể lưu cấu hình. Vui lòng thử lại.');
+    } finally { setIsSavingSettings(false); }
   };
 
   const handleClearMemory = async () => {
-    if (!window.confirm('Bạn có chắc muốn xóa toàn bộ lịch sử bộ nhớ dài hạn của Trợ lý AI? Thao tác này sẽ thiết lập lại ngữ cảnh đã ghi nhớ.')) return;
+    if (!window.confirm('Bạn có chắc muốn xóa toàn bộ bộ nhớ dài hạn của tài khoản đang đăng nhập?')) return;
     try {
-      const res = await fetch('/api/v1/memory?user_id=00000000-0000-0000-0000-000000000001', {
-        method: 'DELETE',
-        headers: authHeaders,
-      });
-      if (res.ok) {
-        toast.success('Đã xóa toàn bộ bộ nhớ dài hạn của Trợ lý');
-        setSemanticMemories([]);
-      } else {
-        toast.success('Đã làm mới bộ nhớ đệm thành công');
-      }
-    } catch (e) {
-      toast.error('Không thể xóa bộ nhớ');
-    }
+      await api.delete('/memory');
+      setSemanticMemories([]);
+      toast.success('Đã xóa bộ nhớ dài hạn của tài khoản đang đăng nhập');
+    } catch (error) { toast.error(error.message || 'Không thể xóa bộ nhớ'); }
   };
 
   const fetchSemanticMemories = useCallback(async () => {
@@ -4613,7 +4594,7 @@ export default function Chat() {
                     <div className="flex gap-1 pb-1 pl-2">
                       <button
                         type="button"
-                        onClick={() => openUploadModal(null)}
+                        onClick={() => setShowRagUpload(true)}
                         title="Tải tài liệu PDF/Docx bổ sung vào RAG"
                         className="p-2 text-muted-foreground hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
                       >
@@ -5572,7 +5553,7 @@ export default function Chat() {
                   className="text-xs text-rose-500 hover:text-rose-600 flex items-center gap-1.5 hover:underline font-medium cursor-pointer"
                 >
                   <Trash2 size={13} />
-                  <span>Xóa bộ nhớ đệm Trợ lý</span>
+                  <span>Xóa bộ nhớ dài hạn</span>
                 </button>
                 <div className="flex items-center gap-2">
                   <button
@@ -5764,6 +5745,7 @@ export default function Chat() {
           }}
         />
       )}
+      <UploadDocumentModal isOpen={showRagUpload} onClose={() => setShowRagUpload(false)} projects={projects} defaultProjectId={projects[0]?.id || ''} existingDocuments={availableDocs} onDocumentUploaded={() => fetchKnowledgeData()} />
     </div>
   );
 }

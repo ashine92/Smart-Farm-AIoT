@@ -1,5 +1,6 @@
 """Server-owned target validation, fresh safety data and public error messages."""
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -29,6 +30,22 @@ MESSAGES = {
     'INVALID_TARGET': 'Không tìm thấy đối tượng hợp lệ. Vui lòng chọn lại trang trại hoặc bơm.',
     'APPROVAL_REQUIRED': 'Bạn cần xác nhận yêu cầu trong chat trước khi thực hiện.',
     'MAX_DURATION_EXCEEDED': 'Thời lượng bật bơm không hợp lệ hoặc vượt giới hạn an toàn.',
+    # Public messages for read/control error codes (ported from f224d00; timer codes excluded by DS62 decision).
+    'CONTROL_IN_PROGRESS': 'Kênh bơm đang xử lý một lệnh khác. Chưa gửi thêm lệnh.',
+    'CONTROL_MAPPING_CHANGED': 'Mapping điều khiển đã thay đổi sau khi hiển thị. Vui lòng tạo yêu cầu xác nhận mới.',
+    'CONTROL_MAPPING_INVALID': 'Cấu hình kênh/RPC của thiết bị thiếu trường, sai kiểu hoặc không khớp đích ThingsBoard. Quản trị viên hãy kiểm tra tại Quản lý thiết bị; chưa gửi lệnh.',
+    'CONTROL_MAPPING_MISSING': 'Đã nhận diện thiết bị nhưng chưa có mapping điều khiển bơm hợp lệ. Telemetry trạng thái không cấp quyền RPC.',
+    'DEVICE_TRANSPORT_UNCONFIGURED': 'Bơm chưa có ThingsBoard ID cho đích điều khiển.',
+    'FORBIDDEN_PERMISSION': 'Bạn không có quyền đọc dữ liệu này.',
+    'HIGH_SOIL_MOISTURE_LOCKOUT': 'Chưa thể bật bơm vì đất đang quá ẩm; tưới thêm có thể gây úng.',
+    'INVALID_HISTORY_WINDOW': 'Khoảng thời gian lịch sử chưa hợp lệ; hãy chọn khoảng từ 1 giờ đến 31 ngày.',
+    'MISSING_WEATHER_DATA': 'Chưa thể bật bơm: thiếu dự báo hợp lệ đủ hôm nay và ngày mai theo tọa độ farm. Không coi dữ liệu thiếu là 0 mm.',
+    'NO_PUMP_CAPABILITY': 'Thiết bị chưa có mapping hoặc telemetry hợp lệ cho kênh bơm. Hãy kiểm tra cấu hình trạm.',
+    'PUMP_CHANNEL_REQUIRED': 'Cần chọn đúng kênh bơm trên thiết bị trước khi xem lịch sử.',
+    'PUMP_HISTORY_SOURCE_UNCONFIGURED': 'Đã nhận diện bơm nhưng chưa có ThingsBoard ID để đọc lịch sử trạng thái.',
+    'TELEMETRY_INVALID_RESPONSE': 'Dịch vụ telemetry trả dữ liệu không hợp lệ; chưa thể xác minh lịch sử.',
+    'TELEMETRY_SERVICE_UNAVAILABLE': 'Dịch vụ telemetry chưa sẵn sàng; chưa đọc được lịch sử bơm. Vui lòng kiểm tra kết nối rồi thử lại.',
+    'TELEMETRY_TIMEOUT': 'Dịch vụ telemetry quá thời gian; chưa đọc được lịch sử bơm. Vui lòng thử lại khi dịch vụ sẵn sàng.',
 }
 
 
@@ -54,7 +71,10 @@ async def load_target(tool, args, ctx):
     if tool=='pump.get_history' and (not ctx or not {'device.view','telemetry.view'} <= set(ctx.permissions or set())):
         raise ValueError('FORBIDDEN_PERMISSION')
     try:
-        farm_id = UUID(str(args.get('farm_id') or ctx.active_farm_id))
+        # Only an omitted farm_id falls back to the active farm; a supplied empty or
+        # placeholder value is invalid and is never silently replaced.
+        supplied = args.get('farm_id')
+        farm_id = UUID(str(supplied if supplied is not None else ctx.active_farm_id))
     except (ValueError, TypeError, AttributeError):
         raise ValueError('INVALID_TARGET')
     if farm_id not in (ctx.allowed_farm_ids or set()):
@@ -70,8 +90,11 @@ async def load_target(tool, args, ctx):
             except (ValueError, TypeError):
                 raise ValueError('INVALID_TARGET')
             device = (await db.execute(select(Device).where(Device.id == did))).scalars().first()
-            if not device or device.farm_id != farm_id or (tool=='device.control' and not is_pump(device)):
+            if not device or device.farm_id != farm_id:
                 raise ValueError('FORBIDDEN_SCOPE')
+            if tool=='device.control' and not is_pump(device):
+                # Same refusal, precise reason: a readable status channel is not a control mapping.
+                raise ValueError('CONTROL_MAPPING_MISSING')
             # Read capability is verified by observed_pump_history/discover_channels.
             # A readable relay on a sensor station does not grant control rights.
         if tool == 'device.control' and not device:
@@ -358,7 +381,8 @@ def approval_display(tool, args, farm, device):
 
 DATA_WARNINGS = {
     'TELEMETRY_GAPS_NO_INFERRED_TRANSITIONS': 'Có khoảng trống dữ liệu telemetry; hệ thống không tự suy diễn trạng thái bật/tắt trong khoảng trống.',
-    'HISTORY_TRUNCATED': 'Kết quả lịch sử đã được giới hạn theo kích thước trang dữ liệu.',
+    'HISTORY_TRUNCATED': 'Lịch sử chỉ được truy xuất một phần do đạt giới hạn trang đọc an toàn; đây chưa phải danh sách đầy đủ cho toàn bộ khoảng thời gian.',
+    'CONFLICTING_ALIASES': 'Một số khóa telemetry của kênh bơm trả giá trị mâu thuẫn tại cùng thời điểm và đã được bỏ qua để tránh kết luận sai.',
     'INVALID_SAMPLES_IGNORED': 'Một số mẫu có mốc thời gian hoặc giá trị không hợp lệ đã bị bỏ qua.',
     'EVENT_LOG_COMPLETENESS_UNVERIFIED': 'Nguồn dữ liệu dạng sự kiện chuyển trạng thái chưa xác minh được tính liên tục toàn thời gian.',
     'METER_CALIBRATED_FLOW_DISAGREEMENT': 'Thể tích đo từ đồng hồ và ước tính từ lưu lượng hiệu chuẩn có sự chênh lệch; hệ thống ưu tiên số đo đồng hồ.',
@@ -373,7 +397,14 @@ def translate_data_warning(warning) -> str:
     text = str(warning).strip()
     if not text:
         return ''
-    return DATA_WARNINGS.get(text, text)
+    if text in DATA_WARNINGS:
+        return DATA_WARNINGS[text]
+    if text in MESSAGES:
+        return MESSAGES[text]
+    # Never show a raw internal code to the user.
+    if re.fullmatch(r'[A-Z][A-Z0-9_]{2,}', text):
+        return 'Nguồn dữ liệu có cảnh báo kỹ thuật về độ đầy đủ; kết quả chỉ phản ánh phần dữ liệu đã xác minh.'
+    return text
 
 
 def translate_data_warnings(warnings) -> list[str]:

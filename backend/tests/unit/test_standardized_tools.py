@@ -124,11 +124,12 @@ class TestIoTControlTool:
             device_id="pump_01",
             action="on",
             device_type="pump",
-            soil_moisture_pct=45.0,  # Saturated
+            soil_moisture_pct=45.0,  # informational only (D3, 2026-12-19)
+            fao56_dr_mm=0.0,  # FAO-56 root zone at field capacity -> saturated
             is_confirmed=True,
         )
         assert res.status == ToolStatus.UNAUTHORIZED
-        assert "KHÓA AN TOÀN NÔNG HỌC" in res.error
+        assert "FAO-56" in res.error
 
     @pytest.mark.asyncio
     async def test_actuation_requires_confirmation(self):

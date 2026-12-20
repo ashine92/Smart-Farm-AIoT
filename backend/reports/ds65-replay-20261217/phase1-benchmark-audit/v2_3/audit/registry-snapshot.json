@@ -1,0 +1,810 @@
+{
+  "database.query_sensors": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "Farm UUID (optional, inferred from context)"
+      },
+      "hours": {
+        "type": "integer",
+        "description": "Hours of history to query",
+        "default": 24
+      },
+      "sensor_type": {
+        "type": "string",
+        "description": "Ignored by the handler: every reading of the station is returned. Do not split one request into several calls by sensor type."
+      },
+      "device_id": {
+        "type": "string",
+        "description": "Optional monitoring station / ThingsBoard device ID or name (e.g. 'SENSOR_2', 'sensor', 'ALL')"
+      }
+    },
+    "required": [],
+    "permission": "telemetry.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Query actual current or historical ThingsBoard sensor readings and farm telemetry parameters (soil moisture, soil temperature, air temperature, humidity, pH, EC, salinity, NPK, light) for a farm. Use for observed/measured sensor readings, not cultivation guidelines."
+  },
+  "database.get_devices": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "Farm UUID (optional, inferred from context)"
+      },
+      "status": {
+        "type": "string",
+        "description": "Optional status filter"
+      }
+    },
+    "required": [],
+    "permission": "device.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Get the registered devices of a farm (pumps, sensor stations, controllers) with their current status, online/offline state and last seen time. Use to check whether a pump or device exists, is online or is ready before proposing control; read-only, never changes a device."
+  },
+  "pump.get_history": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "Farm UUID (tùy chọn)"
+      },
+      "device_id": {
+        "type": "string",
+        "description": "Mã thiết bị bơm (tùy chọn)"
+      },
+      "days": {
+        "type": "integer",
+        "description": "Số ngày lịch sử cần truy vấn (mặc định 7)",
+        "default": 7
+      },
+      "hours": {
+        "type": "integer",
+        "description": "Số giờ lịch sử cần truy vấn (tùy chọn, ưu tiên hơn days nếu được cung cấp)"
+      },
+      "start_ts": {
+        "type": "integer",
+        "minimum": 0,
+        "x-backend-owned": true
+      },
+      "end_ts": {
+        "type": "integer",
+        "minimum": 0,
+        "x-backend-owned": true
+      },
+      "channel_id": {
+        "type": "string",
+        "x-backend-owned": true
+      }
+    },
+    "required": [],
+    "permission": "device.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Truy xuất lịch sử trạng thái BẬT/TẮT quan sát được của máy bơm tưới từ telemetry relay; chỉ truyền days hoặc hours, backend tự tính mốc thời gian. Thời điểm là mẫu quan sát đầu tiên, không phải thời điểm chuyển chính xác; trạng thái relay không chứng minh có nước chảy và không cung cấp lưu lượng/thể tích nước. Danh sách rỗng nghĩa là không có mẫu trong cửa sổ, không có nghĩa là bơm không chạy."
+  },
+  "database.get_alarms": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "Farm UUID (optional, inferred from context)"
+      },
+      "severity": {
+        "type": "string",
+        "description": "Optional severity filter"
+      }
+    },
+    "required": [],
+    "permission": "alarm.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Get active alarms from the database"
+  },
+  "device.control": {
+    "properties": {
+      "device_id": {
+        "type": "string",
+        "description": "Device UUID or identifier"
+      },
+      "action": {
+        "type": "string",
+        "description": "Action to perform: 'on' or 'off'"
+      },
+      "farm_id": {
+        "type": "string",
+        "description": "Farm UUID (optional, inferred from context)"
+      },
+      "soil_moisture_pct": {
+        "type": "number",
+        "description": "Optional current soil moisture (% VWC) for safety interlock validation"
+      },
+      "forecast_rain_mm": {
+        "type": "number",
+        "description": "Optional forecast rainfall (mm) for safety interlock validation"
+      },
+      "duration_minutes": {
+        "type": "number",
+        "description": "Optional pump runtime duration in minutes (max 60)"
+      },
+      "channel_id": {
+        "type": "string",
+        "description": "Resolved device control channel ID"
+      },
+      "control_binding_hash": {
+        "type": "string",
+        "description": "Resolved device control binding fingerprint"
+      }
+    },
+    "required": [
+      "device_id",
+      "action"
+    ],
+    "permission": "device.control",
+    "side_effect": true,
+    "requires_confirmation": true,
+    "description": "Propose turning a pump/device on or off: creates a pending action that the user must confirm on a card; nothing is sent before confirmation. Not a status check (use database.get_devices or pump.get_history). Timed runs need a binding that supports timed control."
+  },
+  "knowledge.search": {
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Câu hỏi hoặc chủ đề kỹ thuật đầy đủ cần tra cứu; giữ nguyên cây trồng, bộ phận/chỉ số, ngưỡng, điều kiện và mục tiêu so sánh nếu có."
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Số lượng đoạn trích tối đa",
+        "default": 3
+      },
+      "doc_ids": {
+        "type": "array",
+        "description": "Danh sách ID tài liệu được chọn để lọc (tùy chọn)"
+      },
+      "project_ids": {
+        "type": "array",
+        "description": "Danh sách ID của knowledge project (tùy chọn)"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "permission": "kb.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Search verified agricultural guidelines (documents, not live data) in Vietnamese or English: pineapple cultivation, seasonal irrigation schedules/intervals/duration in dry season, shoot/sucker selection before planting, soil/bed preparation, fertilization, and disease management. Tra cứu tài liệu kỹ thuật canh tác dứa, chu kỳ tưới mùa khô, bao nhiêu ngày tưới một lần, làm đất lên luống và sâu bệnh. Không dùng để lấy số đo cảm biến, trạng thái thiết bị/máy bơm, thời tiết, cảnh báo hay kết quả lệnh điều khiển hiện tại."
+  },
+  "weather.get_current": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của nông trại (tùy chọn, tự động lấy từ nông trại đang chọn)"
+      },
+      "latitude": {
+        "type": "number",
+        "description": "Vĩ độ tùy chọn (bỏ trống để tự lấy GPS của nông trại)"
+      },
+      "longitude": {
+        "type": "number",
+        "description": "Kinh độ tùy chọn (bỏ trống để tự lấy GPS của nông trại)"
+      }
+    },
+    "required": [],
+    "permission": null,
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Lấy dữ liệu thời tiết thực tế hiện tại tại vị trí nông trại đang chọn từ dịch vụ khí tượng Open-Meteo API (backend tự nạp tọa độ GPS từ nông trại thực tế)"
+  },
+  "weather.get_forecast": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của nông trại (tùy chọn, tự động lấy từ nông trại đang chọn)"
+      },
+      "latitude": {
+        "type": "number",
+        "description": "Vĩ độ tùy chọn (bỏ trống để tự lấy GPS của nông trại)"
+      },
+      "longitude": {
+        "type": "number",
+        "description": "Kinh độ tùy chọn (bỏ trống để tự lấy GPS của nông trại)"
+      },
+      "days": {
+        "type": "integer",
+        "description": "Số ngày dự báo (1-7, mặc định 5)",
+        "default": 5
+      },
+      "granularity": {
+        "type": "string",
+        "enum": [
+          "daily",
+          "hourly"
+        ],
+        "default": "daily",
+        "description": "daily: theo ngày; hourly: theo giờ"
+      },
+      "hours_ahead": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 72,
+        "default": 24,
+        "description": "Số giờ dự báo khi granularity=hourly"
+      }
+    },
+    "required": [],
+    "permission": null,
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Dự báo thời tiết tại nông trại từ Open-Meteo theo ngày (1-7 ngày: nhiệt độ, mưa, ETo) hoặc theo giờ (1-72 giờ: nhiệt độ, độ ẩm, cảnh báo). Backend tự nạp tọa độ GPS từ nông trại thực tế."
+  },
+  "notification.send": {
+    "properties": {
+      "type": {
+        "type": "string",
+        "description": "Notification type: email, webhook"
+      },
+      "recipient": {
+        "type": "string",
+        "description": "Recipient (email or webhook URL)"
+      },
+      "subject": {
+        "type": "string",
+        "description": "Subject line"
+      },
+      "message": {
+        "type": "string",
+        "description": "Message body"
+      }
+    },
+    "required": [
+      "type",
+      "recipient",
+      "subject",
+      "message"
+    ],
+    "permission": "alarm.manage",
+    "side_effect": true,
+    "requires_confirmation": true,
+    "description": "Send a notification via email or webhook"
+  },
+  "notification.list": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của trang trại (tùy chọn)"
+      },
+      "unread_only": {
+        "type": "boolean",
+        "description": "Chỉ lấy thông báo chưa đọc",
+        "default": false
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Số lượng tối đa (mặc định 20)",
+        "default": 20
+      }
+    },
+    "required": [],
+    "permission": "alarm.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Tra cứu danh sách thông báo và cảnh báo sự cố gửi cho người dùng hiện tại."
+  },
+  "notification.mark_read": {
+    "properties": {
+      "notification_id": {
+        "type": "string",
+        "description": "UUID của thông báo"
+      }
+    },
+    "required": [
+      "notification_id"
+    ],
+    "permission": "alarm.view",
+    "side_effect": true,
+    "requires_confirmation": false,
+    "description": "Đánh dấu một thông báo trong hệ thống là đã đọc."
+  },
+  "report.generate": {
+    "properties": {
+      "title": {
+        "type": "string",
+        "description": "Tiêu đề của báo cáo"
+      },
+      "content_markdown": {
+        "type": "string",
+        "description": "Nội dung báo cáo định dạng Markdown chuẩn (bảng biểu, số liệu thực tế; có thể bỏ trống khi xuất PDF/Excel theo kỳ từ CSDL)"
+      },
+      "report_format": {
+        "type": "string",
+        "description": "Định dạng kết xuất: 'markdown' (hiển thị trực tiếp & tải .md), 'pdf' hoặc 'excel'",
+        "enum": [
+          "markdown",
+          "pdf",
+          "excel"
+        ],
+        "default": "markdown"
+      },
+      "summary": {
+        "type": "string",
+        "description": "Tóm tắt ngắn gọn báo cáo (1-2 câu)"
+      },
+      "farm_id": {
+        "type": "string",
+        "description": "UUID nông trại (hệ thống tự động gắn từ ngữ cảnh phiên)"
+      },
+      "from_date": {
+        "type": "string",
+        "description": "Mốc bắt đầu kỳ báo cáo ISO-8601 (tùy chọn)"
+      },
+      "to_date": {
+        "type": "string",
+        "description": "Mốc kết thúc kỳ báo cáo ISO-8601 (tùy chọn)"
+      },
+      "report_type": {
+        "type": "string",
+        "description": "Loại mẫu báo cáo tổng hợp CSDL (mặc định ENVIRONMENTAL_ANALYTICS)",
+        "enum": [
+          "ENVIRONMENTAL_ANALYTICS",
+          "FARM_OVERVIEW",
+          "FARM_OPERATIONS",
+          "CULTIVATION_ACTIVITY",
+          "PRODUCT_TRACEABILITY"
+        ]
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "permission": "farm_log.create",
+    "side_effect": true,
+    "requires_confirmation": false,
+    "description": "Khởi tạo báo cáo nông nghiệp/vận hành dưới dạng Markdown trực quan trên khung chat hoặc xuất tệp tải về chuẩn PDF / Excel (.xlsx) từ dữ liệu thực đã thu thập."
+  },
+  "web.search": {
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Từ khóa tìm kiếm (ví dụ: 'giá dứa MD2 Tiền Giang tuần này', 'quy định nhập khẩu dứa EU 2026')"
+      },
+      "max_results": {
+        "type": "integer",
+        "description": "Số lượng kết quả tối đa (mặc định 5)",
+        "default": 5
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "permission": "ai.web_search.use",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Tìm kiếm thông tin động trên Internet (giá cả thị trường nông sản, thời tiết, văn bản quy định mới). CHÍNH SÁCH: Ưu tiên knowledge.search cho mọi kỹ thuật canh tác dứa MD2 VietGAP. KHÔNG sử dụng để tìm kiếm liều lượng phân bón, thuốc bảo vệ thực vật hoặc phác đồ xử lý bệnh."
+  },
+  "classify_pineapple_disease": {
+    "properties": {
+      "image_id": {
+        "type": "string",
+        "description": "ID hoặc đường dẫn tệp ảnh lá/cây dứa cần chẩn đoán"
+      },
+      "image_url": {
+        "type": "string",
+        "description": "URL hoặc Base64 Data URI của ảnh cây dứa cần phân tích"
+      },
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của nông trại (tùy chọn)"
+      },
+      "zone_id": {
+        "type": "string",
+        "description": "Mã lô/khu vực trồng dứa (tùy chọn)"
+      },
+      "crop_type": {
+        "type": "string",
+        "description": "Giống dứa (mặc định: Ananas comosus cv. MD2)"
+      }
+    },
+    "required": [],
+    "permission": null,
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Phân loại bệnh hại trên cây dứa MD2 qua mô hình AI Edge Impulse chính thức. Phân tích 4 lớp: Fusarium (Thối nõn), Healthy (Khỏe mạnh), Leaf Blight (Cháy lá), Mealybug Wilt (Héo đỏ do rệp sáp). Trả về điểm số xác suất 4 lớp, độ tin cậy, thời gian suy luận (timing) và chỉ số bất định (uncertainty)."
+  },
+  "irrigation.analyze_need": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "ID nông trại (UUID)"
+      },
+      "plot_id": {
+        "type": "string",
+        "description": "Mã định danh lô/vùng canh tác (ví dụ: 'MD2_ZONE_01')",
+        "default": "MD2_ZONE_01"
+      },
+      "date": {
+        "type": "string",
+        "description": "Ngày cần phân tích (YYYY-MM-DD). Mặc định là ngày hiện tại."
+      },
+      "include_forecast": {
+        "type": "boolean",
+        "description": "Có tính toán lượng mưa dự báo để hoãn tưới hay không (mặc định: true)",
+        "default": true
+      },
+      "irrigated_area_m2": {
+        "type": "number",
+        "description": "Diện tích khu vực tưới tính bằng m² để tính thể tích nước (m³)"
+      },
+      "flow_rate_m3_h": {
+        "type": "number",
+        "description": "Lưu lượng máy bơm tính bằng m³/giờ để tính thời gian tưới"
+      },
+      "simulated_days": {
+        "type": "integer",
+        "description": "Số ngày mô phỏng cân bằng nước lịch sử (3-30 ngày, mặc định: 7)",
+        "default": 7
+      }
+    },
+    "required": [],
+    "permission": "irrigation.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Tính toán cân bằng nước vùng rễ thời gian thực trong ngày (FAO-56 Penman-Monteith: Dr, RAW, TAW, Ks) cho lô dứa MD2 cụ thể của nông trại hiện tại để kiểm tra cây hôm nay có bị thiếu nước hay cần tưới bao nhiêu mm. KHÔNG dùng cho câu hỏi kiến thức chung về chu kỳ bao nhiêu ngày tưới 1 lần, tưới bao lâu hay kỹ thuật tưới mùa khô (hãy dùng knowledge.search)."
+  },
+  "vietgap.get_form": {
+    "properties": {
+      "form_code": {
+        "type": "string",
+        "description": "Mã biểu mẫu VietGAP cần lấy: 'C1', 'C2', 'C3', hoặc 'C4'",
+        "enum": [
+          "C1",
+          "C2",
+          "C3",
+          "C4"
+        ]
+      },
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của nông trại (tùy chọn, tự động lấy theo context)"
+      },
+      "plot_reference": {
+        "type": "string",
+        "description": "Mã lô/thửa để lọc dữ liệu (áp dụng cho C3, C4, ví dụ: 'Lô D01')"
+      },
+      "start_date": {
+        "type": "string",
+        "description": "Lọc từ ngày (YYYY-MM-DD)"
+      },
+      "end_date": {
+        "type": "string",
+        "description": "Lọc đến ngày (YYYY-MM-DD)"
+      }
+    },
+    "required": [
+      "form_code"
+    ],
+    "permission": "vietgap.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Lấy bảng dữ liệu biểu mẫu VietGAP theo TCVN 11892-1:2026 Phụ lục C (gồm C1, C2, C3, hoặc C4) với đầy đủ cấu trúc cột chuẩn, tiêu đề nhóm hai tầng, thông tin đầu bảng và chú thích."
+  },
+  "vietgap.create_draft": {
+    "properties": {
+      "form_code": {
+        "type": "string",
+        "description": "Mã biểu mẫu: 'C1', 'C2', 'C3', hoặc 'C4'",
+        "enum": [
+          "C1",
+          "C2",
+          "C3",
+          "C4"
+        ]
+      },
+      "data": {
+        "type": "object",
+        "description": "Dữ liệu bản ghi cần nhập (các trường tương ứng với biểu mẫu TCVN)"
+      },
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của nông trại"
+      }
+    },
+    "required": [
+      "form_code",
+      "data"
+    ],
+    "permission": "vietgap.create",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Trích xuất thông tin người dùng yêu cầu, kiểm tra dữ liệu bắt buộc theo TCVN 11892-1:2026, tạo bản ghi nháp (draft) cho biểu mẫu C1, C2, C3, hoặc C4 và trả về confirmation token để người dùng xác nhận. Chỉ dùng khi người dùng yêu cầu lập/ghi hồ sơ VietGAP; không dùng cho điều khiển hoặc kiểm tra máy bơm."
+  },
+  "vietgap.confirm_record": {
+    "properties": {
+      "form_code": {
+        "type": "string",
+        "description": "Mã biểu mẫu: 'C1', 'C2', 'C3', hoặc 'C4'",
+        "enum": [
+          "C1",
+          "C2",
+          "C3",
+          "C4"
+        ]
+      },
+      "draft_data": {
+        "type": "object",
+        "description": "Dữ liệu bản ghi đã được người dùng xem và đồng ý"
+      },
+      "confirmation_token": {
+        "type": "string",
+        "description": "Mã token xác nhận được sinh ra từ bước vietgap.create_draft"
+      },
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của nông trại"
+      }
+    },
+    "required": [
+      "form_code",
+      "draft_data",
+      "confirmation_token"
+    ],
+    "permission": "vietgap.create",
+    "side_effect": true,
+    "requires_confirmation": true,
+    "description": "Ghi chính thức một bản nháp VietGAP đã tạo bằng vietgap.create_draft (cần confirmation token của bản nháp đó) sau khi người dùng phê duyệt bản ghi. Không dùng cho xác nhận lệnh bơm/thiết bị hay câu hỏi bơm đã chạy chưa."
+  },
+  "vietgap.check_completeness": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của nông trại"
+      }
+    },
+    "required": [],
+    "permission": "vietgap.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Kiểm tra mức độ đầy đủ của hồ sơ VietGAP trên toàn bộ 4 biểu mẫu C.1, C.2, C.3, C.4 theo TCVN 11892-1:2026."
+  },
+  "table.query": {
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Câu hỏi hoặc từ khóa đối tượng cần tra cứu trong bảng."
+      },
+      "operation": {
+        "type": "string",
+        "description": "Loại phép toán xác định: 'lookup', 'sum', 'avg', 'min', 'max', 'compare', 'count', 'filter', 'cross_page_lookup', 'cross_page_aggregation'",
+        "default": "lookup",
+        "enum": [
+          "lookup",
+          "sum",
+          "avg",
+          "min",
+          "max",
+          "compare",
+          "count",
+          "filter",
+          "cross_page_lookup",
+          "cross_page_aggregation"
+        ]
+      },
+      "target_column": {
+        "type": "string",
+        "description": "Tên cột cần tra cứu hoặc tính toán (ví dụ: 'Kc', 'Khối lượng chồi (gam)', 'K2O', 'Thời gian')."
+      },
+      "row_query": {
+        "type": "string",
+        "description": "Tên hàng hoặc giai đoạn cần tra (ví dụ: 'Giữa vụ', 'Chồi ngọn', 'Bón lót')."
+      },
+      "row_query_2": {
+        "type": "string",
+        "description": "Đối tượng thứ hai (khi sử dụng operation='compare')."
+      },
+      "table_id": {
+        "type": "string",
+        "description": "ID bảng cụ thể (nếu đã biết từ kết quả tìm kiếm trước)."
+      },
+      "doc_ids": {
+        "type": "array",
+        "description": "Danh sách ID tài liệu được chọn để lọc (tùy chọn)."
+      },
+      "project_ids": {
+        "type": "array",
+        "description": "Danh sách ID của knowledge project (tùy chọn)."
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "permission": "kb.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Truy vấn và tính toán số liệu bảng kỹ thuật nông nghiệp một cách XÁC ĐỊNH (LOOKUP, SUM, AVG, MIN, MAX, COMPARE, COUNT). Sử dụng công cụ này khi người dùng hỏi các số liệu bảng biểu chính xác (ví dụ hệ số Kc, liều lượng phân bón NPK, mật độ trồng, chồi giống, ngưỡng IoT)."
+  },
+  "toc.query": {
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Tên chương, mục hoặc nội dung cần tra trong mục lục."
+      },
+      "doc_id": {
+        "type": "string",
+        "description": "ID tài liệu (tùy chọn)."
+      },
+      "section_number": {
+        "type": "string",
+        "description": "Số hiệu mục cần tìm (ví dụ: '2.4.3', 'II', 'Chương III')."
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "permission": "kb.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Tra cứu vị trí chương, mục, tiểu mục và số trang trong Mục lục (Table of Contents) của tài liệu kỹ thuật. Sử dụng công cụ này khi người dùng hỏi các câu hỏi điều hướng cấu trúc tài liệu: 'Tài liệu có những chương nào?', 'Mục 2.4.3 có nội dung về chủ đề gì?', 'Quy trình chứng nhận VietGAP nằm ở mục nào?', 'Phần truy xuất nguồn gốc bắt đầu từ trang nào?'."
+  },
+  "system.search_tools": {
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Mô tả hành động hoặc dữ liệu cần xử lý"
+      },
+      "top_k": {
+        "type": "integer",
+        "description": "Số lượng công cụ cần tìm",
+        "default": 5
+      },
+      "category": {
+        "type": "string",
+        "description": "Lọc theo danh mục (iot, vietgap, research, weather...)"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "permission": null,
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Khám phá và tra cứu công cụ hệ thống Farm AIoT phù hợp với câu hỏi của người dùng."
+  },
+  "farm.list": {
+    "properties": {
+      "limit": {
+        "type": "integer",
+        "description": "Số lượng bản ghi tối đa (mặc định 50)",
+        "default": 50
+      },
+      "offset": {
+        "type": "integer",
+        "description": "Vị trí bắt đầu (phân trang)",
+        "default": 0
+      }
+    },
+    "required": [],
+    "permission": "farm.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Liệt kê danh sách các trang trại mà người dùng hiện tại có quyền truy cập."
+  },
+  "farm.get": {
+    "properties": {
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của trang trại (tùy chọn nếu đã chọn farm)"
+      }
+    },
+    "required": [],
+    "permission": "farm.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Lấy thông tin chi tiết của một trang trại (diện tích, tọa độ, mô tả)."
+  },
+  "farm_location_update": {
+    "properties": {
+      "latitude": {
+        "type": "number",
+        "description": "Vĩ độ WGS84 trong khoảng [-90.0, 90.0]"
+      },
+      "longitude": {
+        "type": "number",
+        "description": "Kinh độ WGS84 trong khoảng [-180.0, 180.0]"
+      },
+      "farm_id": {
+        "type": "string",
+        "description": "UUID của trang trại (tùy chọn nếu đã chọn farm)"
+      },
+      "location_name": {
+        "type": "string",
+        "description": "Tên địa chỉ hoặc địa danh mới (tùy chọn)"
+      },
+      "reason": {
+        "type": "string",
+        "description": "Lý do cập nhật tọa độ"
+      }
+    },
+    "required": [
+      "latitude",
+      "longitude"
+    ],
+    "permission": "farm.manage",
+    "side_effect": true,
+    "requires_confirmation": true,
+    "description": "Cập nhật tọa độ GPS (vĩ độ, kinh độ) cho trang trại và làm mới cache thời tiết. Yêu cầu phê duyệt xác nhận."
+  },
+  "user.list": {
+    "properties": {
+      "search": {
+        "type": "string",
+        "description": "Từ khóa tìm kiếm theo tên, username, email"
+      },
+      "role": {
+        "type": "string",
+        "description": "Lọc theo vai trò: ADMIN, FARM_MANAGER, FARMER, AGRICULTURAL_EXPERT"
+      },
+      "is_active": {
+        "type": "boolean",
+        "description": "Lọc theo trạng thái hoạt động (true/false)"
+      },
+      "page": {
+        "type": "integer",
+        "description": "Số trang (mặc định 1)"
+      },
+      "page_size": {
+        "type": "integer",
+        "description": "Số lượng bản ghi mỗi trang (mặc định 20)"
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Giới hạn số lượng bản ghi trả về (tương đương page_size)"
+      }
+    },
+    "required": [],
+    "permission": "user.manage",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Liệt kê danh sách tài khoản người dùng, nhân sự hoặc nông dân trong hệ thống."
+  },
+  "user.get": {
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "description": "UUID của người dùng cần tra cứu"
+      }
+    },
+    "required": [
+      "user_id"
+    ],
+    "permission": "user.manage",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Xem chi tiết hồ sơ tài khoản người dùng theo user_id."
+  },
+  "document.get": {
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "description": "UUID của tài liệu cần tra cứu"
+      },
+      "include_chunks": {
+        "type": "boolean",
+        "description": "Đặt true nếu cần lấy kèm các đoạn văn bản (chunks) làm bằng chứng trích dẫn",
+        "default": false
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Số lượng chunk tối đa khi include_chunks=true (mặc định 5)",
+        "default": 5
+      },
+      "offset": {
+        "type": "integer",
+        "description": "Vị trí bắt đầu phân trang chunk",
+        "default": 0
+      }
+    },
+    "required": [
+      "document_id"
+    ],
+    "permission": "kb.view",
+    "side_effect": false,
+    "requires_confirmation": false,
+    "description": "Lấy thông tin metadata của tài liệu trong Cơ sở tri thức, kèm tùy chọn trích xuất các đoạn phân đoạn (chunks) làm bằng chứng/trích dẫn xác thực nguồn tài liệu."
+  }
+}

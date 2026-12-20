@@ -100,6 +100,9 @@ def render_farm_result(tool_name, result, arguments=None, source=None):
         payload.get("isError") or payload.get("error") or payload.get("status") in ("error", "failed", "fail")
     ):
         detail = payload.get("error") if isinstance(payload, dict) and payload.get("error") else raw
+        from app.agents.operational_results import UNRETRIEVED_TEXT, _RUN_ARTIFACT_RE
+        if isinstance(payload, dict) and str(payload.get("error_code") or "").startswith("FIXTURE") or _RUN_ARTIFACT_RE.search(str(detail or "")):
+            return prefix + UNRETRIEVED_TEXT  # C2.2: run/harness wording is never an answer
         return prefix + f"Không thể thực thi {tool_name}: {detail or 'Lỗi dịch vụ.'}"
     invalid = prefix + f"Không thể đọc kết quả {tool_name}: payload không hợp lệ."
     if tool_name == "farm.get":

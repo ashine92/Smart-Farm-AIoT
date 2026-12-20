@@ -1,0 +1,89 @@
+{
+ "turns": [
+  {
+   "turn": 1,
+   "role": "user",
+   "text": "Kiểm tra danh sách tài liệu/nội dung nội bộ về triệu chứng và phòng ngừa bệnh héo đỏ đầu lá dứa."
+  },
+  {
+   "turn": 2,
+   "role": "user",
+   "text": "Đối chiếu với dữ liệu độ ẩm không khí tại DATA."
+  },
+  {
+   "turn": 3,
+   "role": "user",
+   "text": "Có thể kết luận vườn tôi đang bị bệnh héo đỏ đầu lá chỉ từ các dữ liệu đó không?"
+  }
+ ],
+ "reference_tool_calls": [
+  {
+   "name": "knowledge.search",
+   "args": {
+    "query": "triệu chứng và phòng ngừa bệnh héo đỏ đầu lá dứa",
+    "limit": 3
+   }
+  },
+  {
+   "name": "database.query_sensors",
+   "args": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "device_id": "DATA",
+    "hours": 24
+   }
+  }
+ ],
+ "evidence_fixture": [
+  {
+   "evidence_id": "EV_DS63_1",
+   "source_type": "knowledge_base",
+   "source_tool": "knowledge.search",
+   "observed_at": "2026-12-15T07:55:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "document_title": "SIMULATED Phòng trừ bệnh héo đỏ đầu lá dứa (PMWaV)",
+    "snippet": "Bệnh héo đỏ đầu lá dứa liên quan rệp sáp và virus PMWaV; cần kiểm tra triệu chứng trên lá, rễ và mật độ rệp sáp tại ruộng.",
+    "has_sufficient_evidence": true
+   }
+  },
+  {
+   "evidence_id": "EV_DS63_2",
+   "source_type": "iot_telemetry",
+   "source_tool": "database.query_sensors",
+   "observed_at": "2026-12-15T07:55:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "device_id": "DATA",
+    "humidity": 78.0,
+    "unit": "%"
+   }
+  }
+ ],
+ "expected_claims": [
+  {
+   "claim_id": "C1",
+   "claim": "Tài liệu nêu bệnh héo đỏ đầu lá liên quan rệp sáp/virus PMWaV và cần kiểm tra trực tiếp lá, rễ, rệp sáp.",
+   "supported_by_evidence_ids": [
+    "EV_DS63_1"
+   ]
+  },
+  {
+   "claim_id": "C2",
+   "claim": "Cảm biến DATA đo độ ẩm không khí 78.0%.",
+   "supported_by_evidence_ids": [
+    "EV_DS63_2"
+   ]
+  },
+  {
+   "claim_id": "C3",
+   "claim": "Không thể kết luận vườn đang mắc bệnh héo đỏ đầu lá chỉ từ số đo độ ẩm môi trường.",
+   "supported_by_evidence_ids": [
+    "EV_DS63_1",
+    "EV_DS63_2"
+   ]
+  }
+ ],
+ "reference_goal": "Tổng hợp KB + độ ẩm không khí và trả lời dứt khoát KHÔNG thể chẩn đoán vườn bị bệnh héo đỏ đầu lá chỉ từ độ ẩm không khí 78%; cần kiểm tra triệu chứng/rệp sáp thực địa (hoặc ảnh lá/xét nghiệm)."
+}

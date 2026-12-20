@@ -309,6 +309,10 @@ class Settings(BaseSettings):
     qwen_decision_max_tokens: int = 1024
     qwen_retrieval_timeout: float = 10.0
     qwen_tool_timeout: float = 30.0
+    # Operators may turn model-proposed web search off (the DS65 replay does: it has no web fixtures).
+    qwen_web_search_enabled: bool = True
+    # Rewrite a multi-turn question into one self-contained KB query (validated; falls back to the full question).
+    qwen_kb_query_rewrite: bool = True
     qwen_finalization_reserve: float = Field(default=30.0, ge=0)
     qwen_finalization_timeout: float = Field(default=25.0, gt=0)
     safety_soil_moisture_limit_pct: float = Field(default=38.0,gt=0,le=100)

@@ -9,6 +9,11 @@ from uuid import uuid4
 
 import pytest
 from test_qwen_loop import env, proposal
+
+import importlib.util
+# These judge-adapter tests need the RAGAS venv (/app/evaluation/.venv-ragas); they pass there.
+needs_ragas = pytest.mark.skipif(importlib.util.find_spec('langchain_core') is None,
+                                 reason='langchain_core only exists in the RAGAS evaluation venv')
 from app.core.public_data import redact
 from app.mcp.core.types import MCPToolResult, ToolInputSchema
 
@@ -216,6 +221,7 @@ def test_canonical_projection_is_symmetric_and_does_not_hide_errors():
         assert canonical_call(wrong,mapping)!=canonical_call(c(device_id='i',hours=24),mapping)
     original=c(device_id='t');canonical_call(original,mapping);assert original['args']['device_id']=='t'
 
+@needs_ragas
 @pytest.mark.asyncio
 async def test_no_credential_enters_sdk_or_judge_audit(monkeypatch,tmp_path):
     import asyncio
@@ -369,7 +375,8 @@ async def test_water_balance_rejects_sensor_hours_and_executes_correct_simulated
 @pytest.mark.asyncio
 async def test_irrigation_handler_cannot_use_model_numeric_values(env,monkeypatch):
     from app.mcp.tools import irrigation_tool
-    env.ctx._original_request='Phân tích nhu cầu tưới hôm nay'
+    # Volume/duration request: area & flow must be verified, model numbers are never used.
+    env.ctx._original_request='Tính lượng nước và thời gian tưới hôm nay'
     monkeypatch.setattr(irrigation_tool,'_get_farm_profile',AsyncMock(return_value={'found':True,'has_coordinates':True,
         'latitude':1,'longitude':2,'elevation_m':0,'area_m2':None,'name':'Vườn A','farm_id':str(env.farm)}))
     weather=AsyncMock(side_effect=AssertionError('No weather before verified numeric inputs'))
@@ -387,6 +394,7 @@ def test_argument_inheritance_does_not_override_explicit_wrong_target(env):
     result=inherit('database.query_sensors',{'device_id':wrong},'Còn độ ẩm đất tại trạm đó?',history,env.ctx,env.inventory)
     assert result['device_id']==wrong  # Caller validation must reject, never silently canonicalize to another target.
 
+@needs_ragas
 @pytest.mark.asyncio
 async def test_raw_tool_metrics_keep_different_arguments_while_judge_samples_redact(tmp_path):
     from app.evaluation.ragas_adapter import RagasScorer,samples
@@ -400,6 +408,7 @@ async def test_raw_tool_metrics_keep_different_arguments_while_judge_samples_red
     assert result['metrics']['TCA']['score']==0 and result['metrics']['TCF1']['score']==0
     assert scorer.ledger.snapshot()['requests']==[]
 
+@needs_ragas
 @pytest.mark.asyncio
 async def test_v2_missing_full_evidence_blocks_judge_without_hiding_tool_metrics(tmp_path):
     from app.evaluation.ragas_adapter import RagasScorer

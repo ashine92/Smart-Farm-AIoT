@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import FarmLocationModal from '../components/FarmLocationModal';
 import DeviceManagement from './DeviceManagement';
+import FarmAnalytics from './FarmAnalytics';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import {
@@ -32,7 +33,7 @@ export default function Dashboard() {
   // Tab navigation states
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
-  const activeMainTab = rawTab === 'devices' ? 'devices' : 'monitoring';
+  const activeMainTab = ['devices', 'analytics'].includes(rawTab) ? rawTab : 'monitoring';
 
   const handleMainTabChange = (newTab) => {
     setSearchParams({ tab: newTab });
@@ -791,6 +792,9 @@ export default function Dashboard() {
               </span>
             )}
           </button>
+          <button type="button" onClick={() => handleMainTabChange('analytics')} className={cn("flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold", activeMainTab === 'analytics' ? 'bg-white dark:bg-slate-800 text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+            <Activity size={15} />Phân tích dữ liệu
+          </button>
         </div>
 
         <div className="text-xs text-muted-foreground flex items-center gap-2">
@@ -814,6 +818,8 @@ export default function Dashboard() {
       {activeMainTab === 'devices' && (
         <DeviceManagement embedded={true} farmId={farmId} onSwitchTab={handleMainTabChange} />
       )}
+
+      {activeMainTab === 'analytics' && <FarmAnalytics embedded farmId={farmId} onSwitchTab={handleMainTabChange} />}
 
       {activeMainTab === 'monitoring' && <PumpCycleStatus farmId={farmId}/>}
       {/* ── FARM LOCATION & LEAFLET MAP MODAL ──────────────────────────────── */}

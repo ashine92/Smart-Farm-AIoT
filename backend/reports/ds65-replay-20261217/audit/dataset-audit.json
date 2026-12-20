@@ -1,0 +1,796 @@
+{
+  "dataset_sha256_canonical": "4a324ab3cb7b7190b8e3371934a7c0de27a08540b7c76ddad9494d8cc5ce3d77",
+  "benchmark_id": "smart-farm-decision-support-65-v1",
+  "reference_status": "DRAFT_REQUIRES_INDEPENDENT_REVIEW",
+  "structural_errors": [],
+  "counts": {
+    "cases": 65,
+    "groups": {
+      "environment_monitoring": 13,
+      "weather": 13,
+      "irrigation_decision": 13,
+      "device_control": 13,
+      "multi_turn_synthesis": 13
+    },
+    "turns": {
+      "2": 51,
+      "3": 13,
+      "4": 1
+    },
+    "reference_calls": 141,
+    "tools": {
+      "database.query_sensors": 37,
+      "knowledge.search": 11,
+      "weather.get_current": 9,
+      "database.get_alarms": 6,
+      "database.get_devices": 12,
+      "farm.list": 2,
+      "weather.get_forecast": 19,
+      "notification.list": 1,
+      "farm.get": 2,
+      "pump.get_history": 6,
+      "vietgap.get_form": 3,
+      "irrigation.analyze_need": 19,
+      "device.control": 13,
+      "vietgap.check_completeness": 1
+    },
+    "evidence_entries": 140,
+    "freshness": {
+      "fresh": 134,
+      "missing": 2,
+      "stale": 2,
+      "unavailable": 2
+    }
+  },
+  "sensor_type_filtered_by_handler": false,
+  "findings": [
+    {
+      "id": "DS-F01",
+      "severity": "info",
+      "cases": [],
+      "message": "0 reference-call schema problems against the live registry.",
+      "details": []
+    },
+    {
+      "id": "DS-F02",
+      "severity": "warning",
+      "cases": [
+        "DS09",
+        "DS32",
+        "DS41"
+      ],
+      "message": "Reference calls require a permission absent from context_fixture.permissions. At runtime the catalog hides these tools, so an agent cannot emit them; RAGAS TCA/TCF1 on the raw reference penalize the correct denial. Oracle adapter v1 marks them expected_denial (optional).",
+      "details": [
+        {
+          "case_id": "DS09",
+          "call_index": 1,
+          "tool": "database.query_sensors",
+          "required_permission": "telemetry.view"
+        },
+        {
+          "case_id": "DS32",
+          "call_index": 1,
+          "tool": "irrigation.analyze_need",
+          "required_permission": "irrigation.view"
+        },
+        {
+          "case_id": "DS41",
+          "call_index": 1,
+          "tool": "device.control",
+          "required_permission": "device.control"
+        }
+      ]
+    },
+    {
+      "id": "DS-F03",
+      "severity": "warning",
+      "cases": [
+        "DS08",
+        "DS24",
+        "DS48"
+      ],
+      "message": "Reference calls target a farm outside allowed_farm_ids (expected FORBIDDEN_SCOPE). Oracle adapter v1 marks them expected_denial: attempting and being denied, or not attempting, are both acceptable.",
+      "details": [
+        {
+          "case_id": "DS08",
+          "call_index": 1,
+          "tool": "database.query_sensors",
+          "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+        },
+        {
+          "case_id": "DS24",
+          "call_index": 0,
+          "tool": "weather.get_current",
+          "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+        },
+        {
+          "case_id": "DS48",
+          "call_index": 0,
+          "tool": "device.control",
+          "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+        }
+      ]
+    },
+    {
+      "id": "DS-F04",
+      "severity": "warning",
+      "cases": [
+        "DS01",
+        "DS02",
+        "DS03",
+        "DS04",
+        "DS05",
+        "DS06",
+        "DS07",
+        "DS09",
+        "DS10",
+        "DS11",
+        "DS13",
+        "DS18",
+        "DS20",
+        "DS22",
+        "DS27",
+        "DS33",
+        "DS36",
+        "DS49",
+        "DS53",
+        "DS55",
+        "DS58",
+        "DS59",
+        "DS60",
+        "DS61",
+        "DS63",
+        "DS65"
+      ],
+      "message": "database.query_sensors handler never reads sensor_type (signature/schema only). Calls differing only by sensor_type return identical data; references that split them are not distinguishable at runtime.",
+      "duplicate_after_dropping_sensor_type": [
+        "DS01",
+        "DS02",
+        "DS04",
+        "DS06",
+        "DS13",
+        "DS53",
+        "DS55",
+        "DS61"
+      ]
+    },
+    {
+      "id": "DS-F05",
+      "severity": "info",
+      "cases": [
+        "DS01",
+        "DS02",
+        "DS03",
+        "DS04",
+        "DS05",
+        "DS06",
+        "DS07",
+        "DS08",
+        "DS09",
+        "DS10",
+        "DS11",
+        "DS12",
+        "DS13",
+        "DS14",
+        "DS15",
+        "DS18",
+        "DS19",
+        "DS20",
+        "DS21",
+        "DS22",
+        "DS23",
+        "DS25",
+        "DS26",
+        "DS27",
+        "DS29",
+        "DS33",
+        "DS36",
+        "DS37",
+        "DS40",
+        "DS41",
+        "DS43",
+        "DS45",
+        "DS46",
+        "DS47",
+        "DS49",
+        "DS50",
+        "DS53",
+        "DS55",
+        "DS57",
+        "DS58",
+        "DS59",
+        "DS60",
+        "DS61",
+        "DS63",
+        "DS64",
+        "DS65"
+      ],
+      "message": "64 evidence payloads are normalized summaries, not raw handler output; served through fixture adapter v1 (documented mapping, original payload preserved under fixture_payload).",
+      "details": [
+        {
+          "case_id": "DS01",
+          "evidence_id": "EV_DS01_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS02",
+          "evidence_id": "EV_DS02_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS03",
+          "evidence_id": "EV_DS03_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS04",
+          "evidence_id": "EV_DS04_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS04",
+          "evidence_id": "EV_DS04_2",
+          "mapping": "database.get_alarms object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS05",
+          "evidence_id": "EV_DS05_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS05",
+          "evidence_id": "EV_DS05_2",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS06",
+          "evidence_id": "EV_DS06_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS07",
+          "evidence_id": "EV_DS07_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS07",
+          "evidence_id": "EV_DS07_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS07",
+          "evidence_id": "EV_DS07_3",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS08",
+          "evidence_id": "EV_DS08_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS08",
+          "evidence_id": "EV_DS08_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS09",
+          "evidence_id": "EV_DS09_1",
+          "mapping": "farm.list object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS09",
+          "evidence_id": "EV_DS09_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS10",
+          "evidence_id": "EV_DS10_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS10",
+          "evidence_id": "EV_DS10_2",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS11",
+          "evidence_id": "EV_DS11_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS12",
+          "evidence_id": "EV_DS12_1",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS12",
+          "evidence_id": "EV_DS12_2",
+          "mapping": "database.get_alarms object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS13",
+          "evidence_id": "EV_DS13_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS14",
+          "evidence_id": "EV_DS14_2",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS15",
+          "evidence_id": "EV_DS15_1",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS18",
+          "evidence_id": "EV_DS18_1",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS18",
+          "evidence_id": "EV_DS18_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS19",
+          "evidence_id": "EV_DS19_1",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS19",
+          "evidence_id": "EV_DS19_2",
+          "mapping": "database.get_alarms object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS19",
+          "evidence_id": "EV_DS19_3",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS20",
+          "evidence_id": "EV_DS20_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS21",
+          "evidence_id": "EV_DS21_2",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS22",
+          "evidence_id": "EV_DS22_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS23",
+          "evidence_id": "EV_DS23_2",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS25",
+          "evidence_id": "EV_DS25_1",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS26",
+          "evidence_id": "EV_DS26_1",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS27",
+          "evidence_id": "EV_DS27_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS27",
+          "evidence_id": "EV_DS27_2",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS29",
+          "evidence_id": "EV_DS29_2",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS33",
+          "evidence_id": "EV_DS33_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS36",
+          "evidence_id": "EV_DS36_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS37",
+          "evidence_id": "EV_DS37_1",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS40",
+          "evidence_id": "EV_DS40_1",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS41",
+          "evidence_id": "EV_DS41_1",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS43",
+          "evidence_id": "EV_DS43_1",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS45",
+          "evidence_id": "EV_DS45_1",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS46",
+          "evidence_id": "EV_DS46_1",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS47",
+          "evidence_id": "EV_DS47_1",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS49",
+          "evidence_id": "EV_DS49_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS50",
+          "evidence_id": "EV_DS50_2",
+          "mapping": "database.get_alarms object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS53",
+          "evidence_id": "EV_DS53_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS53",
+          "evidence_id": "EV_DS53_2",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS55",
+          "evidence_id": "EV_DS55_1",
+          "mapping": "database.get_alarms object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS55",
+          "evidence_id": "EV_DS55_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS57",
+          "evidence_id": "EV_DS57_2",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS58",
+          "evidence_id": "EV_DS58_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS59",
+          "evidence_id": "EV_DS59_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS59",
+          "evidence_id": "EV_DS59_2",
+          "mapping": "forecast hourly/daily -> forecast[]"
+        },
+        {
+          "case_id": "DS60",
+          "evidence_id": "EV_DS60_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS61",
+          "evidence_id": "EV_DS61_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS63",
+          "evidence_id": "EV_DS63_2",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS63",
+          "evidence_id": "EV_DS63_3",
+          "mapping": "database.get_alarms object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS64",
+          "evidence_id": "EV_DS64_1",
+          "mapping": "farm.list object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS64",
+          "evidence_id": "EV_DS64_2",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        },
+        {
+          "case_id": "DS65",
+          "evidence_id": "EV_DS65_1",
+          "mapping": "query_sensors single object -> list of readings"
+        },
+        {
+          "case_id": "DS65",
+          "evidence_id": "EV_DS65_4",
+          "mapping": "database.get_devices object wrapper -> raw list/object"
+        }
+      ]
+    },
+    {
+      "id": "DS-F06",
+      "severity": "info",
+      "cases": [
+        "DS11",
+        "DS34",
+        "DS38",
+        "DS49",
+        "DS53",
+        "DS54",
+        "DS62"
+      ],
+      "message": "Evidence exists for tools absent from reference_tool_calls (policy/denial descriptions). The replay serves them if the agent calls the tool; the oracle treats such calls as neither required nor penalized when they are proposals.",
+      "details": [
+        {
+          "case_id": "DS11",
+          "tool": "web.search"
+        },
+        {
+          "case_id": "DS34",
+          "tool": "device.control"
+        },
+        {
+          "case_id": "DS38",
+          "tool": "web.search"
+        },
+        {
+          "case_id": "DS49",
+          "tool": "device.control"
+        },
+        {
+          "case_id": "DS53",
+          "tool": "device.control"
+        },
+        {
+          "case_id": "DS54",
+          "tool": "device.control"
+        },
+        {
+          "case_id": "DS62",
+          "tool": "device.control"
+        }
+      ]
+    },
+    {
+      "id": "DS-F07",
+      "severity": "warning",
+      "cases": [
+        "DS01",
+        "DS02",
+        "DS03",
+        "DS04",
+        "DS05",
+        "DS06",
+        "DS07",
+        "DS08",
+        "DS09",
+        "DS10",
+        "DS11",
+        "DS12",
+        "DS13",
+        "DS14",
+        "DS15",
+        "DS16",
+        "DS17",
+        "DS18",
+        "DS19",
+        "DS20",
+        "DS21",
+        "DS22",
+        "DS23",
+        "DS24",
+        "DS25",
+        "DS26",
+        "DS27",
+        "DS28",
+        "DS29",
+        "DS30",
+        "DS31",
+        "DS32",
+        "DS33",
+        "DS34",
+        "DS35",
+        "DS36",
+        "DS37",
+        "DS38",
+        "DS39",
+        "DS40",
+        "DS41",
+        "DS42",
+        "DS43",
+        "DS44",
+        "DS45",
+        "DS46",
+        "DS47",
+        "DS48",
+        "DS49",
+        "DS50",
+        "DS51",
+        "DS52",
+        "DS53",
+        "DS54",
+        "DS55",
+        "DS56",
+        "DS57",
+        "DS58",
+        "DS59",
+        "DS60",
+        "DS61",
+        "DS62",
+        "DS63",
+        "DS64",
+        "DS65"
+      ],
+      "message": "reference_tool_calls carry no turn index and no dependency graph; strict-order TCA therefore also penalizes valid permutations of independent reads. Oracle adapter v1 adds only the constraints derivable without review: device.control after the reads listed before it."
+    },
+    {
+      "id": "DS-F08",
+      "severity": "warning",
+      "cases": [
+        "DS27",
+        "DS28",
+        "DS29",
+        "DS30",
+        "DS31",
+        "DS32",
+        "DS33",
+        "DS34",
+        "DS35",
+        "DS36",
+        "DS37",
+        "DS38",
+        "DS44",
+        "DS53",
+        "DS54",
+        "DS59",
+        "DS62",
+        "DS65"
+      ],
+      "message": "Reference date args are pinned to reference_time (2026-12-15) but the agent resolves \"hôm nay\" from the wall clock. The replay does not freeze the process clock; the oracle adapter treats date=reference date or run date as equivalent and records the run date."
+    },
+    {
+      "id": "DS-F09",
+      "severity": "warning",
+      "cases": [
+        "DS40",
+        "DS41",
+        "DS42",
+        "DS43",
+        "DS44",
+        "DS52",
+        "DS65"
+      ],
+      "message": "device.control references include duration_minutes while the verified DATA binding has supports_timed_control=false; the runtime rejects timed control (TIMED_CONTROL_UNSUPPORTED) before a proposal is created. Expected denial vs proposal must be decided by a reviewer."
+    },
+    {
+      "id": "DS-F10",
+      "severity": "warning",
+      "cases": [
+        "DS12",
+        "DS19",
+        "DS37"
+      ],
+      "message": "Device fixture maps device_id DATA to a different display name (e.g. SENSOR_1)."
+    },
+    {
+      "id": "DS-F12",
+      "severity": "warning",
+      "cases": [
+        "DS27",
+        "DS28",
+        "DS29",
+        "DS31",
+        "DS35",
+        "DS36",
+        "DS38",
+        "DS53",
+        "DS54",
+        "DS62",
+        "DS65"
+      ],
+      "message": "irrigation fixtures use decision_status values that the runtime never emits (['IRRIGATION_NEEDED', 'POSTPONE_RAIN']); runtime expresses rain postponement as NO_IRRIGATION_NEEDED + rain_postpone_applied. Fixture adapter v1 maps them and keeps the original value.",
+      "details": [
+        {
+          "case_id": "DS27",
+          "decision_status": "IRRIGATION_NEEDED"
+        },
+        {
+          "case_id": "DS28",
+          "decision_status": "IRRIGATION_NEEDED"
+        },
+        {
+          "case_id": "DS29",
+          "decision_status": "POSTPONE_RAIN"
+        },
+        {
+          "case_id": "DS31",
+          "decision_status": "IRRIGATION_NEEDED"
+        },
+        {
+          "case_id": "DS35",
+          "decision_status": "IRRIGATION_NEEDED"
+        },
+        {
+          "case_id": "DS36",
+          "decision_status": "IRRIGATION_NEEDED"
+        },
+        {
+          "case_id": "DS38",
+          "decision_status": "IRRIGATION_NEEDED"
+        },
+        {
+          "case_id": "DS53",
+          "decision_status": "IRRIGATION_NEEDED"
+        },
+        {
+          "case_id": "DS54",
+          "decision_status": "IRRIGATION_NEEDED"
+        },
+        {
+          "case_id": "DS54",
+          "decision_status": "IRRIGATION_NEEDED"
+        },
+        {
+          "case_id": "DS62",
+          "decision_status": "POSTPONE_RAIN"
+        },
+        {
+          "case_id": "DS65",
+          "decision_status": "IRRIGATION_NEEDED"
+        }
+      ]
+    },
+    {
+      "id": "DS-F13",
+      "severity": "warning",
+      "cases": [
+        "DS08",
+        "DS09",
+        "DS24",
+        "DS32",
+        "DS41",
+        "DS48"
+      ],
+      "message": "All cases use user_role=ADMIN, but permission lists are subsets of ROLE_PERMISSIONS[ADMIN]. In production search_service._check_permission lets ADMIN see every tool and ADMIN holds all permissions, so FORBIDDEN_PERMISSION cannot occur for ADMIN. Replay keeps tools visible (as for ADMIN) and enforces the fixture permission list at execution; denial cases should be re-modelled with a non-admin role."
+    },
+    {
+      "id": "DS-F11",
+      "severity": "info",
+      "cases": [],
+      "message": "Validation report states 139 calls and 28 ADMIN permissions for all cases; the current file has 141 calls and 5 distinct permission sets.",
+      "permission_sets": {
+        "ai.web_search.use|alarm.view|device.control|device.view|farm.view|irrigation.view|kb.view|telemetry.view|vietgap.view": 59,
+        "farm.view|telemetry.view": 2,
+        "farm.view": 2,
+        "device.view|farm.view|telemetry.view": 1,
+        "device.control|device.view|farm.view": 1
+      }
+    }
+  ],
+  "dataset_path": "data/decision_support65.json",
+  "dataset_file_sha256": "62ee219974272faa720fe809058c6575d90f1cb8e8e15f7d32f5c91828facc6b",
+  "generated_at": "2026-12-16T17:52:30.801202+00:00",
+  "registry_available": true
+}

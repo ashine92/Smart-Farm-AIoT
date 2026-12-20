@@ -19,6 +19,9 @@ def is_agronomic_advisory_clause(part: str) -> bool:
 
 
 def required_outcome(part):
+    from app.agents.action_contract import strip_dismissal, names_sensor_reading
+    part = strip_dismissal(part)
+    if part is None: return None
     q=words(part)
     from app.agents.operational_requests import irrigation_request
     if irrigation_request(part): return 'irrigation_analysis'
@@ -38,9 +41,14 @@ def required_outcome(part):
         'thich hop', 'phu hop', 'ly tuong', 'toi uu', 'tieu chuan', 'khuyen nghi',
         'tu van', 'so sanh', 'cach trong', 'ky thuat', 'quy trinh', 'nen o muc',
     ))
+    # Pump-state contract (2026-12-20, DS46): "trạng thái máy bơm" (on/off, online/offline, last seen) is the
+    # device record read by database.get_devices, not a telemetry series; the registry's `pump` metric alone
+    # does not make a part a sensor read. query_sensors serves only parts naming a measured quantity.
+    measured = [m for m in extract_requested_metrics(part, allow_history_fallback=False) if m != 'pump']
     if (
-        extract_requested_metrics(part, allow_history_fallback=False)
-        and any(p in q for p in ('moi nhat', 'hien tai', 'tai trang trai', 'tai nong trai', 'cho toi', 'gio qua', 'ngay qua', 'latest readings', 'current'))
+        measured
+        and (any(p in q for p in ('moi nhat', 'hien tai', 'tai trang trai', 'tai nong trai', 'cho toi', 'gio qua', 'ngay qua', 'latest readings', 'current'))
+             or (names_sensor_reading(part) and not any(w in q.split() for w in ('tuoi', 'fao', 'bom', 'pump', 'pumps', 'irrigation'))))
         and not is_knowledge_cue
         and 'thoi tiet' not in q
         and 'du bao' not in q
@@ -65,6 +73,8 @@ def required_outcome(part):
     ):
         return 'sensor_read'
     if 'canh bao' in q and 'email' not in q and 'thong bao' not in q: return 'alarm_read'
+    from app.agents.action_contract import is_device_status_question
+    if is_device_status_question(part): return 'device_inventory'
     return None
 
 def satisfies(part, operation, data):

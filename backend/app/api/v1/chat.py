@@ -77,6 +77,12 @@ async def send_message_stream(
     allowed_farms = await _resolve_allowed_farm_ids(current_user, db)
 
     session_id_str = str(request.session_id) if request.session_id else str(uuid_mod.uuid4())
+    if request.session_id:
+        # The repository raises ValueError when the session belongs to another user.
+        try:
+            await ChatHistoryRepository(db).get_session_history(session_id_str, user_id=current_user.id)
+        except ValueError:
+            raise HTTPException(status_code=403, detail="Cuộc trò chuyện không thuộc người dùng này.") from None
     raw_user_text = request.content or request.message or ""
 
     execution_context = await ExecutionContextBuilder.build(
@@ -108,15 +114,29 @@ async def send_message_stream(
     from app.citations.manager import unpack_stream_chunk
 
     async def event_generator():
+        sequence = 0
+        stream_provider = getattr(agent, "active_provider", "unknown")
+        captured_trace = []
+
+        def sse(payload, phase):
+            nonlocal sequence
+            sequence += 1
+            event_id = f"{execution_context.identity.request_id}:sse:{sequence}"
+            trace = payload.get("trace_event") or payload.get("tool_event") or payload.get("progress") or {}
+            from app.core.action_confirmation import turn_owner
+            envelope = {**turn_owner(session_id_str, execution_context.identity.request_id),
+                        "request_id": execution_context.identity.request_id,
+                        "event_id": event_id, "phase": phase, **payload}
+            logger.info("chat_sse %s", json.dumps({
+                "request_id": execution_context.identity.request_id, "phase": phase,
+                "event_id": event_id, "source_event_id": trace.get("event_id"),
+                "tool_call_id": trace.get("tool_call_id"),
+            }))
+            return {"id": event_id, "event": "message", "data": json.dumps(envelope, ensure_ascii=False)}
+
         try:
             # Emit pre-agent verified 7-layer Execution Context immediately on stream open
-            yield {
-                "event": "message",
-                "data": json.dumps(
-                    {"execution_context": execution_context.to_public_ui_summary()},
-                    ensure_ascii=False,
-                ),
-            }
+            yield sse({"execution_context": execution_context.to_public_ui_summary()}, "context")
             async for chunk in agent.chat(
                 user_message=raw_user_text,
                 session_id=session_id_str,
@@ -130,25 +150,38 @@ async def send_message_stream(
             ):
                 if await req.is_disconnected():
                     # Handle graceful disconnect
-                    agent.request_stop(str(request.session_id))
+                    agent.request_stop(session_id_str, execution_context.identity.request_id)
                     break
                 sse_payload = unpack_stream_chunk(chunk)
                 if not sse_payload:
                     continue
-                yield {
-                    "event": "message",
-                    "data": json.dumps(sse_payload, ensure_ascii=False)
-                }
+                source = sse_payload.get("trace_event") or sse_payload.get("tool_event") or sse_payload.get("progress") or {}
+                if source:
+                    captured_trace.append(source)
+                content = sse_payload.get("content", "")
+                phase = source.get("phase") or ("trace_snapshot" if content.startswith("[AGENT_TRACE]") else "answer")
+                yield sse(sse_payload, phase)
+            done_id = f"{execution_context.identity.request_id}:sse:{sequence + 1}"
+            logger.info("chat_sse %s", json.dumps({"request_id": execution_context.identity.request_id,
+                        "phase": "completed", "event_id": done_id}))
             yield {
+                "id": done_id,
                 "event": "message",
                 "data": "[DONE]"
             }
         except Exception as e:
-            logger.error(f"Chat stream error: {e}", exc_info=True)
-            yield {
-                "event": "error",
-                "data": json.dumps({'error': str(e)})
-            }
+            from app.services.chat_stream_failure import failure_receipt, persist_failure
+            receipt = failure_receipt(e, provider=stream_provider, session_id=session_id_str,
+                                      request_id=execution_context.identity.request_id)
+            logger.error("Chat stream failed code=%s request_id=%s type=%s", receipt["error_code"], execution_context.identity.request_id, type(e).__name__)
+            try:
+                await persist_failure(receipt, user_id=current_user.id,
+                    execution_context=execution_context.to_public_ui_summary(), trace=captured_trace)
+            except Exception as save_error:
+                logger.error("Chat failure receipt persistence failed type=%s request_id=%s", type(save_error).__name__, execution_context.identity.request_id)
+            packet = sse(receipt, "error")
+            packet["event"] = "error"
+            yield packet
 
     return EventSourceResponse(event_generator())
 
@@ -156,15 +189,33 @@ async def send_message_stream(
 # ---------- Stop Generation ----------
 class StopRequest(BaseModel):
     session_id: str
+    request_id: Optional[str] = None
+
+
+async def _owned_session(db: AsyncSession, session_id, current_user, *, missing_status: int = 404):
+    """Return the chat session only if it belongs to current_user (403 otherwise)."""
+    try:
+        session_uuid = session_id if isinstance(session_id, UUID) else UUID(str(session_id))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Mã cuộc trò chuyện không hợp lệ.") from None
+    session = await ChatHistoryRepository(db).session_repo.get_by_id(session_uuid)
+    if not session:
+        raise HTTPException(status_code=missing_status,
+                            detail="Session not found" if missing_status == 404 else "Session does not belong to the user")
+    if str(session.user_id) != str(current_user.id):
+        raise HTTPException(status_code=403, detail="Session does not belong to the user")
+    return session
 
 
 @router.post("/stop")
 async def stop_generation(
     request: StopRequest,
     current_user: User = Depends(require_permission("ai.assistant.use")),
+    db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Stop the AI from generating further response for a session."""
-    agent.request_stop(request.session_id)
+    await _owned_session(db, request.session_id, current_user, missing_status=403)
+    agent.request_stop(request.session_id, request.request_id)
     return {"status": "stopped", "session_id": request.session_id}
 
 
@@ -216,11 +267,8 @@ async def get_session(
 ) -> ApiResponse[ChatSessionDetailResponse]:
     """Get a specific chat session with messages."""
     repo = ChatHistoryRepository(db)
-    session = await repo.session_repo.get_by_id(session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-
-    messages = await repo.get_session_history(str(session_id))
+    session = await _owned_session(db, session_id, current_user)
+    messages = await repo.get_session_history(str(session_id), user_id=current_user.id)
 
     return ApiResponse(data=ChatSessionDetailResponse(
         id=session.id,
@@ -245,10 +293,7 @@ async def update_session(
     current_user: User = Depends(require_permission("ai.assistant.use")),
 ) -> ApiResponse[ChatSessionResponse]:
     """Update a chat session (e.g., rename title)."""
-    repo = ChatHistoryRepository(db)
-    session = await repo.session_repo.get_by_id(session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+    session = await _owned_session(db, session_id, current_user)
 
     session.title = body.title
     await db.commit()
@@ -272,6 +317,7 @@ async def delete_session(
 ) -> None:
     """Delete a chat session."""
     repo = ChatHistoryRepository(db)
+    await _owned_session(db, session_id, current_user)
     await repo.delete_session(str(session_id))
     await db.commit()
 
@@ -650,7 +696,13 @@ async def list_tools(
 
 
     role_str = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
-    allowed_tool_farms = await _resolve_allowed_farm_ids(current_user, db)
+    unavailable = HTTPException(503, detail={'code': 'CATALOG_UNAVAILABLE',
+        'message': 'Tạm thời chưa xác minh được danh mục công cụ. Vui lòng thử lại sau.'}, headers={'Retry-After': '1'})
+    try:
+        allowed_tool_farms = await _resolve_allowed_farm_ids(current_user, db)
+    except TimeoutError:
+        # A slow scope lookup is not an empty (permissive) catalog and not a 500.
+        raise unavailable from None
     ctx = ToolExecutionContext(
         user_id=current_user.id,
         user_role=role_str,
@@ -662,7 +714,7 @@ async def list_tools(
     try:
         snap = await unified_tool_catalog.build_snapshot(context=ctx,db_session=db,include_schemas=False)
     except CatalogUnavailableError:
-        raise HTTPException(503,detail={'code':'CATALOG_UNAVAILABLE'},headers={'Retry-After':'1'})
+        raise unavailable from None
     tools = snap.get_usable_tools(include_system_search=False)
     role_label = ROLE_LABELS_VI.get(role_str, role_str)
 

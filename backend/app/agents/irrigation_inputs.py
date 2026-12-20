@@ -9,33 +9,30 @@ from app.agents.operational_requests import irrigation_slots
 FIELDS = {'irrigated_area_m2': ('Diện tích tưới', 'm²'), 'flow_rate_m3_h': ('Lưu lượng bơm', 'm³/giờ')}
 
 
+_QUANTITATIVE = re.compile(
+    r'(?:thời\s*gian\s*tưới|thời\s*lượng|tưới\s*(?:trong\s*)?bao\s*lâu|(?:bơm|chạy|bật)\b[^.?!]{0,40}?bao\s*lâu'
+    r'|bao\s*nhiêu\s*(?:phút|giờ|tiếng)|lượng\s*nước\s*(?:cần\s*)?tưới|thể\s*tích'
+    r'|bao\s*nhiêu\s*(?:m3|m³|lít|lit|khối)\b|diện\s*tích|lưu\s*lượng)',
+    re.I,
+)
+# Explaining an existing result is not a new calculation request.
+_EXPLANATION = re.compile(r'(?:tại\s*sao|vì\s*sao|giải\s*thích|có\s*(?:thể\s*)?(?:hoàn\s*toàn\s*)?tin|có\s*chính\s*xác)', re.I)
+_COMPUTE_VERB = re.compile(r'\btính\b', re.I)
+
+
 def needs_irrigation_volume_or_duration(query: str, is_multi_part: bool = False) -> bool:
-    """Return True when the user asks for irrigation volume/duration (requiring area & flow rate),
-    False when the user only asks whether/when irrigation is needed (timing/status advisory)."""
+    """Return True only when the user asks for irrigation volume/duration (requiring area & flow rate).
+
+    Status checks, "do I need to irrigate / when", explanations of an earlier result and other
+    follow-ups are answered from the water balance (depth in mm) and never wait for area/flow.
+    This decides only whether to ask for missing inputs; numeric inputs still come exclusively
+    from the user's text, authenticated input or verified configuration (see ``bind``)."""
     q = (query or "").strip()
     if not q:
         return not is_multi_part
-    has_quantitative = bool(
-        re.search(
-            r'(?:thời\s*gian\s*tưới|tưới\s*bao\s*lâu|bao\s*nhiêu\s*phút|lượng\s*nước\s*tưới|thể\s*tích'
-            r'|bao\s*nhiêu\s*(?:m3|m³|lít|lit)\b|diện\s*tích|lưu\s*lượng)',
-            q,
-            re.I,
-        )
-    )
-    if has_quantitative:
-        return True
-    has_timing_or_yesno = bool(
-        re.search(
-            r'(?:khi\s*nào\s*(?:tôi\s*|mình\s*|cần\s*|nên\s*|thì\s*)*tưới'
-            r'|bao\s*giờ\s*(?:tôi\s*|mình\s*|cần\s*|nên\s*|thì\s*)*tưới'
-            r'|hiện\s*tại\s*có\s*(?:cần|nên)\s*tưới'
-            r'|có\s*(?:cần|nên)\s*tưới\s*(?:cây|nước)?\s*không)',
-            q,
-            re.I,
-        )
-    )
-    if has_timing_or_yesno or is_multi_part:
+    if not _QUANTITATIVE.search(q):
+        return False
+    if _EXPLANATION.search(q) and not _COMPUTE_VERB.search(q):
         return False
     return True
 
@@ -54,8 +51,14 @@ def verified_configured_flow(metadata):
     except (KeyError, ValueError, TypeError):return None
     return value if verified_at.tzinfo and verified_at<=datetime.now(timezone.utc) and positive(value) else None
 
-def bind(args, query, ctx, inventory):
+def bind(args, query, ctx, inventory, earlier=()):
+    """earlier: user messages of earlier turns, oldest first. A value the user stated there (and has not
+    restated now) is still the user's literal (2026-12-20, DS54: "lưu lượng thực tế là 4.0 m³/h" keeps the
+    1000 m² of the first turn); the latest statement of each field wins, the current turn above all."""
     args = dict(args)
+    stated = {}
+    for text in earlier or ():
+        stated.update({k: v for k, v in irrigation_slots(text).items() if positive(v)})
     farm = str(args.get('farm_id') or ctx.active_farm_id)
     literal = irrigation_slots(query)
     granted = getattr(ctx, '_irrigation_verified_inputs', {})
@@ -66,6 +69,8 @@ def bind(args, query, ctx, inventory):
         if key in literal:
             if positive(literal[key]):
                 args[key] = literal[key]; sources[key] = 'user_literal'
+        elif key in stated:
+            args[key] = stated[key]; sources[key] = 'user_literal_earlier_turn'
         elif granted.get('farm_id') == farm and positive(granted.get(key)):
             args[key] = granted[key]; sources[key] = granted.get('_sources',{}).get(key,'authenticated_input')
         elif key == 'irrigated_area_m2' and configured and positive(configured.area_m2):

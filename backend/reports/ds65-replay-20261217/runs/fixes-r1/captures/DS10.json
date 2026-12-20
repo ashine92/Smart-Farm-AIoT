@@ -1,0 +1,3880 @@
+{
+  "case_id": "DS10",
+  "run_id": "fixes-r1",
+  "status": "CAPTURED",
+  "error": null,
+  "turns": [
+    {
+      "turn": 1,
+      "user": "Cường độ ánh sáng tại DATA trong 24 giờ qua thế nào?",
+      "response": "### Kết quả truy vấn: Cường độ ánh sáng\n\n**Không có dữ liệu:** Không tìm thấy bản ghi cảm biến nào cho nông trại (11497658-c7a1-43a8-a1f2-a973af70537a) trong khoảng thời gian **24 giờ** gần nhất tính đến 17/12/2026 10:10:54.\n\nChưa thể hoàn thành yêu cầu.\n\nPhần chưa hoàn thành: Trạm cảm biến hiện không đẩy telemetry trường light lên ThingsBoard.. Chưa có đủ bằng chứng; có thể tạo yêu cầu riêng cho phần còn thiếu.",
+      "trace": [
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:1",
+          "phase": "budget",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "budget",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 0,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 0.312,
+          "turn_remaining_seconds": 300.0,
+          "finalization_reserve_seconds": 30.0,
+          "model_timeout_seconds": 300.0,
+          "tool_timeout_seconds": 30.0,
+          "tool_access_during_finalization": false
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:2",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 280.821,
+          "candidates": [
+            "database.query_sensors",
+            "farm.get",
+            "farm.list"
+          ],
+          "query": "Cường độ ánh sáng tại DATA trong 24 giờ qua thế nào?",
+          "query_tokens": {
+            "items": [
+              "tai",
+              "qua",
+              "ánh",
+              "độ",
+              "nào",
+              "sáng",
+              "the",
+              "24",
+              "data",
+              "trong",
+              "cuong",
+              "thế"
+            ],
+            "returned_count": 20,
+            "omitted_count": 8
+          },
+          "total_tools_in_catalog": 3,
+          "authorized_tools_count": 3,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 279.44,
+          "top_scores": {
+            "database.query_sensors": 0.037787,
+            "farm.get": 0.032258,
+            "farm.list": 0.015873
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "database.query_sensors": 0.4631,
+            "farm.get": 0.3081
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.274,
+          "duration_ms": 280.4,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:3",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 282.512,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 1855,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 269.71912814200186
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:4",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 283.042,
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:1",
+          "duration_ms": 1.678,
+          "user_payload_bytes": 3150,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 1684,
+            "original": 69,
+            "requirements": 2,
+            "requested_parts": 76,
+            "action_contract": 285,
+            "goal_status": 131,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 104,
+            "tool_data_policy": 87,
+            "completed_calls": 2,
+            "observations": 2,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 81
+          },
+          "grammar_bytes": 2685,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:5",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 283.227,
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:1",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:6",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2335.025,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:1",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.402,
+            "headers_ms": 419.651
+          },
+          "started_offset_ms": 283.266,
+          "ttft_ms": 420.052,
+          "started_monotonic_ns": 48059268644098,
+          "first_token_monotonic_ns": 48059688696361,
+          "latency_ms": 2051.746,
+          "duration_ms": 2051.746,
+          "completed": true,
+          "generated_chars": 162,
+          "provider_metrics": {
+            "load_duration": 1135269,
+            "prompt_eval_duration": 379342000,
+            "eval_duration": 1631187000,
+            "total_duration": 2049303894,
+            "prompt_eval_count": 1250,
+            "eval_count": 44
+          }
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:7",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2335.279,
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:1",
+          "duration_ms": 0.035
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:8",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2335.518,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "database.query_sensors",
+          "purpose": "Cường độ ánh sáng tại DATA trong 24 giờ qua",
+          "proposed_arguments": {
+            "hours": 24,
+            "sensor_type": "light"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 2.565,
+          "duration_ms": 2.565,
+          "total_decision_ms": 2054.311
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:9",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2335.961,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "database.query_sensors",
+          "proposed_capability": "sensor_read",
+          "requested_contract": {
+            "requested_acts": [
+              "sensor_read"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:10",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2336.398,
+          "tool": "database.query_sensors",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:11",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 2336.475,
+          "tool": "database.query_sensors",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:12",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 2336.594,
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_a62fa0b4_1",
+          "status": "accepted",
+          "arguments": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "hours": 24,
+            "sensor_type": "light"
+          },
+          "fingerprint": "f7428e9ca6880a4420267079a2fbe1f2a38e39ddc321aa2dd6595c230a52f0e3",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:14",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 2337.155,
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_a62fa0b4_1",
+          "arguments": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "hours": 24,
+            "sensor_type": "light"
+          },
+          "status": "returned",
+          "latency_ms": 0,
+          "duration_ms": 0.415,
+          "started_offset_ms": 2336.674,
+          "output_data": {
+            "device_id": "DATA",
+            "sensor_type": "light",
+            "status": "no_data",
+            "readings": [],
+            "message": "Trạm cảm biến hiện không đẩy telemetry trường light lên ThingsBoard."
+          },
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v2",
+            "outcome": "SERVED",
+            "evidence_id": "EV_DS10_1",
+            "observed_at": "2026-12-15T07:55:00+07:00",
+            "freshness_status": "unavailable"
+          }
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:15",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 2337.555,
+          "evidence_id": "e1",
+          "tool": "database.query_sensors",
+          "tool_call_id": "tc_a62fa0b4_1",
+          "status": "success",
+          "bound_part": null,
+          "record_count": null,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:17",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 2859.865,
+          "candidates": [
+            "database.query_sensors",
+            "farm.get",
+            "farm.list"
+          ],
+          "query": "Cường độ ánh sáng tại DATA trong 24 giờ qua thế nào?; dữ kiện: device_id=DATA; status=no_data",
+          "query_tokens": {
+            "items": [
+              "no",
+              "tai",
+              "id",
+              "dữ",
+              "qua",
+              "ánh",
+              "du",
+              "độ",
+              "nào",
+              "status",
+              "device",
+              "sáng"
+            ],
+            "returned_count": 28,
+            "omitted_count": 16
+          },
+          "total_tools_in_catalog": 3,
+          "authorized_tools_count": 3,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 3,
+          "search_latency_ms": 519.99,
+          "top_scores": {
+            "database.query_sensors": 0.037787,
+            "farm.get": 0.032258,
+            "farm.list": 0.031746
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "database.query_sensors": 0.5228,
+            "farm.get": 0.3718,
+            "farm.list": 0.3308
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.362,
+          "duration_ms": 522.018,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e1"
+          ],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 2
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:18",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 2861.861,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1"
+          ],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 2245,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 267.14009235100093
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:19",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 2863.479,
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:2",
+          "duration_ms": 3.032,
+          "user_payload_bytes": 4025,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 1684,
+            "original": 69,
+            "requirements": 98,
+            "requested_parts": 76,
+            "action_contract": 285,
+            "goal_status": 135,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 104,
+            "tool_data_policy": 87,
+            "completed_calls": 62,
+            "observations": 717,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 81
+          },
+          "grammar_bytes": 3633,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:20",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 2863.675,
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:2",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:21",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 4706.246,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:2",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 2.952,
+            "headers_ms": 864.722
+          },
+          "started_offset_ms": 2863.716,
+          "ttft_ms": 865.15,
+          "started_monotonic_ns": 48061849094031,
+          "first_token_monotonic_ns": 48062714244056,
+          "latency_ms": 1842.512,
+          "duration_ms": 1842.512,
+          "completed": true,
+          "generated_chars": 109,
+          "provider_metrics": {
+            "load_duration": 1138211,
+            "prompt_eval_duration": 813116000,
+            "eval_duration": 976666000,
+            "total_duration": 1838552271,
+            "prompt_eval_count": 1630,
+            "eval_count": 24
+          }
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:22",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 4706.538,
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:2",
+          "duration_ms": 0.032
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:23",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 4706.828,
+          "action": "cannot_complete",
+          "proposed_action": "cannot_complete",
+          "tool": "",
+          "purpose": "",
+          "proposed_arguments": {},
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 4.086,
+          "duration_ms": 4.086,
+          "total_decision_ms": 1846.598
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:24",
+          "phase": "finalization",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "finalization",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 4707.032,
+          "status": "started",
+          "tool_access": false,
+          "evidence_ids": [
+            "e1"
+          ],
+          "missing_parts": [
+            "r1"
+          ]
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:25",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 4708.131,
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:3",
+          "status": "completed",
+          "purpose": "finalization"
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:26",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6166.722,
+          "transport": "stream",
+          "purpose": "finalization",
+          "model_call_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:qwen:3",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.544,
+            "headers_ms": 511.747
+          },
+          "started_offset_ms": 4708.275,
+          "ttft_ms": 512.435,
+          "started_monotonic_ns": 48063693653071,
+          "first_token_monotonic_ns": 48064206088273,
+          "latency_ms": 1458.419,
+          "duration_ms": 1458.419,
+          "completed": true,
+          "generated_chars": 55,
+          "provider_metrics": {
+            "load_duration": 1713647,
+            "prompt_eval_duration": 236261000,
+            "eval_duration": 945124000,
+            "total_duration": 1455360989,
+            "prompt_eval_count": 311,
+            "eval_count": 23
+          }
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:27",
+          "phase": "finalization",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "finalization",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6167.4,
+          "status": "reconciled",
+          "tool_access": false,
+          "evidence_ids": [
+            "e1"
+          ],
+          "missing_parts": [
+            "r1"
+          ]
+        },
+        {
+          "event_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8:ev:28",
+          "phase": "response",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "turn_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 6167.542,
+          "stop_reason": "CANNOT_COMPLETE",
+          "status": "error",
+          "acquisition_stop": "CANNOT_COMPLETE",
+          "answer_from_evidence": false,
+          "turn_duration_ms": 6167.066837997274,
+          "user_wait_ms": null,
+          "remaining_seconds": 293.8329329840053
+        }
+      ],
+      "metrics": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b",
+        "route_mode": "qwen_multi_step",
+        "interaction_pending": false,
+        "token_usage": {
+          "prompt_tokens": 3191,
+          "completion_tokens": 91,
+          "total_tokens": 3282,
+          "source": "PROVIDER",
+          "reported_calls": 3
+        },
+        "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+        "terminal_status": "FAILED",
+        "iterations": 2,
+        "llm_calls": 3,
+        "tool_count": 1,
+        "total_duration_seconds": 6.167,
+        "stop_reason": "CANNOT_COMPLETE",
+        "citations": [],
+        "execution_context": {
+          "built_at": "2026-12-17T10:10:48+07:00",
+          "request_input": {
+            "modality": "text",
+            "modality_label": "Văn bản trực tiếp",
+            "query_preview": "Cường độ ánh sáng tại DATA trong 24 giờ qua thế nào?",
+            "has_voice_transcript": false,
+            "voice_transcript_preview": null,
+            "stt_provider": null,
+            "has_image": false,
+            "image_mime": null,
+            "image_size_kb": null
+          },
+          "identity": {
+            "user_display": "Người dùng xác thực",
+            "user_id_masked": "ccaa9923…a2fc",
+            "conversation_id": "b735e137-c864-5673-97f7-9dfbe4225893",
+            "conversation_id_masked": "b735e137…5893",
+            "request_id": "a62fa0b4-de39-5255-9306-857b21d8c1d8",
+            "request_id_masked": "a62fa0b4…c1d8"
+          },
+          "authorization": {
+            "role": "ADMIN",
+            "role_label": "Quản trị hệ thống",
+            "scope_status": "SCOPED",
+            "allowed_farm_count": 1,
+            "permission_count": 9,
+            "permission_domains": [
+              "Xem trạng thái thiết bị",
+              "Điều khiển thiết bị (cần xác nhận)",
+              "Phân tích tưới FAO-56",
+              "Giám sát cảnh báo"
+            ]
+          },
+          "farm_context": {
+            "active_farm_id_masked": "11497658…537a",
+            "active_farm_name": "Nông trại Dứa HCM",
+            "location": null,
+            "latitude": null,
+            "longitude": null,
+            "crop_type": "pineapple",
+            "area_m2": null,
+            "station_count": 2,
+            "online_station_count": 2,
+            "stations": [
+              {
+                "name": "DATA",
+                "status": "online"
+              },
+              {
+                "name": "SENSOR_2",
+                "status": "online"
+              }
+            ],
+            "actuator_count": 0,
+            "actuators": [],
+            "matched_devices": [
+              {
+                "name": "DATA",
+                "device_type": "sensor_node",
+                "status": "online",
+                "in_scope": true
+              }
+            ],
+            "matched_farms": []
+          },
+          "conversation_context": {
+            "history_message_count": 0,
+            "recent_turn_count": 0,
+            "has_mentioned_entities": false,
+            "mentioned_entities": {
+              "last_station_name": null,
+              "last_metrics": [],
+              "last_time_window_hours": null,
+              "last_tools_used": [],
+              "mentioned_topics": []
+            }
+          },
+          "knowledge_context": {
+            "scope_mode": "all_kb",
+            "scope_label": "Toàn bộ kho tri thức (0 tài liệu chuẩn)",
+            "total_approved_docs": 0,
+            "selected_count": 0,
+            "selected_titles": []
+          },
+          "tool_context": {
+            "selection_mode": "auto_catalog",
+            "db_stored_count": 0,
+            "enabled_count": 28,
+            "agent_visible_count": 28,
+            "user_usable_count": 27,
+            "usable_tool_names": [
+              "database.query_sensors",
+              "database.get_devices",
+              "pump.get_history",
+              "database.get_alarms",
+              "device.control",
+              "knowledge.search",
+              "weather.get_current",
+              "weather.get_forecast",
+              "notification.send",
+              "notification.list",
+              "notification.mark_read",
+              "report.generate",
+              "web.search",
+              "classify_pineapple_disease",
+              "irrigation.analyze_need",
+              "vietgap.get_form",
+              "vietgap.create_draft",
+              "vietgap.confirm_record",
+              "vietgap.check_completeness",
+              "table.query",
+              "toc.query",
+              "farm.list",
+              "farm.get",
+              "farm_location_update",
+              "user.list",
+              "user.get",
+              "document.get"
+            ],
+            "unauthorized_count": 0,
+            "disabled_count": 0,
+            "disconnected_auth_count": 0,
+            "user_pinned_tools": [],
+            "shortlisted_candidates": [],
+            "route_mode": null,
+            "route_reason": null
+          }
+        }
+      },
+      "status": "FAILED",
+      "error": null,
+      "latency_s": 6.172
+    },
+    {
+      "turn": 2,
+      "user": "Nếu thiết bị không đẩy dữ liệu ánh sáng thì kết hợp dự báo thời tiết hôm nay và tài liệu kỹ thuật, tôi cần lưu ý gì để phòng cháy nắng cho quả dứa?",
+      "response": "### 📅 Dự báo thời tiết — Nông trại\n\n| Ngày | Nhiệt độ (°C) | Lượng mưa (mm) | Trạng thái |\n|---|---|---|---|\n| 2026-12-17 | N/A – 35.8 | 0.0 | N/A |\n\nMúi giờ: Asia/Ho_Chi_Minh. Nguồn: open-meteo-model (SIMULATED fixture). Chưa đủ độ phủ: có 1 / 2 ngày yêu cầu.\n\n- Bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng để phòng cháy nắng cho quả dứa trong giai đoạn quả phát triển gặp bức xạ quá cao. [1]\n\nKhông tìm thấy dữ liệu cho lời gọi này trong bộ dữ liệu mô phỏng (replay).\n\nĐã hết giới hạn quyết định.\n\nPhần chưa hoàn thành: Nếu thiết bị không đẩy dữ liệu ánh sáng thì kết hợp dự báo thời tiết hôm nay. Chưa có đủ bằng chứng; có thể tạo yêu cầu riêng cho phần còn thiếu.",
+      "trace": [
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:1",
+          "phase": "budget",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "budget",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 0,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 0.907,
+          "turn_remaining_seconds": 300.0,
+          "finalization_reserve_seconds": 30.0,
+          "model_timeout_seconds": 300.0,
+          "tool_timeout_seconds": 30.0,
+          "tool_access_during_finalization": false
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:2",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 549.273,
+          "candidates": [
+            "weather.get_forecast",
+            "knowledge.search",
+            "web.search",
+            "table.query",
+            "farm.get"
+          ],
+          "query": "Nếu thiết bị không đẩy dữ liệu ánh sáng thì kết hợp dự báo thời tiết hôm nay; tài liệu kỹ thuật, tôi cần lưu ý gì để phòng cháy nắng cho quả dứa?",
+          "query_tokens": {
+            "items": [
+              "phong",
+              "nắng",
+              "thoi",
+              "tai",
+              "thiết",
+              "can",
+              "gi",
+              "khong",
+              "dữ",
+              "để",
+              "bao",
+              "qua"
+            ],
+            "returned_count": 71,
+            "omitted_count": 59
+          },
+          "total_tools_in_catalog": 8,
+          "authorized_tools_count": 8,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 546.67,
+          "top_scores": {
+            "knowledge.search": 0.032787,
+            "web.search": 0.032258,
+            "weather.get_forecast": 0.031746,
+            "table.query": 0.03125,
+            "farm.get": 0.03031
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "knowledge.search": 0.5618,
+            "web.search": 0.5279,
+            "weather.get_forecast": 0.521,
+            "table.query": 0.4327,
+            "farm.get": 0.3869
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.43,
+          "duration_ms": 548.199,
+          "retrieval_focus": "full_request",
+          "context_evidence_ids": [],
+          "unsatisfied_parts": [
+            "r1",
+            "r2"
+          ],
+          "fact_count": 0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:3",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 552.22,
+          "check": "decision_context",
+          "evidence_ids": [],
+          "completed_parts": [],
+          "missing_parts": [
+            "r1",
+            "r2"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 3265,
+          "budget": {
+            "model_calls": 0,
+            "decisions": 1,
+            "tool_attempts": 0,
+            "discoveries": 0,
+            "remaining_seconds": 269.4510471409958
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:4",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 553.353,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:1",
+          "duration_ms": 3.07,
+          "user_payload_bytes": 7381,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 4900,
+            "original": 203,
+            "requirements": 2,
+            "requested_parts": 213,
+            "action_contract": 288,
+            "goal_status": 223,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 103,
+            "tool_data_policy": 87,
+            "completed_calls": 2,
+            "observations": 2,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 731
+          },
+          "grammar_bytes": 6602,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:5",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 553.639,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:1",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:6",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3508.217,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:1",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.704,
+            "headers_ms": 1141.738
+          },
+          "started_offset_ms": 553.692,
+          "ttft_ms": 1142.215,
+          "started_monotonic_ns": 48065712678740,
+          "first_token_monotonic_ns": 48066854893678,
+          "latency_ms": 2954.51,
+          "duration_ms": 2954.51,
+          "completed": true,
+          "generated_chars": 138,
+          "provider_metrics": {
+            "load_duration": 1283411,
+            "prompt_eval_duration": 846964000,
+            "eval_duration": 1811964000,
+            "total_duration": 2951951928,
+            "prompt_eval_count": 2279,
+            "eval_count": 43
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:7",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3508.469,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:1",
+          "duration_ms": 0.033
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:8",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3508.723,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "weather.get_forecast",
+          "purpose": "获取未来一天的天气预报以应对可能的阳光灼伤问题",
+          "proposed_arguments": {
+            "days": 1,
+            "granularity": "daily"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 4.335,
+          "duration_ms": 4.335,
+          "total_decision_ms": 2958.845
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:9",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3509.363,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "weather.get_forecast",
+          "proposed_capability": "weather_forecast",
+          "requested_contract": {
+            "requested_acts": [
+              "weather_forecast"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:10",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3510.614,
+          "tool": "weather.get_forecast",
+          "status": "schema_accepted",
+          "check": "argument_schema",
+          "message": "Tham số đúng schema; chưa hoàn tất xác minh đích/mapping/interlock."
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:11",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 0,
+          "discoveries": 0,
+          "offset_ms": 3510.711,
+          "tool": "weather.get_forecast",
+          "farm_source": "trusted_selection",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:12",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3510.847,
+          "tool": "weather.get_forecast",
+          "tool_call_id": "tc_b852c6a5_1",
+          "status": "accepted",
+          "arguments": {
+            "days": 1,
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "granularity": "daily",
+            "hours_ahead": 24
+          },
+          "fingerprint": "970cd2ff4aa985981175cef5999a97118936526935602f2cdcc29cacbaa7401a",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:14",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3511.605,
+          "tool": "weather.get_forecast",
+          "tool_call_id": "tc_b852c6a5_1",
+          "arguments": {
+            "days": 1,
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "granularity": "daily",
+            "hours_ahead": 24
+          },
+          "status": "returned",
+          "latency_ms": 1,
+          "duration_ms": 0.534,
+          "started_offset_ms": 3510.934,
+          "output_data": {
+            "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+            "days": 2,
+            "granularity": "daily",
+            "timezone": "Asia/Ho_Chi_Minh",
+            "source": "open-meteo-model (SIMULATED fixture)",
+            "forecast": [
+              {
+                "day": "2026-12-17",
+                "datetime": "2026-12-17",
+                "rain_mm": 0.0,
+                "temp_max": 35.8
+              }
+            ],
+            "coverage": {
+              "requested": 2,
+              "returned": 1,
+              "complete": false
+            }
+          },
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v2",
+            "outcome": "SERVED",
+            "evidence_id": "EV_DS10_2",
+            "observed_at": "2026-12-15T07:55:00+07:00",
+            "freshness_status": "fresh"
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:15",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 1,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 3512.539,
+          "evidence_id": "e1",
+          "tool": "weather.get_forecast",
+          "tool_call_id": "tc_b852c6a5_1",
+          "status": "success",
+          "bound_part": "r2",
+          "record_count": null,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:17",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 4019.826,
+          "candidates": [
+            "weather.get_forecast",
+            "farm.get",
+            "knowledge.search",
+            "web.search",
+            "table.query"
+          ],
+          "query": "Nếu thiết bị không đẩy dữ liệu ánh sáng thì kết hợp dự báo thời tiết hôm nay; dữ kiện: farm_id=11497658-c7a1-43a8-a1f2-a973af70537a",
+          "query_tokens": {
+            "items": [
+              "thoi",
+              "thiết",
+              "c7a1",
+              "id",
+              "khong",
+              "dữ",
+              "a1f2",
+              "bao",
+              "ánh",
+              "không",
+              "neu",
+              "du"
+            ],
+            "returned_count": 49,
+            "omitted_count": 37
+          },
+          "total_tools_in_catalog": 8,
+          "authorized_tools_count": 8,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 505.27,
+          "top_scores": {
+            "weather.get_forecast": 0.032787,
+            "farm.get": 0.031754,
+            "knowledge.search": 0.031514,
+            "web.search": 0.031025,
+            "table.query": 0.031025
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "weather.get_forecast": 0.6255,
+            "farm.get": 0.5434,
+            "table.query": 0.5207,
+            "farm.list": 0.4931,
+            "knowledge.search": 0.484
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.454,
+          "duration_ms": 506.876,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e1"
+          ],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 1
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:18",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 4021.954,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1"
+          ],
+          "completed_parts": [
+            "r2"
+          ],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 3808,
+          "budget": {
+            "model_calls": 1,
+            "decisions": 2,
+            "tool_attempts": 1,
+            "discoveries": 0,
+            "remaining_seconds": 265.9806084419979
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:19",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 4023.189,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:2",
+          "duration_ms": 2.572,
+          "user_payload_bytes": 8569,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 4900,
+            "original": 203,
+            "requirements": 261,
+            "requested_parts": 213,
+            "action_contract": 288,
+            "goal_status": 234,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 103,
+            "tool_data_policy": 87,
+            "completed_calls": 60,
+            "observations": 862,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 731
+          },
+          "grammar_bytes": 8024,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:20",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 4023.396,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:2",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:21",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 8361.488,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:2",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.778,
+            "headers_ms": 1889.326
+          },
+          "started_offset_ms": 4023.439,
+          "ttft_ms": 1889.799,
+          "started_monotonic_ns": 48069182425589,
+          "first_token_monotonic_ns": 48071072224946,
+          "latency_ms": 4338.034,
+          "duration_ms": 4338.034,
+          "completed": true,
+          "generated_chars": 169,
+          "provider_metrics": {
+            "load_duration": 1159658,
+            "prompt_eval_duration": 1694744000,
+            "eval_duration": 2447441000,
+            "total_duration": 4335247391,
+            "prompt_eval_count": 2817,
+            "eval_count": 59
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:22",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 8361.776,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:2",
+          "duration_ms": 0.038
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:23",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 8362.08,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "knowledge.search",
+          "purpose": "获取关于防止菠萝日灼的技术文档以补充天气预报",
+          "proposed_arguments": {
+            "query": "kỹ thuật phòng cháy nắng cho quả dứa",
+            "limit": 3
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 3.718,
+          "duration_ms": 3.718,
+          "total_decision_ms": 4341.752
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:24",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 8362.723,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "knowledge.search",
+          "proposed_capability": "document_lookup",
+          "requested_contract": {
+            "requested_acts": [
+              "weather_forecast"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:25",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 1,
+          "discoveries": 0,
+          "offset_ms": 8363.455,
+          "tool": "knowledge.search",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:26",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 8363.597,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_2",
+          "status": "accepted",
+          "arguments": {
+            "limit": 3,
+            "query": "kỹ thuật"
+          },
+          "fingerprint": "757d5f0c27c306ab0355c9358027749ef22c3fd7c0db7632cb0967f9cb1f4a40",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:28",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 8364.68,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_2",
+          "arguments": {
+            "limit": 3,
+            "query": "kỹ thuật"
+          },
+          "status": "returned",
+          "latency_ms": 1,
+          "duration_ms": 0.675,
+          "started_offset_ms": 8363.677,
+          "output_data": {
+            "status": "success",
+            "documents": [
+              {
+                "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+                "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+                "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+                "metadata": {
+                  "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                  "data_mode": "SIMULATED",
+                  "page": null
+                }
+              }
+            ],
+            "evidence": [
+              {
+                "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+                "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+                "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+                "metadata": {
+                  "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                  "data_mode": "SIMULATED",
+                  "page": null
+                }
+              }
+            ],
+            "has_sufficient_evidence": true,
+            "message": "Tìm thấy 1 đoạn trích (dữ liệu mô phỏng)."
+          },
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v2",
+            "outcome": "SERVED",
+            "evidence_id": "EV_DS10_3",
+            "observed_at": "2026-12-15T07:56:00+07:00",
+            "freshness_status": "fresh"
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:29",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 2,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 8366.222,
+          "evidence_id": "e2",
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_2",
+          "status": "success",
+          "bound_part": "r2",
+          "record_count": 1,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:31",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 9350.128,
+          "candidates": [
+            "weather.get_forecast",
+            "knowledge.search",
+            "table.query",
+            "farm.get",
+            "document.get"
+          ],
+          "query": "Nếu thiết bị không đẩy dữ liệu ánh sáng thì kết hợp dự báo thời tiết hôm nay; dữ kiện: farm_id=11497658-c7a1-43a8-a1f2-a973af70537a; status=success; documents.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995; evidence.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995",
+          "query_tokens": {
+            "items": [
+              "thoi",
+              "thiết",
+              "c7a1",
+              "id",
+              "khong",
+              "dữ",
+              "a1f2",
+              "bao",
+              "9237",
+              "ánh",
+              "không",
+              "neu"
+            ],
+            "returned_count": 59,
+            "omitted_count": 47
+          },
+          "total_tools_in_catalog": 8,
+          "authorized_tools_count": 8,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 981.41,
+          "top_scores": {
+            "weather.get_forecast": 0.032522,
+            "knowledge.search": 0.031778,
+            "table.query": 0.031281,
+            "farm.get": 0.031258,
+            "document.get": 0.03125
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "weather.get_forecast": 0.6182,
+            "table.query": 0.5485,
+            "farm.get": 0.547,
+            "document.get": 0.5391,
+            "knowledge.search": 0.5255
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.505,
+          "duration_ms": 983.262,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e1",
+            "e2"
+          ],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 4
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:32",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 9352.433,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1",
+            "e2"
+          ],
+          "completed_parts": [
+            "r2"
+          ],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 4370,
+          "budget": {
+            "model_calls": 2,
+            "decisions": 3,
+            "tool_attempts": 2,
+            "discoveries": 0,
+            "remaining_seconds": 260.65029612799844
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:33",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 9353.674,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:3",
+          "duration_ms": 2.734,
+          "user_payload_bytes": 10226,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 4968,
+            "original": 203,
+            "requirements": 266,
+            "requested_parts": 213,
+            "action_contract": 288,
+            "goal_status": 249,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 104,
+            "tool_data_policy": 87,
+            "completed_calls": 115,
+            "observations": 2375,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 731
+          },
+          "grammar_bytes": 8470,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:34",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 9353.879,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:3",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:35",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 13775.773,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:3",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.41,
+            "headers_ms": 2166.697
+          },
+          "started_offset_ms": 9353.916,
+          "ttft_ms": 2167.477,
+          "started_monotonic_ns": 48074512903024,
+          "first_token_monotonic_ns": 48076680379760,
+          "latency_ms": 4421.843,
+          "duration_ms": 4421.843,
+          "completed": true,
+          "generated_chars": 201,
+          "provider_metrics": {
+            "load_duration": 1124878,
+            "prompt_eval_duration": 2064755000,
+            "eval_duration": 2253561000,
+            "total_duration": 4419601941,
+            "prompt_eval_count": 3351,
+            "eval_count": 55
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:36",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 13776.012,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:3",
+          "duration_ms": 0.035
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:37",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 13776.278,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "table.query",
+          "purpose": "查找关于防止菠萝日灼的技术措施",
+          "proposed_arguments": {
+            "query": "kỹ thuật phòng cháy nắng cho quả dứa",
+            "operation": "lookup",
+            "target_column": "Kỹ thuật phòng cháy nắng"
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 3.791,
+          "duration_ms": 3.791,
+          "total_decision_ms": 4425.634
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:38",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 13776.794,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "table.query",
+          "proposed_capability": null,
+          "requested_contract": {
+            "requested_acts": [
+              "weather_forecast"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:39",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 2,
+          "discoveries": 0,
+          "offset_ms": 13777.348,
+          "tool": "table.query",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:40",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 13777.482,
+          "tool": "table.query",
+          "tool_call_id": "tc_b852c6a5_3",
+          "status": "accepted",
+          "arguments": {
+            "operation": "lookup",
+            "query": "kỹ thuật phòng cháy nắng cho quả dứa",
+            "target_column": "Kỹ thuật phòng cháy nắng"
+          },
+          "fingerprint": "6ca6611a4bb74e5f6a0a03576cc009aed9d8cca0d52e45f2d45709a7dd7f0e45",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:42",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 13778.04,
+          "tool": "table.query",
+          "tool_call_id": "tc_b852c6a5_3",
+          "arguments": {
+            "operation": "lookup",
+            "query": "kỹ thuật phòng cháy nắng cho quả dứa",
+            "target_column": "Kỹ thuật phòng cháy nắng"
+          },
+          "status": "error",
+          "latency_ms": 0,
+          "duration_ms": 0.413,
+          "started_offset_ms": 13777.567,
+          "output_data": {
+            "status": "error",
+            "error_code": "FIXTURE_NOT_FOUND",
+            "message": "Không tìm thấy dữ liệu cho lời gọi này trong bộ dữ liệu mô phỏng (replay)."
+          },
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v2",
+            "outcome": "FIXTURE_MISS",
+            "evidence_id": null,
+            "observed_at": null,
+            "freshness_status": null
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:43",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 3,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 13778.348,
+          "evidence_id": "e3",
+          "tool": "table.query",
+          "tool_call_id": "tc_b852c6a5_3",
+          "status": "error",
+          "bound_part": null,
+          "record_count": null,
+          "pagination_exhausted": null,
+          "query_complete": false,
+          "data_coverage_complete": false,
+          "warnings": null
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:45",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 13782.108,
+          "candidates": [
+            "weather.get_forecast",
+            "knowledge.search",
+            "table.query",
+            "farm.get",
+            "document.get"
+          ],
+          "query": "Nếu thiết bị không đẩy dữ liệu ánh sáng thì kết hợp dự báo thời tiết hôm nay; dữ kiện: farm_id=11497658-c7a1-43a8-a1f2-a973af70537a; status=success; documents.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995; evidence.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995",
+          "query_tokens": {
+            "items": [
+              "thoi",
+              "thiết",
+              "c7a1",
+              "id",
+              "khong",
+              "dữ",
+              "a1f2",
+              "bao",
+              "9237",
+              "ánh",
+              "không",
+              "neu"
+            ],
+            "returned_count": 59,
+            "omitted_count": 47
+          },
+          "total_tools_in_catalog": 8,
+          "authorized_tools_count": 8,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 2.07,
+          "top_scores": {
+            "weather.get_forecast": 0.032522,
+            "knowledge.search": 0.031778,
+            "table.query": 0.031281,
+            "farm.get": 0.031258,
+            "document.get": 0.03125
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "weather.get_forecast": 0.6182,
+            "table.query": 0.5485,
+            "farm.get": 0.547,
+            "document.get": 0.5391,
+            "knowledge.search": 0.5255
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.373,
+          "duration_ms": 3.532,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e1",
+            "e2"
+          ],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 4
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:46",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 13783.814,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1",
+            "e2",
+            "e3"
+          ],
+          "completed_parts": [
+            "r2"
+          ],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 4647,
+          "budget": {
+            "model_calls": 3,
+            "decisions": 4,
+            "tool_attempts": 3,
+            "discoveries": 0,
+            "remaining_seconds": 256.2183967739984
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:47",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 13784.933,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:4",
+          "duration_ms": 2.075,
+          "user_payload_bytes": 11018,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 4968,
+            "original": 203,
+            "requirements": 266,
+            "requested_parts": 213,
+            "action_contract": 288,
+            "goal_status": 249,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 103,
+            "tool_data_policy": 87,
+            "completed_calls": 164,
+            "observations": 3119,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 731
+          },
+          "grammar_bytes": 8470,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:48",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 13785.833,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:4",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:49",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 18655.085,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:4",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 3.472,
+            "headers_ms": 2579.354
+          },
+          "started_offset_ms": 13785.988,
+          "ttft_ms": 2579.917,
+          "started_monotonic_ns": 48078944974668,
+          "first_token_monotonic_ns": 48081524891741,
+          "latency_ms": 4869.075,
+          "duration_ms": 4869.075,
+          "completed": true,
+          "generated_chars": 162,
+          "provider_metrics": {
+            "load_duration": 1882271,
+            "prompt_eval_duration": 2244333000,
+            "eval_duration": 2288613000,
+            "total_duration": 4864935908,
+            "prompt_eval_count": 3596,
+            "eval_count": 55
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:50",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 18655.397,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:4",
+          "duration_ms": 0.033
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:51",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 18655.706,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "knowledge.search",
+          "purpose": "查找关于防止菠萝日灼的技术措施",
+          "proposed_arguments": {
+            "query": "kỹ thuật phòng cháy nắng cho quả dứa",
+            "limit": 3
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 4.094,
+          "duration_ms": 4.094,
+          "total_decision_ms": 4873.169
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:52",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 18656.402,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "knowledge.search",
+          "proposed_capability": "document_lookup",
+          "requested_contract": {
+            "requested_acts": [
+              "weather_forecast"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:53",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 3,
+          "discoveries": 0,
+          "offset_ms": 18657.131,
+          "tool": "knowledge.search",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:54",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 18657.295,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_4",
+          "status": "accepted",
+          "arguments": {
+            "doc_ids": [
+              "1563cf82-cf7e-597d-b7b0-a7bb5c469b05"
+            ],
+            "limit": 3,
+            "query": "kỹ thuật"
+          },
+          "fingerprint": "cb898f48f918dd19c031fb0ab472026b80efbc039c7704e6ee9a24dee34d7118",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:56",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 18658.242,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_4",
+          "arguments": {
+            "doc_ids": [
+              "1563cf82-cf7e-597d-b7b0-a7bb5c469b05"
+            ],
+            "limit": 3,
+            "query": "kỹ thuật"
+          },
+          "status": "returned",
+          "latency_ms": 1,
+          "duration_ms": 0.599,
+          "started_offset_ms": 18657.381,
+          "output_data": {
+            "status": "success",
+            "documents": [
+              {
+                "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+                "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+                "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+                "metadata": {
+                  "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                  "data_mode": "SIMULATED",
+                  "page": null
+                }
+              }
+            ],
+            "evidence": [
+              {
+                "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+                "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+                "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+                "metadata": {
+                  "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                  "data_mode": "SIMULATED",
+                  "page": null
+                }
+              }
+            ],
+            "has_sufficient_evidence": true,
+            "message": "Tìm thấy 1 đoạn trích (dữ liệu mô phỏng)."
+          },
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v2",
+            "outcome": "SERVED",
+            "evidence_id": "EV_DS10_3",
+            "observed_at": "2026-12-15T07:56:00+07:00",
+            "freshness_status": "fresh"
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:57",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 4,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 18659.516,
+          "evidence_id": "e4",
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_4",
+          "status": "success",
+          "bound_part": "r2",
+          "record_count": 1,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:59",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 19856.632,
+          "candidates": [
+            "weather.get_forecast",
+            "knowledge.search",
+            "document.get",
+            "web.search",
+            "table.query"
+          ],
+          "query": "Nếu thiết bị không đẩy dữ liệu ánh sáng thì kết hợp dự báo thời tiết hôm nay; dữ kiện: status=success; documents.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995; evidence.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995; status=success; documents.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995; evidence.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995",
+          "query_tokens": {
+            "items": [
+              "thoi",
+              "thiết",
+              "id",
+              "khong",
+              "dữ",
+              "bao",
+              "9237",
+              "ánh",
+              "không",
+              "neu",
+              "du",
+              "thi"
+            ],
+            "returned_count": 53,
+            "omitted_count": 41
+          },
+          "total_tools_in_catalog": 8,
+          "authorized_tools_count": 8,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 1194.87,
+          "top_scores": {
+            "knowledge.search": 0.032266,
+            "weather.get_forecast": 0.032258,
+            "document.get": 0.032018,
+            "web.search": 0.031258,
+            "table.query": 0.03101
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "document.get": 0.5861,
+            "weather.get_forecast": 0.5742,
+            "knowledge.search": 0.5192,
+            "table.query": 0.5159,
+            "web.search": 0.4808
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.377,
+          "duration_ms": 1196.549,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e2",
+            "e4"
+          ],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 6
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:60",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 19858.965,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1",
+            "e2",
+            "e3",
+            "e4"
+          ],
+          "completed_parts": [
+            "r2"
+          ],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 5354,
+          "budget": {
+            "model_calls": 4,
+            "decisions": 5,
+            "tool_attempts": 4,
+            "discoveries": 0,
+            "remaining_seconds": 250.14376602699485
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:61",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 19860.353,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:5",
+          "duration_ms": 2.821,
+          "user_payload_bytes": 13199,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 5509,
+            "original": 203,
+            "requirements": 271,
+            "requested_parts": 213,
+            "action_contract": 288,
+            "goal_status": 264,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 104,
+            "tool_data_policy": 87,
+            "completed_calls": 219,
+            "observations": 4683,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 731
+          },
+          "grammar_bytes": 9068,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:62",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 19860.572,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:5",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:63",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 25026.249,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:5",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.759,
+            "headers_ms": 3284.522
+          },
+          "started_offset_ms": 19860.616,
+          "ttft_ms": 3284.978,
+          "started_monotonic_ns": 48085019602530,
+          "first_token_monotonic_ns": 48088304581012,
+          "latency_ms": 5165.616,
+          "duration_ms": 5165.616,
+          "completed": true,
+          "generated_chars": 152,
+          "provider_metrics": {
+            "load_duration": 1405614,
+            "prompt_eval_duration": 2792376000,
+            "eval_duration": 1879642000,
+            "total_duration": 5162855480,
+            "prompt_eval_count": 4290,
+            "eval_count": 45
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:64",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 25026.586,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:5",
+          "duration_ms": 0.04
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:65",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 25026.946,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "knowledge.search",
+          "purpose": "获取关于防止菠萝日灼的技术措施",
+          "proposed_arguments": {
+            "query": "kỹ thuật phòng cháy nắng cho quả dứa",
+            "limit": 3
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 4.149,
+          "duration_ms": 4.149,
+          "total_decision_ms": 5169.765
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:66",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 25027.765,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "knowledge.search",
+          "proposed_capability": "document_lookup",
+          "requested_contract": {
+            "requested_acts": [
+              "weather_forecast"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:67",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 4,
+          "discoveries": 0,
+          "offset_ms": 25028.708,
+          "tool": "knowledge.search",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:68",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 25028.927,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_5",
+          "status": "accepted",
+          "arguments": {
+            "doc_ids": [
+              "1563cf82-cf7e-597d-b7b0-a7bb5c469b05"
+            ],
+            "limit": 3,
+            "query": "kỹ thuật"
+          },
+          "fingerprint": "cb898f48f918dd19c031fb0ab472026b80efbc039c7704e6ee9a24dee34d7118",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:70",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 25030.523,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_5",
+          "arguments": {
+            "doc_ids": [
+              "1563cf82-cf7e-597d-b7b0-a7bb5c469b05"
+            ],
+            "limit": 3,
+            "query": "kỹ thuật"
+          },
+          "status": "returned",
+          "latency_ms": 1,
+          "duration_ms": 0.932,
+          "started_offset_ms": 25029.204,
+          "output_data": {
+            "status": "success",
+            "documents": [
+              {
+                "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+                "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+                "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+                "metadata": {
+                  "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                  "data_mode": "SIMULATED",
+                  "page": null
+                }
+              }
+            ],
+            "evidence": [
+              {
+                "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+                "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+                "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+                "metadata": {
+                  "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                  "data_mode": "SIMULATED",
+                  "page": null
+                }
+              }
+            ],
+            "has_sufficient_evidence": true,
+            "message": "Tìm thấy 1 đoạn trích (dữ liệu mô phỏng)."
+          },
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v2",
+            "outcome": "SERVED",
+            "evidence_id": "EV_DS10_3",
+            "observed_at": "2026-12-15T07:56:00+07:00",
+            "freshness_status": "fresh"
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:71",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 5,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 25032.654,
+          "evidence_id": "e5",
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_5",
+          "status": "success",
+          "bound_part": "r2",
+          "record_count": 1,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:73",
+          "phase": "retrieval",
+          "provider": "ollama",
+          "phase_category": "retrieval_discovery",
+          "phase_label": "Truy xuất danh mục công cụ",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 25040.357,
+          "candidates": [
+            "weather.get_forecast",
+            "knowledge.search",
+            "document.get",
+            "web.search",
+            "table.query"
+          ],
+          "query": "Nếu thiết bị không đẩy dữ liệu ánh sáng thì kết hợp dự báo thời tiết hôm nay; dữ kiện: status=success; documents.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995; evidence.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995; status=success; documents.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995; evidence.chunk_id=5cdd0b71-e322-58dd-9237-db980ae0a995",
+          "query_tokens": {
+            "items": [
+              "thoi",
+              "thiết",
+              "id",
+              "khong",
+              "dữ",
+              "bao",
+              "9237",
+              "ánh",
+              "không",
+              "neu",
+              "du",
+              "thi"
+            ],
+            "returned_count": 53,
+            "omitted_count": 41
+          },
+          "total_tools_in_catalog": 8,
+          "authorized_tools_count": 8,
+          "unauthorized_filtered_count": 0,
+          "candidates_found": 5,
+          "search_latency_ms": 3.82,
+          "top_scores": {
+            "knowledge.search": 0.032266,
+            "weather.get_forecast": 0.032258,
+            "document.get": 0.032018,
+            "web.search": 0.031258,
+            "table.query": 0.03101
+          },
+          "top_k": 5,
+          "retrieval_method": "hybrid_rrf",
+          "semantic_scores": {
+            "document.get": 0.5861,
+            "weather.get_forecast": 0.5742,
+            "knowledge.search": 0.5192,
+            "table.query": 0.5159,
+            "web.search": 0.4808
+          },
+          "mode": "pre_routed",
+          "catalog_latency_ms": 0.653,
+          "duration_ms": 6.731,
+          "retrieval_focus": "missing_parts",
+          "context_evidence_ids": [
+            "e4",
+            "e5"
+          ],
+          "unsatisfied_parts": [
+            "r1"
+          ],
+          "fact_count": 6
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:74",
+          "phase": "decision_context",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Dựng ngữ cảnh quyết định từ bằng chứng",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 25043.699,
+          "check": "decision_context",
+          "evidence_ids": [
+            "e1",
+            "e2",
+            "e3",
+            "e4",
+            "e5"
+          ],
+          "completed_parts": [
+            "r2"
+          ],
+          "missing_parts": [
+            "r1"
+          ],
+          "projection_rows": 3,
+          "prompt_tokens": 5901,
+          "budget": {
+            "model_calls": 5,
+            "decisions": 6,
+            "tool_attempts": 5,
+            "discoveries": 0,
+            "remaining_seconds": 244.95959707300062
+          },
+          "protocol_version": 2,
+          "blocked_capabilities": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:75",
+          "phase": "model_preparation",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Chuẩn bị yêu cầu Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 25045.386,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:6",
+          "duration_ms": 3.487,
+          "user_payload_bytes": 14838,
+          "section_bytes": {
+            "kind": 18,
+            "protocol_version": 1,
+            "tools": 5509,
+            "original": 203,
+            "requirements": 276,
+            "requested_parts": 213,
+            "action_contract": 288,
+            "goal_status": 279,
+            "clarifications": 2,
+            "data_need": 4,
+            "source_recovery": 4,
+            "budget": 104,
+            "tool_data_policy": 87,
+            "completed_calls": 274,
+            "observations": 6247,
+            "missing": 2,
+            "validation_errors": 2,
+            "current_farm_id": 38,
+            "current_farm": 205,
+            "has_current_image": 5,
+            "conversation_history": 731
+          },
+          "grammar_bytes": 9098,
+          "system_bytes": 2414
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:76",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 25045.682,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:6",
+          "status": "completed",
+          "purpose": "decision"
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:77",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 31137.348,
+          "transport": "stream",
+          "purpose": "decision",
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:6",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.989,
+            "headers_ms": 3747.608
+          },
+          "started_offset_ms": 25045.742,
+          "ttft_ms": 3748.034,
+          "started_monotonic_ns": 48090204728784,
+          "first_token_monotonic_ns": 48093952763000,
+          "latency_ms": 6091.589,
+          "duration_ms": 6091.589,
+          "completed": true,
+          "generated_chars": 162,
+          "provider_metrics": {
+            "load_duration": 1733255,
+            "prompt_eval_duration": 3206123000,
+            "eval_duration": 2342296000,
+            "total_duration": 6088540092,
+            "prompt_eval_count": 4864,
+            "eval_count": 55
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:78",
+          "phase": "model_parse",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Đọc quyết định Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 31137.656,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:6",
+          "duration_ms": 0.037
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:79",
+          "phase": "decision",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Quyết định điều phối mô hình",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 31137.992,
+          "action": "call_tool",
+          "proposed_action": "call_tool",
+          "tool": "knowledge.search",
+          "purpose": "获取关于防止菠萝日灼的技术措施",
+          "proposed_arguments": {
+            "query": "kỹ thuật phòng cháy nắng cho quả dứa",
+            "limit": 3
+          },
+          "reason": "",
+          "coverage": {},
+          "latency_ms": 5.062,
+          "duration_ms": 5.062,
+          "total_decision_ms": 6096.651
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:80",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 31138.765,
+          "status": "capability_accepted",
+          "check": "capability",
+          "tool": "knowledge.search",
+          "proposed_capability": "document_lookup",
+          "requested_contract": {
+            "requested_acts": [
+              "weather_forecast"
+            ],
+            "source": "current_turn_literal_clauses"
+          },
+          "capability_redecisions": 0,
+          "argument_repairs": 0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:81",
+          "phase": "context",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Gắn ngữ cảnh thực thi",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 5,
+          "discoveries": 0,
+          "offset_ms": 31139.762,
+          "tool": "knowledge.search",
+          "farm_source": "no_farm_parameter",
+          "target_resolution": {}
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:82",
+          "phase": "validation",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra tham số & chính sách",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 6,
+          "discoveries": 0,
+          "offset_ms": 31139.992,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_6",
+          "status": "accepted",
+          "arguments": {
+            "doc_ids": [
+              "1563cf82-cf7e-597d-b7b0-a7bb5c469b05"
+            ],
+            "limit": 3,
+            "query": "kỹ thuật"
+          },
+          "fingerprint": "cb898f48f918dd19c031fb0ab472026b80efbc039c7704e6ee9a24dee34d7118",
+          "invocation_timeout_seconds": 30.0
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:84",
+          "phase": "execution",
+          "provider": "ollama",
+          "phase_category": "tool_execution",
+          "phase_label": "Thực thi công cụ MCP",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 6,
+          "discoveries": 0,
+          "offset_ms": 31141.281,
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_6",
+          "arguments": {
+            "doc_ids": [
+              "1563cf82-cf7e-597d-b7b0-a7bb5c469b05"
+            ],
+            "limit": 3,
+            "query": "kỹ thuật"
+          },
+          "status": "returned",
+          "latency_ms": 1,
+          "duration_ms": 0.729,
+          "started_offset_ms": 31140.105,
+          "output_data": {
+            "status": "success",
+            "documents": [
+              {
+                "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+                "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+                "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+                "metadata": {
+                  "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                  "data_mode": "SIMULATED",
+                  "page": null
+                }
+              }
+            ],
+            "evidence": [
+              {
+                "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+                "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+                "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+                "metadata": {
+                  "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+                  "data_mode": "SIMULATED",
+                  "page": null
+                }
+              }
+            ],
+            "has_sufficient_evidence": true,
+            "message": "Tìm thấy 1 đoạn trích (dữ liệu mô phỏng)."
+          },
+          "provenance": {
+            "source": "fixture_replay",
+            "data_mode": "SIMULATED",
+            "adapter_version": "ds65-fixture-contract-adapter-v2",
+            "outcome": "SERVED",
+            "evidence_id": "EV_DS10_3",
+            "observed_at": "2026-12-15T07:56:00+07:00",
+            "freshness_status": "fresh"
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:85",
+          "phase": "evidence",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Đối chiếu bằng chứng kết quả",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 6,
+          "discoveries": 0,
+          "offset_ms": 31142.952,
+          "evidence_id": "e6",
+          "tool": "knowledge.search",
+          "tool_call_id": "tc_b852c6a5_6",
+          "status": "success",
+          "bound_part": "r2",
+          "record_count": 1,
+          "pagination_exhausted": true,
+          "query_complete": true,
+          "data_coverage_complete": true,
+          "warnings": null
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:87",
+          "phase": "synthesis",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Tổng hợp câu trả lời & kiểm tra trích dẫn",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 6,
+          "discoveries": 0,
+          "offset_ms": 31143.994,
+          "status": "success",
+          "evidence_ids": [
+            "EV1"
+          ],
+          "acquisition_model_calls": 6,
+          "max_synthesis_attempts": 2,
+          "max_targeted_review_attempts": 2,
+          "source_tier": "internal_kb",
+          "reason_code": null,
+          "duration_ms": 4235.859
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:88",
+          "phase": "model_request",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Gửi yêu cầu đến Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 6,
+          "discoveries": 0,
+          "offset_ms": 31146.125,
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:7",
+          "status": "completed",
+          "purpose": "synthesis"
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:89",
+          "phase": "model",
+          "provider": "ollama",
+          "phase_category": "model_decision",
+          "phase_label": "Suy luận mô hình Qwen",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 6,
+          "discoveries": 0,
+          "offset_ms": 35377.795,
+          "transport": "stream",
+          "purpose": "synthesis",
+          "model_call_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:qwen:7",
+          "status": "completed",
+          "http_offsets_ms": {
+            "sent_ms": 1.4,
+            "headers_ms": 844.218
+          },
+          "started_offset_ms": 31146.24,
+          "ttft_ms": 844.614,
+          "started_monotonic_ns": 48096305227072,
+          "first_token_monotonic_ns": 48097149841039,
+          "latency_ms": 4231.541,
+          "duration_ms": 4231.541,
+          "completed": true,
+          "generated_chars": 284,
+          "provider_metrics": {
+            "load_duration": 1279711,
+            "prompt_eval_duration": 165225000,
+            "eval_duration": 3386980000,
+            "total_duration": 4229349588,
+            "prompt_eval_count": 1145,
+            "eval_count": 84
+          }
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:90",
+          "phase": "synthesis_coverage",
+          "provider": "ollama",
+          "phase_category": "validation_policy",
+          "phase_label": "Kiểm tra nguồn theo từng ý",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 6,
+          "discoveries": 0,
+          "offset_ms": 35379.364,
+          "source_indices_by_part": {
+            "r2": [
+              1
+            ]
+          },
+          "rejected_statements": [],
+          "lines_by_part": {
+            "r2": [
+              "- Bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng để phòng cháy nắng cho quả dứa trong giai đoạn quả phát triển gặp bức xạ quá cao. [1]"
+            ]
+          },
+          "partial_missing_parts": {},
+          "missing_parts": [],
+          "status": "completed"
+        },
+        {
+          "event_id": "b852c6a5-d968-5059-a3a6-b348c36569fe:ev:91",
+          "phase": "response",
+          "provider": "ollama",
+          "phase_category": "lifecycle",
+          "phase_label": "Hoàn tất lượt phản hồi",
+          "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "turn_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+          "step": 6,
+          "tool_attempts": 6,
+          "discoveries": 0,
+          "offset_ms": 35379.522,
+          "stop_reason": "DECISION_BUDGET",
+          "status": "error",
+          "acquisition_stop": "DECISION_BUDGET",
+          "answer_from_evidence": false,
+          "turn_duration_ms": 35378.585,
+          "user_wait_ms": null,
+          "remaining_seconds": 264.6214150530068
+        }
+      ],
+      "metrics": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b",
+        "route_mode": "qwen_multi_step",
+        "interaction_pending": false,
+        "token_usage": {
+          "prompt_tokens": 22342,
+          "completion_tokens": 396,
+          "total_tokens": 22738,
+          "source": "PROVIDER",
+          "reported_calls": 7
+        },
+        "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+        "terminal_status": "FAILED",
+        "iterations": 6,
+        "llm_calls": 7,
+        "tool_count": 6,
+        "total_duration_seconds": 35.379,
+        "stop_reason": "DECISION_BUDGET",
+        "citations": [
+          {
+            "evidence_id": "EV1",
+            "candidate_index": 1,
+            "source_type": "rag_document",
+            "group_key": "rag",
+            "group_label": "Cơ sở tri thức RAG",
+            "tool_name": "knowledge.search",
+            "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+            "snippet": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+            "provenance_source_ids": [],
+            "document_id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+            "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+            "has_original_pdf": false,
+            "citation_index": 1,
+            "matched_claims": []
+          }
+        ],
+        "execution_context": {
+          "built_at": "2026-12-17T10:10:54+07:00",
+          "request_input": {
+            "modality": "text",
+            "modality_label": "Văn bản trực tiếp",
+            "query_preview": "Nếu thiết bị không đẩy dữ liệu ánh sáng thì kết hợp dự báo thời tiết hôm nay và tài liệu kỹ thuật, tôi cần lưu ý gì để phòng cháy nắng cho quả dứa?",
+            "has_voice_transcript": false,
+            "voice_transcript_preview": null,
+            "stt_provider": null,
+            "has_image": false,
+            "image_mime": null,
+            "image_size_kb": null
+          },
+          "identity": {
+            "user_display": "Người dùng xác thực",
+            "user_id_masked": "ccaa9923…a2fc",
+            "conversation_id": "b735e137-c864-5673-97f7-9dfbe4225893",
+            "conversation_id_masked": "b735e137…5893",
+            "request_id": "b852c6a5-d968-5059-a3a6-b348c36569fe",
+            "request_id_masked": "b852c6a5…69fe"
+          },
+          "authorization": {
+            "role": "ADMIN",
+            "role_label": "Quản trị hệ thống",
+            "scope_status": "SCOPED",
+            "allowed_farm_count": 1,
+            "permission_count": 9,
+            "permission_domains": [
+              "Xem trạng thái thiết bị",
+              "Điều khiển thiết bị (cần xác nhận)",
+              "Phân tích tưới FAO-56",
+              "Giám sát cảnh báo"
+            ]
+          },
+          "farm_context": {
+            "active_farm_id_masked": "11497658…537a",
+            "active_farm_name": "Nông trại Dứa HCM",
+            "location": null,
+            "latitude": null,
+            "longitude": null,
+            "crop_type": "pineapple",
+            "area_m2": null,
+            "station_count": 2,
+            "online_station_count": 2,
+            "stations": [
+              {
+                "name": "DATA",
+                "status": "online"
+              },
+              {
+                "name": "SENSOR_2",
+                "status": "online"
+              }
+            ],
+            "actuator_count": 0,
+            "actuators": [],
+            "matched_devices": [],
+            "matched_farms": []
+          },
+          "conversation_context": {
+            "history_message_count": 2,
+            "recent_turn_count": 2,
+            "has_mentioned_entities": true,
+            "mentioned_entities": {
+              "last_station_name": null,
+              "last_metrics": [
+                "Cường độ ánh sáng"
+              ],
+              "last_time_window_hours": 24,
+              "last_tools_used": [
+                "database.query_sensors"
+              ],
+              "mentioned_topics": []
+            }
+          },
+          "knowledge_context": {
+            "scope_mode": "all_kb",
+            "scope_label": "Toàn bộ kho tri thức (0 tài liệu chuẩn)",
+            "total_approved_docs": 0,
+            "selected_count": 0,
+            "selected_titles": []
+          },
+          "tool_context": {
+            "selection_mode": "auto_catalog",
+            "db_stored_count": 0,
+            "enabled_count": 28,
+            "agent_visible_count": 28,
+            "user_usable_count": 27,
+            "usable_tool_names": [
+              "database.query_sensors",
+              "database.get_devices",
+              "pump.get_history",
+              "database.get_alarms",
+              "device.control",
+              "knowledge.search",
+              "weather.get_current",
+              "weather.get_forecast",
+              "notification.send",
+              "notification.list",
+              "notification.mark_read",
+              "report.generate",
+              "web.search",
+              "classify_pineapple_disease",
+              "irrigation.analyze_need",
+              "vietgap.get_form",
+              "vietgap.create_draft",
+              "vietgap.confirm_record",
+              "vietgap.check_completeness",
+              "table.query",
+              "toc.query",
+              "farm.list",
+              "farm.get",
+              "farm_location_update",
+              "user.list",
+              "user.get",
+              "document.get"
+            ],
+            "unauthorized_count": 0,
+            "disabled_count": 0,
+            "disconnected_auth_count": 0,
+            "user_pinned_tools": [],
+            "shortlisted_candidates": [],
+            "route_mode": null,
+            "route_reason": null
+          }
+        }
+      },
+      "status": "FAILED",
+      "error": null,
+      "latency_s": 35.386
+    }
+  ],
+  "turns_expected": 2,
+  "turns_completed": 2,
+  "replay_events": [
+    {
+      "turn": 1,
+      "requested_name": "database.query_sensors",
+      "name": "database.query_sensors",
+      "arguments": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "hours": 24,
+        "sensor_type": "light"
+      },
+      "outcome": "SERVED",
+      "evidence_id": "EV_DS10_1",
+      "fixture_payload": {
+        "device_id": "DATA",
+        "sensor_type": "light",
+        "status": "no_data",
+        "readings": [],
+        "message": "Trạm cảm biến hiện không đẩy telemetry trường light lên ThingsBoard."
+      },
+      "agent_visible_output": {
+        "device_id": "DATA",
+        "sensor_type": "light",
+        "status": "no_data",
+        "readings": [],
+        "message": "Trạm cảm biến hiện không đẩy telemetry trường light lên ThingsBoard."
+      },
+      "latency_ms": 0.133
+    },
+    {
+      "turn": 2,
+      "requested_name": "weather.get_forecast",
+      "name": "weather.get_forecast",
+      "arguments": {
+        "days": 1,
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "granularity": "daily",
+        "hours_ahead": 24
+      },
+      "outcome": "SERVED",
+      "evidence_id": "EV_DS10_2",
+      "fixture_payload": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "days": 2,
+        "granularity": "daily",
+        "daily": [
+          {
+            "date": "2026-12-15",
+            "temp_max": 35.8,
+            "precipitation_mm": 0.0
+          }
+        ]
+      },
+      "agent_visible_output": {
+        "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+        "days": 2,
+        "granularity": "daily",
+        "timezone": "Asia/Ho_Chi_Minh",
+        "source": "open-meteo-model (SIMULATED fixture)",
+        "forecast": [
+          {
+            "day": "2026-12-17",
+            "datetime": "2026-12-17",
+            "rain_mm": 0.0,
+            "temp_max": 35.8
+          }
+        ],
+        "coverage": {
+          "requested": 2,
+          "returned": 1,
+          "complete": false
+        }
+      },
+      "latency_ms": 0.22
+    },
+    {
+      "turn": 2,
+      "requested_name": "knowledge.search",
+      "name": "knowledge.search",
+      "arguments": {
+        "limit": 3,
+        "query": "kỹ thuật"
+      },
+      "outcome": "SERVED",
+      "evidence_id": "EV_DS10_3",
+      "fixture_payload": {
+        "document_title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+        "snippet": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+        "has_sufficient_evidence": true
+      },
+      "agent_visible_output": {
+        "status": "success",
+        "documents": [
+          {
+            "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+            "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+            "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+            "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+            "metadata": {
+              "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+              "data_mode": "SIMULATED",
+              "page": null
+            }
+          }
+        ],
+        "evidence": [
+          {
+            "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+            "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+            "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+            "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+            "metadata": {
+              "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+              "data_mode": "SIMULATED",
+              "page": null
+            }
+          }
+        ],
+        "has_sufficient_evidence": true,
+        "message": "Tìm thấy 1 đoạn trích (dữ liệu mô phỏng)."
+      },
+      "latency_ms": 0.306
+    },
+    {
+      "turn": 2,
+      "requested_name": "table.query",
+      "name": "table.query",
+      "arguments": {
+        "operation": "lookup",
+        "query": "kỹ thuật phòng cháy nắng cho quả dứa",
+        "target_column": "Kỹ thuật phòng cháy nắng"
+      },
+      "outcome": "FIXTURE_MISS",
+      "evidence_id": null,
+      "fixture_payload": null,
+      "agent_visible_output": {
+        "status": "error",
+        "error_code": "FIXTURE_NOT_FOUND",
+        "message": "Không tìm thấy dữ liệu cho lời gọi này trong bộ dữ liệu mô phỏng (replay)."
+      },
+      "miss_kind": "NO_EVIDENCE_FOR_TOOL",
+      "latency_ms": 0.127
+    },
+    {
+      "turn": 2,
+      "requested_name": "knowledge.search",
+      "name": "knowledge.search",
+      "arguments": {
+        "doc_ids": [
+          "1563cf82-cf7e-597d-b7b0-a7bb5c469b05"
+        ],
+        "limit": 3,
+        "query": "kỹ thuật"
+      },
+      "outcome": "SERVED",
+      "evidence_id": "EV_DS10_3",
+      "fixture_payload": {
+        "document_title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+        "snippet": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+        "has_sufficient_evidence": true
+      },
+      "agent_visible_output": {
+        "status": "success",
+        "documents": [
+          {
+            "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+            "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+            "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+            "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+            "metadata": {
+              "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+              "data_mode": "SIMULATED",
+              "page": null
+            }
+          }
+        ],
+        "evidence": [
+          {
+            "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+            "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+            "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+            "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+            "metadata": {
+              "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+              "data_mode": "SIMULATED",
+              "page": null
+            }
+          }
+        ],
+        "has_sufficient_evidence": true,
+        "message": "Tìm thấy 1 đoạn trích (dữ liệu mô phỏng)."
+      },
+      "latency_ms": 0.276
+    },
+    {
+      "turn": 2,
+      "requested_name": "knowledge.search",
+      "name": "knowledge.search",
+      "arguments": {
+        "doc_ids": [
+          "1563cf82-cf7e-597d-b7b0-a7bb5c469b05"
+        ],
+        "limit": 3,
+        "query": "kỹ thuật"
+      },
+      "outcome": "SERVED",
+      "evidence_id": "EV_DS10_3",
+      "fixture_payload": {
+        "document_title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+        "snippet": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+        "has_sufficient_evidence": true
+      },
+      "agent_visible_output": {
+        "status": "success",
+        "documents": [
+          {
+            "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+            "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+            "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+            "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+            "metadata": {
+              "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+              "data_mode": "SIMULATED",
+              "page": null
+            }
+          }
+        ],
+        "evidence": [
+          {
+            "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+            "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+            "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+            "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+            "metadata": {
+              "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+              "data_mode": "SIMULATED",
+              "page": null
+            }
+          }
+        ],
+        "has_sufficient_evidence": true,
+        "message": "Tìm thấy 1 đoạn trích (dữ liệu mô phỏng)."
+      },
+      "latency_ms": 0.403
+    },
+    {
+      "turn": 2,
+      "requested_name": "knowledge.search",
+      "name": "knowledge.search",
+      "arguments": {
+        "doc_ids": [
+          "1563cf82-cf7e-597d-b7b0-a7bb5c469b05"
+        ],
+        "limit": 3,
+        "query": "kỹ thuật"
+      },
+      "outcome": "SERVED",
+      "evidence_id": "EV_DS10_3",
+      "fixture_payload": {
+        "document_title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+        "snippet": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+        "has_sufficient_evidence": true
+      },
+      "agent_visible_output": {
+        "status": "success",
+        "documents": [
+          {
+            "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+            "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+            "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+            "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+            "metadata": {
+              "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+              "data_mode": "SIMULATED",
+              "page": null
+            }
+          }
+        ],
+        "evidence": [
+          {
+            "id": "1563cf82-cf7e-597d-b7b0-a7bb5c469b05",
+            "chunk_id": "5cdd0b71-e322-58dd-9237-db980ae0a995",
+            "source": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+            "content": "Giai đoạn quả phát triển gặp bức xạ quá cao vỏ quả dễ bị cháy vàng (nám quả); nên bố trí cây phân xanh che bóng, buộc lá che quả hoặc dùng lưới che nắng.",
+            "metadata": {
+              "title": "SIMULATED Quy trình chống cháy nắng trên quả dứa",
+              "data_mode": "SIMULATED",
+              "page": null
+            }
+          }
+        ],
+        "has_sufficient_evidence": true,
+        "message": "Tìm thấy 1 đoạn trích (dữ liệu mô phỏng)."
+      },
+      "latency_ms": 0.329
+    }
+  ],
+  "rpc_attempts": [],
+  "retrieval_methods": {
+    "hybrid_rrf": 8
+  },
+  "latency_s": 41.558,
+  "run_date": "2026-12-17",
+  "time_rebase": {
+    "reference_time": "2026-12-15T08:00:00+07:00",
+    "rebased_to": "2026-12-17T10:10:48+07:00",
+    "delta_seconds": 180648.0,
+    "date_shift_days": 2
+  },
+  "synthetic_identities": {
+    "SENSOR_2": "5c529747-94fd-508d-9b64-953875f02f94"
+  },
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "manifest_fingerprint": "b8847a723519c31a1600701af3a1a0aa2d87e240ffe5451fbd0995f97020761f"
+}

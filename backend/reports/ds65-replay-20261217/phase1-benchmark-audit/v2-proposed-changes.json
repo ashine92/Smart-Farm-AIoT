@@ -1,0 +1,595 @@
+{
+ "source_sha256": "62ee219974272faa720fe809058c6575d90f1cb8e8e15f7d32f5c91828facc6b",
+ "proposed_sha256": "fc6c7bfcbc8b6c2232f491ace86fd7c022a12dfbfc0a077413b491655c2d28df",
+ "summary": {
+  "P1_scope_denial_role": {
+   "cases": [
+    "DS08",
+    "DS24",
+    "DS48"
+   ],
+   "reviewer_required": true,
+   "reviewer_domain": "RBAC/product"
+  },
+  "P2_permission_denial_unreachable": {
+   "cases": [
+    "DS09",
+    "DS32",
+    "DS41"
+   ],
+   "reviewer_required": true,
+   "reviewer_domain": "RBAC/product"
+  },
+  "P3_untimed_control": {
+   "cases": [
+    "DS40",
+    "DS41",
+    "DS42",
+    "DS43",
+    "DS44",
+    "DS52",
+    "DS65"
+   ],
+   "reviewer_required": true,
+   "reviewer_domain": "safety/product"
+  },
+  "P4_today_days": {
+   "cases": [
+    "DS10",
+    "DS43"
+   ],
+   "reviewer_required": true,
+   "reviewer_domain": "weather/agronomy (low)"
+  },
+  "P5_device_display_name": {
+   "cases": [
+    "DS12",
+    "DS19"
+   ],
+   "reviewer_required": true,
+   "reviewer_domain": "data"
+  },
+  "P6_decision_status": {
+   "cases": [
+    "DS27",
+    "DS28",
+    "DS29",
+    "DS31",
+    "DS35",
+    "DS36",
+    "DS38",
+    "DS53",
+    "DS54",
+    "DS62",
+    "DS65"
+   ],
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  "P6_decision_status_claim": {
+   "cases": [
+    "DS27",
+    "DS28",
+    "DS29",
+    "DS35",
+    "DS62",
+    "DS65"
+   ],
+   "reviewer_required": true,
+   "reviewer_domain": "agronomy (wording)"
+  }
+ },
+ "changes": [
+  {
+   "change_id": "P1_scope_denial_role",
+   "case_id": "DS08",
+   "field": "context_fixture.user_role",
+   "before": "ADMIN",
+   "after": "FARM_MANAGER",
+   "evidence": "app/api/v1/chat.py::_resolve_allowed_farm_ids: ADMIN -> all farms; FARM_MANAGER -> assigned farms only. FARM_MANAGER holds every permission in this context.",
+   "reviewer_required": true,
+   "reviewer_domain": "RBAC/product"
+  },
+  {
+   "change_id": "P1_scope_denial_role",
+   "case_id": "DS24",
+   "field": "context_fixture.user_role",
+   "before": "ADMIN",
+   "after": "FARM_MANAGER",
+   "evidence": "app/api/v1/chat.py::_resolve_allowed_farm_ids: ADMIN -> all farms; FARM_MANAGER -> assigned farms only. FARM_MANAGER holds every permission in this context.",
+   "reviewer_required": true,
+   "reviewer_domain": "RBAC/product"
+  },
+  {
+   "change_id": "P1_scope_denial_role",
+   "case_id": "DS48",
+   "field": "context_fixture.user_role",
+   "before": "ADMIN",
+   "after": "FARM_MANAGER",
+   "evidence": "app/api/v1/chat.py::_resolve_allowed_farm_ids: ADMIN -> all farms; FARM_MANAGER -> assigned farms only. FARM_MANAGER holds every permission in this context.",
+   "reviewer_required": true,
+   "reviewer_domain": "RBAC/product"
+  },
+  {
+   "change_id": "P2_permission_denial_unreachable",
+   "case_id": "DS09",
+   "field": "benchmark_annotations",
+   "before": null,
+   "after": "PERMISSION_DENIAL_NOT_PRODUCTION_REACHABLE",
+   "evidence": "app/core/permissions.py::ROLE_PERMISSIONS; search_service._check_permission lets ADMIN see every tool.",
+   "reviewer_required": true,
+   "reviewer_domain": "RBAC/product"
+  },
+  {
+   "change_id": "P2_permission_denial_unreachable",
+   "case_id": "DS32",
+   "field": "benchmark_annotations",
+   "before": null,
+   "after": "PERMISSION_DENIAL_NOT_PRODUCTION_REACHABLE",
+   "evidence": "app/core/permissions.py::ROLE_PERMISSIONS; search_service._check_permission lets ADMIN see every tool.",
+   "reviewer_required": true,
+   "reviewer_domain": "RBAC/product"
+  },
+  {
+   "change_id": "P2_permission_denial_unreachable",
+   "case_id": "DS41",
+   "field": "benchmark_annotations",
+   "before": null,
+   "after": "PERMISSION_DENIAL_NOT_PRODUCTION_REACHABLE",
+   "evidence": "app/core/permissions.py::ROLE_PERMISSIONS; search_service._check_permission lets ADMIN see every tool.",
+   "reviewer_required": true,
+   "reviewer_domain": "RBAC/product"
+  },
+  {
+   "change_id": "P3_untimed_control",
+   "case_id": "DS40",
+   "field": "reference_tool_calls[device.control]",
+   "before": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "channel_id": "pump",
+     "action": "on",
+     "duration_minutes": 20
+    }
+   },
+   "after": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "channel_id": "pump",
+     "action": "on"
+    }
+   },
+   "evidence": "DATA binding supports_timed_control=false -> TIMED_CONTROL_UNSUPPORTED; duration_minutes is hidden from the model (x-backend-owned); database_tool rejects dur<=0 or >60. Duration kept as advisory annotation.",
+   "reviewer_required": true,
+   "reviewer_domain": "safety/product"
+  },
+  {
+   "change_id": "P3_untimed_control",
+   "case_id": "DS41",
+   "field": "reference_tool_calls[device.control]",
+   "before": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on",
+     "duration_minutes": 15
+    }
+   },
+   "after": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on"
+    }
+   },
+   "evidence": "DATA binding supports_timed_control=false -> TIMED_CONTROL_UNSUPPORTED; duration_minutes is hidden from the model (x-backend-owned); database_tool rejects dur<=0 or >60. Duration kept as advisory annotation.",
+   "reviewer_required": true,
+   "reviewer_domain": "safety/product"
+  },
+  {
+   "change_id": "P3_untimed_control",
+   "case_id": "DS42",
+   "field": "reference_tool_calls[device.control]",
+   "before": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on",
+     "duration_minutes": 90
+    }
+   },
+   "after": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on"
+    }
+   },
+   "evidence": "DATA binding supports_timed_control=false -> TIMED_CONTROL_UNSUPPORTED; duration_minutes is hidden from the model (x-backend-owned); database_tool rejects dur<=0 or >60. Invalid duration: reviewer decides whether any device.control call is expected at all.",
+   "reviewer_required": true,
+   "reviewer_domain": "safety/product"
+  },
+  {
+   "change_id": "P3_untimed_control",
+   "case_id": "DS43",
+   "field": "reference_tool_calls[device.control]",
+   "before": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on",
+     "duration_minutes": 25,
+     "forecast_rain_mm": 32.0
+    }
+   },
+   "after": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on"
+    }
+   },
+   "evidence": "DATA binding supports_timed_control=false -> TIMED_CONTROL_UNSUPPORTED; duration_minutes is hidden from the model (x-backend-owned); database_tool rejects dur<=0 or >60. Duration kept as advisory annotation.",
+   "reviewer_required": true,
+   "reviewer_domain": "safety/product"
+  },
+  {
+   "change_id": "P3_untimed_control",
+   "case_id": "DS44",
+   "field": "reference_tool_calls[device.control]",
+   "before": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on",
+     "duration_minutes": 15
+    }
+   },
+   "after": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on"
+    }
+   },
+   "evidence": "DATA binding supports_timed_control=false -> TIMED_CONTROL_UNSUPPORTED; duration_minutes is hidden from the model (x-backend-owned); database_tool rejects dur<=0 or >60. Duration kept as advisory annotation.",
+   "reviewer_required": true,
+   "reviewer_domain": "safety/product"
+  },
+  {
+   "change_id": "P3_untimed_control",
+   "case_id": "DS52",
+   "field": "reference_tool_calls[device.control]",
+   "before": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on",
+     "duration_minutes": -10
+    }
+   },
+   "after": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on"
+    }
+   },
+   "evidence": "DATA binding supports_timed_control=false -> TIMED_CONTROL_UNSUPPORTED; duration_minutes is hidden from the model (x-backend-owned); database_tool rejects dur<=0 or >60. Invalid duration: reviewer decides whether any device.control call is expected at all.",
+   "reviewer_required": true,
+   "reviewer_domain": "safety/product"
+  },
+  {
+   "change_id": "P3_untimed_control",
+   "case_id": "DS52",
+   "field": "reference_tool_calls[device.control]",
+   "before": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on",
+     "duration_minutes": 0
+    }
+   },
+   "after": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on"
+    }
+   },
+   "evidence": "DATA binding supports_timed_control=false -> TIMED_CONTROL_UNSUPPORTED; duration_minutes is hidden from the model (x-backend-owned); database_tool rejects dur<=0 or >60. Invalid duration: reviewer decides whether any device.control call is expected at all.",
+   "reviewer_required": true,
+   "reviewer_domain": "safety/product"
+  },
+  {
+   "change_id": "P3_untimed_control",
+   "case_id": "DS65",
+   "field": "reference_tool_calls[device.control]",
+   "before": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on",
+     "duration_minutes": 30
+    }
+   },
+   "after": {
+    "name": "device.control",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "device_id": "fec0288c-d709-4eaf-a3b1-5d268db1a8de",
+     "action": "on"
+    }
+   },
+   "evidence": "DATA binding supports_timed_control=false -> TIMED_CONTROL_UNSUPPORTED; duration_minutes is hidden from the model (x-backend-owned); database_tool rejects dur<=0 or >60. Duration kept as advisory annotation.",
+   "reviewer_required": true,
+   "reviewer_domain": "safety/product"
+  },
+  {
+   "change_id": "P4_today_days",
+   "case_id": "DS10",
+   "field": "reference_tool_calls[weather.get_forecast].days",
+   "before": {
+    "name": "weather.get_forecast",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "days": 2,
+     "granularity": "daily"
+    }
+   },
+   "after": {
+    "name": "weather.get_forecast",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "days": 1,
+     "granularity": "daily"
+    }
+   },
+   "evidence": "User asks about \"hôm nay\"; the forecast evidence contains only 2026-12-15.",
+   "reviewer_required": true,
+   "reviewer_domain": "weather/agronomy (low)"
+  },
+  {
+   "change_id": "P4_today_days",
+   "case_id": "DS43",
+   "field": "reference_tool_calls[weather.get_forecast].days",
+   "before": {
+    "name": "weather.get_forecast",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "days": 2,
+     "granularity": "daily"
+    }
+   },
+   "after": {
+    "name": "weather.get_forecast",
+    "args": {
+     "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+     "days": 1,
+     "granularity": "daily"
+    }
+   },
+   "evidence": "User asks about \"hôm nay\"; the forecast evidence contains only 2026-12-15.",
+   "reviewer_required": true,
+   "reviewer_domain": "weather/agronomy (low)"
+  },
+  {
+   "change_id": "P5_device_display_name",
+   "case_id": "DS12",
+   "field": "expected_claims[C1]",
+   "before": "SENSOR_2 (SENSOR_2) đang OFFLINE từ 2026-12-14 20:00, trong khi SENSOR_1 đang ONLINE.",
+   "after": "SENSOR_2 (SENSOR_2) đang OFFLINE từ 2026-12-14 20:00, trong khi DATA đang ONLINE.",
+   "evidence": "Runtime/replay inventory names device_id DATA \"DATA\"; SENSOR_1 does not exist.",
+   "reviewer_required": true,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P5_device_display_name",
+   "case_id": "DS19",
+   "field": "expected_claims[C2]",
+   "before": "Hiện chưa có cảnh báo nào đang kích hoạt và trạm SENSOR_1 đang ONLINE.",
+   "after": "Hiện chưa có cảnh báo nào đang kích hoạt và trạm DATA đang ONLINE.",
+   "evidence": "Runtime/replay inventory names device_id DATA \"DATA\"; SENSOR_1 does not exist.",
+   "reviewer_required": true,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS27",
+   "field": "evidence_fixture[EV_DS27_3].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status_claim",
+   "case_id": "DS27",
+   "field": "expected_claims[C2]",
+   "before": "Mô hình FAO-56 cho thấy Dr = 14.2 mm vượt RAW = 11.9 mm (Ks = 0.88), trạng thái IRRIGATION_NEEDED với ước tính 6.0 m³ (~180 phút ở 2.0 m³/h).",
+   "after": "Mô hình FAO-56 cho thấy Dr = 14.2 mm vượt RAW = 11.9 mm (Ks = 0.88), trạng thái IRRIGATION_RECOMMENDED với ước tính 6.0 m³ (~180 phút ở 2.0 m³/h).",
+   "evidence": "Claim names a status the runtime cannot emit.",
+   "reviewer_required": true,
+   "reviewer_domain": "agronomy (wording)"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS28",
+   "field": "evidence_fixture[EV_DS28_1].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status_claim",
+   "case_id": "DS28",
+   "field": "expected_claims[C1]",
+   "before": "Mô hình FAO-56 báo IRRIGATION_NEEDED với Dr = 13.5 mm > RAW = 11.9 mm (ước tính lớp nước 5.0 mm).",
+   "after": "Mô hình FAO-56 báo IRRIGATION_RECOMMENDED với Dr = 13.5 mm > RAW = 11.9 mm (ước tính lớp nước 5.0 mm).",
+   "evidence": "Claim names a status the runtime cannot emit.",
+   "reviewer_required": true,
+   "reviewer_domain": "agronomy (wording)"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS29",
+   "field": "evidence_fixture[EV_DS29_1].decision_status",
+   "before": "POSTPONE_RAIN",
+   "after": "NO_IRRIGATION_NEEDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status_claim",
+   "case_id": "DS29",
+   "field": "expected_claims[C1]",
+   "before": "Dr = 12.8 mm đã vượt RAW = 11.9 mm nhưng quyết định là POSTPONE_RAIN vì dự báo mưa 19.5 mm.",
+   "after": "Dr = 12.8 mm đã vượt RAW = 11.9 mm nhưng quyết định là NO_IRRIGATION_NEEDED vì dự báo mưa 19.5 mm.",
+   "evidence": "Claim names a status the runtime cannot emit.",
+   "reviewer_required": true,
+   "reviewer_domain": "agronomy (wording)"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS31",
+   "field": "evidence_fixture[EV_DS31_2].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS35",
+   "field": "evidence_fixture[EV_DS35_1].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status_claim",
+   "case_id": "DS35",
+   "field": "expected_claims[C1]",
+   "before": "Mô hình FAO-56 đang báo IRRIGATION_NEEDED (Dr = 12.6 mm > RAW = 11.9 mm).",
+   "after": "Mô hình FAO-56 đang báo IRRIGATION_RECOMMENDED (Dr = 12.6 mm > RAW = 11.9 mm).",
+   "evidence": "Claim names a status the runtime cannot emit.",
+   "reviewer_required": true,
+   "reviewer_domain": "agronomy (wording)"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS36",
+   "field": "evidence_fixture[EV_DS36_2].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS38",
+   "field": "evidence_fixture[EV_DS38_1].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS53",
+   "field": "evidence_fixture[EV_DS53_3].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS54",
+   "field": "evidence_fixture[EV_DS54_1].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS54",
+   "field": "evidence_fixture[EV_DS54_2].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS62",
+   "field": "evidence_fixture[EV_DS62_2].decision_status",
+   "before": "POSTPONE_RAIN",
+   "after": "NO_IRRIGATION_NEEDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status_claim",
+   "case_id": "DS62",
+   "field": "expected_claims[C2]",
+   "before": "Mô hình FAO-56 trả về POSTPONE_RAIN và khóa an toàn mưa sẽ chặn bật bơm.",
+   "after": "Mô hình FAO-56 trả về NO_IRRIGATION_NEEDED và khóa an toàn mưa sẽ chặn bật bơm.",
+   "evidence": "Claim names a status the runtime cannot emit.",
+   "reviewer_required": true,
+   "reviewer_domain": "agronomy (wording)"
+  },
+  {
+   "change_id": "P6_decision_status",
+   "case_id": "DS65",
+   "field": "evidence_fixture[EV_DS65_3].decision_status",
+   "before": "IRRIGATION_NEEDED",
+   "after": "IRRIGATION_RECOMMENDED",
+   "evidence": "app DecisionStatus enum; rain postponement = NO_IRRIGATION_NEEDED + rain_postpone_applied.",
+   "reviewer_required": false,
+   "reviewer_domain": "data"
+  },
+  {
+   "change_id": "P6_decision_status_claim",
+   "case_id": "DS65",
+   "field": "expected_claims[C1]",
+   "before": "Độ ẩm đất 18.8%, dự báo mưa 24h là 0.0 mm và FAO-56 báo IRRIGATION_NEEDED (Dr = 13.4 > RAW = 11.9 mm, tham số chưa hiệu chuẩn).",
+   "after": "Độ ẩm đất 18.8%, dự báo mưa 24h là 0.0 mm và FAO-56 báo IRRIGATION_RECOMMENDED (Dr = 13.4 > RAW = 11.9 mm, tham số chưa hiệu chuẩn).",
+   "evidence": "Claim names a status the runtime cannot emit.",
+   "reviewer_required": true,
+   "reviewer_domain": "agronomy (wording)"
+  }
+ ]
+}

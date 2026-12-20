@@ -63,7 +63,10 @@ def qwen_env(monkeypatch):
     token = current_tool_context.set(ctx)
 
     inventory = FarmDeviceInventory(
-        farms=[FarmInventoryRecord(fid, f"Trang trại Dứa MD2 #{idx + 1}") for idx, fid in enumerate(FARM_IDS[:4])],
+        # 2026-12-20: farms carry coordinates as runtime farms do; weather for a farm without them reads
+        # farm.get first (DS16 location check), which is not what these loop-guard tests exercise.
+        farms=[FarmInventoryRecord(fid, f"Trang trại Dứa MD2 #{idx + 1}", latitude=10.82, longitude=106.62)
+               for idx, fid in enumerate(FARM_IDS[:4])],
         devices=[DeviceInventoryRecord(uuid4(), FARM_IDS[0], "Bơm chính", "pump")],
     )
     execution = NS(

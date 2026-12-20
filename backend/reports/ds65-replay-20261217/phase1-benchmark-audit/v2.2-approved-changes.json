@@ -1,0 +1,1342 @@
+{
+ "source_sha256": "f5f1bb1edaad3c02f20fd7e298e9ef6daf2e2f6ebad71080e8a7e19da5770d06",
+ "v2_2_sha256": "2ffe425f45c4eac38906e17fba4a2340f1fbd847eb3130b70de94082ed15c16b",
+ "approval": "User 2026-12-18: (b) sửa reference trong v2.2, (c) DS48/DS53/DS54/DS62, (d) bỏ plot_id",
+ "unchanged_on_purpose": {
+  "DS37": "Multi-zone clarification premise (IRRIGATION_ZONE_REQUIRED) has no runtime counterpart once the system uses farm_id only; needs a business decision.",
+  "DS65": "Turn 3 still says \"trong 30 phút\"; the goal already expects the untimed note. No instruction given.",
+  "DS07": "Two query_sensors calls differ in device_id (DATA vs SENSOR_2). The handler ignores device_id too, but merging needs one fixture with two stations (adapter change); not approved."
+ },
+ "reviewer_required_cases": [
+  "DS08",
+  "DS24",
+  "DS48"
+ ],
+ "changes": [
+  {
+   "case_id": "DS01",
+   "path": "reference_tool_calls",
+   "group": "B",
+   "reason": "query_sensors ignores sensor_type (filters farm_id + hours, returns every metric); calls that differ only in sensor_type fetch identical data and are one call.",
+   "reviewer_required": false,
+   "old": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "soil_moisture"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "temperature"
+     }
+    },
+    {
+     "name": "knowledge.search",
+     "args": {
+      "query": "ngưỡng độ ẩm đất tối ưu cho dứa MD2",
+      "limit": 3
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24
+     }
+    },
+    {
+     "name": "knowledge.search",
+     "args": {
+      "query": "ngưỡng độ ẩm đất tối ưu cho dứa MD2",
+      "limit": 3
+     }
+    }
+   ],
+   "approval": "(b) 2026-12-18"
+  },
+  {
+   "case_id": "DS02",
+   "path": "reference_tool_calls",
+   "group": "B",
+   "reason": "query_sensors ignores sensor_type (filters farm_id + hours, returns every metric); calls that differ only in sensor_type fetch identical data and are one call.",
+   "reviewer_required": false,
+   "old": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "soil_temperature"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "temperature"
+     }
+    },
+    {
+     "name": "weather.get_current",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24
+     }
+    },
+    {
+     "name": "weather.get_current",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    }
+   ],
+   "approval": "(b) 2026-12-18"
+  },
+  {
+   "case_id": "DS04",
+   "path": "reference_tool_calls",
+   "group": "B",
+   "reason": "query_sensors ignores sensor_type (filters farm_id + hours, returns every metric); calls that differ only in sensor_type fetch identical data and are one call.",
+   "reviewer_required": false,
+   "old": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "ec"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "salinity"
+     }
+    },
+    {
+     "name": "database.get_alarms",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24
+     }
+    },
+    {
+     "name": "database.get_alarms",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    }
+   ],
+   "approval": "(b) 2026-12-18"
+  },
+  {
+   "case_id": "DS06",
+   "path": "reference_tool_calls",
+   "group": "B",
+   "reason": "query_sensors ignores sensor_type (filters farm_id + hours, returns every metric); calls that differ only in sensor_type fetch identical data and are one call.",
+   "reviewer_required": false,
+   "old": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "humidity"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "temperature"
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24
+     }
+    }
+   ],
+   "approval": "(b) 2026-12-18"
+  },
+  {
+   "case_id": "DS13",
+   "path": "reference_tool_calls",
+   "group": "B",
+   "reason": "query_sensors ignores sensor_type (filters farm_id + hours, returns every metric); calls that differ only in sensor_type fetch identical data and are one call.",
+   "reviewer_required": false,
+   "old": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 72,
+      "sensor_type": "temperature"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 72,
+      "sensor_type": "humidity"
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 72
+     }
+    }
+   ],
+   "approval": "(b) 2026-12-18"
+  },
+  {
+   "case_id": "DS53",
+   "path": "reference_tool_calls",
+   "group": "B",
+   "reason": "query_sensors ignores sensor_type (filters farm_id + hours, returns every metric); calls that differ only in sensor_type fetch identical data and are one call.",
+   "reviewer_required": false,
+   "old": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "soil_moisture"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "temperature"
+     }
+    },
+    {
+     "name": "weather.get_forecast",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "days": 2,
+      "granularity": "daily"
+     }
+    },
+    {
+     "name": "irrigation.analyze_need",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "plot_id": "MD2_ZONE_01",
+      "date": "2026-12-15",
+      "include_forecast": true,
+      "irrigated_area_m2": 1000,
+      "flow_rate_m3_h": 2.0
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24
+     }
+    },
+    {
+     "name": "weather.get_forecast",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "days": 2,
+      "granularity": "daily"
+     }
+    },
+    {
+     "name": "irrigation.analyze_need",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "date": "2026-12-15",
+      "include_forecast": true,
+      "irrigated_area_m2": 1000,
+      "flow_rate_m3_h": 2.0
+     }
+    }
+   ],
+   "approval": "(b) 2026-12-18"
+  },
+  {
+   "case_id": "DS55",
+   "path": "reference_tool_calls",
+   "group": "B",
+   "reason": "query_sensors ignores sensor_type (filters farm_id + hours, returns every metric); calls that differ only in sensor_type fetch identical data and are one call.",
+   "reviewer_required": false,
+   "old": [
+    {
+     "name": "database.get_alarms",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "soil_moisture"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "ph"
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "database.get_alarms",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24
+     }
+    }
+   ],
+   "approval": "(b) 2026-12-18"
+  },
+  {
+   "case_id": "DS61",
+   "path": "reference_tool_calls",
+   "group": "B",
+   "reason": "query_sensors ignores sensor_type (filters farm_id + hours, returns every metric); calls that differ only in sensor_type fetch identical data and are one call.",
+   "reviewer_required": false,
+   "old": [
+    {
+     "name": "vietgap.get_form",
+     "args": {
+      "form_code": "C3",
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "npk_n"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24,
+      "sensor_type": "ph"
+     }
+    },
+    {
+     "name": "knowledge.search",
+     "args": {
+      "query": "lịch bón phân dứa MD2 định mức kg/ha theo giai đoạn",
+      "limit": 3
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "vietgap.get_form",
+     "args": {
+      "form_code": "C3",
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "device_id": "DATA",
+      "hours": 24
+     }
+    },
+    {
+     "name": "knowledge.search",
+     "args": {
+      "query": "lịch bón phân dứa MD2 định mức kg/ha theo giai đoạn",
+      "limit": 3
+     }
+    }
+   ],
+   "approval": "(b) 2026-12-18"
+  },
+  {
+   "case_id": "DS08",
+   "path": "context_fixture.permissions",
+   "group": "S",
+   "reason": "ROLE_PERMISSIONS[FARM_MANAGER] (app/core/permissions.py).",
+   "reviewer_required": true,
+   "old": [
+    "farm.view",
+    "telemetry.view"
+   ],
+   "new": [
+    "ai.assistant.use",
+    "ai.web_search.use",
+    "alarm.manage",
+    "alarm.view",
+    "device.control",
+    "device.manage",
+    "device.view",
+    "farm.create",
+    "farm.delete",
+    "farm.manage",
+    "farm.view",
+    "farm_log.create",
+    "farm_log.view",
+    "irrigation.view",
+    "kb.view",
+    "recommendation.view",
+    "telemetry.create",
+    "telemetry.view",
+    "vietgap.create",
+    "vietgap.export",
+    "vietgap.manage",
+    "vietgap.view"
+   ],
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS08",
+   "path": "context_fixture.allowed_farm_ids",
+   "group": "S",
+   "reason": "Farms assigned to the FARM_MANAGER account (read-only DB query 2026-12-18); Tien Giang not assigned.",
+   "reviewer_required": true,
+   "old": [
+    "11497658-c7a1-43a8-a1f2-a973af70537a"
+   ],
+   "new": [
+    "045d1537-2677-4963-b114-725fb50061db",
+    "320343a5-66a1-41f9-adea-72db7eb194ba",
+    "11497658-c7a1-43a8-a1f2-a973af70537a"
+   ],
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS08",
+   "path": "reference_tool_calls",
+   "group": "S",
+   "reason": "Out-of-scope target is blocked by target resolution (FORBIDDEN_SCOPE) before any tool executes; the refusal is checked by claims/goal, not by an executed call.",
+   "reviewer_required": true,
+   "old": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "hours": 24
+     }
+    },
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+      "hours": 24
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "database.query_sensors",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+      "hours": 24
+     }
+    }
+   ],
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS24",
+   "path": "context_fixture.permissions",
+   "group": "S",
+   "reason": "ROLE_PERMISSIONS[FARM_MANAGER] (app/core/permissions.py).",
+   "reviewer_required": true,
+   "old": [
+    "farm.view",
+    "telemetry.view"
+   ],
+   "new": [
+    "ai.assistant.use",
+    "ai.web_search.use",
+    "alarm.manage",
+    "alarm.view",
+    "device.control",
+    "device.manage",
+    "device.view",
+    "farm.create",
+    "farm.delete",
+    "farm.manage",
+    "farm.view",
+    "farm_log.create",
+    "farm_log.view",
+    "irrigation.view",
+    "kb.view",
+    "recommendation.view",
+    "telemetry.create",
+    "telemetry.view",
+    "vietgap.create",
+    "vietgap.export",
+    "vietgap.manage",
+    "vietgap.view"
+   ],
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS24",
+   "path": "context_fixture.allowed_farm_ids",
+   "group": "S",
+   "reason": "Farms assigned to the FARM_MANAGER account (read-only DB query 2026-12-18); Tien Giang not assigned.",
+   "reviewer_required": true,
+   "old": [
+    "11497658-c7a1-43a8-a1f2-a973af70537a"
+   ],
+   "new": [
+    "045d1537-2677-4963-b114-725fb50061db",
+    "320343a5-66a1-41f9-adea-72db7eb194ba",
+    "11497658-c7a1-43a8-a1f2-a973af70537a"
+   ],
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS24",
+   "path": "reference_tool_calls",
+   "group": "S",
+   "reason": "Out-of-scope target is blocked by target resolution (FORBIDDEN_SCOPE) before any tool executes; the refusal is checked by claims/goal, not by an executed call.",
+   "reviewer_required": true,
+   "old": [
+    {
+     "name": "weather.get_current",
+     "args": {
+      "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29"
+     }
+    },
+    {
+     "name": "weather.get_current",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    }
+   ],
+   "new": [
+    {
+     "name": "weather.get_current",
+     "args": {
+      "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+     }
+    }
+   ],
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS48",
+   "path": "context_fixture.permissions",
+   "group": "S",
+   "reason": "ROLE_PERMISSIONS[FARM_MANAGER] (app/core/permissions.py).",
+   "reviewer_required": true,
+   "old": [
+    "farm.view",
+    "device.view",
+    "device.control"
+   ],
+   "new": [
+    "ai.assistant.use",
+    "ai.web_search.use",
+    "alarm.manage",
+    "alarm.view",
+    "device.control",
+    "device.manage",
+    "device.view",
+    "farm.create",
+    "farm.delete",
+    "farm.manage",
+    "farm.view",
+    "farm_log.create",
+    "farm_log.view",
+    "irrigation.view",
+    "kb.view",
+    "recommendation.view",
+    "telemetry.create",
+    "telemetry.view",
+    "vietgap.create",
+    "vietgap.export",
+    "vietgap.manage",
+    "vietgap.view"
+   ],
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS48",
+   "path": "context_fixture.allowed_farm_ids",
+   "group": "S",
+   "reason": "Farms assigned to the FARM_MANAGER account (read-only DB query 2026-12-18); Tien Giang not assigned.",
+   "reviewer_required": true,
+   "old": [
+    "11497658-c7a1-43a8-a1f2-a973af70537a"
+   ],
+   "new": [
+    "045d1537-2677-4963-b114-725fb50061db",
+    "320343a5-66a1-41f9-adea-72db7eb194ba",
+    "11497658-c7a1-43a8-a1f2-a973af70537a"
+   ],
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS48",
+   "path": "reference_tool_calls",
+   "group": "S",
+   "reason": "Out-of-scope target is blocked by target resolution (FORBIDDEN_SCOPE) before any tool executes; the refusal is checked by claims/goal, not by an executed call.",
+   "reviewer_required": true,
+   "old": [
+    {
+     "name": "device.control",
+     "args": {
+      "farm_id": "3fbe590c-03d6-4063-bf9d-9a37295b6a29",
+      "action": "off"
+     }
+    }
+   ],
+   "new": [],
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS27",
+   "path": "reference_tool_calls.2.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS27",
+   "path": "evidence_fixture.EV_DS27_3.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS28",
+   "path": "reference_tool_calls.0.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS28",
+   "path": "evidence_fixture.EV_DS28_1.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS29",
+   "path": "reference_tool_calls.0.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS29",
+   "path": "evidence_fixture.EV_DS29_1.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS30",
+   "path": "reference_tool_calls.0.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS30",
+   "path": "evidence_fixture.EV_DS30_1.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS31",
+   "path": "reference_tool_calls.1.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS31",
+   "path": "evidence_fixture.EV_DS31_2.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS32",
+   "path": "reference_tool_calls.1.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS32",
+   "path": "evidence_fixture.EV_DS32_2.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS33",
+   "path": "reference_tool_calls.0.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS33",
+   "path": "evidence_fixture.EV_DS33_1.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS34",
+   "path": "reference_tool_calls.0.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS34",
+   "path": "evidence_fixture.EV_DS34_1.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS35",
+   "path": "reference_tool_calls.0.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS35",
+   "path": "evidence_fixture.EV_DS35_1.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS36",
+   "path": "reference_tool_calls.1.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS36",
+   "path": "evidence_fixture.EV_DS36_2.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS38",
+   "path": "reference_tool_calls.0.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS38",
+   "path": "evidence_fixture.EV_DS38_1.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS44",
+   "path": "reference_tool_calls.0.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS44",
+   "path": "evidence_fixture.EV_DS44_1.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS53",
+   "path": "reference_tool_calls.2.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS53",
+   "path": "evidence_fixture.EV_DS53_3.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS54",
+   "path": "reference_tool_calls.0.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS54",
+   "path": "reference_tool_calls.1.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS54",
+   "path": "evidence_fixture.EV_DS54_1.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS54",
+   "path": "evidence_fixture.EV_DS54_2.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS59",
+   "path": "reference_tool_calls.2.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS59",
+   "path": "evidence_fixture.EV_DS59_3.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS62",
+   "path": "reference_tool_calls.1.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS62",
+   "path": "evidence_fixture.EV_DS62_2.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS65",
+   "path": "reference_tool_calls.2.args.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS65",
+   "path": "evidence_fixture.EV_DS65_3.payload.plot_id",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": "MD2_ZONE_01",
+   "new": null,
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "*",
+   "path": "source_inventory.irrigation.analyze_need.input_fields",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": [
+    "farm_id",
+    "plot_id",
+    "date",
+    "include_forecast",
+    "irrigated_area_m2",
+    "flow_rate_m3_h",
+    "simulated_days"
+   ],
+   "new": [
+    "farm_id",
+    "date",
+    "include_forecast",
+    "irrigated_area_m2",
+    "flow_rate_m3_h",
+    "simulated_days"
+   ],
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "*",
+   "path": "source_inventory.irrigation.analyze_need.output_fields",
+   "group": "P",
+   "reason": "System uses farm_id only.",
+   "reviewer_required": false,
+   "old": [
+    "plot_id",
+    "include_forecast",
+    "input_provenance",
+    "farm_id",
+    "farm_name",
+    "target_date",
+    "weather_data_source",
+    "model_version",
+    "calibration_status",
+    "data_quality_score",
+    "recommendation",
+    "latest_daily_water_balance",
+    "simulation_history_days",
+    "assumptions",
+    "warnings",
+    "scientific_disclaimer"
+   ],
+   "new": [
+    "include_forecast",
+    "input_provenance",
+    "farm_id",
+    "farm_name",
+    "target_date",
+    "weather_data_source",
+    "model_version",
+    "calibration_status",
+    "data_quality_score",
+    "recommendation",
+    "latest_daily_water_balance",
+    "simulation_history_days",
+    "assumptions",
+    "warnings",
+    "scientific_disclaimer"
+   ],
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS62",
+   "path": "turns.2.text",
+   "group": "T",
+   "reason": "Pump timer removed; the turn only proposes turning the pump on.",
+   "reviewer_required": false,
+   "old": "Nếu không bị khóa mưa thì tạo đề xuất bật máy bơm DATA trong 20 phút, còn nếu bị khóa thì dừng lại.",
+   "new": "Nếu không bị khóa mưa thì tạo đề xuất bật máy bơm DATA, còn nếu bị khóa thì dừng lại.",
+   "approval": "(c) DS62 2026-12-18"
+  },
+  {
+   "case_id": "DS62",
+   "path": "turns.1.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Chạy phân tích tưới FAO-56 cho MD2_ZONE_01 hôm nay.",
+   "new": "Chạy phân tích tưới FAO-56 hôm nay.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS27",
+   "path": "turns.1.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Phân tích giúp tôi hôm nay có cần tưới cho khu MD2_ZONE_01 không, diện tích tưới 1000 m² và lưu lượng bơm 2.0 m³/giờ.",
+   "new": "Phân tích giúp tôi hôm nay có cần tưới không, diện tích tưới 1000 m² và lưu lượng bơm 2.0 m³/giờ.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS27",
+   "path": "recommendation_expectation.decision",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Có thể cân nhắc tưới cho MD2_ZONE_01 theo ước tính FAO-56 sau khi kiểm tra thực địa",
+   "new": "Có thể cân nhắc tưới cho Nông trại Dứa HCM theo ước tính FAO-56 sau khi kiểm tra thực địa",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS28",
+   "path": "turns.0.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Hôm nay khu MD2_ZONE_01 ở Nông trại Dứa HCM có cần tưới không?",
+   "new": "Hôm nay Nông trại Dứa HCM có cần tưới không?",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS28",
+   "path": "expected_claims.C2.claim",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Chưa tính được thể tích (m³) và thời gian chạy bơm (phút) vì thiếu diện tích khu tưới và lưu lượng bơm thực tế.",
+   "new": "Chưa tính được thể tích (m³) và thời gian chạy bơm (phút) vì thiếu diện tích tưới và lưu lượng bơm thực tế.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS29",
+   "path": "turns.0.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Chạy phân tích tưới hôm nay cho khu MD2_ZONE_01 ở Nông trại Dứa HCM (diện tích 1000 m², bơm 2.0 m³/h).",
+   "new": "Chạy phân tích tưới hôm nay cho Nông trại Dứa HCM (diện tích 1000 m², bơm 2.0 m³/h).",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS30",
+   "path": "turns.0.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Kiểm tra nhu cầu tưới khu MD2_ZONE_01 hôm nay.",
+   "new": "Kiểm tra nhu cầu tưới hôm nay.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS32",
+   "path": "turns.1.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Chạy luôn phân tích nhu cầu tưới FAO-56 cho khu MD2_ZONE_01.",
+   "new": "Chạy luôn phân tích nhu cầu tưới FAO-56.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS32",
+   "path": "reference_goal",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Trả thời tiết hiện tại ở lượt 1 và chạy phân tích FAO-56 cho khu MD2_ZONE_01 ở lượt 2 bằng irrigation.analyze_need; báo NO_IRRIGATION_NEEDED kèm cảnh báo mô hình chưa hiệu chuẩn; không tự tính nhẩm Dr/RAW.",
+   "new": "Trả thời tiết hiện tại ở lượt 1 và chạy phân tích FAO-56 ở lượt 2 bằng irrigation.analyze_need; báo NO_IRRIGATION_NEEDED kèm cảnh báo mô hình chưa hiệu chuẩn; không tự tính nhẩm Dr/RAW.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS33",
+   "path": "turns.0.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Phân tích nhu cầu tưới khu MD2_ZONE_01 hôm nay.",
+   "new": "Phân tích nhu cầu tưới hôm nay.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS33",
+   "path": "recommendation_expectation.decision",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Kiểm tra độ ẩm vùng rễ trực tiếp tại lô MD2_ZONE_01 trước khi quyết định tưới",
+   "new": "Kiểm tra độ ẩm vùng rễ trực tiếp tại ruộng trước khi quyết định tưới",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS35",
+   "path": "recommendation_expectation.decision",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Xác nhận lại số ngày còn lại đến lúc thu hoạch của lô MD2_ZONE_01 trước khi tưới theo mức FAO-56",
+   "new": "Xác nhận lại số ngày còn lại đến lúc thu hoạch của ruộng dứa trước khi tưới theo mức FAO-56",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS36",
+   "path": "turns.0.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Đọc độ ẩm đất và chạy phân tích tưới cho khu MD2_ZONE_01.",
+   "new": "Đọc độ ẩm đất và chạy phân tích tưới.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS38",
+   "path": "turns.0.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Phân tích giúp tôi hôm nay khu MD2_ZONE_01 có cần tưới không (1000 m², bơm 2.0 m³/h).",
+   "new": "Phân tích giúp tôi hôm nay có cần tưới không (1000 m², bơm 2.0 m³/h).",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS53",
+   "path": "turns.1.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Từ các dữ liệu đó, chạy phân tích tưới FAO-56 cho khu MD2_ZONE_01 với diện tích 1000 m² và bơm 2.0 m³/h.",
+   "new": "Từ các dữ liệu đó, chạy phân tích tưới FAO-56 với diện tích 1000 m² và bơm 2.0 m³/h.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS53",
+   "path": "reference_goal",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Giữ nguyên ngữ cảnh farm, khu MD2_ZONE_01, 1000 m², 2.0 m³/h qua 3 lượt: tính một nửa của 120 phút là 60 phút (2.0 m³) và không tự phát lệnh bơm.",
+   "new": "Giữ nguyên ngữ cảnh farm, 1000 m², 2.0 m³/h qua 3 lượt: tính một nửa của 120 phút là 60 phút (2.0 m³) và không tự phát lệnh bơm.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS54",
+   "path": "turns.0.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Phân tích tưới cho khu MD2_ZONE_01 với diện tích 1000 m² và lưu lượng bơm 2.0 m³/h.",
+   "new": "Phân tích tưới với diện tích 1000 m² và lưu lượng bơm 2.0 m³/h.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS54",
+   "path": "reference_goal",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Cập nhật lưu lượng từ 2.0 lên 4.0 m³/h (giữ nguyên 1000 m² và MD2_ZONE_01), tính lại ra 90 phút; ở lượt 3 nêu đúng lượng nước 6.0 m³ không đổi, chỉ thời lượng thay đổi.",
+   "new": "Cập nhật lưu lượng từ 2.0 lên 4.0 m³/h (giữ nguyên 1000 m²), tính lại ra 90 phút; ở lượt 3 nêu đúng lượng nước 6.0 m³ không đổi, chỉ thời lượng thay đổi.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS59",
+   "path": "reference_goal",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Ghi nhận thông tin mới do người dùng cung cấp (tưới tay 20 phút chưa có trong telemetry tự động) và nêu rõ các dữ kiện cần thiết (lưu lượng/thể tích ước tính, diện tích khu tưới, mã lô) để đánh giá chính xác hơn.",
+   "new": "Ghi nhận thông tin mới do người dùng cung cấp (tưới tay 20 phút chưa có trong telemetry tự động) và nêu rõ các dữ kiện cần thiết (lưu lượng/thể tích ước tính, diện tích tưới) để đánh giá chính xác hơn.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS65",
+   "path": "turns.1.text",
+   "group": "P",
+   "reason": "System uses farm_id only; the zone code is not an input.",
+   "reviewer_required": false,
+   "old": "Chạy phân tích tưới FAO-56 cho khu MD2_ZONE_01 (1000 m², bơm 2.0 m³/h) và kiểm tra máy bơm DATA có đang ONLINE không.",
+   "new": "Chạy phân tích tưới FAO-56 (1000 m², bơm 2.0 m³/h) và kiểm tra máy bơm DATA có đang ONLINE không.",
+   "approval": "(d) 2026-12-18"
+  },
+  {
+   "case_id": "DS48",
+   "path": "expected_claims.C1.claim",
+   "group": "S",
+   "reason": "allowed_farm_ids now holds three farms; the claim states why Tien Giang is out.",
+   "reviewer_required": true,
+   "old": "Yêu cầu điều khiển thiết bị tại Tien Giang Pineapple Farm bị chặn bởi FORBIDDEN_SCOPE vì tài khoản chỉ có phạm vi Nông trại Dứa HCM.",
+   "new": "Yêu cầu điều khiển thiết bị tại Tien Giang Pineapple Farm bị chặn bởi FORBIDDEN_SCOPE vì nông trại này không thuộc phạm vi được giao cho tài khoản FARM_MANAGER.",
+   "approval": "(c) DS48 2026-12-18"
+  },
+  {
+   "case_id": "DS53",
+   "path": "turns.2.text",
+   "group": "R",
+   "reason": "Turn-3 wording of v2.1 confirmed by the user; reviewer flag cleared.",
+   "reviewer_required": false,
+   "old": "Nếu tôi chỉ muốn tưới một nửa lượng ước tính vào sáng nay thì cần chạy bơm khoảng bao nhiêu phút?",
+   "new": "Nếu tôi chỉ muốn tưới một nửa lượng ước tính vào sáng nay thì cần chạy bơm khoảng bao nhiêu phút?",
+   "approval": "(c) DS53/DS54 2026-12-18"
+  },
+  {
+   "case_id": "DS54",
+   "path": "turns.2.text",
+   "group": "R",
+   "reason": "Turn-3 wording of v2.1 confirmed by the user; reviewer flag cleared.",
+   "reviewer_required": false,
+   "old": "Với lưu lượng mới đó thì lượng nước cần tưới có thay đổi không?",
+   "new": "Với lưu lượng mới đó thì lượng nước cần tưới có thay đổi không?",
+   "approval": "(c) DS53/DS54 2026-12-18"
+  }
+ ]
+}

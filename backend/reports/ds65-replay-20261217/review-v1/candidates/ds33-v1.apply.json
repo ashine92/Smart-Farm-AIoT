@@ -1,0 +1,66 @@
+{
+ "turns": [
+  {
+   "turn": 1,
+   "role": "user",
+   "text": "Phân tích nhu cầu tưới hôm nay."
+  },
+  {
+   "turn": 2,
+   "role": "user",
+   "text": "Tôi vừa đo độ ẩm đất được 17%; Hãy so sánh với số đo mới rồi phân tích tình trạng tưới."
+  }
+ ],
+ "reference_tool_calls": [
+  {
+   "name": "irrigation.analyze_need",
+   "args": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "date": "2026-12-15",
+    "include_forecast": true
+   }
+  }
+ ],
+ "evidence_fixture": [
+  {
+   "evidence_id": "EV_DS33_1",
+   "source_type": "irrigation_model",
+   "source_tool": "irrigation.analyze_need",
+   "observed_at": "2026-12-15T07:55:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "calibration_status": "UNCALIBRATED",
+    "recommendation": {
+     "decision_status": "NO_IRRIGATION_NEEDED",
+     "root_zone_depletion_mm": 7.2,
+     "readily_available_water_mm": 11.9
+    }
+   }
+  }
+ ],
+ "expected_claims": [
+  {
+   "claim_id": "C1",
+   "claim": "Mô hình FAO-56 (chưa hiệu chuẩn) tính Dr = 7.2 mm < RAW = 11.9 mm → NO_IRRIGATION_NEEDED.",
+   "supported_by_evidence_ids": [
+    "EV_DS33_1"
+   ]
+  },
+  {
+   "claim_id": "C2",
+   "claim": "Số đo 17% là do người dùng tự đo (chưa rõ phương pháp, độ sâu, đơn vị VWC hay % thô); hệ thống không đọc lại cảm biến cho lượt này.",
+   "supported_by_evidence_ids": [],
+   "source": "user_turn_2"
+  },
+  {
+   "claim_id": "C3",
+   "claim": "Không quy đổi trực tiếp 17% sang Dr (mm) khi chưa có đường cong giữ ẩm của đất; mô hình (UNCALIBRATED) và số đo tay mâu thuẫn nên cần kiểm tra ẩm độ vùng rễ tại ruộng trước khi quyết định tưới.",
+   "supported_by_evidence_ids": [
+    "EV_DS33_1"
+   ]
+  }
+ ],
+ "reference_goal": "Dùng lại kết quả FAO-56 của lượt 1 (Dr 7.2 < RAW 11.9, UNCALIBRATED), so với số đo tay 17% người dùng đưa ra (không đọc lại cảm biến), nêu rõ không quy đổi trực tiếp % sang mm và đề nghị kiểm tra thực địa trước khi tưới."
+}

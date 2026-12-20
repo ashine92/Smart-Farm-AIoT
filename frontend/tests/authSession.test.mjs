@@ -180,3 +180,18 @@ test('temporary refresh outage preserves a valid session and never replays the r
     assert.equal(attempts,1);assert.equal(hasActiveSession(),true);dispose();
   } finally {axios.post=post;api.defaults.adapter=adapter;}
 });
+
+test('API validation failures preserve backend detail for form error handling', async () => {
+  saveAuthSession(tokens(now / 1000 + 10800));
+  const adapter = api.defaults.adapter;
+  const data = { detail: [{ loc: ['body', 'name'], msg: 'Name is required' }] };
+  api.defaults.adapter = async config => { throw new AxiosError('Validation failed', '422', config, null, { status: 422, data }); };
+  try {
+    await assert.rejects(api.post('/farms', {}), error => {
+      assert.equal(error.response.status, 422);
+      assert.deepEqual(error.response.data, data);
+      assert.match(error.message, /Name is required/);
+      return true;
+    });
+  } finally { api.defaults.adapter = adapter; }
+});

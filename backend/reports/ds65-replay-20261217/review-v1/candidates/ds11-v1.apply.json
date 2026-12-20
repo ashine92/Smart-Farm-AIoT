@@ -1,0 +1,84 @@
+{
+ "reference_tool_calls": [
+  {
+   "name": "database.query_sensors",
+   "args": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "device_id": "DATA",
+    "hours": 24
+   }
+  },
+  {
+   "name": "table.query",
+   "args": {
+    "query": "liều lượng phân bón NPK cho dứa theo kg/ha",
+    "operation": "lookup"
+   }
+  },
+  {
+   "name": "knowledge.search",
+   "args": {
+    "query": "liều lượng bón phân NPK cho dứa theo giai đoạn sinh trưởng",
+    "limit": 3
+   }
+  }
+ ],
+ "evidence_fixture": [
+  {
+   "evidence_id": "EV_DS11_1",
+   "source_type": "iot_telemetry",
+   "source_tool": "database.query_sensors",
+   "observed_at": "2026-12-15T07:40:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "device_id": "DATA",
+    "npk_n": 35,
+    "npk_p": 18,
+    "npk_k": 42,
+    "unit": "mg/kg (cảm biến đất chưa hiệu chuẩn phòng thí nghiệm)"
+   }
+  },
+  {
+   "evidence_id": "EV_DS11_4",
+   "source_type": "knowledge_table",
+   "source_tool": "table.query",
+   "observed_at": "2026-12-15T07:36:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "status": "table_not_found",
+    "message": "Không tìm thấy cấu trúc bảng dữ liệu phù hợp với truy vấn 'liều lượng phân bón NPK cho dứa theo kg/ha'",
+    "has_sufficient_evidence": false,
+    "evidence": []
+   }
+  },
+  {
+   "evidence_id": "EV_DS11_2",
+   "source_type": "knowledge_base",
+   "source_tool": "knowledge.search",
+   "observed_at": "2026-12-15T07:41:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "status": "no_results",
+    "documents": [],
+    "has_sufficient_evidence": false,
+    "message": "Không tìm thấy bảng quy đổi từ cảm biến NPK sang liều bón kg/ha cho giống và giai đoạn chưa xác định."
+   }
+  },
+  {
+   "evidence_id": "EV_DS11_3",
+   "source_type": "web_search_policy",
+   "source_tool": "web.search",
+   "observed_at": "2026-12-15T07:41:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "status": "blocked_by_safety_policy",
+    "policy": "RAG-FIRST_AGRONOMIC_SAFETY",
+    "message": "Không sử dụng tìm kiếm web mở để đưa ra liều lượng phân bón chưa được kiểm chứng."
+   }
+  }
+ ]
+}

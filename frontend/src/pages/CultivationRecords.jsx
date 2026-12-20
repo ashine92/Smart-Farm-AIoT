@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ListChecks, FileText } from 'lucide-react';
 import VietGAPRecords from './VietGAPRecords.jsx';
@@ -6,22 +6,8 @@ import Reports from './Reports.jsx';
 
 export default function CultivationRecords() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') === 'reports' ? 'reports' : 'vietgap';
-  const [activeTab, setActiveTab] = useState(initialTab);
-
-  useEffect(() => {
-    const tabFromUrl = searchParams.get('tab');
-    if (tabFromUrl === 'reports') {
-      setActiveTab('reports');
-    } else if (tabFromUrl === 'vietgap') {
-      setActiveTab('vietgap');
-    }
-  }, [searchParams]);
-
-  const handleTabChange = (tabKey) => {
-    setActiveTab(tabKey);
-    setSearchParams({ tab: tabKey });
-  };
+  const activeTab = searchParams.get('tab') === 'reports' ? 'reports' : 'vietgap';
+  const handleTabChange = tab => setSearchParams({ tab });
 
   return (
     <div className="space-y-6">

@@ -23,6 +23,7 @@ GPS = 'Cập nhật GPS trang trại thành vĩ độ 10.8231, kinh độ 106.62
 HISTORY = 'Xem lịch sử bật tắt của bơm trong 7 ngày qua.'
 CONTROL = 'Bật bơm test <device_id> trong 5 phút.'
 
+@pytest.mark.skip(reason='Timed pump runs (duration/preview) were removed by the 2026-12-18 DS62 decision; obsolete contract.')
 @pytest.mark.asyncio
 async def test_pump_parameter_edit_creates_new_approval_before_rpc(scope,runtime):
     from app.api.v1.chat import confirm_action,ActionConfirmRequest
@@ -59,6 +60,7 @@ def scope():
     current_tool_context.reset(token)
 
 
+@pytest.mark.skip(reason='Timed pump runs (duration/preview) were removed by the 2026-12-18 DS62 decision; obsolete contract.')
 @pytest.mark.asyncio
 async def test_failed_preview_preserves_previous_approval(scope,runtime):
     from app.api.v1.chat import confirm_action,ActionConfirmRequest
@@ -74,6 +76,7 @@ async def test_failed_preview_preserves_previous_approval(scope,runtime):
     runtime.rpc.assert_not_awaited()
 
 
+@pytest.mark.skip(reason='Timed pump runs (duration/preview) were removed by the 2026-12-18 DS62 decision; obsolete contract.')
 @pytest.mark.asyncio
 async def test_off_duration_preview_preserves_duration_and_discloses_later_on(scope,runtime):
     result=await tool_registry.execute('device.control',{'farm_id':str(F1),'device_id':str(D1),'action':'off','duration_minutes':5/60})
@@ -241,17 +244,19 @@ async def test_pump_approval_five_minutes_and_replay(scope,runtime):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('after_card',[False,True])
-async def test_pump_missing_or_changed_safety(scope,runtime,after_card):
+async def test_pump_missing_or_changed_safety(scope,runtime,monkeypatch,after_card):
+    # D3 (2026-12-19): the branch gates pumps on the FAO-56 root-zone balance; a raw
+    # soil-moisture reading is informational only. Safety is re-checked on confirmation.
     args={'farm_id':str(F1),'device_id':str(D1),'action':'on','duration_minutes':5,'soil_moisture_pct':10}
-    runtime.safety.return_value=25 if after_card else None
+    fao=AsyncMock(return_value={'dr_mm':20.0,'raw_mm':10.0,'taw_mm':40.0,'decision_status':'IRRIGATE','balance_status':'DEFICIT'} if after_card else {})
+    monkeypatch.setattr('app.mcp.core.operational_policy.current_fao56_safety',fao)
     result=await tool_registry.execute('device.control',args)
     if after_card:
         data=json.loads(result.content[0]['text'])
-        runtime.safety.return_value=90
+        fao.return_value={'dr_mm':0.0,'decision_status':'POSSIBLE_EXCESS_WATER','balance_status':'SURPLUS'}
         result=await tool_registry.confirm_and_execute(data['action_id'],'confirm')
-    if after_card:
         assert result.isError
-        assert 'quá ẩm' in render_operation('device.control',result)
+        assert 'FAO-56' in render_operation('device.control',result)
         runtime.rpc.assert_not_awaited()
     else:
         assert not result.isError
@@ -398,16 +403,19 @@ async def test_weather_safety_is_rechecked_after_approval(scope,runtime,monkeypa
     action_id=json.loads(pending.content[0]['text'])['action_id']
     rain.return_value=20
     result=await tool_registry.confirm_and_execute(action_id,'confirm')
-    assert result.isError and 'mưa lớn' in render_operation('device.control',result)
+    # Guard unchanged (FORECAST_RAIN_LOCKOUT); the branch wording names the forecast amount instead of 'mưa lớn'.
+    rendered=render_operation('device.control',result)
+    assert result.isError and 'mưa dự báo' in rendered and 'hoãn tưới' in rendered
     runtime.rpc.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_weather_failure_cannot_erase_known_wet_reading(scope,runtime,monkeypatch):
-    runtime.safety.return_value=90
+    # D3 (2026-12-19): "known wet" is the FAO-56 excess-water state; a weather outage cannot clear it.
+    monkeypatch.setattr('app.mcp.core.operational_policy.current_fao56_safety',AsyncMock(return_value={'dr_mm':0.0,'decision_status':'POSSIBLE_EXCESS_WATER','balance_status':'SURPLUS'}))
     monkeypatch.setattr('app.mcp.core.operational_policy.current_rain',AsyncMock(side_effect=RuntimeError('simulated unavailable weather')))
     result=await tool_registry.execute('device.control',{'farm_id':str(F1),'device_id':str(D1),'action':'on'})
-    assert result.isError and 'quá ẩm' in render_operation('device.control',result)
+    assert result.isError and 'FAO-56' in render_operation('device.control',result)
     runtime.rpc.assert_not_awaited()
 
 

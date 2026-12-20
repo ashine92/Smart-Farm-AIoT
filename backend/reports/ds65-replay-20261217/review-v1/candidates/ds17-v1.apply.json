@@ -1,0 +1,54 @@
+{
+ "reference_tool_calls": [
+  {
+   "name": "weather.get_current",
+   "args": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+   }
+  },
+  {
+   "name": "knowledge.search",
+   "args": {
+    "query": "điều kiện thời tiết phù hợp để bón phân thúc cho dứa",
+    "limit": 3
+   }
+  }
+ ],
+ "evidence_fixture": [
+  {
+   "evidence_id": "EV_DS17_1",
+   "source_type": "weather_current",
+   "source_tool": "weather.get_current",
+   "observed_at": "2026-12-15T04:00:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "stale",
+   "payload": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "temperature": 25.2,
+    "rainfall": 0.0,
+    "cache": true,
+    "cache_age_seconds": 14400,
+    "cache_freshness_limit_seconds": 1800,
+    "warnings": [
+     "Cache thời tiết đã cũ so với ngưỡng WeatherService; không coi là quan trắc hiện tại tại ruộng."
+    ]
+   }
+  },
+  {
+   "evidence_id": "EV_DS17_2",
+   "source_type": "knowledge_base",
+   "source_tool": "knowledge.search",
+   "observed_at": "2026-12-15T08:00:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "status": "no_results",
+    "query": "điều kiện thời tiết phù hợp để bón phân thúc cho dứa",
+    "documents": [],
+    "evidence": [],
+    "has_sufficient_evidence": false,
+    "message": "Không tìm thấy tài liệu đã duyệt về điều kiện thời tiết để bón phân thúc cho dứa."
+   }
+  }
+ ]
+}

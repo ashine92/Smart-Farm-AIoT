@@ -6,6 +6,7 @@ import {
   Loader2, FileDown, Layers, Eye
 } from 'lucide-react';
 import api from '../lib/api';
+import { downloadFile } from '../lib/downloadFile';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import MarkdownRenderer from '../components/MarkdownRenderer';
@@ -234,21 +235,7 @@ export default function ReviewQueue() {
   const handleDownloadOriginal = async () => {
     if (!selectedDoc) return;
     try {
-      const response = await fetch(`/api/v1/knowledge/documents/${selectedDoc.id}/original-file`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        }
-      });
-      if (!response.ok) {
-        throw new Error('Download failed');
-      }
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = selectedDoc.metadata?.filename || selectedDoc.title || 'original-file';
-      a.click();
-      window.URL.revokeObjectURL(url);
+      await downloadFile(api, `/knowledge/documents/${selectedDoc.id}/original-file`, selectedDoc.metadata?.filename || selectedDoc.title || 'original-file');
     } catch (error) {
       toast.error('Không thể tải file gốc: ' + error.message);
     }

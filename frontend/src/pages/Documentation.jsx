@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -15,19 +15,10 @@ import AIObservability from './AIObservability';
 
 export default function Documentation() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabFromUrl = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState(tabFromUrl || 'agronomy');
-
-  useEffect(() => {
-    if (tabFromUrl && tabFromUrl !== activeTab) {
-      setActiveTab(tabFromUrl);
-    }
-  }, [tabFromUrl]);
-
-  const handleTabChange = (tabId) => {
-    setActiveTab(tabId);
-    setSearchParams({ tab: tabId });
-  };
+  const requestedTab = searchParams.get('tab');
+  const allowedTabs = ['agronomy', 'evaluation', 'observability', 'tools', 'mcp', 'notion', 'google', 'safety'];
+  const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : 'agronomy';
+  const handleTabChange = tab => setSearchParams({ tab });
 
   const tabs = [
     { id: 'agronomy', label: 'Cẩm nang Dứa MD2 & FAO-56', icon: Droplet },
@@ -467,7 +458,7 @@ export default function Documentation() {
                   </div>
                 </div>
                 <button
-                  onClick={() => setActiveTab('notion')}
+                  onClick={() => handleTabChange('notion')}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium transition-colors"
                 >
                   Mở Cẩm nang Notion MCP <ArrowRight size={13} />

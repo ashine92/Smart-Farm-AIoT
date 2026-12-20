@@ -106,7 +106,9 @@ def lexical_evidence(
     if not q_tokens or not chunks or limit <= 0:
         return []
 
-    items = list(chunks.values())
+    # Accept both scope shapes: {"doc_id","chunk_id"} (this loader) and {"document_id"} keyed by chunk id.
+    items = [{**item, "chunk_id": item.get("chunk_id") or str(key),
+              "doc_id": item.get("doc_id") or item.get("document_id")} for key, item in chunks.items()]
     tokenized_docs: List[List[str]] = []
     doc_freqs: Dict[str, int] = {}
     q_unique = set(q_tokens)

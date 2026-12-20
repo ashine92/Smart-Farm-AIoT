@@ -1,0 +1,92 @@
+{
+ "reference_tool_calls": [
+  {
+   "name": "weather.get_current",
+   "args": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a"
+   }
+  },
+  {
+   "name": "weather.get_forecast",
+   "args": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "granularity": "hourly",
+    "hours_ahead": 12
+   }
+  },
+  {
+   "name": "knowledge.search",
+   "args": {
+    "query": "điều kiện gió và thời điểm phù hợp để phun phân bón lá cho dứa",
+    "limit": 3
+   }
+  }
+ ],
+ "evidence_fixture": [
+  {
+   "evidence_id": "EV_DS21_1",
+   "source_type": "weather_current",
+   "source_tool": "weather.get_current",
+   "observed_at": "2026-12-15T07:50:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "wind_speed": 28.1,
+    "wind_speed_10m_ms": 7.8,
+    "units": {
+     "wind_speed": "km/h",
+     "wind_speed_10m_ms": "m/s",
+     "temperature": "°C"
+    },
+    "temperature": 30.0
+   }
+  },
+  {
+   "evidence_id": "EV_DS21_2",
+   "source_type": "weather_forecast",
+   "source_tool": "weather.get_forecast",
+   "observed_at": "2026-12-15T07:50:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "farm_id": "11497658-c7a1-43a8-a1f2-a973af70537a",
+    "granularity": "hourly",
+    "hours_ahead": 12,
+    "hourly": [
+     {
+      "time": "2026-12-15T10:00+07:00",
+      "wind_speed_ms": 8.5,
+      "precipitation_mm": 0.0
+     },
+     {
+      "time": "2026-12-15T11:00+07:00",
+      "wind_speed_ms": 9.1,
+      "precipitation_mm": 0.0
+     },
+     {
+      "time": "2026-12-15T16:00+07:00",
+      "wind_speed_ms": 3.0,
+      "precipitation_mm": 0.0
+     }
+    ]
+   }
+  },
+  {
+   "evidence_id": "EV_DS21_3",
+   "source_type": "knowledge_base",
+   "source_tool": "knowledge.search",
+   "observed_at": "2026-12-15T07:50:00+07:00",
+   "data_mode": "SIMULATED",
+   "freshness_status": "fresh",
+   "payload": {
+    "status": "no_results",
+    "query": "điều kiện gió và thời điểm phù hợp để phun phân bón lá cho dứa",
+    "documents": [],
+    "evidence": [],
+    "has_sufficient_evidence": false,
+    "message": "Không tìm thấy tài liệu đã duyệt về điều kiện gió khi phun phân bón lá cho dứa."
+   }
+  }
+ ]
+}

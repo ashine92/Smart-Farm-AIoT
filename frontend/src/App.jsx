@@ -47,6 +47,12 @@ function SessionLifecycle() {
   return null;
 }
 
+function LegacyReportsRoute() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search); params.set('tab', 'reports');
+  return <Navigate to={`/app/cultivation-records?${params}`} replace />;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -81,7 +87,7 @@ export default function App() {
             {/* Consolidated 1: Hồ sơ canh tác */}
             <Route path="cultivation-records" element={<CultivationRecords />} />
             <Route path="vietgap" element={<Navigate to="/app/cultivation-records?tab=vietgap" replace />} />
-            <Route path="reports" element={<Navigate to="/app/cultivation-records?tab=reports" replace />} />
+            <Route path="reports" element={<LegacyReportsRoute />} />
 
             {/* Consolidated 2: Thông báo (In-app + Email alerts) */}
             <Route path="notifications" element={<Notifications />} />
@@ -106,7 +112,7 @@ export default function App() {
           <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
           <Route path="/chat" element={<Navigate to="/app/chat" replace />} />
           <Route path="/devices" element={<Navigate to="/app/dashboard?tab=devices" replace />} />
-          <Route path="/analytics" element={<Navigate to="/app/dashboard" replace />} />
+          <Route path="/analytics" element={<Navigate to="/app/dashboard?tab=analytics" replace />} />
           <Route path="/docs" element={<Navigate to="/app/docs" replace />} />
           <Route path="/knowledge" element={<Navigate to="/app/knowledge" replace />} />
           

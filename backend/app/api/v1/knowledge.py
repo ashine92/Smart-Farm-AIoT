@@ -1756,6 +1756,15 @@ from datetime import datetime
 class ApprovalRequest(BaseModel):
     decision: str  # "APPROVE", "DENY"
     note: Optional[str] = None
+    expected_hash: Optional[str] = None  # md5 of the normalized markdown the reviewer opened
+
+
+def _review_hash(path: Optional[str]) -> Optional[str]:
+    """md5 of the normalized markdown exactly as the reviewer sees it (GET normalized-content)."""
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, "r", encoding="utf-8") as f:
+        return hashlib.md5(f.read().encode("utf-8")).hexdigest()
 
 
 async def _run_publishing_phase_2(document_id: uuid.UUID):
@@ -1781,7 +1790,18 @@ async def approve_document(
     doc = await db.get(KnowledgeDocument, document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-        
+    # Separation of duties: the uploader never reviews the same document.
+    if doc.uploaded_by_user_id is not None and str(doc.uploaded_by_user_id) == str(current_user.id):
+        raise HTTPException(status_code=403, detail="SoD: người tải lên không tự duyệt cùng tài liệu.")
+    reviewed_bytes = None
+    if request.decision == "APPROVE":
+        current_hash = _review_hash(doc.normalized_markdown_path)
+        if current_hash is None:
+            raise HTTPException(status_code=409, detail="Chưa có nội dung trích xuất để duyệt.")
+        if not request.expected_hash or request.expected_hash != current_hash:
+            raise HTTPException(status_code=409, detail="Nội dung đã thay đổi hoặc chưa được mở để kiểm tra. Hãy tải lại trước khi duyệt.")
+        reviewed_bytes = Path(doc.normalized_markdown_path).read_bytes()
+
     doc.reviewed_by_user_id = current_user.id
     doc.reviewed_at = datetime.utcnow()
     doc.review_note = request.note
@@ -1790,10 +1810,12 @@ async def approve_document(
         from sqlalchemy import func
         from app.models.enums import TrustTier
         doc.approval_status = ApprovalStatus.APPROVED
-        doc.publication_status = PublicationStatus.PUBLISHED
+        # Published only by phase 2 after the approved bytes are re-verified and indexed.
+        doc.publication_status = PublicationStatus.DRAFT
         doc.trust_tier = TrustTier.GOLD_VERIFIED.value
-        doc.published_at = datetime.utcnow()
         meta = dict(doc.metadata_ or {})
+        meta["approved_content_hash"] = hashlib.sha256(reviewed_bytes).hexdigest()
+        meta["approved_version"] = doc.version
         meta["trust_tier"] = TrustTier.GOLD_VERIFIED.value
         doc.metadata_ = meta
 
@@ -1812,7 +1834,7 @@ async def approve_document(
         background_tasks.add_task(_run_publishing_phase_2, doc.id)
         return {
             "status": "success",
-            "message": "Document approved by Expert and immediately published.",
+            "message": "Document approved by Expert; publishing after index verification.",
             "document_id": str(doc.id),
             "approval_status": doc.approval_status.value,
             "publication_status": doc.publication_status.value,
@@ -1881,7 +1903,7 @@ async def get_normalized_content(
         
     return {
         "content": content,
-        "content_hash": doc.content_hash,
+        "content_hash": hashlib.md5(content.encode('utf-8')).hexdigest(),
         "updated_at": doc.updated_at.isoformat() if doc.updated_at else None
     }
 
@@ -1911,7 +1933,7 @@ async def update_normalized_content(
         raise HTTPException(status_code=404, detail="Normalized content file not found. Document might still be processing or failed.")
 
     # Concurrency check
-    if body.expected_hash and doc.content_hash and body.expected_hash != doc.content_hash:
+    if body.expected_hash and body.expected_hash != _review_hash(doc.normalized_markdown_path):
         raise HTTPException(status_code=409, detail="Document has been modified by someone else since you opened it. Please reload.")
         
     with open(doc.normalized_markdown_path, "w", encoding="utf-8") as f:
@@ -1950,6 +1972,7 @@ async def update_normalized_content(
     # If the document was previously verified, editing it moves it back to PENDING_APPROVAL
     if doc.approval_status == ApprovalStatus.APPROVED:
         doc.approval_status = ApprovalStatus.PENDING_APPROVAL
+        doc.metadata_ = {**(doc.metadata_ or {}), 'approved_content_hash': None}
         # Note: We keep the old generation active in Qdrant until reverified, 
         # so we don't necessarily need to touch embedding_status here unless we want to mark it stale
         

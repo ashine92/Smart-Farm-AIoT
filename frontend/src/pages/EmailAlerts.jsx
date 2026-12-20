@@ -137,7 +137,10 @@ export default function EmailAlerts() {
     const code = query.get('code');
     const state = query.get('state');
     if (code && state) {
-      window.history.replaceState({}, document.title, window.location.pathname);
+      query.delete('code');
+      query.delete('state');
+      query.set('tab', 'email');
+      window.history.replaceState(window.history.state, document.title, `${window.location.pathname}?${query}`);
       handleOAuthCallback(code, state);
     }
   }, []);
