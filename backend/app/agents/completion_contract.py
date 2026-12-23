@@ -77,6 +77,21 @@ def required_outcome(part):
     if is_device_status_question(part): return 'device_inventory'
     return None
 
+def _rain_total_answers(part, data):
+    """A rain question is answered by a rain total the source returned for at least the requested horizon,
+    even when the hourly series is incomplete (the total is the source's own aggregate, not summed here)."""
+    import re as _re
+    from app.agents.action_contract import words as _words
+    if not _re.search(r'\b(?:mua|rain)\b', _words(part or '')):
+        return False
+    requested = (data.get('coverage') or {}).get('requested') or data.get('hours_ahead')
+    for key, value in data.items():
+        m = _re.fullmatch(r'total_rain_(\d+)h_mm', str(key))
+        if m and isinstance(value, (int, float)) and (not requested or int(m[1]) >= int(requested)):
+            return True
+    return False
+
+
 def satisfies(part, operation, data):
     expected=required_outcome(part)
     if not expected:
@@ -86,7 +101,7 @@ def satisfies(part, operation, data):
     if expected=='content_summary':return operation=='document_read' and isinstance(data,dict) and data.get('read_scope')=='ordered_chunks' and bool(data.get('chunks'))
     if expected!=operation:return False
     if not isinstance(data,dict):return expected in {'sensor_read','alarm_read','device_inventory'} and isinstance(data,list)
-    if data.get('coverage',{}).get('complete') is False:return False
+    if data.get('coverage',{}).get('complete') is False and not _rain_total_answers(part,data):return False
     if data.get('status') in {'clarification_required','not_found','skipped','MISSING_FIELDS'}:return False
     if expected=='document_read':return data.get('read_scope')=='ordered_chunks' and 'chunks' in data
     if expected=='report_create':return data.get('status')=='success' and bool(data.get('download_url'))

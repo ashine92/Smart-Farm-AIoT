@@ -1145,7 +1145,7 @@ class ModelTurn:
 
     # 2026-12-20 (DS12): record kinds the user names unambiguously; each must be read in the turn
     # before it completes. "cảnh báo"/"thông báo" alone are too common in prose to count.
-    BACKEND_CONTINUATIONS = frozenset({'CONTINUES_PAUSED_TARGET', 'CONDITION_MET_IRRIGATION'})
+    BACKEND_CONTINUATIONS = frozenset({'CONTINUES_PAUSED_TARGET', 'CONDITION_MET_IRRIGATION', 'CONDITION_MET_NO_RAIN_LOCK'})
     NAMED_READ_KINDS = frozenset({'farm_profile', 'device_inventory', 'alarm_read', 'record_form', 'record_completeness'})
     NAMED_RECORD_CUES = {'notification_list': re.compile(r'\b(?:chua doc|hop thu|thong bao (?:moi|chua))\b')}
 
@@ -1251,6 +1251,11 @@ class ModelTurn:
 
     _IRRIGATION_CONDITION = re.compile(r'^(?:neu|if)\s+(?:can tuoi|nen tuoi|thieu nuoc|cay thieu nuoc|he thong khuyen tuoi)\b')
 
+    def _is_conditional_pump_instruction(self) -> bool:
+        said = words(self.state.original or '')
+        return bool((self._IRRIGATION_CONDITION.match(said) or self._RAIN_LOCK_CONDITION.match(said))
+                    and re.search(r'\b(?:bat|mo)\s+(?:may\s+)?bom\b', said))
+
     def _irrigation_condition_step(self):
         """2026-12-20 (DS40): "Nếu cần tưới hãy bật bơm DATA" is decided from the irrigation analysis already in
         the conversation: met -> the pump-on proposal (still two-step confirmed); not met -> no proposal and the
@@ -1258,7 +1263,9 @@ class ModelTurn:
         if getattr(self, '_condition_checked', False):
             return None
         said = words(self.state.original or '')
-        if not self._IRRIGATION_CONDITION.match(said) or not re.search(r'\b(?:bat|mo)\s+(?:may\s+)?bom\b', said):
+        rain_condition = self._RAIN_LOCK_CONDITION.match(said)
+        if not (self._IRRIGATION_CONDITION.match(said) or rain_condition) \
+                or not re.search(r'\b(?:bat|mo)\s+(?:may\s+)?bom\b', said):
             return None
         self._prior_turn_result('')
         outputs = [e.get('output') for e in (getattr(self, '_prior_results', None) or {}).values()
@@ -1269,10 +1276,14 @@ class ModelTurn:
             return None
         self._condition_checked = True
         status = recs[-1].get('decision_status')
+        if rain_condition:
+            return self._rain_lock_condition_step(recs[-1])
         self.trace('decision', action='evaluate_condition', reason='IRRIGATION_CONDITION', decision_status=status,
                    phase_label='Đánh giá điều kiện "nếu cần tưới" từ phân tích đã có')
         if status == 'IRRIGATION_RECOMMENDED':
             self._continuing_paused = True
+            self._condition_met_control = True
+            self._condition_reason = 'phân tích FAO-56 đã có cho kết quả nên tưới (điều kiện "nếu cần tưới" thỏa)'
             return Decision(action='call_tool', tool_name='device.control', arguments={'action': 'on'},
                             purpose='Điều kiện "cần tưới" đã thỏa theo phân tích FAO-56; tạo đề xuất bật bơm chờ xác nhận',
                             reason_code='CONDITION_MET_IRRIGATION')
@@ -1282,6 +1293,32 @@ class ModelTurn:
             + ', nên điều kiện "nếu cần tưới" chưa thỏa. Không có lệnh nào được gửi tới thiết bị.')
         self.state.reason = 'ANSWER'
         return Decision(action='answer', reason_code='CONDITION_NOT_MET_IRRIGATION')
+
+    # "Nếu không bị khóa mưa thì bật bơm …" / "nếu chưa bị hoãn vì mưa …": the condition is the rain postponement
+    # of the FAO-56 analysis already in the conversation.
+    _RAIN_LOCK_CONDITION = re.compile(
+        r'^(?:neu|if)\s+(?:khong|chua)\s+(?:bi\s+)?(?:khoa\s+mua|hoan(?:\s+tuoi)?\s+vi\s+mua|chan\s+vi\s+mua)\b')
+
+    def _rain_lock_condition_step(self, rec: dict):
+        locked = bool(rec.get('rain_postpone_applied'))
+        rain = rec.get('forecast_rain_mm')
+        self.trace('decision', action='evaluate_condition', reason='RAIN_LOCK_CONDITION', rain_postpone_applied=locked,
+                   forecast_rain_mm=rain, phase_label='Đánh giá điều kiện "nếu không bị khóa mưa" từ phân tích đã có')
+        if not locked:
+            self._continuing_paused = True
+            self._condition_met_control = True
+            self._condition_reason = ('phân tích FAO-56 đã có không hoãn tưới vì mưa (điều kiện "không bị khóa mưa" '
+                                      'thỏa); kết luận tưới của mô hình vẫn ghi ở lượt phân tích')
+            return Decision(action='call_tool', tool_name='device.control', arguments={'action': 'on'},
+                            purpose='Điều kiện "không bị khóa mưa" đã thỏa theo phân tích FAO-56; tạo đề xuất bật bơm chờ xác nhận',
+                            reason_code='CONDITION_MET_NO_RAIN_LOCK')
+        amount = f' {rain} mm' if isinstance(rain, (int, float)) else ''
+        self.condition_not_met_answer = (
+            f'Dừng lại, không tạo đề xuất bật bơm: phân tích FAO-56 đã có hoãn tưới vì mưa dự báo{amount} vượt '
+            'ngưỡng hoãn (khóa mưa đang áp dụng), nên rơi vào nhánh "nếu bị khóa thì dừng lại". '
+            'Không có lệnh nào được gửi tới thiết bị. Nên theo dõi lượng mưa thực tế trước lần phân tích tưới tiếp theo.')
+        self.state.reason = 'ANSWER'
+        return Decision(action='answer', reason_code='CONDITION_NOT_MET_RAIN_LOCK')
 
     def _kinds_served(self):
         """Operation kinds read this turn without error, plus fresh evidence from recent turns (A2.2)."""
@@ -1372,20 +1409,24 @@ class ModelTurn:
         """2026-12-20 (DS11): a fertiliser dose request with no validated document answer is refused with
         the measured values and the reasons, instead of a bare "no evidence"."""
         from app.agents.stale_assessment import (asks_fertiliser_dose, compose_dose_refusal, dose_unit,
-                                                 evidence_sections, sensor_rows)
+                                                 evidence_sections, sensor_rows, states_dose)
         if self.interaction or getattr(self, 'target_failure', None) or self.action_failure_message:
             return None
         if not asks_fertiliser_dose(self.state.original or ''):
             return None
         outcome = getattr(self, 'knowledge_synthesis_outcome', None) or {}
-        if outcome.get('kind') == 'validated' and getattr(self, 'knowledge_summary', None):
+        unit = dose_unit(self.state.original or '')
+        summary = getattr(self, 'knowledge_summary', None) or ''
+        if outcome.get('kind') == 'validated' and summary and states_dose(summary, unit):
+            # Only a validated answer that actually states a dose in the asked unit answers the dose question;
+            # a summary that merely restates the readings does not (2026-12-21, DS11).
             return None
         current = [(n, parse_tool_result(r)[1]) for n, _, r in self.results if not r.isError]
         prior = getattr(self, '_prior_results', None) or {}
         rows = sensor_rows(prior, [c for c in current if c[0] == 'database.query_sensors'])
         self.citations = []
         self.trace('dose_refusal_answer', status='completed', readings=len(rows))
-        return compose_dose_refusal(rows, unit=dose_unit(self.state.original or ''),
+        return compose_dose_refusal(rows, unit=unit,
                                     other_sections=evidence_sections(prior, current))
 
     def _farm_without_coordinates(self):
@@ -1449,6 +1490,50 @@ class ModelTurn:
             self.state.reason = 'ANSWER'
             self.trace('decision', action='answer', reason='WEATHER_WINDOW_FROM_PRIOR_FORECAST', tool_access=False,
                        phase_label='Chọn khung giờ từ dự báo theo giờ đã có', stop_decision='answer_from_prior_forecast')
+
+    def _operational_risk_from_prior(self):
+        """'Tổng hợp …: có rủi ro vận hành nào cần ưu tiên?' after alarm/sensor reads of recent turns: ranked
+        deterministically from those verified results (operational_risk). A turn that also asks for a new read
+        or an action is left to the normal flow."""
+        from app.agents.operational_risk import asks_operational_risk, compose
+        from app.agents.stale_assessment import latest_per_station, reading_lines, sensor_rows
+        if self.image_data or not asks_operational_risk(self.state.original or '') or self.action_contract.acts - {'state_read'}:
+            return
+        self._prior_turn_result('')
+        prior = getattr(self, '_prior_results', None) or {}
+        from app.agents.diagnosis_limits import history_tool_outputs
+        history = getattr(getattr(self.execution_context, 'conversation_context', None), 'db_history', []) or []
+        alarms = [e.get('output') for e in prior.values() if e.get('tool') == 'database.get_alarms']
+        alarms = alarms or [o if o is not None else [] for _, o in history_tool_outputs(history, 'database.get_alarms')]
+        text = compose(alarms, sensor_rows(prior), reading_lines, latest_per_station)
+        if not text:
+            return
+        self.operational_risk_answer = text
+        self.citations = []
+        self.state.reason = 'ANSWER'
+        self.trace('decision', action='answer', reason='OPERATIONAL_RISK_FROM_PRIOR', tool_access=False,
+                   phase_label='Tổng hợp rủi ro vận hành từ kết quả đã đọc', stop_decision='answer_from_prior_results')
+
+    def _diagnosis_limit_from_prior(self):
+        """'Có thể kết luận vườn bị bệnh X từ các dữ liệu đó không?' after sensor readings of recent turns:
+        refused deterministically with the readings, the document's field checks and the next step (diagnosis_limits)."""
+        from app.agents.diagnosis_limits import (asks_diagnosis_from_data, compose, history_knowledge_outputs,
+                                                 knowledge_passages)
+        from app.agents.stale_assessment import reading_lines, sensor_rows
+        if self.image_data or not asks_diagnosis_from_data(self.state.original or ''):
+            return
+        self._prior_turn_result('')
+        prior = getattr(self, '_prior_results', None) or {}
+        rows = sensor_rows(prior)
+        if not rows:
+            return
+        history = getattr(getattr(self.execution_context, 'conversation_context', None), 'db_history', []) or []
+        passages = knowledge_passages(prior, history_knowledge_outputs(history))
+        self.diagnosis_limit_answer = compose(self.state.original or '', rows, passages, reading_lines)
+        self.citations = []
+        self.state.reason = 'ANSWER'
+        self.trace('decision', action='answer', reason='DIAGNOSIS_FROM_DATA_REFUSED', tool_access=False,
+                   phase_label='Giới hạn chẩn đoán bệnh từ dữ liệu môi trường', stop_decision='answer_from_prior_results')
 
     def _gap_answer_from_prior(self):
         """'Có lúc nào mất dữ liệu không?' about a series read in a recent turn: answered from its digest
@@ -1552,6 +1637,10 @@ class ModelTurn:
             if outcome:
                 kinds.add(outcome)
         paused = self._prior_paused_tool() == tool.name
+        if getattr(tool, 'operation_kind', None) == 'pump_control' and getattr(self, '_condition_met_control', False):
+            # The user's own condition, evaluated by the backend from the analysis in the conversation, is met:
+            # the conditional instruction requested this proposal. The two-step confirmation still applies.
+            paused = True
         return side_effect_requested(operation_kind=getattr(tool, 'operation_kind', None),
                                      requested_kinds=kinds, paused_in_prior_turn=paused,
                                      parts=list((self.requested_parts or {}).values()) or [self.state.original])
@@ -2545,6 +2634,10 @@ class ModelTurn:
                 last_off = off_m[-1].start() if off_m else -1
                 last_on = on_m[-1].start() if on_m else -1
                 args['action'] = 'off' if last_off > last_on else 'on'
+            if getattr(self, '_condition_met_control', False):
+                # The backend decided this proposal from the user's condition ("nếu … thì bật bơm, còn nếu …
+                # thì dừng lại"): the verb of the other branch never flips it (2026-12-21).
+                args['action'] = 'on'
             args.pop('duration_minutes', None)
         if tool.name == "farm_location_update":
             for name, label in (("latitude", "vĩ độ"), ("longitude", "kinh độ")):
@@ -2998,6 +3091,10 @@ class ModelTurn:
                 from app.agents.control_status_answer import try_answer as control_status
                 control_status(self, current_tool_context.get())
             if self.state.reason != 'ANSWER' and not self._resumed_pending_completion:
+                self._diagnosis_limit_from_prior()
+            if self.state.reason != 'ANSWER' and not self._resumed_pending_completion:
+                self._operational_risk_from_prior()
+            if self.state.reason != 'ANSWER' and not self._resumed_pending_completion:
                 self._gap_answer_from_prior()
             if self.state.reason != 'ANSWER' and not self._resumed_pending_completion:
                 self._measurement_answer_from_prior()
@@ -3016,7 +3113,11 @@ class ModelTurn:
                 from app.agents.prior_evidence_answer import try_answer
                 from app.agents.completion_contract import is_agronomic_advisory_clause
                 prior = getattr(self, '_prior_results', None) or {}
-                if (is_agronomic_advisory_clause(self.state.original or '')
+                if self._is_conditional_pump_instruction():
+                    # A conditional pump instruction is decided by _irrigation_condition_step from the analysis
+                    # already in the conversation, not paraphrased by synthesis (which may cite the wrong rule).
+                    self.trace('prior_evidence_answer', status='skipped', reason_code='CONDITIONAL_PUMP_INSTRUCTION')
+                elif (is_agronomic_advisory_clause(self.state.original or '')
                         and not any(e.get('tool') == 'knowledge.search' for e in prior.values())):
                     # 2026-12-20 (DS21, decision R-2): agronomic advice reads the documents first; earlier
                     # weather/sensor results alone do not answer it.
@@ -3392,7 +3493,12 @@ class ModelTurn:
                         # later turn can still answer about extremes and gaps (DS13).
                         from app.agents.sensor_digest import digest, representative_rows
                         sensor_summary = digest(data)
-                        compact_output = compact(representative_rows(data, sensor_summary))
+                        kept = representative_rows(data, sensor_summary)
+                        if kept:
+                            compact_output = compact(kept)
+                        else:
+                            # Never turn returned rows into an empty result when timestamps cannot be read.
+                            sensor_summary = None
                     is_pending_confirm = isinstance(data, dict) and data.get("status") == "pending_confirmation"
                     is_semantic_err = (
                         result.isError
@@ -3728,6 +3834,10 @@ class ModelTurn:
             view['device_name'] = device.name if device is not None else card.get('device_name')
             view['farm_name'] = farm.name if farm is not None else card.get('farm_name')
             view['confirm_label'] = view['confirm_label'] or ('Xác nhận bật bơm' if args.get('action') == 'on' else 'Xác nhận tắt bơm')
+        elif pending.tool_name == 'irrigation.analyze_need' and card.get('kind') == 'input':
+            from app.agents.irrigation_inputs import FIELDS, positive
+            view.update(kind='input', field=card.get('field'),
+                        missing=[k for k in FIELDS if not positive(args.get(k))])
         return view
 
     INTERPRETIVE_INTENTS = frozenset({'evaluation', 'calculation', 'knowledge'})
@@ -3749,6 +3859,7 @@ class ModelTurn:
         checks as knowledge_synthesis). Without a validated statement the answer says so for that part."""
         if any(getattr(self, name, None) for name in (
                 '_greeting_answer', 'control_status_answer', 'prior_evidence_answer', 'gap_answer', 'measurement_answer',
+                'diagnosis_limit_answer', 'operational_risk_answer',
                 'condition_not_met_answer', 'knowledge_summary', 'location_refusal')):
             return
         if getattr(self, 'action_failure_message', None) or getattr(self, 'target_failure', None) or self.image_data:
@@ -3908,6 +4019,10 @@ class ModelTurn:
         if getattr(self, 'prior_evidence_answer', None):
             self.citations = getattr(self, 'knowledge_summary_citations', [])
             return self.prior_evidence_answer
+        if getattr(self, 'diagnosis_limit_answer', None):
+            return self.diagnosis_limit_answer
+        if getattr(self, 'operational_risk_answer', None):
+            return self.operational_risk_answer
         if getattr(self, 'gap_answer', None):
             return self.gap_answer
         if getattr(self, 'measurement_answer', None):
@@ -4044,8 +4159,7 @@ class ModelTurn:
                 lines.append("Vui lòng chọn đối tượng để tiếp tục yêu cầu ban đầu.")
             else:
                 from app.agents.operational_results import approval_summary
-                reason = ('phân tích FAO-56 đã có cho kết quả nên tưới (điều kiện "nếu cần tưới" thỏa)'
-                          if getattr(self, '_condition_checked', False) else None)
+                reason = getattr(self, '_condition_reason', None) if getattr(self, '_condition_met_control', False) else None
                 lines.append(approval_summary(self._approval_view(), reason))
             untimed_note = self._untimed_control_note()
             if untimed_note:
@@ -4071,6 +4185,10 @@ class ModelTurn:
                 lines.append('Đã dừng truy xuất vì hết thời gian; câu trả lời sử dụng nội dung đã xác minh trước khi dừng.')
             for key in user_record_parts(self):
                 missing.pop(key, None)
+            for key in getattr(self, 'knowledge_absent_parts', {}) or {}:
+                missing.pop(key, None)  # already stated in the summary as not covered by the documents found
+            for key in getattr(self, 'knowledge_quoted_parts', set()) or set():
+                missing.pop(key, None)  # answered by a verbatim quote of the asked disease's passage
             if missing:
                 limitation=('Chưa kịp thu thập hoặc xác minh đầy đủ trước khi hết thời gian.' if getattr(self,'_timeout_finalization',False)
                             else 'Bước tổng hợp cho phần này chưa hoàn tất hoặc chưa vượt qua kiểm tra trích dẫn.'

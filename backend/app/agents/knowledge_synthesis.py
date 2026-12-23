@@ -98,6 +98,78 @@ def _unit_of_words(text: str) -> str | None:
     return None
 
 
+# 2026-12-21: a part whose own key words appear in none of the retrieved passages is "not covered by the
+# documents found", not a synthesis failure (DS63: the passage covers symptoms, not prevention).
+_PART_STOPWORDS = frozenset(
+    'kiem tra danh sach tai lieu noi dung noi bo ve va cua cho cac nhung mot trong the nao gi la co khong '
+    'giup toi xem hay can nen duoc tu theo voi tai o neu thi'.split())
+
+
+def uncovered_terms(title: str, candidates, head: int = 2) -> set[str]:
+    """The part's head terms (its first `head` content words: what is asked, e.g. "phòng ngừa") when none of
+    them occurs in the passages; else empty. Only the head counts, so a missing secondary word or a synonym
+    elsewhere in the part ("chia" vs "bón 1/3") never marks a covered part as not covered."""
+    from app.agents.action_contract import words as _words
+    terms = [t for t in _words(title or '').split() if len(t) > 2 and t not in _PART_STOPWORDS][:head]
+    text = ' '.join(_words(str(getattr(c, 'snippet', '') or '')) for c in candidates or ())
+    present = set(text.split())
+    return set(terms) if text and terms and not any(t in present for t in terms) else set()
+
+
+def not_covered_line(title: str) -> str:
+    return '- Đoạn tài liệu tìm được chưa nêu nội dung về: ' + title.rstrip('?.') + '.'
+
+
+def _candidate_text(c) -> str:
+    return ' '.join((getattr(c, 'title', '') or '', getattr(c, 'section', '') or '', getattr(c, 'snippet', '') or ''))
+
+
+def same_disease_quotes(request: str, title: str, candidates, limit: int = 2) -> list[str]:
+    """After the model's claims for a part were rejected as another disease's (SYNTHESIS_OTHER_DISEASE), the
+    sentences of passages about the asked disease that name the part's head terms, quoted verbatim with their
+    source index. Nothing is paraphrased or inferred; headings and breadcrumb paths are skipped."""
+    from app.agents.action_contract import words as _words
+    from app.agents.disease_scope import other_disease
+    terms = [t for t in _words(title or '').split() if len(t) > 2 and t not in _PART_STOPWORDS][:2]
+    if not terms:
+        return []
+    asked = f'{request}\n{title}'
+    out = []
+    for index, c in enumerate(candidates or (), 1):
+        if other_disease(asked, _candidate_text(c)):
+            continue
+        for sentence in re.split(r'(?<=[.;!?])\s+|\n+', str(getattr(c, 'snippet', '') or '')):
+            sentence = sentence.strip().lstrip('*-# ').strip()
+            if not sentence or '>' in sentence or len(sentence.split()) < 6:
+                continue
+            present = set(_words(sentence).split())
+            if all(t in present for t in terms):
+                out.append(f'- {sentence} [{index}]')
+                if len(out) >= limit:
+                    return out
+    return out
+
+
+def covered_by_other_disease(request: str, title: str, candidates) -> bool:
+    from app.agents.disease_scope import other_disease
+    others = [c for c in candidates or () if other_disease(f'{request}\n{title}', _candidate_text(c))]
+    return bool(others) and not uncovered_terms(title, others)
+
+
+def other_disease_line(request: str, title: str, candidates) -> str | None:
+    """When the only passages covering this part are about another named disease (disease_scope), say so
+    instead of "chưa hoàn tất": the claims were rejected on purpose (2026-12-21, live DS63)."""
+    from app.agents.disease_scope import disease_names, other_disease
+    asked = f'{request}\n{title}'
+    own = [c for c in candidates if not other_disease(asked, _candidate_text(c))]
+    others = [c for c in candidates if other_disease(asked, _candidate_text(c))]
+    if not others or uncovered_terms(title, others) or not uncovered_terms(title, own):
+        return None
+    names = list(dict.fromkeys('bệnh ' + ' '.join(n) for c in others for n in disease_names(_candidate_text(c))))
+    return ('- Đoạn tài liệu tìm được về ' + title.rstrip('?.') + ' thuộc ' + ', '.join(names[:3])
+            + ' — bệnh khác với bệnh được hỏi, nên không dùng làm căn cứ; chưa có tài liệu nêu nội dung này cho bệnh được hỏi.')
+
+
 def number_units(snippet: str) -> dict[float, set[str]]:
     """Units the source attaches to each of its numbers: from a JSON key ("duration_minutes": 120) or from the
     unit written after the number ("19.2%", "4.0 m³")."""
@@ -624,6 +696,19 @@ def _render_summary_details(raw, candidates, parts, validation_details=None, ori
             if (requested_scope and (source_scope and not source_scope.intersection(requested_scope)
                     or cultivars(text) and not cultivars(text) <= requested_scope)):
                 err = 'SYNTHESIS_REQUEST_SCOPE_MISMATCH'
+            if err is None:
+                from app.agents.disease_scope import other_disease
+                if other_disease(f'{original_request}\n{title}',
+                                 ' '.join((candidate.title or '', candidate.section or '', candidate.snippet or ''))):
+                    # The passage is about another named disease (2026-12-21, live: "thối rễ" quoted for
+                    # "héo đỏ đầu lá").
+                    err = 'SYNTHESIS_OTHER_DISEASE'
+            if (err is None and len(parts) > 1
+                    and any(index in accepted_sources.get(other, []) for other in parts if other != key)
+                    and uncovered_terms(title, [candidate])):
+                # The same passage already answers another part and does not mention this part's own key
+                # words: it is not evidence for this part (2026-12-21, DS63 symptoms vs prevention).
+                err = 'SYNTHESIS_PART_TERMS_ABSENT'
             if err is not None:
                 rejected.append({'part_id':key,'reason_code':err,'text':text,'source_index':index})
                 last_claim_err = err
@@ -920,19 +1005,32 @@ async def _review_unanswered_parts(turn,candidates,parts,started,rendered,detail
         if not new_lines:
             details['generation_error'] = 'SYNTHESIS_UNRESOLVED_PART'
             return (*rendered,details)
+        absent = {}
         for key,lines in new_details['lines_by_part'].items():
+            used = [indices[index-1] for index in new_details['source_indices_by_part'][key]]
+            elsewhere = {i for other,idx in details['source_indices_by_part'].items() if other != key for i in idx}
+            if len(parts) > 1 and used and set(used) <= elsewhere and uncovered_terms(
+                    parts[key], [candidates[i-1] for i in used]):
+                # Same rule as in _validated_generation: a passage already answering another part, without this
+                # part's own key words, is not evidence for it (2026-12-21, DS63).
+                absent[key] = parts[key]
+                continue
             shifted = [re.sub(r'\[(\d+)\]$',lambda m:f'[{indices[int(m[1])-1]}]',line) for line in lines]
             details['lines_by_part'][key] = _format_part_lines(parts[key],shifted,candidates,len(parts)>1)
-            details['source_indices_by_part'][key] = [indices[index-1] for index in new_details['source_indices_by_part'][key]]
+            details['source_indices_by_part'][key] = used
         missing = {key:title for key,title in rendered[3].items() if key not in targets}
         missing.update(still_missing)
+        missing.update(absent)
+        if absent:
+            turn.knowledge_absent_parts = {**(getattr(turn, 'knowledge_absent_parts', None) or {}), **absent}
         if new_details.get('generation_error'):
             details['generation_error'] = new_details['generation_error']
             for key in targets:
                 missing.setdefault(key,parts[key])
         lines = [line for key in parts for line in details['lines_by_part'].get(key,[])]
         prose,citations = validate_summary('\n'.join(lines),candidates)
-        notices = ['- Chưa có bằng chứng để xác minh: '+title.rstrip('?.')+'.' for title in missing.values()]
+        notices = [not_covered_line(title) if key in absent else '- Chưa có bằng chứng để xác minh: '+title.rstrip('?.')+'.'
+                   for key,title in missing.items()]
         turn.trace('synthesis_review',status='partial' if missing else 'completed',
                    target_parts=list(targets),tool_access=False)
         return ('\n'.join([prose,*notices]),citations,lines,missing,details)
@@ -1067,8 +1165,30 @@ async def synthesize_knowledge(turn):
             if compatibility.get('active') and not compatibility.get('compatible') and compatibility.get('notice_vi'):
                 summary_text += '\n' + compatibility['notice_vi']
             else:
-                summary_text += ''.join('\n- Chưa hoàn tất bước tổng hợp cho: '+title.rstrip('?.')+'.'
-                                        for title in missing_parts.values())
+                rejected = {(r.get('part_id'), r.get('reason_code'))
+                            for r in (validation_details.get('rejected_statements') or []) if isinstance(r, dict)}
+                # The first attempt's rejections are not kept after a repair: its error code is.
+                other_first = validation_details.get('generation_error') == 'SYNTHESIS_OTHER_DISEASE'
+                quotes = {k: q for k, t in missing_parts.items()
+                          if ((k, 'SYNTHESIS_OTHER_DISEASE') in rejected
+                              or other_first and covered_by_other_disease(turn.state.original or '', t, candidates))
+                          and (q := same_disease_quotes(turn.state.original or '', t, candidates))}
+                if quotes:
+                    try:
+                        summary_text, citations = validate_summary('\n'.join([*raw_lines, *(
+                            line for k in missing_parts if k in quotes
+                            for line in ['#### ' + missing_parts[k].rstrip('?.'), *quotes[k]])]), candidates)
+                        missing_parts = {k: t for k, t in missing_parts.items() if k not in quotes}
+                        turn.knowledge_quoted_parts = set(quotes)
+                    except ValueError:
+                        pass
+                other = {k: line for k, t in missing_parts.items()
+                         if (line := other_disease_line(turn.state.original or '', t, candidates))}
+                absent = {k: t for k, t in missing_parts.items() if k in other or uncovered_terms(t, candidates)}
+                turn.knowledge_absent_parts = absent
+                summary_text += ''.join('\n' + (other[key] if key in other else not_covered_line(title) if key in absent else
+                                                 '- Chưa hoàn tất bước tổng hợp cho: ' + title.rstrip('?.') + '.')
+                                        for key, title in missing_parts.items())
         if used_web_only and raw_lines:
             header = '#### Thông tin tra cứu từ Web (do tài liệu nội bộ chưa có dữ liệu phù hợp)\n'
             turn.knowledge_summary = header + summary_text

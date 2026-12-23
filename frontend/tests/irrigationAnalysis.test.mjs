@@ -23,8 +23,9 @@ test('actual structured metrics, units, warnings; no prose parsing or control bu
  const html=card(fixture);
  assert.match(html,/Chưa cần tưới/);assert.match(html,/5,87/);assert.match(html,/11,93/);assert.match(html,/>1<\/span>/);
  assert.match(html,/Thiếu hụt nước vùng rễ/);assert.match(html,/ mm/);assert.match(html,/SIMULATED/);
- assert.equal(html.split('Tham số đất/cây chưa được hiệu chuẩn đầy đủ.').length-1,1);
- assert.match(html,/Lịch sử tưới chưa đầy đủ/);assert.match(html,/Độ sâu vùng rễ/);
+ // 2026-12-21: the card lists only assumed data, not data-quality warnings.
+ assert.match(html,/Dữ liệu giả định/);assert.match(html,/Thông số cây trồng/);assert.match(html,/Độ sâu vùng rễ/);
+ assert.doesNotMatch(html,/Giới hạn và chất lượng dữ liệu|Lịch sử tưới chưa đầy đủ/);
  assert.match(html,/chưa gửi lệnh bật bơm/);assert.doesNotMatch(html,/<button|device.control|"recommendation":|"source_type":/);
  assert.equal(distinctWarnings(fixture).length,2);
 });
@@ -51,7 +52,7 @@ test('missing metrics, insufficient data, technical warnings and errors remain h
  const data={analysis_status:'error',error_message:'Thời tiết timeout.',recommendation:{}};
  assert.match(card(data),/Lỗi phân tích/);assert.match(card(data),/Chưa có kết luận hợp lệ/);assert.doesNotMatch(card(data),/irrigation-metrics|Không cần tưới|0 m³/);
  const limited={recommendation:{decision_status:'INSUFFICIENT_DATA'},warnings:['STALE_SENSOR_DATA']};
- const html=card(limited);assert.match(html,/Chưa đủ dữ liệu/);assert.match(html,/Dữ liệu cảm biến đã cũ/);assert.match(html,/Mã cảnh báo kỹ thuật/);
+ const html=card(limited);assert.match(html,/Chưa đủ dữ liệu/);assert.doesNotMatch(html,/Dữ liệu giả định/);assert.match(html,/Mã cảnh báo kỹ thuật/);
  assert.match(card({...limited,analysis_status:'processing'}),/Đang phân tích/);
 });
 
@@ -114,4 +115,17 @@ test('irrigation ledger labels measured, estimated and missing portions without 
  data.irrigation_history.days[0].status='VERIFIED_ZERO';data.irrigation_history.days[0].known_volume_L=0;
  data.irrigation_history.days[0].intervals[0].source_type='MEASURED_COUNTER_DELTA';
  assert.match(card(data),/Đã xác minh lượng tưới bằng 0/);assert.match(card(data),/Đo được/);
+});
+
+test('assumed-data list keeps assumptions only, in Vietnamese', async () => {
+  const { assumedDataItems } = await import('../src/lib/irrigationAnalysis.js');
+  const items = assumedDataItems({ calibration_status: 'ASSUMED', warnings: [
+    "Crop parameters have calibration status 'ASSUMED'. MD2 field validation is not available; treat recommendations as guidelines.",
+    'Phát hiện mâu thuẫn giữa cảm biến (0.0%) và mô hình (24.0%).',
+    'Trạng thái SENSOR_CONFLICT được ghi nhận.',
+    ], assumptions: ['Soil parameters (FC, WP, Ze, REW) are assumed generic loam; site soil test recommended.'] });
+  assert.equal(items.length, 2);
+  assert.match(items[0], /Thông số cây trồng/);
+  assert.match(items[1], /Thông số đất/);
+  assert.ok(!items.some(i => /mâu thuẫn|SENSOR_CONFLICT|calibration/i.test(i)));
 });

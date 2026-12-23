@@ -25,10 +25,20 @@ MAX_ROWS = 12
 _LOCAL = timezone(timedelta(hours=7))
 
 
+_LOCAL_FORMATS = ('%d-%m-%Y %H:%M:%S', '%d-%m-%Y %H:%M', '%d/%m/%Y %H:%M:%S', '%d/%m/%Y %H:%M')
+
+
 def _when(value: Any):
+    text = str(value or '').strip()
     try:
-        moment = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+        moment = datetime.fromisoformat(text.replace('Z', '+00:00'))
     except ValueError:
+        # Live ThingsBoard rows (telemetry_service) carry recorded_at as Vietnam local time "dd-mm-YYYY HH:MM:SS".
+        for fmt in _LOCAL_FORMATS:
+            try:
+                return datetime.strptime(text, fmt).replace(tzinfo=_LOCAL)
+            except ValueError:
+                continue
         return None
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 

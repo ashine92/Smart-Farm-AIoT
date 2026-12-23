@@ -1,6 +1,6 @@
 import React from 'react';
 import { Droplets, Info, AlertTriangle, ChevronDown, CheckCircle2, AlertCircle } from 'lucide-react';
-import { displayNumber, distinctWarnings, warningText, numeric, quantityView, readableText } from '../lib/irrigationAnalysis';
+import { assumedDataItems, displayNumber, distinctWarnings, warningText, numeric, quantityView, readableText } from '../lib/irrigationAnalysis';
 import './IrrigationAnalysisCard.css';
 import IrrigationDeliveryHistory from './IrrigationDeliveryHistory';
 
@@ -34,6 +34,7 @@ export default function IrrigationAnalysisCard({data}) {
   const running=data.analysis_status==='processing';
   const warnings=distinctWarnings(data);
   const assumptions=Array.isArray(data.assumptions)?data.assumptions:[];
+  const assumed=assumedDataItems(data);
   const calibration=data.calibration_status || rec.calibration_status;
   const uncalibrated=calibration && calibration!=='CALIBRATED';
   const limited=uncalibrated || warnings.length>0 || assumptions.length>0 || ['INSUFFICIENT_DATA','SENSOR_CONFLICT','MODEL_UNCALIBRATED'].includes(rec.decision_status);
@@ -68,12 +69,9 @@ export default function IrrigationAnalysisCard({data}) {
       <dt><abbr title={label}>{key}</abbr><span>{label}</span></dt><dd><span>{displayNumber(value)}</span>{unit && <small> {unit}</small>}</dd>
     </div>)}</dl>}
     {!failed && !running && <><dl className="irrigation-quantity">{[['Lượng nước',volume],['Thời gian tưới',duration]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value.label}{value.reason && !sharedQuantityReason && <p>{value.reason}</p>}</dd></div>)}</dl>{sharedQuantityReason && <p className="irrigation-quantity-note">{volume.reason}</p>}</>}
-    {(warnings.length>0 || assumptions.length>0 || uncalibrated) && <aside className="irrigation-limits" aria-label="Giới hạn và chất lượng dữ liệu">
-      <h4><AlertTriangle size={16} aria-hidden="true"/> Giới hạn và chất lượng dữ liệu</h4>
-      <ul>{warnings.map((warning,i)=><li key={`warning-${i}`}>{warningText(warning)}</li>)}
-        {!warnings.length && uncalibrated && <li>Tham số đất/cây chưa được hiệu chuẩn đầy đủ. Cần đối chiếu số đo và kiểm tra thực địa trước khi tưới.</li>}
-        {assumptions.filter(item=>typeof item==='string' && !warnings.includes(item)).map((item,i)=><li key={`assumption-${i}`}>{warningText(item)}</li>)}
-      </ul>
+    {assumed.length>0 && <aside className="irrigation-limits" aria-label="Dữ liệu giả định">
+      <h4><Info size={16} aria-hidden="true"/> Dữ liệu giả định</h4>
+      <ul>{assumed.map((item,i)=><li key={`assumed-${i}`}>{item}</li>)}</ul>
     </aside>}
     <IrrigationDeliveryHistory history={data.irrigation_history} />
     <details className="irrigation-details">

@@ -52,6 +52,24 @@ export function distinctWarnings(data) {
     .filter(item=>{const key=item.replace(/\s+/g,' ');if(seen.has(key))return false;seen.add(key);return true;});
 }
 
+// Only what the model assumed (2026-12-21): data-quality warnings such as SENSOR_CONFLICT are not listed here.
+const ASSUMED_CODES = new Set(['IRRIGATION_HISTORY_ASSUMED_ZERO', 'KNOWN_PORTION_ONLY_SCENARIO']);
+export function assumedDataItems(data) {
+  const out = [];
+  const add = text => { if (text && !out.includes(text)) out.push(text); };
+  const warnings = distinctWarnings(data);
+  const stated = [...warnings, ...(Array.isArray(data.assumptions) ? data.assumptions : []).filter(a => typeof a === 'string')];
+  const calibration = data.calibration_status || data.recommendation?.calibration_status;
+  if ((calibration && calibration !== 'CALIBRATED') || stated.some(w => /calibration status\s+'?ASSUMED/i.test(w)))
+    add('Thông số cây trồng (Kc, độ sâu rễ, hệ số p): giá trị giả định, chưa hiệu chuẩn thực địa cho dứa MD2.');
+  if (stated.some(w => /soil parameters.*assumed/i.test(w)))
+    add('Thông số đất (FC, WP, Ze, REW): giả định đất thịt (loam) phổ thông, chưa có kết quả phân tích đất tại vườn.');
+  for (const w of warnings) if (ASSUMED_CODES.has(w.split(':')[0].trim())) add(warningText(w));
+  for (const a of Array.isArray(data.assumptions) ? data.assumptions : [])
+    if (typeof a === 'string' && a.trim() && !/calibration status|soil parameters/i.test(a)) add(warningText(a.trim()));
+  return out;
+}
+
 // These are data-warning codes, not a parser for model output or a tool router.
 export function warningText(warning) {
   const [code,...description] = warning.split(':');

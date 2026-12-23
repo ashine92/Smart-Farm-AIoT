@@ -822,10 +822,30 @@ def render_grounded_multistep_advisory(
     return "\n\n---\n\n".join(sections)
 
 
+def irrigation_input_summary(it: dict) -> str:
+    """The text answer of an irrigation input card names the inputs still missing (from the stored pending
+    action), so the duration/volume question is answered with what is needed instead of a guess."""
+    from app.agents.irrigation_inputs import FIELDS
+    missing = [k for k in (it.get('missing') or [it.get('field')]) if k in FIELDS]
+    if not missing:
+        return 'Chưa thực hiện thao tác. Vui lòng kiểm tra và xác nhận thông tin trên thẻ.'
+    names = ' và '.join(f"**{FIELDS[k][0].lower()} ({FIELDS[k][1]})**" for k in missing)
+    lines = [f'Chưa tính được thời lượng/lượng nước tưới: cần {names} — '
+             + ('các giá trị này' if len(missing) > 1 else 'giá trị này') + ' chưa có trong cấu hình '
+             'đã xác minh và hệ thống không tự ước lượng (không giả định diện tích hay lưu lượng).']
+    field = it.get('field') if it.get('field') in FIELDS else missing[0]
+    follow = [FIELDS[k][0].lower() for k in missing if k != field]
+    lines.append(f'Vui lòng nhập {FIELDS[field][0].lower()} trên thẻ' + (f'; sau đó hệ thống sẽ hỏi tiếp {", ".join(follow)}.' if follow else '.'))
+    lines.append('Chưa có lệnh bơm nào được tạo hoặc gửi tới thiết bị.')
+    return '\n\n'.join(lines)
+
+
 def approval_summary(interaction: dict, reason: str | None = None) -> str:
     """2026-12-20 (judge analysis 2c): the text answer states what the confirmation card proposes, so a reader
     (or read-aloud) without the card knows the target and that nothing was sent. Values come from the card only."""
     it = interaction or {}
+    if it.get('tool_name') == 'irrigation.analyze_need' and it.get('kind') == 'input':
+        return irrigation_input_summary(it)
     if it.get('tool_name') != 'device.control':
         return 'Chưa thực hiện thao tác. Vui lòng kiểm tra và xác nhận thông tin trên thẻ.'
     verb = {'on': 'bật', 'off': 'tắt'}.get(it.get('pump_action'), 'điều khiển')

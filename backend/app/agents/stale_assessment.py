@@ -61,23 +61,41 @@ def all_stale(rows: list[dict]) -> bool:
 
 
 def _moment(value: Any):
-    try:
-        moment = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
-    except ValueError:
-        return None
-    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    # Same parser as sensor_digest: ISO, or live ThingsBoard Vietnam local time "dd-mm-YYYY HH:MM:SS".
+    from app.agents.sensor_digest import _when
+    return _when(value)
 
 
 def _age(moment, now) -> str:
-    hours = max(0, int((now - moment).total_seconds() // 3600))
+    seconds = max(0, int((now - moment).total_seconds()))
+    if seconds < 3600:
+        return f'{max(1, seconds // 60)} phút'
+    hours = seconds // 3600
     return f'{hours // 24} ngày {hours % 24} giờ' if hours >= 24 else f'{hours} giờ'
 
 
+def latest_per_station(rows: list[dict]) -> list[dict]:
+    """The latest reading of each station (a live series has many rows per station)."""
+    best: dict[str, tuple] = {}
+    for i, row in enumerate(rows or []):
+        station = str(row.get('station_name') or row.get('device_id') or '')
+        moment = _moment(row.get('recorded_at'))
+        key = (moment.timestamp() if moment else float('-inf'), -i)
+        if station not in best or key > best[station][0]:
+            best[station] = (key, row)
+    return [row for _, row in best.values()]
+
+
 def reading_lines(rows: list[dict], now: datetime | None = None) -> list[str]:
+    from app.agents.sensor_quality import INVALID_NOTE, SOIL_KEYS, invalid_soil_reading
     now = now or datetime.now(timezone.utc)
     out = []
-    for row in rows:
-        values = [f'{label} {row[key]}{unit}' for key, label, unit in METRICS if row.get(key) is not None]
+    for row in latest_per_station(rows):
+        invalid = invalid_soil_reading(row)
+        values = [f'{label} {row[key]}{unit}' for key, label, unit in METRICS
+                  if row.get(key) is not None and not (invalid and key in SOIL_KEYS)]
+        if invalid:
+            values.append(INVALID_NOTE)
         if not values:
             continue
         station = row.get('station_name') or row.get('device_id') or 'không rõ trạm'
@@ -128,6 +146,13 @@ def asks_fertiliser_dose(text: str) -> bool:
 def dose_unit(text: str) -> str:
     """'g/L' for a mixing ratio (fertigation), else 'kg/ha'."""
     return 'g/L' if _PER_LITRE.search(words(text or '').replace('/', ' / ')) else 'kg/ha'
+
+
+def states_dose(text: str, unit: str = 'kg/ha') -> bool:
+    """True when the text gives a number in the dose unit asked (kg/ha, or g/L for a mixing ratio)."""
+    pattern = (r'\d+(?:[.,]\d+)?\s*(?:g|gam|gram)\s*/\s*(?:l|lit|lít)\b' if unit == 'g/L'
+               else r'\d+(?:[.,]\d+)?\s*(?:kg|ki\s*lô\s*gam)\s*/\s*(?:ha|hecta|héc\s*ta)\b')
+    return bool(re.search(pattern, text or '', re.I))
 
 
 def compose_dose_refusal(rows: list[dict], now: datetime | None = None, unit: str = 'kg/ha',

@@ -1,6 +1,7 @@
 import ChatInteractionCard from '../components/ChatInteractionCard';
 import { mergeInteraction, publicDebug, interactionRequest, bindInteraction, messageInteractions, updateInteractionMessage, responseInteractionStatus } from '../lib/chatInteraction';
 import { upsertTraceEvent, reconcileTraceSnapshot,isRecoveredEvidenceAnswer } from '../lib/chatTrace';
+import { SENSOR_FRESH_WINDOW_MINUTES, inferSensorTemporalStatus } from '../lib/sensorFreshness';
 import React, { useState, useRef, useEffect, useCallback, useMemo, useLayoutEffect } from 'react';
 import { clearAuthSession, getAuthSession, getAuthValue, updateSessionTokens, decodeClaims } from '../lib/authSession.js';
 import { tabWorkspaceKey, readWorkspace, saveWorkspace, draftFor, attachmentKey, loadDraftImage, saveDraftImage, imageDataUrl } from '../lib/chatWorkspace.js';
@@ -689,11 +690,8 @@ function extractSensorLedger(msg) {
       const reqMetrics = Array.isArray(projMeta.requested_metrics) && projMeta.requested_metrics.length > 0
         ? projMeta.requested_metrics
         : (Array.isArray(t.requested_metrics) ? t.requested_metrics : []);
-      const temporalStatus = projMeta.overall_temporal_status || t.temporal_status || (
-        rawRows.length === 0
-          ? 'NO_DATA'
-          : (rawRows.some((r) => r && r.in_requested_window === false) ? 'NO_DATA_IN_WINDOW_HISTORICAL_FALLBACK' : 'IN_WINDOW_HISTORICAL')
-      );
+      const inferred = inferSensorTemporalStatus(rawRows);
+      const temporalStatus = projMeta.overall_temporal_status || t.temporal_status || inferred.status;
 
       const seenStations = new Set();
       const stationRows = [];
@@ -735,12 +733,12 @@ function extractSensorLedger(msg) {
       return {
         title: titleLabels.length > 0 && titleLabels.length <= 4 ? titleLabels.join(', ') : 'Số liệu quan trắc cảm biến',
         hours_requested: Number(t.args?.hours || 24),
-        query_timestamp: projMeta.query_timestamp || 'N/A',
+        query_timestamp: projMeta.query_timestamp || inferred.queryTimestamp || 'N/A',
         window_start_timestamp: '24 giờ trước',
         overall_temporal_status: temporalStatus,
         any_device_online: stationRows.some((s) => s.is_online),
         source_label: 'ThingsBoard Cloud',
-        freshness_window_minutes: 10,
+        freshness_window_minutes: SENSOR_FRESH_WINDOW_MINUTES,
         primary_rows: stationRows,
         secondary_stale_rows: [],
         historical_stats: [],
@@ -1080,6 +1078,13 @@ function extractTableArtifactsFromMarkdown(rawMarkdown, msgIdx = 0) {
   return { segments, artifacts };
 }
 
+// A lookup that ran and found nothing (table.query "not_found") is an empty answer, not an outage: the reply
+// already says what is missing, so it must not raise the "Sự cố thực thi" card (2026-12-21, DS11 on live).
+const EMPTY_RESULT_STATUSES = new Set(['not_found', 'no_results', 'no_data']);
+export function isEmptyResultStep(step) {
+  return EMPTY_RESULT_STATUSES.has(String(step?.output_data?.status || '').toLowerCase());
+}
+
 function detectMessageErrorInfo(msg) {
   if (!msg || msg.role !== 'assistant' || msg.isProcessing) {
     return { hasError: false, failedTool: null, errorSummary: '' };
@@ -1089,7 +1094,7 @@ function detectMessageErrorInfo(msg) {
   }
   if(isRecoveredEvidenceAnswer(msg))return {hasError:false,failedTool:null,errorSummary:''};
   const terminal = (msg.trace || []).findLast?.(step => step?.phase === 'response');
-  const failedExecution = (msg.trace || []).some(step => step?.tool &&
+  const failedExecution = (msg.trace || []).some(step => step?.tool && !isEmptyResultStep(step) &&
     ['execution','handler','registry'].includes(step.phase) && ['error','timeout','failed'].includes(String(step.status).toLowerCase()));
   const synthesisReason = terminal?.stop_reason || msg.metrics?.stop_reason;
   if (['MODEL_AUTH_FAILED','EVALUATION_BUDGET_BLOCKED','STREAM_FAILED'].includes(synthesisReason) && !failedExecution) {
@@ -1107,7 +1112,9 @@ function detectMessageErrorInfo(msg) {
   let stepErrorMsg = '';
 
   if (Array.isArray(msg.trace)) {
+    const emptyCalls = new Set(msg.trace.filter(isEmptyResultStep).map((s) => s?.tool_call_id).filter(Boolean));
     const failedStep = msg.trace.find((s) => {
+      if (isEmptyResultStep(s) || (s?.tool_call_id && emptyCalls.has(s.tool_call_id))) return false;
       const st = String(s?.status || '').toUpperCase();
       return st === 'FAIL' || st === 'ERROR' || st === 'TIMEOUT' || Boolean(s?.error);
     });
