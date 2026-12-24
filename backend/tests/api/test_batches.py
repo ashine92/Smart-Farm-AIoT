@@ -4,7 +4,7 @@ Tests batch creation, date validation, duplicate batch code rejection,
 timeline events, dynamic QR code generation, and public consumer verification portal.
 """
 
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 import uuid
 import pytest
 from httpx import AsyncClient
@@ -15,6 +15,7 @@ from app.models.enums import UserRole
 from app.models.user import User
 from app.models.farm import Farm
 from app.models.batch import FarmBatch, BatchTimelineEvent
+from app.models.vietgap import VietGAPC3ProductionSales
 
 
 def _make_token(user_id: str) -> dict:
@@ -214,14 +215,40 @@ async def test_batch_invalid_date_ordering(client: AsyncClient, db_session: Asyn
     assert resp.status_code == 422
 
 
+async def _publish_batch(client: AsyncClient, db: AsyncSession, farm: Farm, batch: FarmBatch) -> None:
+    """Publish a batch through the API, backed by one user-confirmed C.3 record."""
+    farmer = await _create_user(db, role=UserRole.FARMER, farm_id=farm.id)
+    record = VietGAPC3ProductionSales(
+        id=uuid.uuid4(),
+        farm_id=farm.id,
+        batch_id=batch.id,
+        plot_reference="Lô A1",
+        activity_date=date.today(),
+        verification_status="VERIFIED",
+        created_by_user_id=farmer.id,
+    )
+    db.add(record)
+    await db.commit()
+    resp = await client.post(
+        f"/api/v1/batches/{batch.id}/publication",
+        json={"enabled": True, "c3_record_ids": [str(record.id)]},
+        headers=_make_token(str(farmer.id)),
+    )
+    assert resp.status_code == 200, resp.text
+
+
 @pytest.mark.asyncio
 async def test_dynamic_qr_code_generation(client: AsyncClient, db_session: AsyncSession):
-    """Verify /api/v1/batches/{batch_code}/qr generates a valid PNG QR Code image."""
+    """The QR image is available only after the batch has been published."""
     farm = await _create_farm(db_session)
     batch = await _create_batch(db_session, farm.id)
     await db_session.commit()
 
-    resp = await client.get(f"/api/v1/batches/{batch.batch_code}/qr")
+    url = f"/api/v1/batches/{batch.batch_code}/qr"
+    assert (await client.get(url)).status_code == 404
+
+    await _publish_batch(client, db_session, farm, batch)
+    resp = await client.get(url)
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "image/png"
     # Verify PNG magic number bytes
@@ -231,40 +258,31 @@ async def test_dynamic_qr_code_generation(client: AsyncClient, db_session: Async
 
 @pytest.mark.asyncio
 async def test_public_consumer_traceability_portal(client: AsyncClient, db_session: AsyncSession):
-    """Verify unauthenticated public consumer portal returns complete provenance card and seal."""
+    """The public portal shows published, user-confirmed records and claims no certification."""
     farm = await _create_farm(db_session, name="Hợp Tác Xã Dứa MD2 Tân Lập")
     batch = await _create_batch(db_session, farm.id)
-
-    # Add timeline events
-    now = datetime.now(timezone.utc)
-    ev1 = BatchTimelineEvent(
+    db_session.add(BatchTimelineEvent(
         id=uuid.uuid4(),
         batch_id=batch.id,
-        step_name="Xuống giống chồi nách chuẩn VietGAP",
-        description="Xuống giống 50.000 chồi dứa MD2 xử lý nấm bệnh Bio-Cure",
-        event_date=now - timedelta(days=180),
+        step_name="Ghi chú nội bộ",
+        description="Không công khai",
+        event_date=datetime.now(timezone.utc),
         is_completed=True,
-    )
-    ev2 = BatchTimelineEvent(
-        id=uuid.uuid4(),
-        batch_id=batch.id,
-        step_name="Bón thúc Kali tăng độ ngọt Brix",
-        description="Bón K2SO4 180kg/ha trước phân hóa mầm hoa",
-        event_date=now - timedelta(days=60),
-        is_completed=True,
-    )
-    db_session.add_all([ev1, ev2])
+    ))
     await db_session.commit()
 
     # Public endpoint called WITHOUT Authorization header
-    resp = await client.get(f"/api/v1/batches/{batch.batch_code}/public")
+    url = f"/api/v1/batches/{batch.batch_code}/public"
+    assert (await client.get(url)).status_code == 404
+
+    await _publish_batch(client, db_session, farm, batch)
+    resp = await client.get(url)
     assert resp.status_code == 200
     data = resp.json()
 
     assert data["batch_code"] == batch.batch_code
-    assert data["product_name"] == "Dứa MD2 Thương Phẩm Xuất Khẩu"
+    assert data["product_name"] == batch.name
     assert data["producer_name"] == farm.name
-    assert "VietGAP" in " ".join(data["certifications"])
-    assert data["provenance_seal"].startswith("SF-AUTH-")
-    assert len(data["timeline"]) == 2
-    assert "Xuống giống" in data["timeline"][0]["step_name"]
+    assert data["certifications"] == []
+    assert len(data["timeline"]) == 1
+    assert "Ghi chú nội bộ" not in resp.text

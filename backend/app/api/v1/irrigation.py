@@ -58,9 +58,12 @@ router = APIRouter(prefix="/irrigation", tags=["Irrigation Decision Support"])
 async def analyze_irrigation(
     req: IrrigationAnalyzeRequest,
     current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """Analyze current irrigation need and root-zone water balance for a farm/plot."""
     farm_id_str = str(req.farm_id) if req.farm_id else (str(current_user.farm_id) if current_user.farm_id else None)
+    if farm_id_str:
+        await require_farm_access(UUID(farm_id_str), current_user, db)
     target_date_str = str(req.target_date) if req.target_date else str(date.today())
 
     tool_res = await analyze_irrigation_need(

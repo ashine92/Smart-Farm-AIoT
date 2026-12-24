@@ -77,6 +77,7 @@ class WeatherService:
             async with get_session_context() as s:
                 lat, lon, cached = await _query(s)
 
+        if cached and cached.source=='open-meteo' and cached.data.get('data_version')!='open-meteo-ms-mean-v2':cached=None
         if cached and "current" in cached.data and cached.data["current"]:
             c_dict = cached.data["current"]
             return WeatherObservation(

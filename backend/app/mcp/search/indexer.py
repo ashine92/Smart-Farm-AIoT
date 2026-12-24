@@ -3,6 +3,7 @@ Dynamic Tool Search Indexer (Microsoft Foundry Inspired).
 Implements BM25 sparse index over MCP tool catalog with Vietnamese normalization.
 """
 
+from functools import lru_cache
 import math
 import re
 import unicodedata
@@ -22,18 +23,12 @@ def normalize_search_text(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+@lru_cache(maxsize=8192)
 def remove_vietnamese_accents(text: str) -> str:
     """Converts Vietnamese accented characters to plain ASCII for diacritic-free queries."""
     s1 = "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ"
     s0 = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd"
-    result = []
-    for ch in text:
-        idx = s1.find(ch)
-        if idx >= 0:
-            result.append(s0[idx])
-        else:
-            result.append(ch)
-    return "".join(result)
+    return text.translate(str.maketrans(s1, s0))
 
 
 def tokenize(text: str) -> List[str]:
@@ -65,18 +60,21 @@ class ToolCatalogIndexer:
     def build_index(self, tools: List[MCPTool]) -> None:
         """Indexes all active MCP tools with metadata expansion."""
         self.docs = {t.name: t for t in tools}
+        self.build_text_index({t.name:tool_search_text(t) for t in tools})
+
+    def build_text_index(self, documents: Dict[str,str]) -> None:
+        """Reuse the same BM25 equations for approved knowledge chunks."""
         self.doc_tokens = {}
         self.doc_lengths = {}
         self.inverted_index = {}
         total_len = 0
 
-        for tool in tools:
+        for doc_id,full_text in documents.items():
             # Aggregate search fields
-            full_text = tool_search_text(tool)
             tokens = tokenize(full_text)
-            self.doc_tokens[tool.name] = tokens
+            self.doc_tokens[doc_id] = tokens
             doc_len = len(tokens)
-            self.doc_lengths[tool.name] = doc_len
+            self.doc_lengths[doc_id] = doc_len
             total_len += doc_len
 
             # Inverted index
@@ -86,9 +84,9 @@ class ToolCatalogIndexer:
             for t, freq in term_freq.items():
                 if t not in self.inverted_index:
                     self.inverted_index[t] = {}
-                self.inverted_index[t][tool.name] = freq
+                self.inverted_index[t][doc_id] = freq
 
-        n_docs = len(tools)
+        n_docs = len(documents)
         self.avg_doc_length = (total_len / n_docs) if n_docs > 0 else 1.0
 
         # Compute IDF for all terms
