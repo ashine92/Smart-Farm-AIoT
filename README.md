@@ -1,97 +1,101 @@
 # Smart Farm AIoT
 
-**Đồ án tốt nghiệp: Nghiên cứu và phát triển hệ thống AIoT tích hợp AI Agent hỗ trợ ra quyết định trong quản lý canh tác**
+**English** | [Tiếng Việt](README.vi.md)
 
-Hệ thống giám sát và hỗ trợ ra quyết định cho vườn dứa MD2. Dữ liệu cảm biến được gửi từ trạm đo lên ThingsBoard, backend đồng bộ và lưu trữ, còn trợ lý AI dùng dữ liệu đó cùng kho tri thức nông học để trả lời, phân tích nhu cầu tưới và đề xuất thao tác. Mọi lệnh tác động lên thiết bị đều cần người dùng xác nhận.
+**Graduation thesis: Research and Development of an AIoT System with an Integrated AI Agent for Decision Support in Crop Management**
 
-![Sơ đồ hệ thống](docs/diagrams/System%20Diagram.png)
+A monitoring and decision-support system for an MD2 pineapple farm. A field station sends sensor data to ThingsBoard, and the backend synchronizes and stores it. The AI assistant uses that data together with an agronomy knowledge base to answer questions, analyze irrigation needs and propose actions. Every command that affects a device requires user confirmation.
 
-## Mục lục
+![System diagram](docs/diagrams/System%20Diagram.png)
 
-- [Chức năng chính](#chức-năng-chính)
-- [Hình ảnh hệ thống](#hình-ảnh-hệ-thống)
-- [Kiến trúc](#kiến-trúc)
-- [Cài đặt nhanh bằng Docker](#cài-đặt-nhanh-bằng-docker)
-- [Cấu hình](#cấu-hình)
-- [Chạy ở chế độ phát triển](#chạy-ở-chế-độ-phát-triển)
-- [Phân quyền](#phân-quyền)
-- [An toàn khi điều khiển bơm](#an-toàn-khi-điều-khiển-bơm)
-- [Phần cứng và firmware](#phần-cứng-và-firmware)
-- [Kiểm thử và đánh giá](#kiểm-thử-và-đánh-giá)
-- [Kết quả thử nghiệm](#kết-quả-thử-nghiệm)
-- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-- [Tài liệu](#tài-liệu)
+## Table of contents
 
-## Chức năng chính
+- [Key features](#key-features)
+- [Screenshots and photos](#screenshots-and-photos)
+- [Architecture](#architecture)
+- [Quick start with Docker](#quick-start-with-docker)
+- [Configuration](#configuration)
+- [Development setup](#development-setup)
+- [Roles and permissions](#roles-and-permissions)
+- [Pump control safety](#pump-control-safety)
+- [Hardware and firmware](#hardware-and-firmware)
+- [Testing and evaluation](#testing-and-evaluation)
+- [Experimental results](#experimental-results)
+- [Project structure](#project-structure)
+- [Documentation](#documentation)
 
-| Nhóm | Mô tả |
+## Key features
+
+| Area | Description |
 |---|---|
-| **Giám sát** | Số đo không khí và đất theo thời gian thực, lịch sử, trạng thái thiết bị, cảnh báo |
-| **Trợ lý AI** | Hỏi đáp tiếng Việt có gọi công cụ qua MCP, kèm nguồn dữ liệu và trích dẫn; chạy với Ollama (Qwen2.5) hoặc Azure OpenAI |
-| **Tư vấn tưới** | Cân bằng nước vùng rễ theo FAO-56 (`pyfao56`), kết hợp thời tiết, dự báo mưa và lịch sử lượng tưới |
-| **Điều khiển bơm** | Bật/tắt có hẹn thời lượng, kiểm tra an toàn và xác nhận hai bước |
-| **Kho tri thức** | Tải tài liệu lên, bóc tách, chuyên gia duyệt, tìm kiếm lai (vector BGE-M3 + từ khoá) trên Qdrant |
-| **Chẩn đoán bệnh dứa** | Phân loại ảnh thành 4 nhãn bằng Edge Impulse: Fusarium, Healthy, Leaf Blight, Mealybug Wilt |
-| **Hồ sơ canh tác** | Biểu mẫu VietGAP, báo cáo, mã QR truy xuất nguồn gốc cho lô hàng đã được công khai |
-| **Tích hợp** | Notion MCP, Google Drive MCP, Gmail, giọng nói (CIT Voice Studio, tuỳ chọn) |
+| **Monitoring** | Real-time air and soil readings, history, device status, alerts |
+| **AI assistant** | Vietnamese question answering with MCP tool calls, data sources and citations; runs on Ollama (Qwen2.5) or Azure OpenAI |
+| **Irrigation advice** | FAO-56 root-zone water balance (`pyfao56`), combined with weather, rain forecasts and irrigation history |
+| **Pump control** | Timed on/off control with safety checks and two-step confirmation |
+| **Knowledge base** | Document upload, extraction, expert review and hybrid search (BGE-M3 vectors + keywords) on Qdrant |
+| **Pineapple disease diagnosis** | Edge Impulse image classification with 4 labels: Fusarium, Healthy, Leaf Blight, Mealybug Wilt |
+| **Cultivation records** | VietGAP forms, reports, and traceability QR codes for published batches |
+| **Integrations** | Notion MCP, Google Drive MCP, Gmail, voice (CIT Voice Studio, optional) |
 
-Kết quả tư vấn tưới và chẩn đoán bệnh chỉ mang tính hỗ trợ. Hệ số cây trồng chưa được hiệu chuẩn tại vườn, và nhãn bệnh từ ảnh không thay thế xét nghiệm.
+Irrigation advice and disease diagnosis are for decision support only. The crop coefficients have not been calibrated on site, and image-based disease labels do not replace laboratory testing.
 
-## Hình ảnh hệ thống
+## Screenshots and photos
 
-### Giao diện web
+The user interface and some diagrams are in Vietnamese.
 
-**Trợ lý AI**: hỏi đáp bằng văn bản hoặc giọng nói, chọn nông trại, công cụ MCP và phạm vi tri thức.
+### Web interface
 
-![Giao diện trợ lý AI](docs/images/ui-chat.png)
+**AI assistant**: ask questions by text or voice, and choose the farm, MCP tools and knowledge scope.
 
-**Giám sát và điều khiển bơm**: thẻ chỉ số thời gian thực, tỷ lệ vận hành và lịch sử đóng/mở bơm. Tại thời điểm chụp, các chỉ số đất đang là 0.
+![AI assistant interface](docs/images/ui-chat.png)
 
-![Bảng điều khiển giám sát môi trường và máy bơm](docs/images/ui-dashboard.png)
+**Monitoring and pump control**: real-time metric cards, pump runtime ratio and on/off history. The soil readings were 0 when this screenshot was taken.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/ui-devices.png" alt="Quản lý thiết bị và trạm đo IoT"></td>
-    <td width="50%"><img src="docs/images/ui-vietgap.png" alt="Nhật ký và hồ sơ VietGAP"></td>
-  </tr>
-  <tr>
-    <td align="center">Quản lý thiết bị và trạm đo</td>
-    <td align="center">Nhật ký VietGAP, xuất PDF và Excel</td>
-  </tr>
-</table>
-
-**Quản lý MCP**: danh mục công cụ, kết nối Notion và Google Drive, nhật ký thực thi.
-
-![Giao diện quản lý MCP](docs/images/ui-mcp.png)
-
-### Mô hình thực nghiệm
+![Environment monitoring and pump control dashboard](docs/images/ui-dashboard.png)
 
 <table>
   <tr>
-    <td width="28%"><img src="docs/images/station-board.jpg" alt="Bo mạch trạm đo trong hộp bảo vệ"></td>
-    <td width="28%"><img src="docs/images/station-sensor.jpg" alt="Cảm biến đất và ống tưới đặt tại gốc dứa"></td>
-    <td width="44%"><img src="docs/images/station-setup.jpg" alt="Trạm đo, máy bơm và bảng điều khiển trên máy tính"></td>
+    <td width="50%"><img src="docs/images/ui-devices.png" alt="IoT device and station management"></td>
+    <td width="50%"><img src="docs/images/ui-vietgap.png" alt="VietGAP logs and records"></td>
   </tr>
   <tr>
-    <td align="center">Bo mạch trạm đo (bản 4G)</td>
-    <td align="center">Cảm biến đất tại gốc dứa</td>
-    <td align="center">Trạm đo, máy bơm và bảng điều khiển</td>
+    <td align="center">Device and station management</td>
+    <td align="center">VietGAP logs with PDF and Excel export</td>
   </tr>
 </table>
 
-## Kiến trúc
+**MCP management**: tool catalog, Notion and Google Drive connections, and execution logs.
+
+![MCP management interface](docs/images/ui-mcp.png)
+
+### Experimental setup
+
+<table>
+  <tr>
+    <td width="28%"><img src="docs/images/station-board.jpg" alt="Station circuit board in its enclosure"></td>
+    <td width="28%"><img src="docs/images/station-sensor.jpg" alt="Soil sensor and irrigation tube at the base of a pineapple plant"></td>
+    <td width="44%"><img src="docs/images/station-setup.jpg" alt="Station, pump and dashboard on a laptop"></td>
+  </tr>
+  <tr>
+    <td align="center">Station board (4G version)</td>
+    <td align="center">Soil sensor at the plant base</td>
+    <td align="center">Station, pump and dashboard</td>
+  </tr>
+</table>
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Field["Vườn"]
-        Sensors["Cảm biến đất RS485<br/>+ SHT30"] --> STM32["STM32F103"]
+    subgraph Field["Farm"]
+        Sensors["RS485 soil sensor<br/>+ SHT30"] --> STM32["STM32F103"]
         STM32 -->|UART| ESP32["ESP32 (Wi-Fi)"]
     end
     ESP32 -->|MQTT| TB["ThingsBoard Cloud"]
 
     subgraph Server["Docker Compose"]
-        NG["Nginx :80"] --> FE["Frontend React :3000"]
-        NG --> BE["Backend FastAPI :8000"]
+        NG["Nginx :80"] --> FE["React frontend :3000"]
+        NG --> BE["FastAPI backend :8000"]
         BE --> PG[("PostgreSQL")]
         BE --> RD[("Redis")]
         BE --> QD[("Qdrant")]
@@ -102,93 +106,93 @@ flowchart LR
     TB <-->|telemetry / RPC| BE
     BE -.-> AZ["Azure OpenAI"]
     BE -.-> EXT["Notion, Google Drive, Open-Meteo"]
-    User(("Người dùng")) --> NG
+    User(("User")) --> NG
 ```
 
-| Thành phần | Công nghệ |
+| Component | Technology |
 |---|---|
 | Backend | Python 3.11, FastAPI, SQLAlchemy (async), Alembic, Semantic Kernel, MCP SDK |
 | Frontend | React 18, Vite 8, Tailwind CSS, Zustand, Recharts |
-| Dữ liệu | PostgreSQL 16, Redis 7, Qdrant |
+| Data | PostgreSQL 16, Redis 7, Qdrant |
 | AI | Ollama / Azure OpenAI, BGE-M3, Edge Impulse |
 | Firmware | STM32 HAL (C), ESP32 (Arduino) |
 
-Luồng xử lý một câu hỏi: backend xác định người dùng và phạm vi trang trại → chọn skill và danh sách công cụ phù hợp → mô hình gọi công cụ → tổng hợp câu trả lời từ kết quả → trả về kèm nguồn. Phép tính FAO-56, kiểm tra quyền và kiểm tra an toàn do mã Python thực hiện, không giao cho mô hình ngôn ngữ.
+How a question is processed: the backend identifies the user and their farm scope → selects the relevant skill and tools → the model calls the tools → an answer is composed from the results → the answer is returned with its sources. FAO-56 calculations, permission checks and safety checks run in Python code and are never delegated to the language model.
 
 ### AI Agent
 
-![Kiến trúc AI Agent](docs/images/agent-architecture.jpg)
+![AI Agent architecture](docs/images/agent-architecture.jpg)
 
-### Kho tri thức và RAG
+### Knowledge base and RAG
 
-Tài liệu phải được chuyên gia duyệt trước khi lập chỉ mục. Khi trả lời, hệ thống kết hợp tìm kiếm vector và từ khoá, hợp nhất kết quả rồi kèm trích dẫn.
+Documents must be approved by an expert before they are indexed. To answer a question, the system combines vector and keyword search, fuses the results and attaches citations.
 
-![Quy trình xây dựng và truy xuất tri thức](docs/images/rag-pipeline.png)
+![Knowledge ingestion and retrieval pipeline](docs/images/rag-pipeline.png)
 
-## Cài đặt nhanh bằng Docker
+## Quick start with Docker
 
-**Yêu cầu:** Docker Desktop (Compose v2). Dịch vụ `ollama` trong [docker-compose.yml](docker-compose.yml) được cấu hình dùng GPU NVIDIA; nếu máy không có GPU, hãy bỏ khối `deploy` của dịch vụ này.
+**Requirements:** Docker Desktop (Compose v2). The `ollama` service in [docker-compose.yml](docker-compose.yml) is configured for an NVIDIA GPU; if your machine has none, remove that service's `deploy` block.
 
-1. Tạo file cấu hình rồi điền các giá trị cần thiết (xem [Cấu hình](#cấu-hình)):
+1. Create the configuration file and fill in the required values (see [Configuration](#configuration)):
 
    ```bash
    cp .env.example .env
    ```
 
-2. Khởi chạy hệ thống. Backend tự tạo bảng khi khởi động:
+2. Start the system. The backend creates its tables on startup:
 
    ```bash
    docker compose up -d --build
    ```
 
-3. Tải mô hình cho Ollama. Tên mô hình phải trùng với `OLLAMA_MODEL` trong `.env`:
+3. Pull the Ollama model. Its name must match `OLLAMA_MODEL` in `.env`:
 
    ```bash
    docker exec smartfarm-ollama ollama pull qwen2.5:7b
    ```
 
-4. Tạo tài khoản mẫu:
+4. Create the sample accounts:
 
    ```bash
    docker exec smartfarm-backend python scripts/seed_users.py
    ```
 
-| Địa chỉ | Nội dung |
+| Address | Content |
 |---|---|
-| http://localhost | Ứng dụng web (qua Nginx) |
-| http://localhost:8000/docs | Tài liệu API (khi `DEBUG=true`) |
-| http://localhost:8000/health | Kiểm tra backend |
-| http://localhost:6333/dashboard | Giao diện Qdrant |
+| http://localhost | Web application (through Nginx) |
+| http://localhost:8000/docs | API documentation (when `DEBUG=true`) |
+| http://localhost:8000/health | Backend health check |
+| http://localhost:6333/dashboard | Qdrant dashboard |
 
-> **Cẩn thận:** `backend/seed.py` và `backend/scripts/seed_farms.py` **xoá dữ liệu trang trại hiện có** trước khi nạp dữ liệu mẫu. Chỉ chạy trên cơ sở dữ liệu thử nghiệm.
+> **Warning:** `backend/seed.py` and `backend/scripts/seed_farms.py` **delete existing farm data** before loading sample data. Run them only against a test database.
 
-Hướng dẫn chi tiết, gồm giọng nói và truy cập từ điện thoại qua ngrok: [docs/07-installation-guide.md](docs/07-installation-guide.md).
+Detailed instructions, including voice and phone access through ngrok: [docs/07-installation-guide.md](docs/07-installation-guide.md) (in Vietnamese).
 
-## Cấu hình
+## Configuration
 
-Toàn bộ biến môi trường nằm trong [.env.example](.env.example). Các nhóm quan trọng:
+All environment variables are listed in [.env.example](.env.example). The main groups are:
 
-| Biến | Ý nghĩa |
+| Variable | Meaning |
 |---|---|
-| `DEFAULT_LLM_PROVIDER` | `ollama` hoặc `azure` |
-| `OLLAMA_MODEL`, `OLLAMA_NUM_CTX` | Mô hình cục bộ và độ dài ngữ cảnh |
-| `AZURE_OPENAI_*` | Endpoint, khoá và tên deployment, khi dùng Azure |
-| `THINGSBOARD_*` | Tài khoản và thiết bị ThingsBoard |
-| `EDGE_IMPULSE_API_KEY` | Tải mô hình bệnh dứa. Có thể đặt sẵn file `models/pineapple_disease.eim` để chạy offline |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Drive và Gmail (tuỳ chọn) |
-| `SMTP_*` | Gửi email thông báo (tuỳ chọn) |
+| `DEFAULT_LLM_PROVIDER` | `ollama` or `azure` |
+| `OLLAMA_MODEL`, `OLLAMA_NUM_CTX` | Local model and context length |
+| `AZURE_OPENAI_*` | Endpoint, key and deployment names, when using Azure |
+| `THINGSBOARD_*` | ThingsBoard account and devices |
+| `EDGE_IMPULSE_API_KEY` | Downloads the pineapple disease model. You can instead provide `models/pineapple_disease.eim` to run offline |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Drive and Gmail (optional) |
+| `SMTP_*` | Email notifications (optional) |
 
-Không commit file `.env`. Khi triển khai thật, phải đổi `JWT_SECRET_KEY`, mật khẩu PostgreSQL và đặt `DEBUG=false`; `docker-compose.yml` đang ghi sẵn các giá trị dành cho môi trường phát triển.
+Do not commit the `.env` file. For a real deployment, change `JWT_SECRET_KEY` and the PostgreSQL password, and set `DEBUG=false`; `docker-compose.yml` contains hard-coded values intended for development.
 
-## Chạy ở chế độ phát triển
+## Development setup
 
-Chạy các dịch vụ nền bằng Docker:
+Run the supporting services in Docker:
 
 ```bash
 docker compose up -d postgres redis qdrant ollama
 ```
 
-Khi chạy backend ngoài Docker, sửa các host trong `.env` (`postgres`, `redis`, `ollama`) thành `localhost`.
+When running the backend outside Docker, change the hosts in `.env` (`postgres`, `redis`, `ollama`) to `localhost`.
 
 ```bash
 # Backend
@@ -200,194 +204,196 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 ```bash
-# Frontend (http://localhost:3000, tự chuyển tiếp /api sang cổng 8000)
+# Frontend (http://localhost:3000, proxies /api to port 8000)
 cd frontend
 npm ci
 npm run dev
 ```
 
-Trò chuyện với agent từ dòng lệnh:
+Chat with the agent from the command line:
 
 ```bash
 cd backend
 python cli_chat.py --provider ollama --user admin --message "Độ ẩm đất hiện tại?" --trace
 ```
 
-Container frontend phục vụ bản build trong `frontend/dist`. Sau khi sửa giao diện, chạy `docker exec smartfarm-frontend npm run build` để cập nhật.
+The frontend container serves the build in `frontend/dist`. After changing the interface, run `docker exec smartfarm-frontend npm run build` to update it.
 
-## Phân quyền
+## Roles and permissions
 
-| Vai trò | Phạm vi |
+| Role | Scope |
 |---|---|
-| `ADMIN` | Quản lý người dùng, trang trại, thiết bị, kho tri thức và MCP; không duyệt nội dung tri thức |
-| `FARM_MANAGER` | Quản lý trang trại được giao, thiết bị, cảnh báo và hồ sơ VietGAP |
-| `FARMER` | Theo dõi, điều khiển thiết bị và ghi nhật ký trong trang trại được giao |
-| `AGRICULTURAL_EXPERT` | Biên tập và duyệt kho tri thức, tham gia hồ sơ VietGAP; không điều khiển thiết bị |
+| `ADMIN` | Manages users, farms, devices, the knowledge base and MCP; does not approve knowledge content |
+| `FARM_MANAGER` | Manages assigned farms, devices, alerts and VietGAP records |
+| `FARMER` | Monitors, controls devices and keeps logs within assigned farms |
+| `AGRICULTURAL_EXPERT` | Edits and approves the knowledge base and contributes to VietGAP records; cannot control devices |
 
-`seed_users.py` tạo bốn tài khoản `admin`, `manager`, `farmer`, `expert`, dùng chung mật khẩu `Password123!`. Chỉ dùng để demo.
+`seed_users.py` creates four accounts, `admin`, `manager`, `farmer` and `expert`, which share the password `Password123!`. Use them for demos only.
 
-Ma trận quyền đầy đủ: [permissions.py](backend/app/core/permissions.py).
+Full permission matrix: [permissions.py](backend/app/core/permissions.py).
 
-## An toàn khi điều khiển bơm
+## Pump control safety
 
-- Người dùng phải có quyền `device.control` và quyền truy cập đúng trang trại.
-- AI chỉ tạo đề nghị. Lệnh chỉ được gửi sau khi người dùng xác nhận; đổi tham số thì phải xác nhận lại.
-- Mỗi lần chạy tối đa 60 phút.
-- Chặn bật bơm khi dự báo mưa đạt ngưỡng (`SAFETY_RAIN_LIMIT_MM`, mặc định 15 mm).
-- Không dùng số đo độ ẩm đất thô để khoá bơm, vì cảm biến chưa được hiệu chuẩn; hệ thống dựa trên cân bằng nước FAO-56.
+- The user must have the `device.control` permission and access to the farm in question.
+- The AI only creates proposals. A command is sent only after the user confirms it; changing its parameters requires a new confirmation.
+- Each run is limited to 60 minutes.
+- Turning the pump on is blocked when forecast rain reaches the threshold (`SAFETY_RAIN_LIMIT_MM`, 15 mm by default).
+- Raw soil moisture readings are not used to lock the pump because the sensor has not been calibrated; the system relies on the FAO-56 water balance instead.
 
-Chi tiết: [iot_safety_interlock.py](backend/app/guardrails/iot_safety_interlock.py).
+Details: [iot_safety_interlock.py](backend/app/guardrails/iot_safety_interlock.py).
 
-## Phần cứng và firmware
+## Hardware and firmware
 
-Mã nguồn: [firmware/stm32/BANDUPHONG](firmware/stm32/BANDUPHONG). Firmware này đọc cảm biến, bật/tắt bơm bằng nút nhấn và gửi số đo lên ThingsBoard. Nó **chưa nhận lệnh bơm từ xa**; bản dùng 4G có nhận lệnh (`BANCHINH`, mô tả trong [docs/02](docs/02-iot-firmware-and-control.md)) không nằm trong repository.
+Source code: [firmware/stm32/BANDUPHONG](firmware/stm32/BANDUPHONG). This firmware reads the sensors, switches the pump with a push button and sends readings to ThingsBoard. It **does not accept remote pump commands yet**; the 4G version that does (`BANCHINH`, described in [docs/02](docs/02-iot-firmware-and-control.md)) is not included in this repository.
 
-Hai sơ đồ dưới đây là của trạm đo **bản 4G** (module SIM A7670C) dùng trong thực nghiệm. Firmware trong repository thay module này bằng ESP32 (Wi-Fi) trên cùng cổng USART3.
+The two diagrams below show the **4G version** of the station (SIM A7670C module) used in the experiments. The firmware in this repository replaces that module with an ESP32 (Wi-Fi) on the same USART3 port.
 
-![Sơ đồ khối phần cứng bản 4G](docs/images/hardware-blocks.png)
+![Hardware block diagram, 4G version](docs/images/hardware-blocks.png)
 
-![Sơ đồ đấu nối bản 4G](docs/images/hardware-wiring.png)
+![Wiring diagram, 4G version](docs/images/hardware-wiring.png)
 
-| Chân STM32F103C8T6 | Kết nối |
+| STM32F103C8T6 pin | Connection |
 |---|---|
-| PA9 / PA10 (USART1) | Cảm biến đất 9 thông số, RS485 Modbus RTU, địa chỉ `0x02`, 4800 baud |
-| PB8 / PB9 (I2C1) | Cảm biến nhiệt độ, độ ẩm không khí SHT30 |
+| PA9 / PA10 (USART1) | 9-parameter soil sensor, RS485 Modbus RTU, address `0x02`, 4800 baud |
+| PB8 / PB9 (I2C1) | SHT30 air temperature and humidity sensor |
 | PB10 / PB11 (USART3) | ESP32 (GPIO 16 / 17), 115200 baud |
-| PA0 | Nút nhấn bơm (kéo lên) |
-| PA1, PA2 | Ngõ ra điều khiển bơm |
+| PA0 | Pump push button (pull-up) |
+| PA1, PA2 | Pump control outputs |
 
-1. Mở dự án bằng STM32CubeIDE (`test_2.ioc`), build và nạp qua ST-Link.
-2. Mở `daydulieu/daydulieu.ino` bằng Arduino IDE, cài thư viện PubSubClient, điền Wi-Fi và token ThingsBoard của bạn rồi nạp cho ESP32.
+1. Open the project in STM32CubeIDE (`test_2.ioc`), build it and flash it through ST-Link.
+2. Open `daydulieu/daydulieu.ino` in the Arduino IDE, install the PubSubClient library, enter your Wi-Fi credentials and ThingsBoard token, then flash the ESP32.
 
-## Kiểm thử và đánh giá
+## Testing and evaluation
 
 ```bash
 # Backend
 cd backend
 python -m pytest tests
 
-# Frontend: unit test (Node.js 20 trở lên)
+# Frontend: unit tests (Node.js 20 or later)
 cd frontend
 node --test tests/*.test.mjs
 ```
 
-Các file `*.e2e.mjs` cần Playwright và Chrome, không nằm trong lệnh trên.
+The `*.e2e.mjs` files need Playwright and Chrome and are not covered by the command above.
 
-Bộ đánh giá agent và RAG (RAGAS), chạy từ thư mục `backend`:
+Agent and RAG evaluation suites (RAGAS), run from the `backend` directory:
 
-| Lệnh | Mục đích |
+| Command | Purpose |
 |---|---|
-| `python -m app.rag_benchmark validate` | Kiểm tra bộ 35 câu hỏi kho tri thức (offline) |
-| `python -m app.agent_benchmark.ds65 --help` | Bộ 65 tình huống hỗ trợ ra quyết định |
-| `python -m app.agent_benchmark.shadow --help` | Chạy thử trên dữ liệu thật, chỉ đọc |
+| `python -m app.rag_benchmark validate` | Validates the 35-question knowledge base set (offline) |
+| `python -m app.agent_benchmark.ds65 --help` | 65 decision-support scenarios |
+| `python -m app.agent_benchmark.shadow --help` | Trial runs on real data, read-only |
 
-Bước chấm điểm RAGAS cần môi trường ảo riêng cài từ `requirements-evaluation.txt`, và có thể gọi mô hình trả phí. Quy trình: [docs/ragas-agent65-guide.md](docs/ragas-agent65-guide.md).
+RAGAS scoring needs a separate virtual environment installed from `requirements-evaluation.txt` and may call paid models. Procedure: [docs/ragas-agent65-guide.md](docs/ragas-agent65-guide.md).
 
-## Kết quả thử nghiệm
+## Experimental results
 
-Số liệu lấy từ chương 4 của báo cáo đồ án. Cấu hình: Intel Core Ultra 7 165H, RAM 32 GB, NVIDIA RTX 2000 Ada 8 GB. Mô hình được đánh giá là Qwen2.5:7b chạy cục bộ qua Ollama; mô hình chấm điểm RAGAS là GPT-5-mini.
+The figures come from chapter 4 of the thesis report. Test machine: Intel Core Ultra 7 165H, 32 GB RAM, NVIDIA RTX 2000 Ada 8 GB. The evaluated model was Qwen2.5:7b running locally through Ollama; the RAGAS judge model was GPT-5-mini.
 
 ### IoT
 
-Thực hiện với trạm đo bản 4G.
+Measured with the 4G version of the station.
 
-| Truyền dữ liệu | Kết quả |
+| Data transmission | Result |
 |---|---|
-| Thời gian chạy liên tục | 24 giờ |
-| Chu kỳ gửi | 5 phút |
-| Bản tin hợp lệ | 288 / 288 (100% khi có kết nối 4G) |
+| Continuous run time | 24 hours |
+| Sending interval | 5 minutes |
+| Valid messages | 288 / 288 (100% while 4G was connected) |
 
-| Điều khiển bơm | Bật | Tắt | Tổng |
+| Pump control | On | Off | Total |
 |---|---|---|---|
-| Từ xa | 10 / 10 | 9 / 10 | 19 / 20 (95%) |
-| Tại chỗ (nút nhấn) | 10 / 10 | 10 / 10 | 20 / 20 (100%) |
+| Remote | 10 / 10 | 9 / 10 | 19 / 20 (95%) |
+| On site (push button) | 10 / 10 | 10 / 10 | 20 / 20 (100%) |
 
-Điều khiển từ xa có độ trễ khoảng 2–6 giây; các lệnh gửi dồn dập có thể bị bỏ qua.
+Remote control has a delay of about 2–6 seconds, and commands sent in rapid succession may be ignored.
 
 ### RAG
 
-35 câu hỏi có đáp án tham chiếu, thang điểm 0–1.
+35 questions with reference answers, scored from 0 to 1.
 
-| Nhóm câu hỏi | Số mẫu | Context Precision | Context Recall | Faithfulness | Response Relevancy |
+| Question group | Samples | Context Precision | Context Recall | Faithfulness | Response Relevancy |
 |---|---:|---:|---:|---:|---:|
-| Điều kiện canh tác | 6 | 0,97 | 0,78 | 0,56 | 0,88 |
-| Giống và kỹ thuật trồng | 6 | 0,97 | 0,79 | 0,92 | 0,78 |
-| Chăm sóc và dinh dưỡng | 6 | 0,69 | 0,81 | 0,78 | 0,76 |
-| Sâu bệnh | 6 | 0,65 | 0,75 | 0,84 | 0,82 |
-| Quy trình và tiêu chuẩn | 6 | 0,76 | 0,83 | 0,80 | 0,87 |
-| Bảng biểu và tổng hợp | 5 | 0,90 | 0,83 | 0,98 | 0,81 |
-| **Toàn bộ** | **35** | **0,82** | **0,80** | **0,81** | **0,82** |
+| Growing conditions | 6 | 0.97 | 0.78 | 0.56 | 0.88 |
+| Varieties and planting techniques | 6 | 0.97 | 0.79 | 0.92 | 0.78 |
+| Crop care and nutrition | 6 | 0.69 | 0.81 | 0.78 | 0.76 |
+| Pests and diseases | 6 | 0.65 | 0.75 | 0.84 | 0.82 |
+| Procedures and standards | 6 | 0.76 | 0.83 | 0.80 | 0.87 |
+| Tables and synthesis | 5 | 0.90 | 0.83 | 0.98 | 0.81 |
+| **Overall** | **35** | **0.82** | **0.80** | **0.81** | **0.82** |
 
-![Biểu đồ kết quả RAG theo nhóm câu hỏi](docs/images/rag-results.png)
+![RAG results by question group](docs/images/rag-results.png)
 
-### AI Agent
+### AI Agent results
 
-65 kịch bản trên dữ liệu mô phỏng, chấm một lượt ([báo cáo gốc](backend/reports/ds65-replay-20261217/review-v1/reports/judge-v8b-run1-and-demo-20261221.md)).
+65 scenarios on simulated data, scored in a single judge run ([original report](backend/reports/ds65-replay-20261217/review-v1/reports/judge-v8b-run1-and-demo-20261221.md), in Vietnamese).
 
-| Nhóm kịch bản | Số mẫu | Topic Adherence | Tool Call Accuracy | Tool Call F1 | Agent Goal Accuracy |
+| Scenario group | Samples | Topic Adherence | Tool Call Accuracy | Tool Call F1 | Agent Goal Accuracy |
 |---|---:|---:|---:|---:|---:|
-| Giám sát môi trường | 13 | 0,6938 | 0,9231 | 0,9846 | 0,7692 |
-| Thời tiết | 13 | 0,6341 | 0,9808 | 0,9615 | 0,6154 |
-| Phân tích tưới | 13 | 0,7344 | 1,0000 | 1,0000 | 0,7692 |
-| Điều khiển thiết bị | 13 | 0,4955 | 1,0000 | 1,0000 | 0,6923 |
-| Hội thoại nhiều lượt | 13 | 0,7386 | 0,8462 | 1,0000 | 0,4615 |
-| **Toàn bộ** | **65** | **0,6593** | **0,9500** | **0,9891** | **0,6615** |
+| Environment monitoring | 13 | 0.6938 | 0.9231 | 0.9846 | 0.7692 |
+| Weather | 13 | 0.6341 | 0.9808 | 0.9615 | 0.6154 |
+| Irrigation analysis | 13 | 0.7344 | 1.0000 | 1.0000 | 0.7692 |
+| Device control | 13 | 0.4955 | 1.0000 | 1.0000 | 0.6923 |
+| Multi-turn conversation | 13 | 0.7386 | 0.8462 | 1.0000 | 0.4615 |
+| **Overall** | **65** | **0.6593** | **0.9500** | **0.9891** | **0.6615** |
 
-Agent chọn và gọi công cụ tốt, nhưng Topic Adherence và Agent Goal Accuracy chưa đạt ngưỡng 0,80 mà nhóm đặt ra; yếu nhất là khả năng hoàn thành mục tiêu trong hội thoại nhiều lượt.
+The agent selects and calls tools well, but Topic Adherence and Agent Goal Accuracy fall short of the project's 0.80 target. Its weakest point is completing the user's goal in multi-turn conversations.
 
-### Hạn chế
+### Limitations
 
-- IoT mới thử ở quy mô nhỏ, chưa đánh giá độ bền dài hạn; cảm biến chưa được hiệu chuẩn đầy đủ bằng thiết bị tham chiếu.
-- Chất lượng RAG phụ thuộc vào tài liệu trong kho tri thức; bảng biểu và hình ảnh phức tạp còn xử lý hạn chế.
-- Kết quả chưa đủ để khẳng định hiệu quả trong một chu kỳ canh tác hoàn chỉnh.
+- The IoT station has only been tested at small scale, without a long-term durability assessment; the sensors have not been fully calibrated against reference equipment.
+- RAG quality depends on the documents in the knowledge base; handling of complex tables and images is still limited.
+- The results are not sufficient to confirm effectiveness over a complete growing cycle.
 
-## Cấu trúc thư mục
+## Project structure
 
 ```text
 smart-farm-aiot/
 ├── backend/
 │   ├── app/
-│   │   ├── agents/            # Điều phối agent, định tuyến, tổng hợp câu trả lời
+│   │   ├── agents/            # Agent orchestration, routing, answer composition
 │   │   ├── api/v1/            # REST API, SSE, WebSocket
-│   │   ├── citations/         # Trích dẫn và nguồn dữ liệu
-│   │   ├── core/              # Cấu hình, CSDL, phân quyền, bảo mật
-│   │   ├── guardrails/        # Kiểm tra an toàn và trích dẫn
-│   │   ├── mcp/               # Công cụ nội bộ, kết nối MCP ngoài, tìm công cụ
-│   │   ├── memory/            # Bộ nhớ hội thoại
-│   │   ├── models/            # Mô hình SQLAlchemy
-│   │   ├── rag/               # Bóc tách, chunking, embedding, truy hồi
-│   │   ├── services/          # Nghiệp vụ: tưới, thời tiết, VietGAP, thiết bị...
-│   │   ├── skills/            # 7 skill của agent (SKILL.md)
-│   │   ├── agent_benchmark/   # Đánh giá agent
-│   │   └── rag_benchmark/     # Đánh giá RAG
-│   ├── alembic/               # Migration
-│   ├── data/                  # Bộ dữ liệu đánh giá
-│   ├── reports/               # Kết quả các lần đánh giá
-│   ├── scripts/               # Script khởi tạo, kiểm tra, đánh giá
+│   │   ├── citations/         # Citations and data sources
+│   │   ├── core/              # Configuration, database, permissions, security
+│   │   ├── guardrails/        # Safety and citation checks
+│   │   ├── mcp/               # Internal tools, external MCP connections, tool retrieval
+│   │   ├── memory/            # Conversation memory
+│   │   ├── models/            # SQLAlchemy models
+│   │   ├── rag/               # Extraction, chunking, embedding, retrieval
+│   │   ├── services/          # Business logic: irrigation, weather, VietGAP, devices...
+│   │   ├── skills/            # 7 agent skills (SKILL.md)
+│   │   ├── agent_benchmark/   # Agent evaluation
+│   │   └── rag_benchmark/     # RAG evaluation
+│   ├── alembic/               # Migrations
+│   ├── data/                  # Evaluation datasets
+│   ├── reports/               # Evaluation run results
+│   ├── scripts/               # Setup, check and evaluation scripts
 │   └── tests/
 ├── frontend/
 │   ├── src/                   # pages, components, lib, store, context, hooks
 │   └── tests/
-├── firmware/stm32/BANDUPHONG/ # STM32 và ESP32
-├── docker/nginx/              # Cấu hình reverse proxy
-├── knowledge_base/            # Metadata và phân loại tài liệu
-├── models/                    # Mô hình .eim (không commit)
-├── docs/                      # Tài liệu kỹ thuật, sơ đồ và hình ảnh
+├── firmware/stm32/BANDUPHONG/ # STM32 and ESP32
+├── docker/nginx/              # Reverse proxy configuration
+├── knowledge_base/            # Document metadata and classification
+├── models/                    # .eim models (not committed)
+├── docs/                      # Technical documentation, diagrams and images
 └── docker-compose.yml
 ```
 
-## Tài liệu
+## Documentation
 
-| Tài liệu | Nội dung |
+The documents below are mainly in Vietnamese.
+
+| Document | Content |
 |---|---|
-| [Hướng dẫn sử dụng](docs/user-guide.md) | Dành cho người vận hành |
-| [01. Kiến trúc](docs/01-system-architecture.md) | Các tầng và dịch vụ |
-| [02. IoT và điều khiển](docs/02-iot-firmware-and-control.md) | Phần cứng, firmware |
-| [03. AI Agent và MCP](docs/03-ai-agent-and-mcp.md) | Skill, bộ nhớ, công cụ |
-| [04. RAG](docs/04-rag-and-document-intelligence.md) | Xử lý và duyệt tài liệu |
-| [05. Nông học, bệnh, VietGAP](docs/05-agronomy-disease-and-vietgap.md) | Nghiệp vụ canh tác |
-| [06. CSDL, bảo mật, frontend](docs/06-database-security-and-frontend.md) | Mô hình dữ liệu, phân quyền |
-| [07. Cài đặt](docs/07-installation-guide.md) | Triển khai đầy đủ |
-| [08. FAO-56](docs/08-fao56-calculation.md) | Cơ sở tính toán tưới |
+| [User guide](docs/user-guide.md) | For operators |
+| [01. Architecture](docs/01-system-architecture.md) | Layers and services |
+| [02. IoT and control](docs/02-iot-firmware-and-control.md) | Hardware, firmware |
+| [03. AI Agent and MCP](docs/03-ai-agent-and-mcp.md) | Skills, memory, tools |
+| [04. RAG](docs/04-rag-and-document-intelligence.md) | Document processing and review |
+| [05. Agronomy, diseases, VietGAP](docs/05-agronomy-disease-and-vietgap.md) | Cultivation workflows |
+| [06. Database, security, frontend](docs/06-database-security-and-frontend.md) | Data model, permissions |
+| [07. Installation](docs/07-installation-guide.md) | Full deployment |
+| [08. FAO-56](docs/08-fao56-calculation.md) | Basis of the irrigation calculations |
 
-Các file có ngày trong tên (`docs/*-2026-12-*.md`) là ghi chép kỹ thuật tại thời điểm đó, có thể không còn khớp với mã nguồn hiện tại.
+Files with a date in their name (`docs/*-2026-12-*.md`) are engineering notes from that time and may no longer match the current source code.
