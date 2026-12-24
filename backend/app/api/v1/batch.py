@@ -4,7 +4,6 @@ Provides batch lifecycle management, timeline tracking, dynamic QR code generati
 and public consumer traceability verification complying with TCVN 12850:2019.
 """
 
-import hashlib
 import io
 import uuid
 from typing import Any, List
@@ -13,9 +12,11 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel, Field
 import qrcode
 
 from app.core.dependencies import get_current_user, get_db, require_farm_access
+from app.core.permissions import has_permission
 from app.models.user import User
 from app.models.enums import UserRole
 from app.models.farm import Farm
@@ -28,27 +29,39 @@ from app.schemas.batch import (
     TimelineEventOut,
     PublicTraceabilityOut,
 )
+from app.services.traceability_publication import public_url, publish, read_public
 
 router = APIRouter(prefix="/batches", tags=["traceability"])
-from pydantic import BaseModel,Field
+
 
 class BatchPublicationRequest(BaseModel):
-    enabled:bool
-    c3_record_ids:List[uuid.UUID]=Field(default_factory=list,max_length=100)
-    simulated:bool=False
+    enabled: bool
+    c3_record_ids: List[uuid.UUID] = Field(default_factory=list, max_length=100)
+    simulated: bool = False
 
-@router.post('/{batch_id}/publication')
-async def set_batch_publication(batch_id:uuid.UUID,body:BatchPublicationRequest,db:AsyncSession=Depends(get_db),current_user:User=Depends(get_current_user)):
-    from app.core.permissions import has_permission
-    if not has_permission(current_user.role,'farm_log.create'):raise HTTPException(403,'Không có quyền công khai hồ sơ.')
-    batch=await db.get(FarmBatch,batch_id)
-    if not batch:raise HTTPException(404,'Không tìm thấy lô.')
-    await require_farm_access(batch.farm_id,current_user,db)
-    farm=await db.get(Farm,batch.farm_id)
-    if not farm:raise HTTPException(409,'Thiếu trang trại nguồn.')
-    from app.services.traceability_publication import publish,public_url
-    await publish(db,batch,farm,current_user.id,body.c3_record_ids,body.enabled,body.simulated)
-    return {'status':'PUBLISHED' if body.enabled else 'REVOKED','url':public_url(batch.batch_code) if body.enabled else None}
+
+@router.post("/{batch_id}/publication")
+async def set_batch_publication(
+    batch_id: uuid.UUID,
+    body: BatchPublicationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Publish a batch backed by confirmed C.3 records, or revoke its publication."""
+    if not has_permission(current_user.role, "farm_log.create"):
+        raise HTTPException(403, "Không có quyền công khai hồ sơ.")
+    batch = await db.get(FarmBatch, batch_id)
+    if not batch:
+        raise HTTPException(404, "Không tìm thấy lô.")
+    await require_farm_access(batch.farm_id, current_user, db)
+    farm = await db.get(Farm, batch.farm_id)
+    if not farm:
+        raise HTTPException(409, "Thiếu trang trại nguồn.")
+    await publish(db, batch, farm, current_user.id, body.c3_record_ids, body.enabled, body.simulated)
+    return {
+        "status": "PUBLISHED" if body.enabled else "REVOKED",
+        "url": public_url(batch.batch_code) if body.enabled else None,
+    }
 
 
 @router.get("/", response_model=List[FarmBatchOut])
@@ -115,7 +128,7 @@ async def get_batch_by_code(
     batch = result.scalars().first()
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
-    await require_farm_access(batch.farm_id,current_user,db)
+    await require_farm_access(batch.farm_id, current_user, db)
     return batch
 
 
@@ -130,9 +143,8 @@ async def generate_batch_qr(
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
 
-    from app.services.traceability_publication import public_url,read_public
-    await read_public(db,batch)
-    public_url = public_url(batch_code)
+    await read_public(db, batch)
+    verification_url = public_url(batch_code)
 
     qr = qrcode.QRCode(
         version=1,
@@ -140,7 +152,7 @@ async def generate_batch_qr(
         box_size=10,
         border=3,
     )
-    qr.add_data(public_url)
+    qr.add_data(verification_url)
     qr.make(fit=True)
     img = qr.make_image(fill_color="#166534", back_color="white")
 
@@ -176,8 +188,7 @@ async def get_public_traceability(
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy mã lô truy xuất nguồn gốc")
 
-    from app.services.traceability_publication import read_public
-    return await read_public(db,batch)
+    return await read_public(db, batch)
 
 
 @router.post("/{batch_id}/timeline", response_model=TimelineEventOut, status_code=status.HTTP_201_CREATED)

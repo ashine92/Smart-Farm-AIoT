@@ -12,7 +12,7 @@ from app.core.dependencies import get_current_user, get_db, require_farm_access
 from app.core.permissions import require_permission
 from app.models.user import User
 from app.schemas.common import ApiResponse
-from app.schemas.alarm import AlarmResponse, AlarmUpdate
+from app.schemas.alarm import AlarmResponse
 from app.repositories.alarm_repository import AlarmRepository
 
 router = APIRouter(prefix="/alarms", tags=["Alarms"])

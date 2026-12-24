@@ -62,7 +62,6 @@ async def chat_ws(
     from app.repositories.user_repository import UserRepository
     from app.models.enums import UserRole
     from app.core.permissions import ROLE_PERMISSIONS
-    from app.mcp.core.context import ToolContext
 
     # 1. Mandatory WebSocket Authentication
     auth_token = token

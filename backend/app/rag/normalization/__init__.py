@@ -1,3 +1,0 @@
-"""
-Document Normalization Modules.
-"""

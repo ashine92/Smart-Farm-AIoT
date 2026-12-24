@@ -58,7 +58,7 @@ THINGSBOARD_URL=https://eu.thingsboard.cloud
 THINGSBOARD_USERNAME=your_thingsboard_email@example.com
 THINGSBOARD_PASSWORD=your_thingsboard_password
 THINGSBOARD_DEVICE_ID=your_device_uuid
-THINGSBOARD_DEVICE_TOKEN=h3ps3763222938472285
+THINGSBOARD_DEVICE_TOKEN=your_device_token
 
 # ============================================================================
 # 4. NỀN TẢNG AI ĐA MÔ HÌNH (GEMINI, OPENAI, OLLAMA) & LLAMACLOUD
@@ -226,11 +226,10 @@ npm run dev
 
 1. Mở phần mềm **STM32CubeIDE**.
 2. Chọn **File -> Open Projects from File System...** và trỏ tới thư mục:
-   `firmware/stm32/BANCHINH`
-3. Kiểm tra cấu hình Device Access Token của ThingsBoard trong tệp `Core/Src/main.c`:
-   ```c
-   #define TB_MQTT_BROKER "tcp://eu.thingsboard.cloud:1883"
-   #define TB_ACCESS_TOKEN "h3ps3763222938472285"
+   `firmware/stm32/BANDUPHONG`
+3. Mở `daydulieu/daydulieu.ino` bằng Arduino IDE, điền Wi-Fi và Device Access Token của ThingsBoard, rồi nạp cho ESP32:
+   ```cpp
+   const char* token = "your_device_token";
    ```
 4. Nhấn biểu tượng **Build (🔨)** để biên dịch mã nguồn C (HAL Driver).
 5. Kết nối mạch nạp **ST-Link V2** vào chân `SWDIO`, `SWCLK`, `GND`, `3.3V` của board STM32F103C8T6 và nhấn **Run (▶️)** để nạp firmware.

@@ -56,9 +56,6 @@ class NotionMcpClient:
             "Accept": "application/json, text/event-stream",
             "User-Agent": "Farm-AI-Notion-Client/1.0",
         }
-        self._lock = asyncio.Lock()
-        self._connected = False
-        self._workspace_info: Dict[str, Any] = {}
 
     @property
     def is_connected(self) -> bool:

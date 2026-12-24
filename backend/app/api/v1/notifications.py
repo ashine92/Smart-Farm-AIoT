@@ -17,10 +17,7 @@ from app.schemas.notification import (
     BroadcastNotificationIn,
     UnreadCountOut,
 )
-from app.schemas.notification_settings import (
-    NotificationSettingsResponse,
-    NotificationSettingsUpdate,
-)
+from app.schemas.notification_settings import NotificationSettingsUpdate
 from app.services.notification_service import NotificationService
 from app.services.notification_settings_service import NotificationSettingsService
 

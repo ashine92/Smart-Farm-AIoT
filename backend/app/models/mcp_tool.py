@@ -3,7 +3,7 @@ MCP Tool Registry and Execution Database Models.
 """
 
 from typing import Any, Dict
-from sqlalchemy import Column, String, Boolean, JSON, Integer, Text, ForeignKey, BigInteger, Float
+from sqlalchemy import String, Boolean, JSON, Integer, Text, ForeignKey, BigInteger, Float
 from sqlalchemy.orm import mapped_column, Mapped
 
 from app.models.base import BaseModel

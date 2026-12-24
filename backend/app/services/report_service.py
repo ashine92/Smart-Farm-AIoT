@@ -33,7 +33,6 @@ from reportlab.platypus import (
     Spacer,
     Table,
     TableStyle,
-    KeepTogether,
     HRFlowable,
 )
 from reportlab.pdfbase import pdfmetrics
